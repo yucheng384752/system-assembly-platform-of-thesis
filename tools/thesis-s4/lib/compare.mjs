@@ -56,6 +56,16 @@ function walk(baseline, candidate, path, out) {
  * @param {{ scenarios: Array<{ id: string, steps: string[], observed: unknown, error?: string }> }} candidate
  * @param {Array<{ scenario: string, path: string, reason: string }>} exclusions
  */
+/** S4 的前提是「同一批輸入」：兩份結果記錄的輸入檔清單（含 SHA-256）必須完全相同。 */
+export function assertSameInputs(baseline, candidate) {
+  const a = baseline.meta?.inputs;
+  const b = candidate.meta?.inputs;
+  if (!a || !b) throw new Error('其中一份結果沒有記錄輸入檔清單（meta.inputs），無法確認兩邊用的是同一批輸入');
+  if (JSON.stringify(a) !== JSON.stringify(b)) {
+    throw new Error('兩份結果的輸入檔清單不同（meta.inputs 的檔名或 SHA-256 不一致），不是同一批輸入，拒絕比對');
+  }
+}
+
 export function compareRuns(baseline, candidate, exclusions = []) {
   for (const rule of exclusions) {
     if (!rule.scenario || !rule.path || !rule.reason || !String(rule.reason).trim()) {

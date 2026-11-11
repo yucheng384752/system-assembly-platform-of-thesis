@@ -8,7 +8,7 @@ import { crc32 } from 'node:zlib';
 import { createSourceDriver } from '../adapters/source.mjs';
 import { classifyPdfRequest, createFakePdfServer } from '../fake-pdf-server.mjs';
 import { buildManifest } from '../generate-inputs.mjs';
-import { compareRuns, renderMarkdown } from '../lib/compare.mjs';
+import { assertSameInputs, compareRuns, renderMarkdown } from '../lib/compare.mjs';
 import { buildForm } from '../lib/http.mjs';
 import { runScenarios } from '../lib/runner.mjs';
 import {
@@ -194,6 +194,17 @@ test('執行錯誤、缺少或多出的情境都不算相同', () => {
     { a: 'same', b: 'error', c: 'missing', d: 'extra' },
   );
   assert.equal(report.summary.same, 1);
+});
+
+test('兩份結果的輸入檔清單不同或缺少時拒絕比對（S4 的前提是同一批輸入）', () => {
+  const inputs = buildManifest();
+  const withInputs = (value) => ({ meta: { inputs: value }, scenarios: [] });
+  assert.doesNotThrow(() => assertSameInputs(withInputs(inputs), withInputs(buildManifest())));
+
+  const changed = structuredClone(inputs);
+  changed.files[0].sha256 = '0'.repeat(64);
+  assert.throws(() => assertSameInputs(withInputs(inputs), withInputs(changed)), /不是同一批輸入/);
+  assert.throws(() => assertSameInputs(withInputs(inputs), { meta: {}, scenarios: [] }), /沒有記錄輸入檔清單/);
 });
 
 test('情境丟出的錯誤被記錄下來，後面的情境照常執行', async () => {
