@@ -123,6 +123,8 @@ node tools/thesis-s4/compare.mjs --baseline baseline.json --candidate generated.
 
 結果檔：`docs/thesis-case/s4-baseline-source.json`（只含狀態碼與合成資料，不含金鑰、密碼、權杖）。部署配方：`tools/thesis-s4/source-baseline/`（`Dockerfile`、`compose.yml`、`constraints.txt`、`schema-adjust.sql`；金鑰與密碼只以環境變數名稱引用，實際值在執行當下產生，不進 repo）。
 
+結果檔的 `meta` 有三個欄位只反映「重啟後補跑」那一次，不是整次基準：`phase` 寫成 `after-restart`、`altAddress` 寫成 `false`、`startedAt` 到 `finishedAt` 只有補跑的幾十毫秒。實際上主階段跑了數分鐘，T4 也用了第二個來源位址（見該情境的結果）。這是當時 `run.mjs` 補跑時覆寫 `meta` 造成的，腳本已修正；已提交的結果檔沒有手改。
+
 結果：57 個情境全部執行完成，沒有執行錯誤。同一環境上先做一次排練、再重建全新資料庫做正式基準，兩次比對 57 個情境全部相同。
 
 環境（user 的決定經另一個 session 轉述，2026-11-12）：
