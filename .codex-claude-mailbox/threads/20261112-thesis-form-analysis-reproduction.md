@@ -146,6 +146,49 @@ Q8 S6 的入口全集。現有 95 條入口路由有 20 條不屬於任何動作
 
 另外兩個畫法取捨（U8 接 U9、以 P0 表達先登入）user 尚未回覆。
 
+### 2026-11-12 階段二：Kit 補強清單（依 Q2「全部要補」、Q3、Q8）
+
+依據兩份唯讀調查（靜態閱讀，未執行）。基線版沒有下列缺檔的來源，只能從來源專案搬或新寫。
+
+調查到的前提：
+
+- 三道製程的紀錄與明細、匯入工作、上傳、PDF 轉檔的資料表，Kit 與來源相同或只差寫法，可沿用。
+- 不相容：修改原因代碼（欄位 `code`、`label` 對來源的 `reason_code`、`description`）；修改紀錄與稽核事件的欄位限制；站點結構 Kit 多三欄。缺少：驗證規則、分析對應兩張表。
+- 匯入分流：場域內存在代碼等於表單種類的站點時，Kit 的匯入改寫通用紀錄表，不寫三道製程的紀錄表。來源會建立 P1、P2、P3 三個站點，同時仍寫三道製程的紀錄表。
+- 系統包的初始化不建立表單種類登錄，照現況 P1 匯入會被拒絕。
+- 路由模組檔名必須是 `routes_*.py`，新檔要在 `services/preview/assemble.mjs` 的前綴表登記；模型不能用 `from app.models import X` 匯入；`npm test` 不含 `services/package/tests`，要另跑。
+- 動作目錄上限 100 個，目前 55 個。
+
+工作包（每一項都照 `docs/kit-authoring.md`：契約、登錄、流程描述與 CHANGELOG、動作、Kit 測試；搬入的檔案在該 Kit 的 `SOURCE.md` 列出來源路徑與改動）：
+
+| 編號 | 內容 | 對應步驟 | 放在哪裡 | 來源 | 狀態 |
+|---|---|---|---|---|---|
+| WP-A | 匯入前提：初始化建立 P1、P2、P3 的表單種類登錄；處理「有站點就改寫通用紀錄表」的分流，使三道製程的紀錄表照來源寫入 | U3 至 U10 | `import-pipeline-kit`、`services/package/templates/system_init.py` | 來源 `main.py` 的啟動種入、`services/import_v2.py` | 可開始 |
+| WP-B | 批號建議、批號查詢、進階查詢與下拉選項；產品追溯、收卷機追溯 | Q1 至 Q5、A3、A6 | `query-traceability-kit`（新增路由模組，保留既有兩條路由） | 來源 `routes_query_v2.py`、`traceability.py`、`services/product_id_generator.py` | 可開始；追溯用到的舊版紀錄表欄位在 Kit 被精簡，要先核對 |
+| WP-C | 修改紀錄的請求形狀與禁改欄位、修改歷史、原因代碼初始化；稽核事件任何登入者可查、回傳清單；改密碼寫稽核事件 | Q6 至 Q8、M9 | `audit-edit-kit` | 來源 `routes_edit.py`、`routes_audit_events.py`、`schemas/audit.py` | 可開始；會改既有 Kit 的請求形狀與預設角色 |
+| WP-D | 檔案式系統日誌六條路由 | M6 | `logs-ops-kit`（新增路由模組，保留既有兩條） | 來源 `routes_logs.py` | 可開始 |
+| WP-E | 站點設定：站點、欄位定義、驗證規則、分析對應、站點關聯、站點追溯鏈，共 20 條路由，含兩張新資料表與三個服務 | M7、M8 | `station-admin-kit`（目前只有樣式檔，被排除在組裝外；要解除排除並補齊契約、登錄、流程、測試、手冊） | 來源 `routes_stations.py`、`services/schema_service.py`、`generic_validator.py`、`generic_traceability.py`、兩個模型 | 可開始；等同新增 Kit，需要決議編號 |
+| WP-F | 外部讀取：攤平的分析資料、檢測資料、常數 | X1 至 X3 | `query-traceability-kit`（攤平服務）、`platform-core-kit`（常數路由） | 來源 `routes_ut.py`、`api/constants.py`、`traceability_flattener.py`、`ut_flattener.py`、`routes_analytics.py` 的三條 | 可開始 |
+| WP-G | 執行分析、萃取分數、分析產出、客訴分析 | A2、A4、A5 | 待 Q6 | 來源 `routes_analytics.py` 其餘十條與四個服務；計算在外掛的 Analytical-Four | 待 Q6 |
+| WP-H | 登入與身分：舊憑證失效、管理者金鑰、兩種管理者身分、使用者管理的差異、連續失敗的阻擋 | L2、L3、L5、L7、M1 至 M5、T1 至 T10 | `entry-permission-kit` | 來源 `routes_auth.py` | 待 Q4、Q5；不動 |
+| WP-I | PDF：保存 PDF 與「由轉檔結果直接建立工作」的動作；部署樣板傳入轉檔服務位址、逾時、收卷機編號注入的設定 | U12 至 U18 | `upload-validation-kit`、`services/package/templates/` | 路由已存在 | 可開始 |
+| WP-J | 動作目錄：現有 20 條沒有動作的入口路由、6 條管理員專用路由，以及上面新增的路由，全部納入動作；更新畫布的動作對應 | S6 | `config/actions.json`、`config/registry/`、`docs/thesis-case/form-analysis-source.json` | — | 隨各工作包進行 |
+| WP-K | 部署設定：稽核事件開啟、站點設定開啟等與來源基準相同的設定值 | — | `services/package/templates/` | `docs/thesis-s4-baseline.md` 第 7 節 | 隨 WP-A、WP-E |
+
+順序：WP-A → WP-B → WP-C → WP-D → WP-F → WP-I → WP-E → WP-J，WP-G、WP-H 等答案。每個工作包一個提交。
+
+與安全修復分支重疊的檔案（要避開或先通知 composer-refactor-81）：`entry-permission-kit` 的 `routes_ep_auth.py`、`routes_ep_users.py`、`entry_permission/*`；`mod-subscription-kit` 的路由檔；`generic-forms-kit` 的 `routes_generic_forms.py`；`platform-core-kit` 的 `core/db_capabilities.py`；`analytical-four-kit` 的 `pipeline.py`、`settings.py`。上列可開始的工作包目前都不需要改這些檔案；WP-F 會在 `platform-core-kit` 新增檔案，不改 `db_capabilities.py`。
+
+新增的待決事項：
+
+Q9 S2「使用者能完成的操作」是否要求在產出系統的畫面上操作。來源有六個只在瀏覽器內發生的步驟（選檔、依檔名判定種類、表格內修正、移除檔案、選擇分析條件、登出），其餘步驟也都有畫面。請 user 說明 S2 是以畫面操作為準，還是以呼叫產出系統的介面為準；若以畫面為準，各 Kit 的頁面要補到什麼程度。這一題決定前端的工作量。
+
+Q10 WP-C 會把 `audit-edit-kit` 的預設角色放寬（來源任何登入者都能修改紀錄、管理原因代碼、查稽核事件），並改變修改紀錄的請求形狀。這是產品行為的改變，請 user 確認是直接改 Kit 的預設，還是做成可設定、由這個案例的設定開啟。
+
+Q11 WP-E 等同新增一個 Kit，依規範要記決議。請 user 確認由本案取 D207（取號前我會再比對各分支）。
+
+工作量的實際情況：這份清單涵蓋約 60 條以上的新路由、兩張新資料表、七個以上的服務模組，以及對應的契約、登錄、動作、測試與手冊。不是一兩個工作階段能完成的量，會分多次提交與回報。
+
 ## 進度
 
 | 階段 | 狀態 | 驗證 |
