@@ -131,7 +131,7 @@
         { "id": "m3", "step": "M3", "name": "修改使用者的名稱、角色與啟用狀態", "actionId": "manage-users", "coverage": "partial", "basis": "清單 2.6" },
         { "id": "m4", "step": "M4", "name": "停用使用者", "actionId": "manage-users", "coverage": "partial", "basis": "清單 2.6" },
         { "id": "m5", "step": "M5", "name": "重設他人密碼", "actionId": "reset-user-password", "coverage": "partial", "basis": "清單 2.6" },
-        { "id": "m6", "step": "M6", "name": "檢視、搜尋、下載與清理系統日誌", "actionId": "view-logs", "coverage": "partial", "basis": "清單 2.6" },
+        { "id": "m6", "step": "M6", "name": "檢視、搜尋、下載與清理系統日誌", "actionId": "manage-log-files", "coverage": "action", "basis": "清單 2.6" },
         { "id": "m7", "step": "M7", "name": "讀取站點設定", "actionId": null, "coverage": "none", "basis": "清單 2.6" },
         { "id": "m8", "step": "M8", "name": "修改站點設定", "actionId": null, "coverage": "none", "basis": "清單 2.6" },
         { "id": "m9", "step": "M9", "name": "查詢稽核事件", "actionId": "view-audit-events", "coverage": "partial", "basis": "清單 2.6" }

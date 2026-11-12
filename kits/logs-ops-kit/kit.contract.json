@@ -2,7 +2,46 @@
   "kit": "logs-ops-kit",
   "provides": {
     "api": [
-      { "capability": "logs.list", "method": "GET", "path": "/api/logs" }
+      {
+        "capability": "logs.list",
+        "method": "GET",
+        "path": "/api/logs"
+      },
+      {
+        "capability": "logs.summary",
+        "method": "GET",
+        "path": "/api/logs/summary"
+      },
+      {
+        "capability": "logs.files.list",
+        "method": "GET",
+        "path": "/api/logs/files"
+      },
+      {
+        "capability": "logs.files.view",
+        "method": "GET",
+        "path": "/api/logs/view/{log_type}"
+      },
+      {
+        "capability": "logs.files.stats",
+        "method": "GET",
+        "path": "/api/logs/stats"
+      },
+      {
+        "capability": "logs.files.search",
+        "method": "GET",
+        "path": "/api/logs/search"
+      },
+      {
+        "capability": "logs.files.download",
+        "method": "GET",
+        "path": "/api/logs/download/{log_type}"
+      },
+      {
+        "capability": "logs.files.cleanup",
+        "method": "DELETE",
+        "path": "/api/logs/cleanup"
+      }
     ],
     "db": []
   },
@@ -30,6 +69,47 @@
           "capability": "logs.summary",
           "method": "GET",
           "path": "/api/logs/summary"
+        },
+        {
+          "capability": "logs.files.list",
+          "method": "GET",
+          "path": "/api/logs/files"
+        },
+        {
+          "capability": "logs.files.view",
+          "method": "GET",
+          "path": "/api/logs/view/{log_type}"
+        },
+        {
+          "capability": "logs.files.stats",
+          "method": "GET",
+          "path": "/api/logs/stats"
+        },
+        {
+          "capability": "logs.files.search",
+          "method": "GET",
+          "path": "/api/logs/search"
+        },
+        {
+          "capability": "logs.files.download",
+          "method": "GET",
+          "path": "/api/logs/download/{log_type}"
+        }
+      ]
+    },
+    {
+      "key": "logs.cleanup",
+      "label": "清理舊的系統日誌檔",
+      "access": "write",
+      "defaultRoles": [
+        "admin",
+        "manager"
+      ],
+      "routes": [
+        {
+          "capability": "logs.files.cleanup",
+          "method": "DELETE",
+          "path": "/api/logs/cleanup"
         }
       ]
     }

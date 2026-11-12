@@ -30,7 +30,7 @@ test('actual kit inventory, deterministic assembly, closed imports and source pr
       }
     }
     const routes = JSON.parse(await readFile(path.join(temp, 'one/app/preview_registry.json'), 'utf8'));
-    assert.equal(routes.length, 15); // 13 plus the two query and traceability routers ported for the Form-analysis reproduction
+    assert.equal(routes.length, 16); // 13 plus the routers ported for the Form-analysis reproduction: record search, traceability, log files
     for (const item of routes) assert.ok(modules.has(item.module));
     assert.equal(routes.find(r => r.module.endsWith('routes_generic_forms')).prefix, '/api');
     assert.equal(routes.find(r => r.module.endsWith('routes_mod_subscription')).prefix, '');

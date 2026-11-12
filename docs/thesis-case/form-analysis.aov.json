@@ -957,7 +957,7 @@
           "name": "檢視、搜尋、下載與清理系統日誌",
           "when": "",
           "owner": "",
-          "actionId": "view-logs",
+          "actionId": "manage-log-files",
           "params": {},
           "formId": null,
           "childGraphId": null

@@ -41,6 +41,7 @@ const derived: [string, string[], string[]][] = [
   ['browse-form-links', tables, tableGaps],
   ['create-import-from-upload', [...tables, 'import-pipeline-kit'], tableGaps],
   ['cancel-import-job', [...tables, 'import-pipeline-kit'], tableGaps],
+  ...own('logs-ops-kit', ['view-log-summary', 'manage-log-files']),
   ['receive-subscription-notice', ['mod-subscription-kit'], ['mod-subscription-kit']],
   // Ported from the source system for the Form-analysis reproduction: they read the P1/P2/P3 record tables.
   ...['suggest-lots', 'search-lot-records', 'search-records-by-conditions', 'trace-product', 'trace-winder']

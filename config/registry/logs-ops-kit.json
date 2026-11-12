@@ -2,7 +2,7 @@
   "format": "composer-kit-registry",
   "version": 1,
   "kitId": "logs-ops-kit",
-  "scope": "登錄目前租戶的日誌清單；不包含無租戶的平台日誌，也不宣稱有清理或下載端點。",
+  "scope": "登錄目前場域的日誌清單與摘要，以及自來源系統搬入的檔案式系統日誌：檔案清單、檢視、統計、搜尋、下載與清理",
   "capabilities": [
     {
       "id": "logs.list",
@@ -16,6 +16,90 @@
       },
       "verified": true,
       "note": "D94：路由 / 加組裝前綴 /api/logs，尾端斜線視為一致；Claude 指定來源 backend_router_registry.py，本副本可核對 kits/form-analysis.kit-manifest.json 的 routerRegistrations。"
+    },
+    {
+      "id": "logs.summary",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/logs/summary",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "logs-ops-kit",
+        "mService": "logs-summary"
+      },
+      "verified": true
+    },
+    {
+      "id": "logs.files.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/logs/files",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "logs-ops-kit",
+        "mService": "log-files-list"
+      },
+      "verified": true
+    },
+    {
+      "id": "logs.files.view",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/logs/view/{log_type}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "logs-ops-kit",
+        "mService": "log-files-view"
+      },
+      "verified": true
+    },
+    {
+      "id": "logs.files.stats",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/logs/stats",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "logs-ops-kit",
+        "mService": "log-files-stats"
+      },
+      "verified": true
+    },
+    {
+      "id": "logs.files.search",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/logs/search",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "logs-ops-kit",
+        "mService": "log-files-search"
+      },
+      "verified": true
+    },
+    {
+      "id": "logs.files.download",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/logs/download/{log_type}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "logs-ops-kit",
+        "mService": "log-files-download"
+      },
+      "verified": true
+    },
+    {
+      "id": "logs.files.cleanup",
+      "kind": "api",
+      "method": "DELETE",
+      "path": "/api/logs/cleanup",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "logs-ops-kit",
+        "mService": "log-files-cleanup"
+      },
+      "verified": true
     }
   ],
   "consumes": [],
@@ -67,6 +151,154 @@
         "logs-list"
       ],
       "failure": "422 分頁參數無效"
+    },
+    {
+      "id": "logs-summary",
+      "name": "日誌摘要",
+      "responsibility": "彙總目前場域的日誌數量與最近的錯誤",
+      "provides": [
+        "logs.summary"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "summary",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "summarize-logs"
+      ],
+      "failure": "沒有日誌時回傳零"
+    },
+    {
+      "id": "log-files-list",
+      "name": "日誌檔清單",
+      "responsibility": "列出系統日誌檔及其大小與修改時間",
+      "provides": [
+        "logs.files.list"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "files",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "list-log-files"
+      ],
+      "failure": "沒有日誌檔時回傳空清單"
+    },
+    {
+      "id": "log-files-view",
+      "name": "檢視日誌檔",
+      "responsibility": "分頁檢視一個日誌檔，可依等級與時間篩選",
+      "provides": [
+        "logs.files.view"
+      ],
+      "inputs": [
+        {
+          "name": "log_type",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "entries",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "view-log-file"
+      ],
+      "failure": "日誌檔不存在回報找不到"
+    },
+    {
+      "id": "log-files-stats",
+      "name": "日誌統計",
+      "responsibility": "統計各日誌檔的筆數與各等級數量",
+      "provides": [
+        "logs.files.stats"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "stats",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "summarize-log-files"
+      ],
+      "failure": "沒有日誌檔時回傳空統計"
+    },
+    {
+      "id": "log-files-search",
+      "name": "搜尋日誌檔",
+      "responsibility": "在一個日誌檔中搜尋關鍵字",
+      "provides": [
+        "logs.files.search"
+      ],
+      "inputs": [
+        {
+          "name": "query",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "matches",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "search-log-file"
+      ],
+      "failure": "日誌檔不存在回報找不到"
+    },
+    {
+      "id": "log-files-download",
+      "name": "下載日誌檔",
+      "responsibility": "下載一個日誌檔",
+      "provides": [
+        "logs.files.download"
+      ],
+      "inputs": [
+        {
+          "name": "log_type",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "download-log-file"
+      ],
+      "failure": "日誌檔不存在回報找不到"
+    },
+    {
+      "id": "log-files-cleanup",
+      "name": "清理舊日誌檔",
+      "responsibility": "刪除已輪替的舊日誌檔，保留目前使用中的檔案",
+      "provides": [
+        "logs.files.cleanup"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "cleanup-log-files"
+      ],
+      "failure": "刪除失敗回報錯誤"
     }
   ],
   "functions": [
@@ -116,6 +348,142 @@
       "source": {
         "path": "kits/logs-ops-kit/src/backend/app/api/routes_logs.py",
         "symbol": "list_logs"
+      }
+    },
+    {
+      "id": "summarize-logs",
+      "primitive": "summarize-logs",
+      "input": [],
+      "output": [
+        {
+          "name": "summary",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/logs-ops-kit/src/backend/app/api/routes_logs.py",
+        "symbol": "log_summary"
+      }
+    },
+    {
+      "id": "list-log-files",
+      "primitive": "list-log-files",
+      "input": [],
+      "output": [
+        {
+          "name": "files",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/logs-ops-kit/src/backend/app/api/routes_log_files.py",
+        "symbol": "list_log_files"
+      }
+    },
+    {
+      "id": "view-log-file",
+      "primitive": "view-log-file",
+      "input": [
+        {
+          "name": "log_type",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "entries",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/logs-ops-kit/src/backend/app/api/routes_log_files.py",
+        "symbol": "view_logs"
+      }
+    },
+    {
+      "id": "summarize-log-files",
+      "primitive": "summarize-log-files",
+      "input": [],
+      "output": [
+        {
+          "name": "stats",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/logs-ops-kit/src/backend/app/api/routes_log_files.py",
+        "symbol": "get_log_stats"
+      }
+    },
+    {
+      "id": "search-log-file",
+      "primitive": "search-log-file",
+      "input": [
+        {
+          "name": "query",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "matches",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/logs-ops-kit/src/backend/app/api/routes_log_files.py",
+        "symbol": "search_logs"
+      }
+    },
+    {
+      "id": "download-log-file",
+      "primitive": "download-log-file",
+      "input": [
+        {
+          "name": "log_type",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "file",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/logs-ops-kit/src/backend/app/api/routes_log_files.py",
+        "symbol": "download_log_file"
+      }
+    },
+    {
+      "id": "cleanup-log-files",
+      "primitive": "cleanup-log-files",
+      "input": [],
+      "output": [
+        {
+          "name": "result",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [
+        "刪除舊日誌檔"
+      ],
+      "source": {
+        "path": "kits/logs-ops-kit/src/backend/app/api/routes_log_files.py",
+        "symbol": "cleanup_old_logs"
       }
     }
   ]

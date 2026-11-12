@@ -1191,6 +1191,33 @@
           "reason": "讀取三道製程的紀錄需要站點資料串聯"
         }
       ]
+    },
+    {
+      "id": "view-log-summary",
+      "name": "查看日誌摘要",
+      "category": "平台與維運",
+      "description": "查看目前場域的日誌數量與最近的錯誤摘要",
+      "requires": [
+        "logs.summary"
+      ],
+      "parameters": [],
+      "needs": []
+    },
+    {
+      "id": "manage-log-files",
+      "name": "管理系統日誌檔",
+      "category": "平台與維運",
+      "description": "列出、檢視、統計、搜尋、下載系統日誌檔，並清理已輪替的舊檔",
+      "requires": [
+        "logs.files.list",
+        "logs.files.view",
+        "logs.files.stats",
+        "logs.files.search",
+        "logs.files.download",
+        "logs.files.cleanup"
+      ],
+      "parameters": [],
+      "needs": []
     }
   ]
 }
