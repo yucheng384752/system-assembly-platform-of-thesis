@@ -128,7 +128,23 @@ Q8 S6 的入口全集。現有 95 條入口路由有 20 條不屬於任何動作
 - 合併後：`npm.cmd run typecheck` 通過；`npm.cmd test` 結束碼 0（只看了輸出的最後 40 行，GUI 測試的總數沒有記下）。
 - 本批：`npx vitest run --configLoader native thesisFormAnalysisCase thesisAovCase` 2 檔 12 項通過；`npm.cmd run typecheck` 通過。
 - 新增 6 項測試守住：52 個步驟各一個節點；可由 `importAny` 載入且名稱、動作、連線不變；動作都存在於目錄、只在瀏覽器內的步驟不得帶動作；缺少、重複、未知步驟會被列出；動作與對應程度矛盾會被拒絕；產生檔過期檢查。
-- 沒有做的：沒有在獨立畫布的瀏覽器畫面上實際載入這份檔；沒有做變異檢查；本批之後沒有重跑完整 `npm.cmd test`。
+- 提交前重跑完整 vitest：76 檔 992 通過、1 略過（既有）。`npm.cmd test` 的其餘四組（preview、案例庫函式庫、案例庫服務、thesis-s4）在本批之後沒有重跑。
+- 沒有做的：沒有在獨立畫布的瀏覽器畫面上實際載入這份檔；沒有做變異檢查。
+
+### 2026-11-12 user 對待決事項的回答（經 composer-refactor-81 轉達；引號內是轉述的 user 原話）
+
+| 題 | 回答 | 影響 |
+|---|---|---|
+| Q1 | 「在GUI實際操作後匯出」 | Recipe 必須由 GUI 實際操作匯出，不用腳本代替。本 session 沒有瀏覽器操作工具，這一步由誰操作已回問，尚未回答 |
+| Q2 | 「全部要補」 | Kit 補到與來源行為相同 |
+| Q3 | 「有來源搬來源，沒有來源直接補上」 | 來源有程式碼的搬進 Kit，沒有的直接寫。搬入的檔案比照 `analytical-four-kit` 的 `SOURCE.md` 列出來源路徑與改動清單（這一句是 composer-refactor-81 的建議，不是 user 的話）。來源的資料檔、`.env`、`uploads/`、`test-data/` 仍不可讀、不可搬 |
+| Q7 | 「系統在VM(ubuntu)跑，可沿用先前做法」 | 產出系統部署到測試 VM |
+| Q8 | 「用新增動作納入畫布」 | 20 條不屬於任何動作的路由與 6 條管理員專用路由都以新增動作納入 |
+| Q4 | 未定案 | composer-refactor-81 正在準備建議。定案前不動 `entry-permission-kit` |
+| Q5 | 未定案 | 同上 |
+| Q6 | user 反問兩個分析 Kit 的差別與命名 | 已把事實回給 composer-refactor-81：來源分析頁是「從已匯入紀錄撈資料、即時呼叫外掛 Analytical-Four」，`analytics-kit`（基礎統計）與 `analytical-four-kit`（上傳檔案後執行）目前都沒有這個接法；放進哪個 Kit 待 user 決定 |
+
+另外兩個畫法取捨（U8 接 U9、以 P0 表達先登入）user 尚未回覆。
 
 ## 進度
 
