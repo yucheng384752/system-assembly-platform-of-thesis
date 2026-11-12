@@ -20,8 +20,8 @@ describe('登錄資料契約', () => {
 
   // D67: a difference between contract and source must be explained, so nobody can record it silently.
   const cases: [string, KitRegistry, (c: KitRegistry) => void][] = [
-    ['無法證實卻沒有說明', queryTrace as KitRegistry, c => { delete (c.capabilities.find(x => !x.verified) as Partial<Capability>).note; }],
-    ['沒有實作卻標為已驗證', queryTrace as KitRegistry, c => { c.capabilities.find(x => !x.implementedBy)!.verified = true; }],
+    ['無法證實卻沒有說明', platformCore as KitRegistry, c => { delete (c.capabilities.find(x => !x.verified) as Partial<Capability>).note; }],
+    ['沒有實作卻標為已驗證', platformCore as KitRegistry, c => { c.capabilities.find(x => !x.implementedBy)!.verified = true; }],
     ['契約未宣告卻沒有說明', genericForms as KitRegistry, c => { delete (c.capabilities.find(x => !x.declared) as Partial<Capability>).note; }],
     ['api 能力缺少 method', genericForms as KitRegistry, c => { delete (c.capabilities.find(x => x.kind === 'api') as Partial<Capability>).method; }],
     ['原始碼相依沒有證據', queryTrace as KitRegistry, c => { delete (c.consumes.find(x => !x.declared) as Partial<Consume>).evidence; }],
@@ -73,7 +73,7 @@ describe('登錄資料檢查', () => {
 
   test('基線版的契約與原始碼差異被如實列出', () => {
     // Declared in the contract, but no route in the source.
-    expect(of('unverified').map(i => i.subject)).toEqual(['query.records.search', 'platform.health']);
+    expect(of('unverified').map(i => i.subject)).toEqual(['platform.health']);
     // db.tenants.read was provided only by the abolished tenant-auth-kit (D03); consumers are left dangling.
     expect(of('unresolved-consume').map(i => `${i.kitId}:${i.subject}`).sort())
       .toEqual(['generic-forms-kit:db.tenants.read', 'station-data-link-kit:db.tenants.read']);

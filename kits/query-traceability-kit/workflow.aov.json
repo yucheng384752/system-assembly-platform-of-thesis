@@ -4,10 +4,19 @@
   "kitId": "query-traceability-kit",
   "kitVersion": "c4b2b7b-ui.1",
   "status": "draft",
-  "scope": "描述批號查詢與批號追溯。兩個路由各自讀取批號紀錄；追溯未呼叫查詢路由，故無先查詢再追溯的連線。追溯回傳的站點資料圖不是本描述檔的執行順序。未涵蓋 verified:false 且找不到來源的 query.records.search，以及無已驗證獨立能力的產品識別碼查詢、進階篩選、動態欄位查詢。尚未完成執行驗證。",
+  "scope": "描述批號查詢、批號追溯，以及依來源系統補上的批號建議、紀錄查詢、進階查詢、產品追溯與收卷機追溯。批號建議的結果可帶入紀錄查詢或產品追溯；收卷機追溯由紀錄查詢的結果進入。批號追溯與其餘步驟各自獨立，沒有先後。追溯回傳的關聯圖不是本描述檔的執行順序。尚未完成執行驗證。",
   "nodes": [
     { "id": "search-lot", "name": "查詢批號紀錄", "subfeatureId": "lot-query", "capabilityIds": ["query.lot.search"] },
-    { "id": "trace-lot", "name": "追溯批號關聯", "subfeatureId": "traceability-detail", "capabilityIds": ["query.trace.lot"] }
+    { "id": "trace-lot", "name": "追溯批號關聯", "subfeatureId": "traceability-detail", "capabilityIds": ["query.trace.lot"] },
+    { "id": "suggest-lots", "name": "輸入關鍵字取得批號建議", "capabilityIds": ["query.lots.suggest"] },
+    { "id": "search-records", "name": "以批號查詢三道製程的紀錄", "capabilityIds": ["query.records.search"] },
+    { "id": "search-by-conditions", "name": "以多個條件查詢紀錄", "capabilityIds": ["query.options.list", "query.records.dynamic"] },
+    { "id": "trace-product", "name": "以產品編號追溯三道製程", "capabilityIds": ["trace.product.get"] },
+    { "id": "trace-winder", "name": "依收卷機編號追溯", "capabilityIds": ["trace.winder.get"] }
   ],
-  "edges": []
+  "edges": [
+    { "from": "suggest-lots", "to": "search-records" },
+    { "from": "suggest-lots", "to": "trace-product" },
+    { "from": "search-records", "to": "trace-winder" }
+  ]
 }

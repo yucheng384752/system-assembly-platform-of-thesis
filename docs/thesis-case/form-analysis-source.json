@@ -85,11 +85,11 @@
       "id": "query",
       "name": "查詢",
       "nodes": [
-        { "id": "q1", "step": "Q1", "name": "輸入關鍵字取得批號建議", "actionId": null, "coverage": "none", "basis": "清單 2.4" },
-        { "id": "q2", "step": "Q2", "name": "以產品編號追溯三道製程", "actionId": null, "coverage": "none", "basis": "清單 2.4" },
-        { "id": "q3", "step": "Q3", "name": "以批號查詢紀錄", "actionId": "trace-records", "coverage": "partial", "basis": "清單 2.4" },
-        { "id": "q4", "step": "Q4", "name": "以機台、模具、規格、材料進階查詢", "actionId": null, "coverage": "none", "basis": "清單 2.4" },
-        { "id": "q5", "step": "Q5", "name": "依收卷機編號追溯", "actionId": "trace-records", "coverage": "partial", "basis": "清單 2.4" },
+        { "id": "q1", "step": "Q1", "name": "輸入關鍵字取得批號建議", "actionId": "suggest-lots", "coverage": "action", "basis": "清單 2.4" },
+        { "id": "q2", "step": "Q2", "name": "以產品編號追溯三道製程", "actionId": "trace-product", "coverage": "action", "basis": "清單 2.4" },
+        { "id": "q3", "step": "Q3", "name": "以批號查詢紀錄", "actionId": "search-lot-records", "coverage": "action", "basis": "清單 2.4" },
+        { "id": "q4", "step": "Q4", "name": "以機台、模具、規格、材料進階查詢", "actionId": "search-records-by-conditions", "coverage": "action", "basis": "清單 2.4" },
+        { "id": "q5", "step": "Q5", "name": "依收卷機編號追溯", "actionId": "trace-winder", "coverage": "action", "basis": "清單 2.4" },
         { "id": "q6", "step": "Q6", "name": "修改已匯入的紀錄", "actionId": "edit-record", "coverage": "partial", "basis": "清單 2.4" },
         { "id": "q7", "step": "Q7", "name": "查看紀錄的修改歷史", "actionId": null, "coverage": "none", "basis": "清單 2.4" },
         { "id": "q8", "step": "Q8", "name": "管理修改原因代碼", "actionId": "manage-edit-reasons", "coverage": "partial", "basis": "清單 2.4" }
@@ -109,10 +109,10 @@
       "nodes": [
         { "id": "a1", "step": "A1", "name": "選擇日期範圍與站別或輸入產品編號", "actionId": null, "coverage": "browser", "basis": "清單 2.5" },
         { "id": "a2", "step": "A2", "name": "執行分析", "actionId": null, "coverage": "none", "basis": "清單 2.5" },
-        { "id": "a3", "step": "A3", "name": "列出不良紀錄明細", "actionId": null, "coverage": "none", "basis": "清單 2.5" },
+        { "id": "a3", "step": "A3", "name": "列出不良紀錄明細", "actionId": "search-records-by-conditions", "coverage": "action", "basis": "清單 2.5" },
         { "id": "a4", "step": "A4", "name": "取得萃取分析分數", "actionId": null, "coverage": "none", "basis": "清單 2.5" },
         { "id": "a5", "step": "A5", "name": "檢視分析產出", "actionId": null, "coverage": "none", "basis": "清單 2.5" },
-        { "id": "a6", "step": "A6", "name": "從分析結果查產品追溯", "actionId": null, "coverage": "none", "basis": "清單 2.5" }
+        { "id": "a6", "step": "A6", "name": "從分析結果查產品追溯", "actionId": "trace-product", "coverage": "action", "basis": "清單 2.5" }
       ],
       "edges": [
         { "from": "a1", "to": "a2", "basis": "選好條件後執行" },

@@ -2,7 +2,12 @@
   "kit": "query-traceability-kit",
   "provides": {
     "api": [
-      { "capability": "query.records.search", "method": "GET", "path": "/api/v2/query/records" }
+      { "capability": "query.records.search", "method": "GET", "path": "/api/v2/query/records" },
+      { "capability": "query.lots.suggest", "method": "GET", "path": "/api/v2/query/lots/suggestions" },
+      { "capability": "query.options.list", "method": "GET", "path": "/api/v2/query/options/{field_name}" },
+      { "capability": "query.records.dynamic", "method": "POST", "path": "/api/v2/query/records/dynamic" },
+      { "capability": "trace.product.get", "method": "GET", "path": "/api/traceability/product/{product_id}" },
+      { "capability": "trace.winder.get", "method": "GET", "path": "/api/traceability/winder/{lot_no}/{winder_number}" }
     ],
     "db": []
   },
@@ -23,14 +28,56 @@
       ],
       "routes": [
         {
-          "capability": "query.lot.get",
+          "capability": "query.lot.search",
           "method": "GET",
           "path": "/api/v2/query/lot/{lot_no}"
         },
         {
-          "capability": "query.trace.get",
+          "capability": "query.trace.lot",
           "method": "GET",
           "path": "/api/v2/query/trace/{lot_no}"
+        },
+        {
+          "capability": "query.records.search",
+          "method": "GET",
+          "path": "/api/v2/query/records"
+        },
+        {
+          "capability": "query.lots.suggest",
+          "method": "GET",
+          "path": "/api/v2/query/lots/suggestions"
+        },
+        {
+          "capability": "query.options.list",
+          "method": "GET",
+          "path": "/api/v2/query/options/{field_name}"
+        },
+        {
+          "capability": "trace.product.get",
+          "method": "GET",
+          "path": "/api/traceability/product/{product_id}"
+        },
+        {
+          "capability": "trace.winder.get",
+          "method": "GET",
+          "path": "/api/traceability/winder/{lot_no}/{winder_number}"
+        }
+      ]
+    },
+    {
+      "key": "query.advanced",
+      "label": "以多個條件查詢紀錄",
+      "access": "write",
+      "defaultRoles": [
+        "admin",
+        "manager",
+        "operator"
+      ],
+      "routes": [
+        {
+          "capability": "query.records.dynamic",
+          "method": "POST",
+          "path": "/api/v2/query/records/dynamic"
         }
       ]
     }

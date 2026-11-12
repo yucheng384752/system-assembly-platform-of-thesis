@@ -189,6 +189,40 @@ Q11 WP-E 等同新增一個 Kit，依規範要記決議。請 user 確認由本�
 
 工作量的實際情況：這份清單涵蓋約 60 條以上的新路由、兩張新資料表、七個以上的服務模組，以及對應的契約、登錄、動作、測試與手冊。不是一兩個工作階段能完成的量，會分多次提交與回報。
 
+### 2026-11-12 WP-A 匯入前提（提交 0331479）
+
+- `import-pipeline-kit`：列在 `LEGACY_TABLE_CODES_CSV` 的表單種類，即使場域有同代碼的站點，也寫進自己的紀錄表並做固定的批號檢查。這個設定在 `platform-core-kit` 原本就有，但沒有程式讀它；空值時行為不變。
+- `services/package/templates/system_init.py`：初始化時把同一份清單登錄進表單種類登錄。
+- 驗證：`import-pipeline-kit` 測試 32 項通過（新增 3 項）；`node --test services/package/tests` 75 項通過（新增 1 項，只檢查產生的腳本文字）。
+- 未驗證：沒有在真的資料庫上跑初始化與匯入。
+- 未完成：設定值怎麼進產出系統（Q12）。基線版的 Kit 清單裡，「站點資料串聯」的子功能「P1/P2/P3 相容層」宣告會帶入 `LEGACY_TABLE_CODES_CSV=P1,P2,P3` 與 `PDF_WINDER_TABLE_CODES_CSV=P2`，但組裝不看子功能，安裝引擎對環境欄位也有白名單。建議讓組裝讀 Recipe 選到的子功能並寫進後端環境；user 同意前不做。
+
+Kit 測試的環境：暫存資料夾裡自建的 Python 3.13，裝 `services/preview/requirements.txt` 的固定版本；`asyncpg` 與 `psycopg2-binary` 在 3.13 沒有可用的安裝檔所以沒裝。正式環境是 Python 3.12 的容器。組裝用 `PREVIEW_PYTHON` 指向這個環境。
+
+### 2026-11-12 WP-B 查詢與追溯（Q1 至 Q5、A3、A6）
+
+開發內容：
+
+- `kits/query-traceability-kit/src/backend/app/api/routes_query_records.py`（搬自來源 `api/routes_query_v2.py`，只刪不改）：批號建議、條件選項、紀錄查詢、多條件查詢四條路由。
+- `kits/query-traceability-kit/src/backend/app/api/routes_traceability.py`（搬自來源 `api/traceability.py`）：產品追溯、收卷機追溯兩條路由；讀舊版資料列處有 11 處改為欄位不存在時回空值。
+- `kits/station-data-link-kit/src/backend/app/services/product_id_generator.py`（原樣搬入）。
+- 兩個 Kit 各有 `SOURCE.md` 列出來源檔、改動與沒搬的路由及理由。
+- 登記：`services/preview/assemble.mjs` 前綴表加兩個模組；Kit 契約加六條路由（新增一個入口「以多個條件查詢紀錄」，因為唯讀入口只能放 GET）；能力登錄加五個能力並把 `query.records.search` 改為已實作；流程描述加五個節點、三條連線，CHANGELOG 第 2 筆；動作目錄加五個動作（55 變 60）。
+- 契約既有兩條路由的能力名稱改成與登錄一致（`query.lot.search`、`query.trace.lot`），這樣入口才能經由動作指回畫布節點；沒有程式讀這個欄位。
+- 畫布：Q1 至 Q5、A3、A6 的節點改指到新動作並重新產生 `form-analysis.aov.json`。
+
+沒搬的來源路由：`/lots`、`/advanced`、`/records/advanced`（保留函式、拿掉路由）、`/records/stats`、`/records/{record_id}`、`/api/traceability/lot/{lot_no}` 不在凍結清單內；`/trace/{trace_key}` 與 Kit 既有路由路徑相同。
+
+因此更新的既有測試：動作數 55 改 60；未驗證清單拿掉 `query.records.search`；兩個以它當「未驗證」範例的測試改用 `platform.health`；預覽的路由模組數 13 改 15；新動作加入「推導出的 Kit」檢查。
+
+測試方式與結果：
+
+- `query-traceability-kit` 測試 24 項通過（新增 13 項，不連資料庫）。
+- `npx vitest run`：76 檔 997 通過、1 略過；`npm.cmd run typecheck` 通過。
+- `node --test services/preview/tests/preview.test.mjs` 14 項、`node --test services/package/tests` 75 項、`tools/thesis-s4` 14 項通過；`node scripts/kit-changelog.mjs check` 一致。
+- 未驗證：兩個搬入的路由檔沒有在真的資料庫上執行過，查詢與追溯的結果是否與來源基準相同要等部署後以 S4 比對。本機 Docker 沒有啟動；測試 VM 的登入方式本 session 還不知道。
+- 未做：手冊沒有更新；沒有做變異檢查。
+
 ## 進度
 
 | 階段 | 狀態 | 驗證 |

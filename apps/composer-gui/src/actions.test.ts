@@ -52,12 +52,12 @@ describe('由 Action 推導 Kit', () => {
   });
 
   test('capability 無法證實時列為缺口，且不因此選入任何 Kit', () => {
-    const custom = parseActionCatalog({ ...actionData, actions: [{ id: 'search', name: '搜尋', category: '測試', description: '搜尋', requires: ['query.records.search'], parameters: [], needs: [] }] });
+    const custom = parseActionCatalog({ ...actionData, actions: [{ id: 'search', name: '搜尋', category: '測試', description: '搜尋', requires: ['platform.health'], parameters: [], needs: [] }] });
     const derived = deriveKits(['search'], custom, entries);
     expect(derived.kits).toEqual([]);
     expect(derived.gaps).toHaveLength(1);
     expect(derived.gaps[0]).toMatchObject({ kind: 'missing-provider' });
-    expect(derived.gaps[0].message).toContain('/api/v2/query/records');
+    expect(derived.gaps[0].message).toContain('沒有對應路由');
   });
 
   test('必帶的 Kit 尚未登錄時仍選入，但列為缺口', () => {

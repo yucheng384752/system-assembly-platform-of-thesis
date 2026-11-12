@@ -573,7 +573,7 @@
           "name": "輸入關鍵字取得批號建議",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "suggest-lots",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -584,7 +584,7 @@
           "name": "以產品編號追溯三道製程",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "trace-product",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -595,7 +595,7 @@
           "name": "以批號查詢紀錄",
           "when": "",
           "owner": "",
-          "actionId": "trace-records",
+          "actionId": "search-lot-records",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -606,7 +606,7 @@
           "name": "以機台、模具、規格、材料進階查詢",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "search-records-by-conditions",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -617,7 +617,7 @@
           "name": "依收卷機編號追溯",
           "when": "",
           "owner": "",
-          "actionId": "trace-records",
+          "actionId": "trace-winder",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -778,7 +778,7 @@
           "name": "列出不良紀錄明細",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "search-records-by-conditions",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -811,7 +811,7 @@
           "name": "從分析結果查產品追溯",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "trace-product",
           "params": {},
           "formId": null,
           "childGraphId": null

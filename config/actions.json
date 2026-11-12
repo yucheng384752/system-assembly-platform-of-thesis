@@ -1064,6 +1064,133 @@
       ],
       "parameters": [],
       "needs": []
+    },
+    {
+      "id": "suggest-lots",
+      "name": "批號建議",
+      "category": "查詢與追溯",
+      "description": "輸入關鍵字時列出符合的批號供點選",
+      "requires": [
+        "query.lots.suggest"
+      ],
+      "parameters": [
+        {
+          "id": "term",
+          "name": "關鍵字",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "search-lot-records",
+      "name": "以批號查詢紀錄",
+      "category": "查詢與追溯",
+      "description": "以批號查詢擠出、分條、沖孔三道製程的紀錄並分頁顯示",
+      "requires": [
+        "query.records.search"
+      ],
+      "parameters": [
+        {
+          "id": "lotNo",
+          "name": "批號",
+          "type": "text",
+          "required": false
+        },
+        {
+          "id": "dataType",
+          "name": "製程別",
+          "type": "text",
+          "required": false
+        }
+      ],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "search-records-by-conditions",
+      "name": "進階查詢紀錄",
+      "category": "查詢與追溯",
+      "description": "以機台、模具、規格、材料、日期等條件查詢紀錄，也用於列出不良明細",
+      "requires": [
+        "query.options.list",
+        "query.records.dynamic"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "trace-product",
+      "name": "產品追溯",
+      "category": "查詢與追溯",
+      "description": "由產品編號回溯三道製程的關聯紀錄",
+      "requires": [
+        "trace.product.get"
+      ],
+      "parameters": [
+        {
+          "id": "productId",
+          "name": "產品編號",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "trace-winder",
+      "name": "收卷機追溯",
+      "category": "查詢與追溯",
+      "description": "由批號與收卷機編號追溯上下游紀錄",
+      "requires": [
+        "trace.winder.get"
+      ],
+      "parameters": [
+        {
+          "id": "lotNo",
+          "name": "批號",
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "winderNumber",
+          "name": "收卷機編號",
+          "type": "number",
+          "required": true,
+          "minimum": 1
+        }
+      ],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
     }
   ]
 }
