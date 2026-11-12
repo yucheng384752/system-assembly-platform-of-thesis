@@ -1232,6 +1232,59 @@
       ],
       "parameters": [],
       "needs": []
+    },
+    {
+      "id": "save-pdf",
+      "name": "保存 PDF 檔",
+      "category": "資料上傳",
+      "description": "上傳 PDF 並檢查格式後保存，等待轉檔",
+      "requires": [
+        "upload.pdf.create"
+      ],
+      "parameters": [],
+      "needs": [
+        "form"
+      ],
+      "requiresKits": [
+        {
+          "kitId": "generic-forms-kit",
+          "reason": "使用表格的動作一律需要通用表格管理"
+        },
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "使用表格的動作一律需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "ingest-pdf-conversion",
+      "name": "由轉檔結果建立匯入工作",
+      "category": "資料上傳",
+      "description": "把轉檔完成的表格直接建立成匯入工作並驗證",
+      "requires": [
+        "upload.pdf.ingest"
+      ],
+      "parameters": [
+        {
+          "id": "processId",
+          "name": "轉檔工作編號",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "needs": [
+        "form"
+      ],
+      "requiresKits": [
+        {
+          "kitId": "generic-forms-kit",
+          "reason": "使用表格的動作一律需要通用表格管理"
+        },
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "使用表格的動作一律需要站點資料串聯"
+        }
+      ]
     }
   ]
 }

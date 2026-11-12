@@ -53,8 +53,8 @@ describe('新增工具的上架條件', () => {
   });
 
   test('新工具齊全且無預設參數，名稱與描述不洩漏技術識別碼', () => {
-    expect(catalog.actions).toHaveLength(63); // 17 from D94, 13 analytical-four (D199), 25 for the other Kits (D203), 8 for the Form-analysis reproduction (5 query and traceability, 2 logs, 1 constants)
-    expect(new Set(catalog.actions.map(a => a.id)).size).toBe(63);
+    expect(catalog.actions).toHaveLength(65); // 17 from D94, 13 analytical-four (D199), 25 for the other Kits (D203), 8 for the Form-analysis reproduction (5 query and traceability, 2 logs, 1 constants, 2 PDF)
+    expect(new Set(catalog.actions.map(a => a.id)).size).toBe(65);
     const added = catalog.actions.filter(a => cases.some(([id]) => id === a.id));
     expect(added).toHaveLength(13);
     for (const action of added) for (const parameter of action.parameters) {

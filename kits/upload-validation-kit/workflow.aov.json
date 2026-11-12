@@ -4,10 +4,17 @@
   "kitId": "upload-validation-kit",
   "kitVersion": "c4b2b7b-ui.1",
   "status": "draft",
-  "scope": "首份流程草稿：上傳檔案後，以回傳的 process_id 查詢狀態。依 config/registry/upload-validation-kit.json 與 routes_upload.py 描述；不涵蓋 PDF 轉檔、所有驗證分支或後續匯入。尚未完成執行驗證。",
+  "scope": "首份流程草稿：上傳檔案後，以回傳的 process_id 查詢狀態。依 config/registry/upload-validation-kit.json 與 routes_upload.py 描述；另描述 PDF 的保存、轉檔與由轉檔結果建立匯入工作：保存後才能轉檔，轉檔完成後才能建立匯入工作。不涵蓋所有驗證分支，以及建立匯入工作之後的匯入步驟。尚未完成執行驗證。",
   "nodes": [
     { "id": "upload", "name": "上傳檔案", "subfeatureId": "csv-excel-upload-validation", "capabilityIds": ["upload.file.create"] },
-    { "id": "status", "name": "查詢上傳狀態", "subfeatureId": "csv-excel-upload-validation", "capabilityIds": ["upload.status.get"] }
+    { "id": "status", "name": "查詢上傳狀態", "subfeatureId": "csv-excel-upload-validation", "capabilityIds": ["upload.status.get"] },
+    { "id": "save-pdf", "name": "保存 PDF 檔", "subfeatureId": "pdf-upload-option", "capabilityIds": ["upload.pdf.create"] },
+    { "id": "convert-pdf", "name": "轉檔並取回表格", "subfeatureId": "pdf-to-csv-binding", "capabilityIds": ["upload.pdf.convert", "upload.pdf.status", "upload.pdf.outputs"] },
+    { "id": "ingest-pdf", "name": "由轉檔結果建立匯入工作", "subfeatureId": "converted-result-ingest-upload-job", "capabilityIds": ["upload.pdf.ingest"] }
   ],
-  "edges": [{ "from": "upload", "to": "status" }]
+  "edges": [
+    { "from": "upload", "to": "status" },
+    { "from": "save-pdf", "to": "convert-pdf" },
+    { "from": "convert-pdf", "to": "ingest-pdf" }
+  ]
 }

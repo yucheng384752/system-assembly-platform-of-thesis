@@ -41,6 +41,9 @@ const derived: [string, string[], string[]][] = [
   ['browse-form-links', tables, tableGaps],
   ['create-import-from-upload', [...tables, 'import-pipeline-kit'], tableGaps],
   ['cancel-import-job', [...tables, 'import-pipeline-kit'], tableGaps],
+  // upload-validation-kit hands converted files to the import pipeline, so the pipeline comes along.
+  ['save-pdf', [...tables, 'import-pipeline-kit', 'upload-validation-kit'], [...tableGaps, 'upload-validation-kit']],
+  ['ingest-pdf-conversion', [...tables, 'import-pipeline-kit', 'upload-validation-kit'], [...tableGaps, 'upload-validation-kit']],
   ...own('logs-ops-kit', ['view-log-summary', 'manage-log-files']),
   ...own('platform-core-kit', ['view-constants']),
   ['receive-subscription-notice', ['mod-subscription-kit'], ['mod-subscription-kit']],

@@ -50,13 +50,13 @@
         { "id": "u9", "step": "U9", "name": "匯入通過驗證的資料", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
         { "id": "u10", "step": "U10", "name": "確認匯入完成或失敗", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
         { "id": "u11", "step": "U11", "name": "移除清單中的檔案", "actionId": null, "coverage": "browser", "basis": "清單 2.3" },
-        { "id": "u12", "step": "U12", "name": "保存 PDF 檔", "actionId": null, "coverage": "none", "basis": "清單 2.3" },
+        { "id": "u12", "step": "U12", "name": "保存 PDF 檔", "actionId": "save-pdf", "coverage": "action", "basis": "清單 2.3" },
         { "id": "u13", "step": "U13", "name": "啟動 PDF 轉檔", "actionId": "convert-pdf", "coverage": "action", "basis": "清單 2.3" },
         { "id": "u14", "step": "U14", "name": "等待轉檔結束", "actionId": "convert-pdf", "coverage": "action", "basis": "清單 2.3" },
         { "id": "u15", "step": "U15", "name": "取回轉出的表格", "actionId": "convert-pdf", "coverage": "action", "basis": "清單 2.3" },
         { "id": "u16", "step": "U16", "name": "檢視修正轉出的表格後送驗證", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
         { "id": "u17", "step": "U17", "name": "取消匯入工作", "actionId": "cancel-import-job", "coverage": "action", "basis": "清單 2.3" },
-        { "id": "u18", "step": "U18", "name": "由轉檔結果直接建立匯入工作", "actionId": null, "coverage": "none", "basis": "清單 2.3" }
+        { "id": "u18", "step": "U18", "name": "由轉檔結果直接建立匯入工作", "actionId": "ingest-pdf-conversion", "coverage": "action", "basis": "清單 2.3" }
       ],
       "edges": [
         { "from": "u1", "to": "u2", "basis": "選檔後判定種類" },

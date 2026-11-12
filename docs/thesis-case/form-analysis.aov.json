@@ -341,7 +341,7 @@
           "name": "保存 PDF 檔",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "save-pdf",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -407,7 +407,7 @@
           "name": "由轉檔結果直接建立匯入工作",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "ingest-pdf-conversion",
           "params": {},
           "formId": null,
           "childGraphId": null

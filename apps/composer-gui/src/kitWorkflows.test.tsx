@@ -62,7 +62,7 @@ test('catalog summary lists only kits without workflow files as missing', () => 
 
 test('kit-local template resolves its version, subfeatures and registered capabilities', () => {
   const parsed = parseKitWorkflow(workflowFiles[path], kit);
-  expect(parsed.edges).toEqual([{ from: 'upload', to: 'status' }]);
+  expect(parsed.edges).toEqual([{ from: 'upload', to: 'status' }, { from: 'save-pdf', to: 'convert-pdf' }, { from: 'convert-pdf', to: 'ingest-pdf' }]);
   expect(parsed.status).toBe('draft');
 });
 
