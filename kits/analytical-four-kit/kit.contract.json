@@ -121,6 +121,66 @@
         "capability": "analytical-four.uploads.discard",
         "method": "DELETE",
         "path": "/api/analytical-four/uploads/{upload_id}"
+      },
+      {
+        "capability": "analytical-four.records.analyze",
+        "method": "POST",
+        "path": "/api/v2/analytics/analyze"
+      },
+      {
+        "capability": "analytical-four.records.extraction",
+        "method": "POST",
+        "path": "/api/v2/analytics/extraction-analysis"
+      },
+      {
+        "capability": "analytical-four.records.complaint",
+        "method": "POST",
+        "path": "/api/v2/analytics/complaint-analysis"
+      },
+      {
+        "capability": "analytical-four.artifacts.list",
+        "method": "GET",
+        "path": "/api/v2/analytics/artifacts"
+      },
+      {
+        "capability": "analytical-four.artifacts.get",
+        "method": "GET",
+        "path": "/api/v2/analytics/artifacts/{artifact_key}"
+      },
+      {
+        "capability": "analytical-four.artifacts.items",
+        "method": "GET",
+        "path": "/api/v2/analytics/artifacts/{artifact_key}/list"
+      },
+      {
+        "capability": "analytical-four.artifacts.detail",
+        "method": "GET",
+        "path": "/api/v2/analytics/artifacts/{artifact_key}/detail/{item_id}"
+      },
+      {
+        "capability": "analytical-four.artifacts.resolve-input",
+        "method": "GET",
+        "path": "/api/v2/analytics/artifacts/{artifact_key}/resolve-input"
+      },
+      {
+        "capability": "analytical-four.artifacts.snapshot",
+        "method": "GET",
+        "path": "/api/v2/analytics/artifacts/{artifact_key}/snapshot"
+      },
+      {
+        "capability": "analytical-four.flatten.monthly",
+        "method": "GET",
+        "path": "/api/v2/analytics/flatten/monthly"
+      },
+      {
+        "capability": "analytical-four.flatten.products",
+        "method": "GET",
+        "path": "/api/v2/analytics/flatten"
+      },
+      {
+        "capability": "analytical-four.flatten.health",
+        "method": "GET",
+        "path": "/api/v2/analytics/health"
       }
     ]
   },
@@ -315,6 +375,91 @@
           "capability": "analytical-four.uploads.discard",
           "method": "DELETE",
           "path": "/api/analytical-four/uploads/{upload_id}"
+        }
+      ]
+    },
+    {
+      "key": "analytical_four.records_view",
+      "label": "查看已匯入紀錄的分析產出與攤平資料",
+      "access": "read",
+      "defaultRoles": [
+        "admin",
+        "manager",
+        "operator",
+        "audit"
+      ],
+      "routes": [
+        {
+          "capability": "analytical-four.artifacts.list",
+          "method": "GET",
+          "path": "/api/v2/analytics/artifacts"
+        },
+        {
+          "capability": "analytical-four.artifacts.get",
+          "method": "GET",
+          "path": "/api/v2/analytics/artifacts/{artifact_key}"
+        },
+        {
+          "capability": "analytical-four.artifacts.items",
+          "method": "GET",
+          "path": "/api/v2/analytics/artifacts/{artifact_key}/list"
+        },
+        {
+          "capability": "analytical-four.artifacts.detail",
+          "method": "GET",
+          "path": "/api/v2/analytics/artifacts/{artifact_key}/detail/{item_id}"
+        },
+        {
+          "capability": "analytical-four.artifacts.resolve-input",
+          "method": "GET",
+          "path": "/api/v2/analytics/artifacts/{artifact_key}/resolve-input"
+        },
+        {
+          "capability": "analytical-four.artifacts.snapshot",
+          "method": "GET",
+          "path": "/api/v2/analytics/artifacts/{artifact_key}/snapshot"
+        },
+        {
+          "capability": "analytical-four.flatten.monthly",
+          "method": "GET",
+          "path": "/api/v2/analytics/flatten/monthly"
+        },
+        {
+          "capability": "analytical-four.flatten.products",
+          "method": "GET",
+          "path": "/api/v2/analytics/flatten"
+        },
+        {
+          "capability": "analytical-four.flatten.health",
+          "method": "GET",
+          "path": "/api/v2/analytics/health"
+        }
+      ]
+    },
+    {
+      "key": "analytical_four.records_analyze",
+      "label": "分析已匯入的紀錄",
+      "access": "write",
+      "defaultRoles": [
+        "admin",
+        "manager",
+        "operator"
+      ],
+      "routes": [
+        {
+          "capability": "analytical-four.records.analyze",
+          "method": "POST",
+          "path": "/api/v2/analytics/analyze"
+        },
+        {
+          "capability": "analytical-four.records.extraction",
+          "method": "POST",
+          "path": "/api/v2/analytics/extraction-analysis"
+        },
+        {
+          "capability": "analytical-four.records.complaint",
+          "method": "POST",
+          "path": "/api/v2/analytics/complaint-analysis"
         }
       ]
     }

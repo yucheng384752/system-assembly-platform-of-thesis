@@ -108,10 +108,10 @@
       "name": "分析",
       "nodes": [
         { "id": "a1", "step": "A1", "name": "選擇日期範圍與站別或輸入產品編號", "actionId": null, "coverage": "browser", "basis": "清單 2.5" },
-        { "id": "a2", "step": "A2", "name": "執行分析", "actionId": null, "coverage": "none", "basis": "清單 2.5" },
+        { "id": "a2", "step": "A2", "name": "執行分析", "actionId": "analyze-imported-records", "coverage": "action", "basis": "清單 2.5" },
         { "id": "a3", "step": "A3", "name": "列出不良紀錄明細", "actionId": "search-records-by-conditions", "coverage": "action", "basis": "清單 2.5" },
-        { "id": "a4", "step": "A4", "name": "取得萃取分析分數", "actionId": null, "coverage": "none", "basis": "清單 2.5" },
-        { "id": "a5", "step": "A5", "name": "檢視分析產出", "actionId": null, "coverage": "none", "basis": "清單 2.5" },
+        { "id": "a4", "step": "A4", "name": "取得萃取分析分數", "actionId": "score-imported-records", "coverage": "action", "basis": "清單 2.5" },
+        { "id": "a5", "step": "A5", "name": "檢視分析產出", "actionId": "review-analysis-artifacts", "coverage": "action", "basis": "清單 2.5" },
         { "id": "a6", "step": "A6", "name": "從分析結果查產品追溯", "actionId": "trace-product", "coverage": "action", "basis": "清單 2.5" }
       ],
       "edges": [
@@ -148,7 +148,7 @@
       "id": "external",
       "name": "外部讀取",
       "nodes": [
-        { "id": "x1", "step": "X1", "name": "提供攤平的分析資料", "actionId": null, "coverage": "none", "basis": "清單 2.5a" },
+        { "id": "x1", "step": "X1", "name": "提供攤平的分析資料", "actionId": "export-flattened-records", "coverage": "action", "basis": "清單 2.5a" },
         { "id": "x2", "step": "X2", "name": "提供攤平的檢測資料", "actionId": null, "coverage": "none", "basis": "清單 2.5a" },
         { "id": "x3", "step": "X3", "name": "提供材料與分條機台常數", "actionId": "view-constants", "coverage": "action", "basis": "清單 2.5a" }
       ],

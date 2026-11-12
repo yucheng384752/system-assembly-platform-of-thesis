@@ -16,7 +16,7 @@
 
 | 使用後 | 節點數 | 連線數 |
 | --- | --- | --- |
-| Kit | 22 | 23 |
+| Kit | 26 | 25 |
 
 ## 節點對應
 
@@ -88,12 +88,16 @@
 | submit-feedback | 提交確認結果 | 3 | 3 |
 | approve-feedback | 核可回饋 | 0 | 0 |
 | publish-library | 發布案例庫新版本，必要時回復舊版本 | 1 | 1 |
+| analyze-imported-records | 依日期與站別或產品編號分析已匯入的紀錄 | 0 | 0 |
+| score-imported-records | 取得已匯入紀錄的萃取分析分數 | 0 | 0 |
+| review-analysis-artifacts | 檢視分析產出與客訴產品分析 | 0 | 0 |
+| export-flattened-records | 提供攤平的分析資料給其他程式 | 0 | 0 |
 
 ## 沒有對應的節點
 
 | 分類 | 節點 |
 | --- | --- |
-| Kit 新增的環節 | get-templates、upload-files、accept-upload、check-ready、check-data、start-run、view-run、view-results、approve-feedback |
+| Kit 新增的環節 | get-templates、upload-files、accept-upload、check-ready、check-data、start-run、view-run、view-results、approve-feedback、analyze-imported-records、score-imported-records、review-analysis-artifacts、export-flattened-records |
 | 使用前沒有對應 | 無 |
 
 ## 順序差異

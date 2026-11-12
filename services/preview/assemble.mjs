@@ -22,7 +22,7 @@ export const prefixes = new Map([
   ['routes_query_v2', '/api/v2/query'], ['routes_analytics', ''],
   // Ported from the source system for the Form-analysis reproduction; routes_traceability declares its own /api/traceability prefix.
   ['routes_query_records', '/api/v2/query'], ['routes_traceability', ''], ['routes_log_files', '/api/logs'],
-  ['routes_constants', ''],
+  ['routes_constants', ''], ['routes_analytics_records', ''],
   ['routes_edit', '/api/edit'], ['routes_audit_events', ''],
   ['routes_logs', '/api/logs'], ['routes_generic_forms', '/api'],
   ['routes_mod_subscription', ''], ['routes_admin_permissions', ''],

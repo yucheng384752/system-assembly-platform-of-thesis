@@ -45,6 +45,9 @@ const derived: [string, string[], string[]][] = [
   ['save-pdf', [...tables, 'import-pipeline-kit', 'upload-validation-kit'], [...tableGaps, 'upload-validation-kit']],
   ['ingest-pdf-conversion', [...tables, 'import-pipeline-kit', 'upload-validation-kit'], [...tableGaps, 'upload-validation-kit']],
   ...own('logs-ops-kit', ['view-log-summary', 'manage-log-files']),
+  // Analysis of imported records reads the P1/P2/P3 record tables and resolves product ids through the product trace.
+  ...['analyze-imported-records', 'score-imported-records', 'review-analysis-artifacts', 'export-flattened-records']
+    .map((id): [string, string[], string[]] => [id, [...tables, 'analytical-four-kit', 'query-traceability-kit'], tableGaps]),
   ...own('platform-core-kit', ['view-constants']),
   ['receive-subscription-notice', ['mod-subscription-kit'], ['mod-subscription-kit']],
   // Ported from the source system for the Form-analysis reproduction: they read the P1/P2/P3 record tables.

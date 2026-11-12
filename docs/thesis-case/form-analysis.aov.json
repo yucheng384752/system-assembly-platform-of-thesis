@@ -767,7 +767,7 @@
           "name": "執行分析",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "analyze-imported-records",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -789,7 +789,7 @@
           "name": "取得萃取分析分數",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "score-imported-records",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -800,7 +800,7 @@
           "name": "檢視分析產出",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "review-analysis-artifacts",
           "params": {},
           "formId": null,
           "childGraphId": null
@@ -1111,7 +1111,7 @@
           "name": "提供攤平的分析資料",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "export-flattened-records",
           "params": {},
           "formId": null,
           "childGraphId": null

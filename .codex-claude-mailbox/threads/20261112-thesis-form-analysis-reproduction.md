@@ -318,6 +318,41 @@ WP-H 目前只做設計：兩條 entry-permission 修復分支是否合併 user 
 - 比對前要寫進排除清單的條目：「只有金鑰」各列被拒絕時來源回 401、產出系統回 403（理由：產出系統的這個身分是已登入的帳號）；L7 的機制；L3。
 - 動手前提：兩條 entry-permission 修復分支的合併方式確定。
 
+### 2026-11-12 WP-G 分析已匯入的紀錄（A2、A4、A5、X1）
+
+開發內容（都在 `analytical-four-kit`，依 Q6；只新增檔案，沒有改 `pipeline.py`、`settings.py`、`labels.ts` 與安全修復分支動到的兩個測試檔）：
+
+- `src/backend/app/api/routes_analytics_records.py`（搬自來源 `api/routes_analytics.py`）：12 條路由。刪除 `/realtime-analysis`（來源畫面不呼叫、不在凍結清單內）。
+- `src/backend/app/services/` 四個檔與 `src/backend/app/config/` 兩個檔（搬自來源同名檔）：引擎的匯入改指向本功能內的引擎；`_ensure_analytical_four_importable` 改為不做事；其餘不變。約六千行。
+- `SOURCE.md` 新增一節，逐檔列出來源與改動。
+- 登記：前綴表（路由檔自帶 `/api/v2/analytics` 前綴，登記為空前綴）；契約 12 條路由、兩個新入口；能力登錄 12 個能力；流程描述四個節點兩條連線，CHANGELOG 第 11 筆；四個新動作（動作目錄 65 變 69）。畫布的 A2、A4、A5、X1 改指到新動作。
+
+途中修正的兩個錯誤：
+
+- 一開始把前綴登記成 `/api/v2/analytics`，但路由檔本身已帶這個前綴，會變成重複；由新增的路由清單測試抓到。
+- 序列化工廠的匯入要寫完整模組路徑，組裝的匯入檢查不認套件的轉出；由 `check_tree.py` 抓到。
+
+因此更新的既有測試：
+
+- `apps/composer-gui/src/thesisAovCase.test.ts`：Analytical-Four 使用前後比較的案例寫死了本功能流程的節點與連線數（22、23 改 26、25）與「Kit 新增的環節」清單（多四個）；`docs/thesis-case/analytical-four-comparison.md` 隨之重新產生。`docs/thesis-aov-case.md` 內文仍寫 22 個節點，沒有改（那份文件是另一個案例的契約）。
+- `kits/analytical-four-kit/tests/test_kit_files.py`：路由、契約、登錄三者一致的檢查，改為同時讀新的路由檔。
+- `services/package/tests/analytical-four-frontend.test.mjs`：「前端呼叫的路由等於契約宣告的路由」只比本功能自己的 `/api/analytical-four/*`；新搬入的 12 條路由沒有畫面，明確排除並寫了註解。這是放寬，等 Q9 決定是否要補畫面。
+
+測試方式與結果：
+
+- 新增 `tests/test_imported_records_analysis.py` 19 項通過（以 `--noconftest` 執行，不連資料庫）：路由清單、四種分條時間格式落在同一天、無法判讀的時間回空值、日期範圍的邊界、分析產出只能是固定清單內的名稱、產出檔不存在時回找不到、設定檔不存在時失敗、引擎不需要外部資料夾、產品編號的樣式判斷。
+- 本功能其餘測試（含 `test_kit_files.py`）在開發機跑不起來：需要 PyTorch、sentence-transformers 等套件，暫存環境沒有裝。`test_kit_files.py` 的兩個斷言我另外用腳本重放過（36 條路由，三者一致；入口涵蓋全部能力）。完整的 Kit 測試要等發布閘門的映像。
+- 完整 vitest 76 檔 1006 通過、1 略過；typecheck 通過；預覽測試 14 項、系統包測試 75 項通過；CHANGELOG 檢查一致。組裝含本功能的系統樹通過匯入檢查。
+- 未驗證：沒有在真的資料庫上執行；沒有與引擎一起跑過一次分析（開發機沒有 scikit-learn 等套件）。
+
+新增的待決事項：
+
+Q14 `analytics-kit` 與 `analytical-four-kit` 的顯示名稱是否修改（user 提過命名可以分出差異，沒有指定改成什麼）。
+
+Q15 分析設定檔與分析產出檔在產出系統從哪裡來。來源讀外部資料夾 `september_v2` 的 `config/ut_config_v3.json` 與分析產出檔；搬入的程式照來源的做法由 `ANALYTICS_CONFIG_PATH`、`ANALYTICS_ARTIFACTS_DIR` 指定路徑，找不到就失敗。本功能另有自己的設定與上傳流程（分析設定檔可上傳並接受），兩套設定要不要接在一起、基準用的那份設定檔怎麼提供，需要 user 決定。在此之前不讀取、不複製來源的設定檔與分析產出。
+
+Q16 分析頁的畫面。搬入的 12 條路由在本功能沒有頁面；與 Q9（S2 是否以畫面為準）一起決定。
+
 ## 進度
 
 | 階段 | 狀態 | 驗證 |

@@ -1285,6 +1285,98 @@
           "reason": "使用表格的動作一律需要站點資料串聯"
         }
       ]
+    },
+    {
+      "id": "analyze-imported-records",
+      "name": "分析已匯入的紀錄",
+      "category": "分析",
+      "description": "依日期範圍與站別，或依產品編號，分析已匯入的分條與沖孔紀錄",
+      "requires": [
+        "analytical-four.records.analyze"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        },
+        {
+          "kitId": "query-traceability-kit",
+          "reason": "依產品編號解析輸入時使用產品追溯"
+        }
+      ]
+    },
+    {
+      "id": "score-imported-records",
+      "name": "取得萃取分析分數",
+      "category": "分析",
+      "description": "對已匯入的紀錄計算邊界次數與兩項統計分數",
+      "requires": [
+        "analytical-four.records.extraction"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        },
+        {
+          "kitId": "query-traceability-kit",
+          "reason": "依產品編號解析輸入時使用產品追溯"
+        }
+      ]
+    },
+    {
+      "id": "review-analysis-artifacts",
+      "name": "檢視分析產出",
+      "category": "分析",
+      "description": "列出與檢視分析產出、快照與明細，依產品編號解析輸入，並做客訴產品分析",
+      "requires": [
+        "analytical-four.records.complaint",
+        "analytical-four.artifacts.list",
+        "analytical-four.artifacts.get",
+        "analytical-four.artifacts.items",
+        "analytical-four.artifacts.detail",
+        "analytical-four.artifacts.resolve-input",
+        "analytical-four.artifacts.snapshot"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        },
+        {
+          "kitId": "query-traceability-kit",
+          "reason": "依產品編號解析輸入時使用產品追溯"
+        }
+      ]
+    },
+    {
+      "id": "export-flattened-records",
+      "name": "提供攤平的分析資料",
+      "category": "分析",
+      "description": "把三道製程的紀錄攤平成分析用格式，依月份或產品編號提供給其他程式讀取",
+      "requires": [
+        "analytical-four.flatten.monthly",
+        "analytical-four.flatten.products",
+        "analytical-four.flatten.health"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        },
+        {
+          "kitId": "query-traceability-kit",
+          "reason": "依產品編號解析輸入時使用產品追溯"
+        }
+      ]
     }
   ]
 }

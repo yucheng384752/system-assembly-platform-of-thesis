@@ -291,6 +291,150 @@
         "mService": "analytical-four-runs-create"
       },
       "verified": true
+    },
+    {
+      "id": "analytical-four.records.analyze",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/v2/analytics/analyze",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-records-analyze"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.records.extraction",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/v2/analytics/extraction-analysis",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-records-extraction"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.records.complaint",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/v2/analytics/complaint-analysis",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-records-complaint"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.artifacts.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/analytics/artifacts",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-artifacts-list"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.artifacts.get",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/analytics/artifacts/{artifact_key}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-artifacts-get"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.artifacts.items",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/analytics/artifacts/{artifact_key}/list",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-artifacts-items"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.artifacts.detail",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/analytics/artifacts/{artifact_key}/detail/{item_id}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-artifacts-detail"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.artifacts.resolve-input",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/analytics/artifacts/{artifact_key}/resolve-input",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-artifacts-resolve-input"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.artifacts.snapshot",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/analytics/artifacts/{artifact_key}/snapshot",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-artifacts-snapshot"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.flatten.monthly",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/analytics/flatten/monthly",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-flatten-monthly"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.flatten.products",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/analytics/flatten",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-flatten-products"
+      },
+      "verified": true
+    },
+    {
+      "id": "analytical-four.flatten.health",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/analytics/health",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "analytical-four-kit",
+        "mService": "analytical-four-flatten-health"
+      },
+      "verified": true
     }
   ],
   "consumes": [],
@@ -893,6 +1037,292 @@
         "llm"
       ],
       "failure": "409 尚有項目未就緒或另一次分析仍在執行"
+    },
+    {
+      "id": "analytical-four-records-analyze",
+      "name": "分析已匯入的紀錄",
+      "responsibility": "分析已匯入的紀錄",
+      "provides": [
+        "analytical-four.records.analyze"
+      ],
+      "inputs": [
+        {
+          "name": "request",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-records-analyze"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-records-extraction",
+      "name": "計算萃取分析分數",
+      "responsibility": "計算萃取分析分數",
+      "provides": [
+        "analytical-four.records.extraction"
+      ],
+      "inputs": [
+        {
+          "name": "request",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scores",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-records-extraction"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-records-complaint",
+      "name": "客訴產品分析",
+      "responsibility": "客訴產品分析",
+      "provides": [
+        "analytical-four.records.complaint"
+      ],
+      "inputs": [
+        {
+          "name": "request",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "analysis",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-records-complaint"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-artifacts-list",
+      "name": "列出分析產出",
+      "responsibility": "列出分析產出",
+      "provides": [
+        "analytical-four.artifacts.list"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "artifacts",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-artifacts-list"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-artifacts-get",
+      "name": "取得分析產出",
+      "responsibility": "取得分析產出",
+      "provides": [
+        "analytical-four.artifacts.get"
+      ],
+      "inputs": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "artifact",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-artifacts-get"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-artifacts-items",
+      "name": "列出分析產出的項目",
+      "responsibility": "列出分析產出的項目",
+      "provides": [
+        "analytical-four.artifacts.items"
+      ],
+      "inputs": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-artifacts-items"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-artifacts-detail",
+      "name": "取得分析產出的明細",
+      "responsibility": "取得分析產出的明細",
+      "provides": [
+        "analytical-four.artifacts.detail"
+      ],
+      "inputs": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        },
+        {
+          "name": "item_id",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "detail",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-artifacts-detail"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-artifacts-resolve-input",
+      "name": "依產品編號解析分析產出的輸入",
+      "responsibility": "依產品編號解析分析產出的輸入",
+      "provides": [
+        "analytical-four.artifacts.resolve-input"
+      ],
+      "inputs": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "resolved",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-artifacts-resolve-input"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-artifacts-snapshot",
+      "name": "取得分析產出的快照",
+      "responsibility": "取得分析產出的快照",
+      "provides": [
+        "analytical-four.artifacts.snapshot"
+      ],
+      "inputs": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "snapshot",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-artifacts-snapshot"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-flatten-monthly",
+      "name": "依月份提供攤平的紀錄",
+      "responsibility": "依月份提供攤平的紀錄",
+      "provides": [
+        "analytical-four.flatten.monthly"
+      ],
+      "inputs": [
+        {
+          "name": "year",
+          "type": "number"
+        },
+        {
+          "name": "month",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rows",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-flatten-monthly"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-flatten-products",
+      "name": "依產品編號提供攤平的紀錄",
+      "responsibility": "依產品編號提供攤平的紀錄",
+      "provides": [
+        "analytical-four.flatten.products"
+      ],
+      "inputs": [
+        {
+          "name": "product_ids",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rows",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-flatten-products"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
+    },
+    {
+      "id": "analytical-four-flatten-health",
+      "name": "攤平資料服務狀態",
+      "responsibility": "攤平資料服務狀態",
+      "provides": [
+        "analytical-four.flatten.health"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "analytical-four-flatten-health"
+      ],
+      "failure": "401 未登入；設定檔或分析產出不存在時回報錯誤"
     }
   ],
   "functions": [
@@ -1790,6 +2220,292 @@
       "source": {
         "path": "kits/analytical-four-kit/src/backend/app/analytical_four/pipeline.py",
         "symbol": "analyze_with_llm"
+      }
+    },
+    {
+      "id": "analytical-four-records-analyze",
+      "primitive": "analytical-four-records-analyze",
+      "input": [
+        {
+          "name": "request",
+          "type": "json"
+        }
+      ],
+      "output": [
+        {
+          "name": "result",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "analyze"
+      }
+    },
+    {
+      "id": "analytical-four-records-extraction",
+      "primitive": "analytical-four-records-extraction",
+      "input": [
+        {
+          "name": "request",
+          "type": "json"
+        }
+      ],
+      "output": [
+        {
+          "name": "scores",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "run_extraction_analysis"
+      }
+    },
+    {
+      "id": "analytical-four-records-complaint",
+      "primitive": "analytical-four-records-complaint",
+      "input": [
+        {
+          "name": "request",
+          "type": "json"
+        }
+      ],
+      "output": [
+        {
+          "name": "analysis",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "analyze_complaint_products"
+      }
+    },
+    {
+      "id": "analytical-four-artifacts-list",
+      "primitive": "analytical-four-artifacts-list",
+      "input": [],
+      "output": [
+        {
+          "name": "artifacts",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "list_artifacts"
+      }
+    },
+    {
+      "id": "analytical-four-artifacts-get",
+      "primitive": "analytical-four-artifacts-get",
+      "input": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "artifact",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "get_artifact"
+      }
+    },
+    {
+      "id": "analytical-four-artifacts-items",
+      "primitive": "analytical-four-artifacts-items",
+      "input": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "items",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "get_artifact_list"
+      }
+    },
+    {
+      "id": "analytical-four-artifacts-detail",
+      "primitive": "analytical-four-artifacts-detail",
+      "input": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        },
+        {
+          "name": "item_id",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "detail",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "get_artifact_detail"
+      }
+    },
+    {
+      "id": "analytical-four-artifacts-resolve-input",
+      "primitive": "analytical-four-artifacts-resolve-input",
+      "input": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "resolved",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "resolve_artifact_input"
+      }
+    },
+    {
+      "id": "analytical-four-artifacts-snapshot",
+      "primitive": "analytical-four-artifacts-snapshot",
+      "input": [
+        {
+          "name": "artifact_key",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "snapshot",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "get_artifact_unified_snapshot"
+      }
+    },
+    {
+      "id": "analytical-four-flatten-monthly",
+      "primitive": "analytical-four-flatten-monthly",
+      "input": [
+        {
+          "name": "year",
+          "type": "number"
+        },
+        {
+          "name": "month",
+          "type": "number"
+        }
+      ],
+      "output": [
+        {
+          "name": "rows",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "flatten_by_month"
+      }
+    },
+    {
+      "id": "analytical-four-flatten-products",
+      "primitive": "analytical-four-flatten-products",
+      "input": [
+        {
+          "name": "product_ids",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "rows",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "flatten_by_product_ids"
+      }
+    },
+    {
+      "id": "analytical-four-flatten-health",
+      "primitive": "analytical-four-flatten-health",
+      "input": [],
+      "output": [
+        {
+          "name": "status",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "401 未登入；設定檔或分析產出不存在時回報錯誤"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/analytical-four-kit/src/backend/app/api/routes_analytics_records.py",
+        "symbol": "health_check"
       }
     }
   ]
