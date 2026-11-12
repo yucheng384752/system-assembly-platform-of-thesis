@@ -1218,6 +1218,20 @@
       ],
       "parameters": [],
       "needs": []
+    },
+    {
+      "id": "view-constants",
+      "name": "查看材料與分條機清單",
+      "category": "平台與維運",
+      "description": "查看系統設定的材料代碼與分條機清單，供其他程式或畫面取用",
+      "requires": [
+        "constants.materials.list",
+        "constants.slitting-machines.list",
+        "constants.slitting-machines.get",
+        "constants.all.get"
+      ],
+      "parameters": [],
+      "needs": []
     }
   ]
 }

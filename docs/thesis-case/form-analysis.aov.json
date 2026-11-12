@@ -1133,7 +1133,7 @@
           "name": "提供材料與分條機台常數",
           "when": "",
           "owner": "",
-          "actionId": null,
+          "actionId": "view-constants",
           "params": {},
           "formId": null,
           "childGraphId": null

@@ -231,6 +231,28 @@ Kit 測試的環境：暫存資料夾裡自建的 Python 3.13，裝 `services/pr
 - 驗證：`logs-ops-kit` 測試 15 項通過（新增 13 項：一般使用者六條路由都被拒、管理者與管理員可讀、搜尋找得到指定的那一行、不是日誌檔的名稱回找不到、讀的是系統實際寫入的資料夾）。完整 vitest 76 檔 999 通過、1 略過；typecheck 通過；預覽測試 14 項、系統包測試 75 項通過；CHANGELOG 檢查一致。
 - 未驗證：沒有在部署後的系統上執行過（測試 VM 192.168.200.63 於 2026-11-12 連線逾時、ping 無回應，已回報）。
 
+### 2026-11-12 WP-F 之一：常數端點（X3）
+
+- `kits/platform-core-kit/src/backend/app/api/routes_constants.py`（原樣搬自來源 `api/constants.py`）：材料清單、分條機清單、單一分條機、全部常數四條路由。
+- `kits/platform-core-kit/src/backend/app/config/constants.py`：新增分條機顯示名稱的兩個函式。來源把材料、分條機、顯示名稱寫死在程式；本功能原本就由設定提供材料與分條機，顯示名稱比照辦理，新增設定 `SLITTING_MACHINE_DISPLAY_NAMES_CSV`。格式錯誤時啟動即失敗。
+- 登記：前綴表、Kit 契約（新增唯讀入口）、能力登錄、流程描述一個新節點與 CHANGELOG 第 2 筆、一個新動作（動作目錄 62 變 63）。畫布的 X3 改指到新動作。
+- 驗證：`platform-core-kit` 測試 23 項通過（新增 7 項）；完整 vitest 76 檔 1000 通過、1 略過；typecheck 通過；預覽測試 14 項、系統包測試 75 項通過；CHANGELOG 檢查一致。
+- 未驗證：沒有在部署後的系統上執行過。
+- 沒有動 `core/db_capabilities.py`（安全修復分支有改）。
+
+Q12 的設定清單（到目前為止，要與來源基準相同，產出系統需要這些設定值；怎麼給尚未決定）：
+
+| 設定 | 來源的值 | 用途 |
+|---|---|---|
+| `LEGACY_TABLE_CODES_CSV` | `P1,P2,P3` | 匯入寫進三道製程的紀錄表；初始化登錄表單種類 |
+| `PDF_WINDER_TABLE_CODES_CSV` | `P2` | 轉檔出的分條表格注入收卷機編號 |
+| `VALID_MATERIALS_CSV` | `H2,H5,H8`（來源程式中的常數） | 材料驗證、材料選項、常數端點 |
+| `VALID_SLITTING_MACHINES_CSV` | `1,2` | 分條機驗證、常數端點 |
+| `SLITTING_MACHINE_DISPLAY_NAMES_CSV` | `1=分條1,2=分條2` | 常數端點的顯示名稱 |
+| `PDF_SERVER_URL`、`PDF_SERVER_TIMEOUT_SECONDS` | 假轉檔服務的位址、`5` | PDF 轉檔 |
+
+前兩項是基線版子功能「P1/P2/P3 相容層」宣告會帶入的；其餘是場域資料。
+
 ## 進度
 
 | 階段 | 狀態 | 驗證 |

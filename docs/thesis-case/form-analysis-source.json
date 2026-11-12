@@ -150,7 +150,7 @@
       "nodes": [
         { "id": "x1", "step": "X1", "name": "提供攤平的分析資料", "actionId": null, "coverage": "none", "basis": "清單 2.5a" },
         { "id": "x2", "step": "X2", "name": "提供攤平的檢測資料", "actionId": null, "coverage": "none", "basis": "清單 2.5a" },
-        { "id": "x3", "step": "X3", "name": "提供材料與分條機台常數", "actionId": null, "coverage": "none", "basis": "清單 2.5a" }
+        { "id": "x3", "step": "X3", "name": "提供材料與分條機台常數", "actionId": "view-constants", "coverage": "action", "basis": "清單 2.5a" }
       ],
       "edges": []
     }

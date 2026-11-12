@@ -2,17 +2,65 @@
   "kit": "platform-core-kit",
   "provides": {
     "api": [
-      { "capability": "platform.health", "method": "GET", "path": "/healthz" },
-      { "capability": "kit.contracts.list", "method": "GET", "path": "/api/kit/contracts" },
-      { "capability": "kit.capability.call", "method": "POST", "path": "/api/kit/call/{capability}" },
-      { "capability": "admin.endpoint-permissions.get", "method": "GET", "path": "/api/admin/endpoint-permissions" },
-      { "capability": "admin.endpoint-permissions.put", "method": "PUT", "path": "/api/admin/endpoint-permissions" }
+      {
+        "capability": "platform.health",
+        "method": "GET",
+        "path": "/healthz"
+      },
+      {
+        "capability": "kit.contracts.list",
+        "method": "GET",
+        "path": "/api/kit/contracts"
+      },
+      {
+        "capability": "kit.capability.call",
+        "method": "POST",
+        "path": "/api/kit/call/{capability}"
+      },
+      {
+        "capability": "admin.endpoint-permissions.get",
+        "method": "GET",
+        "path": "/api/admin/endpoint-permissions"
+      },
+      {
+        "capability": "admin.endpoint-permissions.put",
+        "method": "PUT",
+        "path": "/api/admin/endpoint-permissions"
+      },
+      {
+        "capability": "constants.materials.list",
+        "method": "GET",
+        "path": "/api/constants/materials"
+      },
+      {
+        "capability": "constants.slitting-machines.list",
+        "method": "GET",
+        "path": "/api/constants/slitting-machines"
+      },
+      {
+        "capability": "constants.slitting-machines.get",
+        "method": "GET",
+        "path": "/api/constants/slitting-machines/{machine_number}"
+      },
+      {
+        "capability": "constants.all.get",
+        "method": "GET",
+        "path": "/api/constants/all"
+      }
     ],
     "db": [
-      { "capability": "db.tables.resolve" },
-      { "capability": "db.forms.list" },
-      { "capability": "db.records.search" },
-      { "capability": "db.tenants.read" }
+      {
+        "capability": "db.tables.resolve"
+      },
+      {
+        "capability": "db.forms.list"
+      },
+      {
+        "capability": "db.records.search"
+      },
+      {
+        "capability": "db.tenants.read"
+      }
     ]
   },
   "consumes": {
@@ -71,6 +119,39 @@
           "capability": "admin.endpoint-permissions.put",
           "method": "PUT",
           "path": "/api/admin/endpoint-permissions"
+        }
+      ]
+    },
+    {
+      "key": "platform.constants_read",
+      "label": "查看材料與分條機清單",
+      "access": "read",
+      "defaultRoles": [
+        "admin",
+        "manager",
+        "operator",
+        "audit"
+      ],
+      "routes": [
+        {
+          "capability": "constants.materials.list",
+          "method": "GET",
+          "path": "/api/constants/materials"
+        },
+        {
+          "capability": "constants.slitting-machines.list",
+          "method": "GET",
+          "path": "/api/constants/slitting-machines"
+        },
+        {
+          "capability": "constants.slitting-machines.get",
+          "method": "GET",
+          "path": "/api/constants/slitting-machines/{machine_number}"
+        },
+        {
+          "capability": "constants.all.get",
+          "method": "GET",
+          "path": "/api/constants/all"
         }
       ]
     }
