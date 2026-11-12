@@ -263,6 +263,16 @@ test('default secret scan rejects credential values', () => {
   }
 });
 
+test('the init step registers the forms of the P1/P2/P3 compatibility layer, otherwise every import of them is refused', async () => {
+  const kits = path.join(repository, 'kits');
+  const plan = await inventory(kits, minimal, systemExcluded);
+  const init = /** @type {string} */ ((await deploymentArtifacts(kits, plan.included, [...plan.sources.keys()])).get('backend/app/system_init.py'));
+  assert.match(init, /os\.environ\.get\("LEGACY_TABLE_CODES_CSV", ""\)/, 'the list comes from the same setting the import service reads');
+  assert.match(init, /registry\.insert\(\)\.values\(table_code=code, display_name=code\)/);
+  assert.match(init, /is None:\n\s+await connection\.execute\(registry\.insert\(\)/, 'a repeated init must not insert a form twice');
+  assert.ok(init.indexOf('create_all') < init.indexOf('registry.insert()'), 'the registry table exists before it is filled');
+});
+
 test('factory-core-kit: its migration runs in the init step only when the kit is selected, and its dependency pins merge', async () => {
   const kits = path.join(repository, 'kits');
   /** @param {string[]} selected */

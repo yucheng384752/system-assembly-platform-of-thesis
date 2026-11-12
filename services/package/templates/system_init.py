@@ -33,6 +33,13 @@ async def initialize():
             if existing is None:
                 await connection.execute(Tenant.__table__.insert().values(
                     id=tenant_id, name=system_id, code=system_id, is_active=True, is_default=True))
+            # Forms listed in LEGACY_TABLE_CODES_CSV (the P1/P2/P3 compatibility layer) import into their own record
+            # tables. Import jobs look the form up in table_registry, so without these rows every such import is refused.
+            from app.models.core.schema_registry import TableRegistry
+            registry = TableRegistry.__table__
+            for code in sorted({item.strip() for item in os.environ.get("LEGACY_TABLE_CODES_CSV", "").split(",") if item.strip()}):
+                if await connection.scalar(registry.select().with_only_columns(registry.c.id).where(registry.c.table_code == code)) is None:
+                    await connection.execute(registry.insert().values(table_code=code, display_name=code))
     finally:
         await database.close_db()
 @@FACTORY_INIT@@

@@ -1471,7 +1471,22 @@ class ImportService:
     async def _get_generic_station(
         self, table_code: str, tenant_id: uuid.UUID
     ) -> Any | None:
-        """Look up a Station by code for a given tenant."""
+        """Look up a Station by code for a given tenant.
+
+        Table codes listed in LEGACY_TABLE_CODES_CSV (the P1/P2/P3 compatibility layer) keep
+        their own record tables and fixed lot_no checks even when a station of the same code
+        exists, so they never take the schema-driven path.
+        """
+        from app.core.config import get_settings
+
+        legacy_codes = {
+            code.strip()
+            for code in get_settings().legacy_table_codes_csv.split(",")
+            if code.strip()
+        }
+        if table_code in legacy_codes:
+            return None
+
         from app.models.station import Station
 
         stmt = select(Station).where(

@@ -136,3 +136,43 @@ def test_the_lot_number_is_taken_from_the_first_known_lot_column_that_has_a_valu
     assert s._extract_lot_no_from_row_dict({"lot_no": "", "qty": "1"}) is None
     assert s._extract_lot_no_from_row_dict({}) is None
     assert s._extract_lot_no_from_row_dict(None) is None
+
+
+# ---- P1/P2/P3 compatibility layer -----------------------------------------------------------------------------
+
+class _OneStationDb:
+    """Answers every query with the same station and counts how often it was asked."""
+
+    def __init__(self, station):
+        self.station, self.queries = station, 0
+
+    async def execute(self, _statement):
+        self.queries += 1
+        return SimpleNamespace(scalar_one_or_none=lambda: self.station)
+
+
+def _station_lookup(monkeypatch, legacy_codes: str, table_code: str):
+    monkeypatch.setattr("app.core.config.get_settings", lambda: SimpleNamespace(legacy_table_codes_csv=legacy_codes))
+    db = _OneStationDb(station=object())
+    found = asyncio.run(ImportService(db)._get_generic_station(table_code, "tenant"))
+    return found, db
+
+
+def test_a_legacy_form_keeps_its_own_record_table_even_when_a_station_of_the_same_code_exists(monkeypatch):
+    # The source system defines stations P1/P2/P3 and still imports into the P1/P2/P3 record tables. If the station were
+    # honoured here, the whole import would be diverted to the generic record table and lot queries would find nothing.
+    found, db = _station_lookup(monkeypatch, " P1, P2 ,P3", "P2")
+    assert found is None
+    assert db.queries == 0
+
+
+def test_a_form_that_is_not_listed_as_legacy_still_follows_its_station(monkeypatch):
+    found, db = _station_lookup(monkeypatch, "P1,P2,P3", "inspection")
+    assert found is db.station
+    assert db.queries == 1
+
+
+def test_without_the_compatibility_setting_every_form_follows_its_station(monkeypatch):
+    # Default product behaviour must not change: an empty setting lists no legacy forms.
+    found, db = _station_lookup(monkeypatch, "", "P1")
+    assert found is db.station
