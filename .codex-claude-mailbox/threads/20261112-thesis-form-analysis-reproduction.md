@@ -365,3 +365,24 @@ Q16 分析頁的畫面。搬入的 12 條路由在本功能沒有頁面；與 Q9
 | 量測報告 | 未開始 | — |
 | 資料模型現況盤點（2026-11-13，唯讀） | 完成，見 `docs/data-model-inventory.md`；設計待 user 確認，未實作 | 只讀程式，未執行；命中行數為近似值 |
 | 設定項盤點（Q12 的依據，2026-11-15，唯讀） | 完成，見 `docs/generated-system-settings-inventory.md` | 只讀程式，未執行 |
+
+### 2026-11-16 分析 Kit 完整測試（VM，user 同意後執行）
+
+環境：測試 VM，自建映像 `a4kit-test-5e`（以 VM 既有的 `python:3.12.8-slim-bookworm` 為底，安裝預覽的 requirements、本 Kit 的 `requirements.txt` 與 `requirements-test.txt`；Python 3.12.8、torch 2.14.1+cpu、sentence-transformers 5.2.0、chromadb 1.4.1、scikit-learn 1.7.2），映像 2.57GB。測試容器不連網路（`--network none`，另設離線變數），程式碼唯讀掛入，提交 `181878c`。測試使用內建的雜湊向量，沒有下載嵌入模型。
+
+結果（三次執行）：
+
+| 執行 | 指令 | 結果 |
+|---|---|---|
+| 1 | Kit 文件記載的獨立指令（後端用 Kit 自己的 `src/backend`） | 收集階段失敗，0 項執行：`test_imported_records_analysis.py` 匯入 `app.api.deps` 失敗 |
+| 2 | 同上，`A4_BACKEND` 指向組裝好的系統樹 | 177 通過、1 失敗、0 略過 |
+| 3 | 獨立指令，排除 `test_imported_records_analysis.py` | 158 通過、1 失敗、0 略過 |
+
+發現：
+
+1. **WP-G 造成的缺陷（我的）**：新增的 `test_imported_records_analysis.py` 需要其他 Kit 的模組（`app.api.deps`、三道製程的模型），放在 Kit 的測試資料夾後，Kit 文件記載的獨立測試指令整個跑不起來。先前在開發機以 `--noconftest` 加系統樹路徑執行，沒有發現。尚未修正；搬入的取數層依新資料模型要改接新表，修法與那項一起定。
+2. **既有的失敗（不是本分支造成）**：`test_measure_kit.py::MeasureTests::test_demo_cleanup_error_keeps_completed_measurement`，`AssertionError: 0 != 1`。該測試與 `tools/measure_kit.py` 自 `1bb352d` 後沒有改過；在開發機（Python 3.13）單獨執行同樣失敗。測試替換的 `rmtree` 只接受 `onerror` 參數，而 Python 3.12 與 3.13 的暫存資料夾清理是以 `onexc` 呼叫；呼叫方式已確認，是否就是失敗原因未驗證。
+3. `test_kit_files.py`（6 項）：隨整個資料夾執行，執行 2 與 3 都沒有略過或收集錯誤，失敗的只有上面那一項。精簡輸出不列檔名，所以沒有逐檔的紀錄可以附上。
+
+清理：映像與 `~/a4kit-test-5e` 已刪除；VM 回到執行前的狀態（六個映像、三個既有容器、根目錄可用 6.5G），沒有動不是我建的東西。建置期間可用空間最低 4.2G。
+| 分析 Kit 完整測試（VM） | 177 通過、1 失敗（既有）；獨立指令因 WP-G 新測試而收集失敗，未修 | 見「2026-11-16 分析 Kit 完整測試」 |
