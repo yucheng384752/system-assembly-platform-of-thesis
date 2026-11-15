@@ -4,6 +4,9 @@ The engine itself is covered by the run tests. What is checked here is the part 
 decides which records an analysis looks at and which files it may open: dates written in the formats the factory uses must
 land on the right day, a date range must not let records outside it in, and the name of an analysis output supplied by the
 caller must never select a file outside the fixed list. No database, no model and no real data are used.
+
+Only modules of this Kit are imported, so these tests also run with the Kit on its own. What needs other Kits is in
+test_imported_records_routes.py.
 """
 from __future__ import annotations
 
@@ -11,30 +14,8 @@ import json
 
 import pytest
 
-from app.api import routes_analytics_records as routes
 from app.services import analytics_data_fetcher as fetcher
 from app.services import analytics_external as external
-
-
-def test_only_the_routes_of_the_frozen_source_inventory_are_exposed():
-    # Every exposed route must be traceable to a canvas node (criterion S6). The source's realtime-analysis route is not
-    # called by its own screens and is not in the inventory, so it is not carried over.
-    exposed = sorted((sorted(route.methods)[0], route.path) for route in routes.router.routes)
-    base = "/api/v2/analytics"  # the router carries this prefix itself, as in the source system
-    assert exposed == [(method, base + path) for method, path in [
-        ("GET", "/artifacts"),
-        ("GET", "/artifacts/{artifact_key}"),
-        ("GET", "/artifacts/{artifact_key}/detail/{item_id}"),
-        ("GET", "/artifacts/{artifact_key}/list"),
-        ("GET", "/artifacts/{artifact_key}/resolve-input"),
-        ("GET", "/artifacts/{artifact_key}/snapshot"),
-        ("GET", "/flatten"),
-        ("GET", "/flatten/monthly"),
-        ("GET", "/health"),
-        ("POST", "/analyze"),
-        ("POST", "/complaint-analysis"),
-        ("POST", "/extraction-analysis"),
-    ]]
 
 
 @pytest.mark.parametrize("written, day", [
@@ -90,9 +71,3 @@ def test_the_analysis_settings_file_must_exist_before_anything_is_analysed(tmp_p
 def test_the_engine_is_the_copy_inside_this_kit_not_an_external_checkout(tmp_path):
     # In the source system a missing checkout stops the analysis. Here the engine ships with the Kit, so no folder is needed.
     assert external._ensure_analytical_four_importable(tmp_path / "does-not-exist") is None
-
-
-@pytest.mark.parametrize("product_id, accepted", [
-    ("9901011_01_3", True), ("20990103_P91_M-701_301", True), ("", False), ("   ", False), ("plainword", False)])
-def test_a_product_id_is_only_looked_up_when_it_looks_like_one(product_id, accepted):
-    assert routes._looks_like_supported_product_id(product_id) is accepted

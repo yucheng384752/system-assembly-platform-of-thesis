@@ -386,3 +386,13 @@ Q16 分析頁的畫面。搬入的 12 條路由在本功能沒有頁面；與 Q9
 3. `test_kit_files.py`（6 項）：隨整個資料夾執行，執行 2 與 3 都沒有略過或收集錯誤，失敗的只有上面那一項。精簡輸出不列檔名，所以沒有逐檔的紀錄可以附上。
 
 清理：映像與 `~/a4kit-test-5e` 已刪除；VM 回到執行前的狀態（六個映像、三個既有容器、根目錄可用 6.5G），沒有動不是我建的東西。建置期間可用空間最低 4.2G。
+
+### 2026-11-16 WP-G 測試檔拆分（止血，composer-refactor-81 指示）
+
+- 原因：`tests/test_imported_records_analysis.py` 匯入路由模組，路由模組需要其他 Kit 的 `app.api.deps` 與三道製程的模型，Kit 文件記載的獨立測試指令因此在收集階段失敗。
+- 做法：拆成兩個檔。`test_imported_records_analysis.py` 留下只用本 Kit 模組的 13 項；需要路由模組的 6 項（路由清單 1 項、產品編號樣式 5 項）移到 `test_imported_records_routes.py`，檔頭以 `pytest.importorskip("app.api.deps")` 判斷，沒有合併後端時整檔略過並印出原因。
+- 沒有照指示移到系統包層級的測試，理由：系統包層級的測試是固定三個檔（`services/package/selftest.mjs` 的 `SYSTEM_TESTS`，由 `selftest.test.mjs` 鎖定，雜湊寫入安裝包的測試證明），每個安裝包不論選了哪些 Kit 都會跑；放進去會讓沒選分析 Kit 的安裝包失敗或同樣要略過，還要改發布閘門。發布閘門本來就以合併後端跑各 Kit 的測試（`docs/kit-authoring.md` 第 6 節第 2 點），這 6 項在那裡會執行。此取捨待 composer-refactor-81 確認。
+- 驗證（開發機，Python 3.13，`--noconftest`，因為開發機沒有 PyTorch、requests 等套件，Kit 的 conftest 載不起來）：
+  - 匯入路徑只有本 Kit 的 `src/backend`：13 通過、1 略過（整檔，內含 6 項未執行）、0 失敗。
+  - 匯入路徑為組裝好的系統樹：19 通過、0 略過、0 失敗。
+- 未驗證：Kit 文件記載的完整獨立指令（含 conftest 與其餘測試）沒有重跑；VM 上的測試映像已刪除，重建需要再取得同意。

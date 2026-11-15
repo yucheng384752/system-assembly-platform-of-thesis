@@ -53,4 +53,4 @@ Kit 自己新增（不是複製）：`settings.py`、`runs.py`、`offline_vector
 
 相依：三道製程的紀錄與明細模型在 `station-data-link-kit`；產品追溯在 `query-traceability-kit`；場域、資料庫連線、操作日誌在 `platform-core-kit`。
 
-尚未驗證：這些檔案沒有在真的資料庫上執行過，也沒有與引擎一起跑過一次分析。本功能其餘測試需要 PyTorch 等大型套件，開發機的暫存環境沒有安裝，只跑了新增的 `tests/test_imported_records_analysis.py`。
+尚未驗證：這些檔案沒有在真的資料庫上執行過，也沒有與引擎一起跑過一次分析。測試分成兩個檔：`tests/test_imported_records_analysis.py` 只用本 Kit 的模組，Kit 單獨測試時也會執行；`tests/test_imported_records_routes.py` 需要其他 Kit 提供的資料庫工作階段與紀錄模型，只有在合併後的後端（發布閘門）才執行，Kit 單獨測試時整檔標為略過並說明原因。
