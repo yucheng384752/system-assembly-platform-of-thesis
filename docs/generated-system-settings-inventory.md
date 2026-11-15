@@ -28,8 +28,8 @@ Kit 的子功能可以宣告設定值（`kits/form-analysis.kit-manifest.json` 4
 | `PDF_SERVER_TIMEOUT_SECONDS` | `core/config.py` 94 | 1800 | 有預設，不設也能跑 | 否 | 可 |
 | `PDF_SERVER_MAX_CONCURRENT` | `core/config.py` 101 | 3 | 有預設 | 否 | 可 |
 | `PDF_SERVER_TABLE` | `core/config.py` 109 | 空 | 視轉檔服務是否要求；未確認來源基準用什麼值 | 否 | 可 |
-| `VALID_MATERIALS_CSV` | `platform-core-kit` `config/constants.py` | 見程式 | 常數查詢（X3）與驗證用的物料清單與來源不同 | 否 | 待 user 決定可否入 repo |
-| `VALID_SLITTING_MACHINES_CSV` | 同上 | 見程式 | 分條機清單與來源不同 | 否 | 待 user 決定可否入 repo |
+| `VALID_MATERIALS_CSV` | `platform-core-kit` `config/constants.py` | 空 | 常數查詢（X3）與驗證用的物料清單與來源不同 | 否 | 待 user 決定可否入 repo |
+| `VALID_SLITTING_MACHINES_CSV` | 同上 | 空 | 分條機清單與來源不同 | 否 | 待 user 決定可否入 repo |
 | `SLITTING_MACHINE_DISPLAY_NAMES_CSV` | 同上 | 空 | 分條機只顯示編號，沒有名稱 | 否 | 待 user 決定可否入 repo |
 | `ANALYTICS_CONFIG_PATH` | `analytical-four-kit` `services/analytics_external.py` 89 | 來源的外部資料夾路徑 | 三條分析路由（A2、A4、A5）回錯誤：找不到設定檔 | 否（路徑） | 路徑可；設定檔內容屬 Q15 |
 | `ANALYTICS_ARTIFACTS_DIR` | 同檔 123 | 來源的外部資料夾路徑 | 分析產出的六條路由回找不到 | 否（路徑） | 路徑可；產出檔內容屬 Q15 |
