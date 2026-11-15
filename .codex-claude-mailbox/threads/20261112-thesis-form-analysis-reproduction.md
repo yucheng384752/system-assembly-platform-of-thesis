@@ -396,3 +396,23 @@ Q16 分析頁的畫面。搬入的 12 條路由在本功能沒有頁面；與 Q9
   - 匯入路徑只有本 Kit 的 `src/backend`：13 通過、1 略過（整檔，內含 6 項未執行）、0 失敗。
   - 匯入路徑為組裝好的系統樹：19 通過、0 略過、0 失敗。
 - 未驗證：Kit 文件記載的完整獨立指令（含 conftest 與其餘測試）沒有重跑；VM 上的測試映像已刪除，重建需要再取得同意。
+
+### 2026-11-16 分析 Kit 測試第二次（VM，整合分支 27a76da 與本分支 b390dea）
+
+composer-refactor-81 要求，用來驗證整合分支上的 llm-scope 修復與依賴升級。映像 `a4kit-integ-5e`（基底 `python:3.12.8-slim-bookworm`，2.58GB，依 27a76da 的 requirements 建置），容器不連網路，程式唯讀掛入，逐項輸出（`-v`）。
+
+實際安裝版本：Python 3.12.8、torch 2.14.1+cpu、sentence-transformers 5.6.0、chromadb 1.5.9、scikit-learn 1.7.2、scipy 1.15.3、fastapi 0.136.3、starlette 1.10.0、requests 2.34.2、pandas 2.2.3、numpy 2.1.3、pytest 9.1.1。
+
+| 次 | 對象與指令 | 結果 |
+|---|---|---|
+| 1 | 27a76da，Kit 文件記載的獨立指令 | 165 通過、1 失敗、0 略過 |
+| 2 | 27a76da，`A4_BACKEND` 指向以整合工作樹組裝的系統樹 | 165 通過、1 失敗、0 略過 |
+| 3 | b390dea，獨立指令（映像的套件版本是 27a76da 的，不是本分支 requirements 的版本） | 171 通過、1 失敗、1 略過 |
+
+- 三次失敗的都是同一項：`test_measure_kit.py::MeasureTests::test_demo_cleanup_error_keeps_completed_measurement`，`AssertionError: 0 != 1`。27a76da 不含本分支的變更，所以這項失敗不是本分支造成。
+- 27a76da 上 `test_runs.py` 16 項、`test_settings.py` 30 項全部執行且通過（本分支是 15 項與 24 項，差異來自修復分支新增的測試）。
+- 第 3 次確認了測試檔拆分：獨立指令可以收集；`test_imported_records_analysis.py` 13 項通過；`test_imported_records_routes.py` 整檔略過（6 項未執行），原因有印出；`test_kit_files.py` 6 項通過。
+- 第 3 次我先只送了 Kit 資料夾，`test_kit_files.py` 有一項因找不到 `config/registry` 失敗；那是我送檔不完整，改送整個提交後重跑才是上表的結果。
+- 警告 25 則，未逐一檢視；看到的兩種是 scikit-learn 的欄名提示與 starlette 對 httpx 測試用戶端的棄用提示。
+- VM：建置期間根目錄可用空間最低 4.2G；映像與 `~/a4kit-integ-5e` 已刪除，結束時可用 6.4G。沒有動 `integ-e2e`、`s4-baseline` 與其他人的東西。逐項紀錄在本機暫存資料夾，未進 repo。
+
