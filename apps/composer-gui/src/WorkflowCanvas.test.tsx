@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
+import { useStoreApi, useReactFlow } from '@xyflow/react';
+import { act } from '@testing-library/react';
+import type { ViewFlowNode } from './CanvasViewElements';
+import { expandedView, layeredView, toLayoutPosition } from './canvasView';
 import { afterEach, expect, test } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { actionCatalog } from './workflow';
 import { WorkflowCanvas } from './WorkflowCanvas';
 import { emptyGraph, integrityErrors, listToGraph, type AovGraphDocument } from './workflowGraph';
-import { addCanvasNode, addChildGraph, addFactory, addLogic, connectCanvasNodes, deleteCanvasNode, patchCanvasNode } from './canvasEditing';
+import { addCanvasNode, addChildGraph, addFactory, addLogic, connectCanvasNodes, deleteCanvasNode, patchCanvasNode, setEdgeForm } from './canvasEditing';
 import { addTool, openToolGroups, startLogic } from './testNav';
 afterEach(cleanup);
 let current = emptyGraph;
@@ -19,6 +23,212 @@ const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('butto
 function fresh() { const view = render(<Editor />); startLogic(); return view; }
 const work = () => current.graphs[0].nodes.filter(n => n.kind === 'node');
 const edges = () => current.graphs[0].edges.map(e => `${e.from}>${e.to}`);
+
+let canvasStore: ReturnType<typeof useStoreApi<ViewFlowNode>>;
+let canvasFlow: ReturnType<typeof useReactFlow<ViewFlowNode>>;
+function CanvasProbe() { canvasStore = useStoreApi<ViewFlowNode>(); canvasFlow = useReactFlow<ViewFlowNode>(); return null; }
+function LayerEditor({ initial, resetKey = 0 }: { initial: AovGraphDocument; resetKey?: number }) {
+  const [doc, setDoc] = useState(initial); current = doc;
+  const [path, setPath] = useState(['graph-1']);
+  return <WorkflowCanvas value={doc} onChange={setDoc} path={path} onPathChange={setPath} resetKey={resetKey} toolbarExtra={<CanvasProbe />} />;
+}
+function layerDocument() {
+  let doc = addLogic(addFactory(emptyGraph, '測試工廠')!.value, 'factory-1', '')!.value;
+  doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-1', { name: '組裝' });
+  doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-2', { name: '出貨' });
+  doc = addChildGraph(doc, 'node-1');
+  doc = patchCanvasNode(addCanvasNode(doc, 'graph-2', null), 'node-3', { name: '鎖附' });
+  return connectCanvasNodes(doc, 'graph-1', 'node-1', 'node-2', true);
+}
+const switchView = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+
+test('expanded view renders frame titles and child nodes; renaming and predecessors belong to the child graph', () => {
+  const doc = layerDocument();
+  const { container } = render(<LayerEditor initial={doc} />);
+  expect((screen.getByRole('radio', { name: '單層' }) as HTMLInputElement).checked).toBe(true);
+  switchView('展開');
+  expect(container.querySelector('.canvas-view-frame strong')?.textContent).toBe('組裝');
+  expect([...container.querySelectorAll('.business-node')].map(n => n.textContent)).toContain('鎖附');
+  expect(screen.getByRole('region', { name: '組裝的子流程' })).toBeTruthy();
+  expect(current).toEqual(doc);
+  click('鎖附');
+  fireEvent.change(screen.getByLabelText('名稱'), { target: { value: '鎖附確認' } });
+  expect(current.graphs[0]).toEqual(doc.graphs[0]);
+  expect(current.graphs[1].nodes.find(n => n.id === 'node-3')?.name).toBe('鎖附確認');
+  expect(screen.queryByRole('checkbox', { name: '出貨' })).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: '開始' }));
+  expect(current.graphs[1].edges).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3' }]);
+  switchView('單層');
+  expect(container.querySelector('.canvas-view-frame')).toBeNull();
+  expect(current.layout).toEqual(doc.layout);
+});
+
+test('expanded cross-graph connection is rejected without changing the document; same-graph connection succeeds', () => {
+  const doc = layerDocument(); render(<LayerEditor initial={doc} />); switchView('展開');
+  act(() => canvasStore.getState().onConnect?.({ source: 'node-2', target: 'node-3', sourceHandle: null, targetHandle: null }));
+  expect(screen.getByRole('alert').textContent).toBe('連線只能在同一個流程內。');
+  expect(current).toEqual(doc);
+  act(() => canvasStore.getState().onConnect?.({ source: 'graph-2-start', target: 'node-3', sourceHandle: null, targetHandle: null }));
+  expect(current.graphs[0]).toEqual(doc.graphs[0]);
+  expect(current.graphs[1].edges).toHaveLength(1);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('expanded deletion only removes the selected child node and its own layout', () => {
+  const doc = layerDocument(); render(<LayerEditor initial={doc} />); switchView('展開');
+  click('鎖附'); click('刪除節點'); click('確認刪除');
+  expect(current.graphs[0]).toEqual(doc.graphs[0]);
+  expect(current.layout['graph-1']).toEqual(doc.layout['graph-1']);
+  expect(current.graphs[1].nodes.map(n => n.id)).toEqual(['graph-2-start', 'graph-2-end']);
+  expect(current.layout['graph-2']['node-3']).toBeUndefined();
+});
+
+test('layered notice, bands and non-editable correspondence lines reset on graph change and import', () => {
+  const doc = layerDocument(); const view = render(<LayerEditor initial={doc} />); switchView('疊層');
+  expect(screen.getByText('系統邏輯疊層：公司需要，待開發。僅供檢視與編輯流程，不影響計畫與工單。').getAttribute('role')).toBe('status');
+  expect(view.container.querySelectorAll('.canvas-view-band')).toHaveLength(2);
+  const link = canvasStore.getState().edges.find(e => e.id.startsWith('view-link:'))!;
+  expect(link).toMatchObject({ selectable: false, reconnectable: false, type: 'straight' });
+  expect(link.markerEnd).toBeUndefined();
+  click('組裝'); click('進入子流程');
+  expect((screen.getByRole('radio', { name: '單層' }) as HTMLInputElement).checked).toBe(true);
+  expect(screen.queryByText(/系統邏輯疊層：/)).toBeNull();
+  switchView('展開'); view.rerender(<LayerEditor initial={doc} resetKey={1} />);
+  expect((screen.getByRole('radio', { name: '單層' }) as HTMLInputElement).checked).toBe(true);
+  expect(current).toEqual(doc);
+});
+
+test.each(['展開', '疊層'])('%s moves child positions back into child layout and ignores decoration changes', mode => {
+  const doc = layerDocument(); render(<LayerEditor initial={doc} />); switchView(mode);
+  const projected = (mode === '展開' ? expandedView : layeredView)(doc, 'graph-1').nodes.find(n => n.id === 'node-3')!;
+  const position = { x: projected.position.x + 45, y: projected.position.y + 20 };
+  act(() => canvasStore.getState().onNodesChange?.([{ type: 'position', id: 'node-3', position }]));
+  expect(current.layout['graph-2']['node-3']).toEqual(toLayoutPosition(projected, position));
+  expect(current.layout['graph-1']).toEqual(doc.layout['graph-1']);
+  const before = current;
+  act(() => canvasStore.getState().onNodesChange?.([{ type: 'position', id: 'view-frame:graph-2', position }, { type: 'select', id: 'view-frame:graph-2', selected: true }]));
+  expect(current).toBe(before);
+  expect(screen.queryByRole('region', { name: '節點細項' })).toBeNull();
+});
+
+test('toolbox adds to selected child; frame drop overrides selection and converts display coordinates', () => {
+  const doc = layerDocument(); const { container } = render(<LayerEditor initial={doc} />); switchView('展開');
+  click('鎖附'); addTool('業務節點');
+  expect(current.graphs[1].nodes).toHaveLength(4);
+  expect(current.graphs[0]).toEqual(doc.graphs[0]);
+  click('出貨');
+  const frame = expandedView(current, 'graph-1').frames[0];
+  const position = { x: frame.position.x + 20, y: frame.position.y + 20 };
+  const point = canvasFlow.flowToScreenPosition(position);
+  const drop = new MouseEvent('drop', { bubbles: true, clientX: point.x, clientY: point.y });
+  Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'business' } });
+  fireEvent(container.querySelector('.workflow-canvas')!, drop);
+  const added = current.graphs[1].nodes.at(-1)!;
+  expect(current.graphs[1].nodes).toHaveLength(5);
+  expect(current.layout['graph-2'][added.id]).toEqual(toLayoutPosition(frame, position));
+  expect(current.graphs[0]).toEqual(doc.graphs[0]);
+});
+
+test('continuous expanded dragging holds the starting offset and frame until release', async () => {
+  const doc = layerDocument(); render(<LayerEditor initial={doc} />); switchView('展開');
+  const original = expandedView(doc, 'graph-1').nodes.find(n => n.id === 'graph-2-start')!;
+  const item = canvasStore.getState().nodes.find(n => n.id === original.id)!;
+  const frame = canvasStore.getState().nodes.find(n => n.type === 'frame')!;
+  act(() => canvasStore.getState().onNodeDragStart?.(new MouseEvent('mousedown'), item, [item]));
+  for (const delta of [-50, -100]) {
+    const position = { x: original.position.x + delta, y: original.position.y - 20 };
+    act(() => canvasStore.getState().onNodesChange?.([{ type: 'position', id: item.id, position, dragging: true }]));
+    expect(current.layout['graph-2'][item.id]).toEqual(toLayoutPosition(original, position));
+    expect(canvasStore.getState().nodes.find(n => n.id === item.id)?.position).toEqual(position);
+    expect(canvasStore.getState().nodes.find(n => n.type === 'frame')?.position).toEqual(frame.position);
+  }
+  act(() => canvasStore.getState().onNodeDragStop?.(new MouseEvent('mouseup'), item, [item]));
+  await waitFor(() => expect(canvasStore.getState().nodes.find(n => n.id === item.id)?.position).toEqual(expandedView(current, 'graph-1').nodes.find(n => n.id === item.id)?.position));
+  expect(current.layout['graph-1']).toEqual(doc.layout['graph-1']);
+});
+
+test('creating a grandchild from expanded child selection uses its owner path and depth', () => {
+  render(<LayerEditor initial={layerDocument()} />); switchView('展開'); click('鎖附'); click('建立子流程');
+  expect(current.graphs[1].nodes.find(n => n.id === 'node-3')?.childGraphId).toBe('graph-3');
+  expect(within(screen.getByRole('navigation', { name: '流程層級' })).getAllByRole('button').map(b => b.textContent)).toEqual(['工廠', '生產邏輯 1', '組裝的子流程', '鎖附的子流程']);
+  expect((screen.getByRole('radio', { name: '單層' }) as HTMLInputElement).checked).toBe(true);
+  addTool('業務節點');
+  expect((screen.getByRole('button', { name: '建立子流程' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test('broken child references are reported as status in expanded view without modifying the document', () => {
+  const doc = layerDocument(); doc.graphs[0].nodes.find(n => n.id === 'node-1')!.childGraphId = 'missing';
+  render(<LayerEditor initial={doc} />); switchView('展開');
+  expect(screen.getByText('「組裝」的子流程不存在，已略過。').closest('[role=status]')).toBeTruthy();
+  expect(current).toEqual(doc);
+});
+
+test('expanded toolbox uses the selected graph node limit and falls back to the current graph without selection', () => {
+  let doc = layerDocument();
+  while (doc.graphs[0].nodes.length < 100) doc = addCanvasNode(doc, 'graph-1', null);
+  const { container } = render(<LayerEditor initial={doc} />); switchView('展開'); openToolGroups();
+  const add = screen.getByRole('button', { name: '加入到畫布：業務節點' }) as HTMLButtonElement;
+  expect(add.disabled).toBe(true);
+  click('鎖附'); expect(add.disabled).toBe(false); fireEvent.click(add);
+  expect(current.graphs[0].nodes).toHaveLength(100);
+  expect(current.graphs[1].nodes).toHaveLength(4);
+  fireEvent.click(container.querySelector('.react-flow__pane')!);
+  expect(add.disabled).toBe(true);
+});
+
+test('dropping inside a full child refuses the add even when the selected root has room', () => {
+  let doc = layerDocument();
+  while (doc.graphs[1].nodes.length < 100) doc = addCanvasNode(doc, 'graph-2', null);
+  const { container } = render(<LayerEditor initial={doc} />); switchView('展開'); click('出貨');
+  const frame = expandedView(doc, 'graph-1').frames[0];
+  const point = canvasFlow.flowToScreenPosition({ x: frame.position.x + 20, y: frame.position.y + 20 });
+  const drop = new MouseEvent('drop', { bubbles: true, clientX: point.x, clientY: point.y });
+  Object.defineProperty(drop, 'dataTransfer', { value: { getData: () => 'business' } });
+  fireEvent(container.querySelector('.workflow-canvas')!, drop);
+  expect(screen.getByRole('alert').textContent).toBe('每個流程最多 100 個節點。');
+  expect(current).toEqual(doc);
+});
+
+test('parent context appears only inside a child and its predecessor and successor buttons return and select without changing the document', () => {
+  let doc = addLogic(addFactory(emptyGraph, 'A 廠')!.value, 'factory-1', '')!.value;
+  for (const name of ['收料', '檢驗', '出貨']) {
+    doc = addCanvasNode(doc, 'graph-1', null);
+    doc = patchCanvasNode(doc, doc.graphs[0].nodes.at(-1)!.id, { name });
+  }
+  doc = connectCanvasNodes(doc, 'graph-1', 'node-1', 'node-2', true);
+  doc = connectCanvasNodes(doc, 'graph-1', 'node-2', 'node-3', true);
+  doc = addChildGraph(doc, 'node-2');
+  const original = structuredClone(doc);
+  const { container } = render(<Editor initial={doc} />);
+  click(/^開啟：生產邏輯 1/);
+  expect(screen.queryByRole('navigation', { name: '上一層的前後節點' })).toBeNull();
+  for (const neighbour of ['收料', '出貨']) {
+    click('檢驗'); click('進入子流程');
+    const nav = screen.getByRole('navigation', { name: '上一層的前後節點' });
+    expect(nav.previousElementSibling?.classList.contains('canvas-toolbar')).toBe(true);
+    expect(nav.nextElementSibling?.classList.contains('columns')).toBe(true);
+    expect(within(nav).getAllByRole('button').map(b => b.textContent)).toEqual(['收料', '出貨']);
+    expect(within(nav).getByText('前置')).toBeTruthy();
+    expect(within(nav).getByText('後續')).toBeTruthy();
+    expect(nav.querySelector('[aria-current=true]')?.textContent).toBe('目前所在：檢驗');
+    expect(within(nav).queryByRole('button', { name: /檢驗/ })).toBeNull();
+    fireEvent.click(within(nav).getByRole('button', { name: neighbour }));
+    expect(screen.queryByRole('navigation', { name: '上一層的前後節點' })).toBeNull();
+    expect((screen.getByLabelText('名稱') as HTMLInputElement).value).toBe(neighbour);
+    expect(container.querySelector('.step-list [aria-current=true]')?.textContent).toBe(neighbour);
+  }
+  expect(current).toEqual(original);
+});
+
+test('parent context uses empty-neighbour and unnamed-node labels', () => {
+  fresh(); addTool('業務節點');
+  fireEvent.change(screen.getByLabelText('名稱'), { target: { value: '' } });
+  click('建立子流程');
+  const nav = screen.getByRole('navigation', { name: '上一層的前後節點' });
+  expect(within(nav).getAllByText('（無）')).toHaveLength(2);
+  expect(nav.querySelector('[aria-current=true]')?.textContent).toBe('目前所在：（未命名節點）');
+  expect(within(nav).queryAllByRole('button')).toHaveLength(0);
+});
 
 test('A-C10: confirming a relation in one node updates both endpoints', () => {
   const doc = listToGraph({ format: 'composer-aov-list', version: 3, steps: ['收料', '檢驗'].map((name, i) => ({ id: `step-${i}`, name, when: '', owner: '作業員', actions: [], formIds: [`form-${i}`] })),
@@ -231,4 +441,136 @@ test('field settings are a table with a column per field and a row per setting, 
   click('確認刪除表單內容');
   expect(current.forms[0].fields).toHaveLength(1);
   expect(within(within(screen.getByRole('table')).getAllByRole('row')[0]).getAllByRole('textbox')).toHaveLength(1);
+});
+
+// D208 (docs/canvas-layer-views.md section 4): a dataflow line says which form's data passes between two nodes of a sub-flow.
+// It is not a statement about order, so the controls for order and the controls for data are kept apart.
+const subLines = () => current.graphs[1].edges;
+function LayerEditorAt({ initial, at }: { initial: AovGraphDocument; at: string[] }) {
+  const [doc, setDoc] = useState(initial); current = doc;
+  const [path, setPath] = useState(at);
+  return <WorkflowCanvas value={doc} onChange={setDoc} path={path} onPathChange={setPath} toolbarExtra={<CanvasProbe />} />;
+}
+// layerDocument plus forms: 組裝 owns 組裝單, 鎖附 (in the sub-flow) owns 鎖附單.
+function formDocument(): AovGraphDocument {
+  const field = { id: 'f', name: '批號', type: 'text' as const, required: true, isKey: true };
+  const doc = patchCanvasNode(patchCanvasNode(layerDocument(), 'node-1', { formId: 'form-1' }), 'node-3', { formId: 'form-2' });
+  return { ...doc, forms: [{ id: 'form-1', name: '組裝單', fields: [field] }, { id: 'form-2', name: '鎖附單', fields: [field] }] };
+}
+
+test('the predecessor list manages sequence lines only: a dataflow line neither ticks it nor is removed by it', () => {
+  const doc = connectCanvasNodes(layerDocument(), 'graph-2', 'graph-2-start', 'node-3', true, 'dataflow');
+  render(<LayerEditorAt initial={doc} at={['graph-1', 'graph-2']} />);
+  click('鎖附');
+  const follows = screen.getByRole('checkbox', { name: '開始' }) as HTMLInputElement;
+  expect(follows.checked).toBe(false);
+  fireEvent.click(follows);
+  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null }, { id: 'edge-3', from: 'graph-2-start', to: 'node-3' }]);
+  fireEvent.click(screen.getByRole('checkbox', { name: '開始' }));
+  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null }]);
+});
+
+test('the data-source list exists only in a sub-flow, creates dataflow lines and chooses their form, including "not chosen yet"', () => {
+  render(<LayerEditorAt initial={formDocument()} at={['graph-1']} />);
+  click('組裝');
+  expect(screen.queryByRole('group', { name: '資料來自哪些節點' })).toBeNull();
+  click('進入子流程'); click('鎖附');
+  const group = screen.getByRole('group', { name: '資料來自哪些節點' });
+  expect(within(group).getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false]);
+  expect(within(group).queryByRole('combobox')).toBeNull();
+  fireEvent.click(within(group).getByRole('checkbox', { name: '資料來自：開始' }));
+  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null }]);
+  // The sequence list is untouched by the data line.
+  expect((screen.getByRole('checkbox', { name: '開始' }) as HTMLInputElement).checked).toBe(false);
+  const select = screen.getByLabelText('「開始」傳遞的表單') as HTMLSelectElement;
+  expect([...select.options].map(o => o.textContent)).toEqual(['尚未指定', '組裝單', '鎖附單']);
+  expect(select.value).toBe('');
+  fireEvent.change(select, { target: { value: 'form-1' } });
+  expect(subLines()[0].formId).toBe('form-1');
+  fireEvent.change(screen.getByLabelText('「開始」傳遞的表單'), { target: { value: '' } });
+  expect(subLines()[0].formId).toBeNull();
+  // Unticking removes the data line only.
+  fireEvent.click(screen.getByRole('checkbox', { name: '開始' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '資料來自：開始' }));
+  expect(subLines()).toEqual([{ id: 'edge-3', from: 'graph-2-start', to: 'node-3' }]);
+  expect(integrityErrors(current)).toEqual([]);
+});
+
+test('the line-kind switch appears only where a sub-flow is on the canvas and decides what a drawn line is', () => {
+  render(<LayerEditorAt initial={layerDocument()} at={['graph-1']} />);
+  expect(screen.queryByRole('radiogroup', { name: '連線種類' })).toBeNull();
+  click('組裝'); click('進入子流程');
+  expect((screen.getByRole('radio', { name: '先後' }) as HTMLInputElement).checked).toBe(true);
+  act(() => canvasStore.getState().onConnect?.({ source: 'graph-2-start', target: 'node-3', sourceHandle: null, targetHandle: null }));
+  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3' }]);
+  fireEvent.click(screen.getByRole('radio', { name: '資料流' }));
+  act(() => canvasStore.getState().onConnect?.({ source: 'graph-2-start', target: 'node-3', sourceHandle: null, targetHandle: null }));
+  expect(subLines()[1]).toEqual({ id: 'edge-3', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null });
+  // It lies on the same two nodes as the sequence line, so it is the dashed line drawn beside it.
+  expect(canvasStore.getState().edges.find(e => e.id === 'edge-3')).toMatchObject({ className: 'canvas-dataflow-edge', type: 'dataflowBeside' });
+  expect(canvasStore.getState().edges.find(e => e.id === 'edge-2')?.className).toBeUndefined();
+});
+
+test('in the expanded view a data line drawn in the top layer is refused with the reason and the document is unchanged', () => {
+  const doc = layerDocument(); render(<LayerEditor initial={doc} />);
+  switchView('展開');
+  fireEvent.click(screen.getByRole('radio', { name: '資料流' }));
+  act(() => canvasStore.getState().onConnect?.({ source: 'graph-1-start', target: 'node-2', sourceHandle: null, targetHandle: null }));
+  expect(screen.getByRole('alert').textContent).toContain('資料流連線只能畫在子流程裡');
+  expect(current).toEqual(doc);
+  act(() => canvasStore.getState().onConnect?.({ source: 'graph-2-start', target: 'node-3', sourceHandle: null, targetHandle: null }));
+  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null }]);
+});
+
+// Transfer time is the minutes material needs along a sequence line; a data line moves nothing, so it gets no minutes field.
+test('transfer time is offered for incoming sequence lines only', () => {
+  let doc = connectCanvasNodes(layerDocument(), 'graph-2', 'graph-2-start', 'node-3', true, 'dataflow');
+  render(<LayerEditorAt initial={doc} at={['graph-1', 'graph-2']} />);
+  click('鎖附');
+  expect(screen.queryByRole('group', { name: /移轉時間/ })).toBeNull();
+  cleanup();
+  doc = connectCanvasNodes(doc, 'graph-2', 'graph-2-start', 'node-3', true);
+  render(<LayerEditorAt initial={doc} at={['graph-1', 'graph-2']} />);
+  click('鎖附');
+  expect(within(screen.getByRole('group', { name: /移轉時間/ })).getAllByRole('spinbutton')).toHaveLength(1);
+});
+
+test('deleting a form sets the data lines that passed it back to "not chosen yet" and keeps the lines', () => {
+  let doc = connectCanvasNodes(formDocument(), 'graph-2', 'graph-2-start', 'node-3', true, 'dataflow');
+  doc = connectCanvasNodes(doc, 'graph-2', 'node-3', 'graph-2-end', true, 'dataflow');
+  doc = setEdgeForm(setEdgeForm(doc, 'edge-2', 'form-2'), 'edge-3', 'form-1');
+  render(<LayerEditorAt initial={doc} at={['graph-1', 'graph-2']} />);
+  click('鎖附'); click('刪除此表單'); click('確認刪除表單內容');
+  expect(current.forms.map(f => f.id)).toEqual(['form-1']);
+  expect(subLines().map(e => [e.id, e.formId])).toEqual([['edge-2', null], ['edge-3', 'form-1']]);
+  expect(integrityErrors(current)).toEqual([]);
+});
+
+test.each(['展開', '疊層'])('%s shows the form gap count beside the frame title and an item-by-item list that opens outside the canvas', mode => {
+  let doc = formDocument();
+  // Upper layer: 組裝 follows nothing with a form and owns 組裝單, so the expected output is 組裝單 and nothing is expected as input.
+  doc = connectCanvasNodes(doc, 'graph-2', 'graph-2-start', 'node-3', true, 'dataflow');
+  doc = connectCanvasNodes(doc, 'graph-2', 'node-3', 'graph-2-end', true, 'dataflow');
+  doc = setEdgeForm(doc, 'edge-2', 'form-2');
+  const { container } = render(<LayerEditor initial={doc} />); switchView(mode);
+  expect(container.querySelector('.canvas-view-gap')?.textContent).toBe('缺口 2 項，尚未指定表單 1 條');
+  const list = screen.getByRole('region', { name: '表單輸入與輸出缺口' });
+  const details = list.querySelector('details')!;
+  expect(details.open).toBe(false);
+  expect(details.querySelector('summary')!.textContent).toBe('「組裝」的表單輸入與輸出缺口：缺口 2 項，尚未指定表單 1 條');
+  expect([...details.querySelectorAll('li')].map(li => li.textContent)).toEqual([
+    '輸入多出「鎖附單」：子流程的「開始」傳出這張表單，上一層的前置節點沒有。',
+    '輸出缺少「組裝單」：上一層節點的這張表單沒有傳到子流程的「結束」。',
+    '尚未指定表單 1 條：這些資料流連線還沒有選擇傳遞的表單。',
+  ]);
+  expect(list.textContent).toContain('不代表已完成計畫的輸入輸出檢查');
+  // A gap is a hint: the document still passes the integrity check and stays editable.
+  expect(integrityErrors(current)).toEqual([]);
+});
+
+test('without sub-flow frames or without gaps no gap list is shown', () => {
+  const doc = layerDocument(); render(<LayerEditor initial={doc} />);
+  expect(screen.queryByRole('region', { name: '表單輸入與輸出缺口' })).toBeNull();
+  switchView('展開');
+  expect(screen.queryByRole('region', { name: '表單輸入與輸出缺口' })).toBeNull();
 });
