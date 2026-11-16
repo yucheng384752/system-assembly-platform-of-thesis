@@ -113,3 +113,32 @@ In a disposable copy, one change at a time, restore after each:
   middleware test must fail. Do not modify platform-core for production.
 
 No mutation or security rejection path is claimed to have passed.
+
+## Attempt throttling and switchable lockout (2026-11-16)
+
+Statements above about lockout describe the product defaults and still hold when nothing is set. The settings below
+are read once at startup by `configure_entry_permission` (`app/entry_permission/attempts.py`); an unreadable value
+stops startup and names the variable. An empty value counts as not set.
+
+- `ENTRY_PERMISSION_LOGIN_THROTTLE` (`on`/`off`, default `off`), with `..._WINDOW_SECONDS` (1 to 86400),
+  `..._MAX_FAILURES` (1 to 1000), `..._BY_ADDRESS` and `..._UNKNOWN_ACCOUNTS` (`on`/`off`); the last four are
+  required when the throttle is on.
+- `ENTRY_PERMISSION_PASSWORD_THROTTLE` (`on`/`off`, default `off`), with `..._WINDOW_SECONDS` and `..._MAX_FAILURES`.
+- `ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS` (`400` or `401`, default `400`).
+- `ENTRY_PERMISSION_ACCOUNT_LOCKOUT` (`on`/`off`, default `on`).
+
+Failures are rows of the new table `ep_failed_attempts` (import `app.models.ep_failed_attempt` before table setup,
+like the other four models). The count is a sliding window; the limit is asked before the password is compared and
+answers 429; a successful login or password change deletes the key's rows. The login key is tenant, user name as
+typed and, when chosen, `request.client.host`; the password key is tenant and user id. Nothing here reads a forwarded
+address header.
+
+`test_logic.py` covers the settings and the key (standard library only). `test_attempt_throttle.py` runs the real
+login and change-password handlers against an in-memory stand-in for the store; the SQL of the real store is only
+exercised by `tests/e2e` on PostgreSQL. Mutation checks run by Claude on 2026-11-16, one change at a time on a
+throwaway copy, each caught by at least one test: counting unknown accounts unconditionally; honouring or counting
+the lockout while it is off; always answering 400; keeping failures after a successful login or change; always
+putting the address in the key; not recording a login failure; asking the limit after the password; counting a
+same-as-current change; giving login and password the same key kind; accepting 0, a limit above the maximum, any
+switch text, status 403 or non-ASCII digits; defaulting the lockout to off or the address choice to off; joining
+the key parts with a separator instead of encoding them.

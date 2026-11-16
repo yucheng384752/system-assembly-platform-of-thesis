@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "backend"))
 
 from app.entry_permission import policy
+from app.entry_permission.attempts import AttemptSettings, Throttle, attempt_key, load_attempt_settings, lock_id
 from app.entry_permission.create_admin import read_input
 from app.entry_permission.directory import Directory
 from app.entry_permission.lockout import failed_attempt, is_locked
@@ -198,6 +199,75 @@ class LockoutTests(unittest.TestCase):
         self.assertFalse(is_locked(until, until))
         self.assertEqual(failed_attempt(count, until, now + timedelta(minutes=1)), (5, until))
         self.assertEqual(failed_attempt(count, until, until), (1, None))
+
+
+class AttemptSettingsTests(unittest.TestCase):
+    """A site that sets nothing must keep the protection it had; a site that asks for a limit must get exactly that
+    limit or a refusal to start, never a silently different one."""
+    CASE = {"ENTRY_PERMISSION_LOGIN_THROTTLE": "on", "ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS": "60",
+            "ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES": "5", "ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS": "on",
+            "ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS": "on", "ENTRY_PERMISSION_PASSWORD_THROTTLE": "on",
+            "ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS": "60",
+            "ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES": "10",
+            "ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS": "401", "ENTRY_PERMISSION_ACCOUNT_LOCKOUT": "off"}
+
+    def test_nothing_set_keeps_the_behaviour_before_the_settings_existed(self):
+        unchanged = AttemptSettings(login=None, login_by_address=False, login_counts_unknown_accounts=False,
+                                    password=None, wrong_current_password_status=400, account_lockout=True)
+        self.assertEqual(load_attempt_settings({}), unchanged)
+        # The deployment passes every name, empty when the site gave no value.
+        self.assertEqual(load_attempt_settings({name: "" for name in self.CASE}), unchanged)
+
+    def test_every_setting_is_read_as_given(self):
+        self.assertEqual(load_attempt_settings(self.CASE), AttemptSettings(
+            login=Throttle(timedelta(seconds=60), 5), login_by_address=True, login_counts_unknown_accounts=True,
+            password=Throttle(timedelta(seconds=60), 10), wrong_current_password_status=401, account_lockout=False))
+
+    def test_a_throttle_switched_on_without_its_limits_stops_startup(self):
+        for name in ("ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS", "ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES",
+                     "ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS", "ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS",
+                     "ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS",
+                     "ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES"):
+            with self.subTest(missing=name), self.assertRaisesRegex(ValueError, name + " "):
+                load_attempt_settings({key: value for key, value in self.CASE.items() if key != name})
+
+    def test_a_value_that_cannot_be_read_stops_startup_and_names_the_setting(self):
+        for name, value in (("ENTRY_PERMISSION_LOGIN_THROTTLE", "yes"), ("ENTRY_PERMISSION_LOGIN_THROTTLE", "ON"),
+                            ("ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS", "0"),
+                            ("ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS", "86401"),
+                            ("ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES", "1001"),
+                            ("ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES", "-5"),
+                            ("ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES", "5.0"),
+                            ("ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES", " 5"),
+                            ("ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS", "\u0665"),
+                            ("ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS", "403"),
+                            ("ENTRY_PERMISSION_ACCOUNT_LOCKOUT", "false")):
+            with self.subTest(name=name, value=value), self.assertRaisesRegex(ValueError, name + " "):
+                load_attempt_settings({**self.CASE, name: value})
+
+    def test_the_boundaries_of_the_limits_are_accepted(self):
+        low = load_attempt_settings({**self.CASE, "ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS": "1",
+                                     "ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES": "1"})
+        self.assertEqual(low.login, Throttle(timedelta(seconds=1), 1))
+        high = load_attempt_settings({**self.CASE, "ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS": "86400",
+                                      "ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES": "1000"})
+        self.assertEqual(high.login, Throttle(timedelta(days=1), 1000))
+
+    def test_keys_separate_what_must_be_counted_separately(self):
+        base = attempt_key("login", "tenant-a", "mia", "10.0.0.1")
+        self.assertEqual(base, attempt_key("login", "tenant-a", "mia", "10.0.0.1"))
+        for other in (attempt_key("password", "tenant-a", "mia", "10.0.0.1"), attempt_key("login", "tenant-b", "mia", "10.0.0.1"),
+                      attempt_key("login", "tenant-a", "Mia", "10.0.0.1"), attempt_key("login", "tenant-a", "mia", "10.0.0.2"),
+                      attempt_key("login", "tenant-a", "mia")):
+            self.assertNotEqual(base, other)
+        # A user name is free text: it must not be able to imitate another name plus an address.
+        for separator in ('", "', "\x00", "|", ",", ":", "/", " ", "\n", "\t", ""):
+            with self.subTest(separator=separator):
+                self.assertNotEqual(attempt_key("login", "t", "mia" + separator + "10", "0.0.1"),
+                                    attempt_key("login", "t", "mia", "10" + separator + "0.0.1"))
+        self.assertRegex(base, r"^[0-9a-f]{64}$")
+        self.assertTrue(-2 ** 63 <= lock_id(base) < 2 ** 63)
+        self.assertEqual(lock_id("ff" * 32), -1)
 
 
 class ConfigurationTests(unittest.TestCase):

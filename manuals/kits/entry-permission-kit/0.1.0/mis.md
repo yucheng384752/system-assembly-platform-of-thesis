@@ -6,6 +6,7 @@ status: draft
 sources:
   - kits/entry-permission-kit/src/backend/app/entry_permission/middleware.py
   - kits/entry-permission-kit/src/backend/app/entry_permission/lockout.py
+  - kits/entry-permission-kit/src/backend/app/entry_permission/attempts.py
   - kits/entry-permission-kit/src/backend/app/entry_permission/passwords.py
   - kits/entry-permission-kit/src/backend/app/entry_permission/create_admin.py
 ---
@@ -21,6 +22,25 @@ sources:
 ## 可設定項目
 
 預設四個內建角色：admin、manager、operator、audit。各功能開放給哪些角色，由各功能的入口宣告決定，並在權限設定中調整。密碼規則為超過 8 個字元；連續輸錯 5 次鎖定 15 分鐘（依程式設定）。
+
+登入與變更密碼的失敗次數限制可由下列設定調整。全部不設定時，行為與沒有這些設定之前相同（不限流、帳號鎖定啟用）。設定值無法判讀時系統不啟動，並指出是哪一項。
+
+| 設定 | 可用的值 | 不設定時 | 作用 |
+|---|---|---|---|
+| ENTRY_PERMISSION_LOGIN_THROTTLE | on、off | off | 登入失敗次數限制。啟用後，同一個計數對象在時間內失敗達上限，下一次登入在核對密碼之前就回 429，密碼正確也一樣 |
+| ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS | 1 至 86400 | 啟用時必填 | 登入失敗計入的秒數；較早的失敗逐筆失效 |
+| ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES | 1 至 1000 | 啟用時必填 | 時間內允許的登入失敗次數 |
+| ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS | on、off | 啟用時必填 | on：不同來源位址分開計數；off：只依帳號名稱計數 |
+| ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS | on、off | 啟用時必填 | on：不存在的帳號名稱也計數 |
+| ENTRY_PERMISSION_PASSWORD_THROTTLE | on、off | off | 變更密碼時目前密碼輸錯的次數限制，達上限後回 429 |
+| ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS | 1 至 86400 | 啟用時必填 | 變更密碼失敗計入的秒數 |
+| ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES | 1 至 1000 | 啟用時必填 | 時間內允許的變更密碼失敗次數 |
+| ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS | 400、401 | 400 | 變更密碼時目前密碼輸錯的回應碼。新密碼與目前密碼相同一律回 400，且不計入失敗 |
+| ENTRY_PERMISSION_ACCOUNT_LOCKOUT | on、off | on | 連續輸錯 5 次鎖定 15 分鐘。關閉後不再鎖定，先前留下的鎖定也不再生效 |
+
+失敗紀錄存在資料庫（資料表 ep_failed_attempts，只存雜湊後的計數對象與時間，不存帳號名稱或位址），所以重新啟動後端不會清空計數，多個工作行程共用同一份計數。登入成功或變更密碼成功後，該對象的失敗紀錄清除。
+
+來源位址取自連線的對端位址。系統若放在反向代理之後，後端看到的是代理的位址，此時「不同來源位址分開計數」實際上等同只依帳號名稱計數；要分辨真正的來源位址，須先讓後端信任代理轉送的位址，這一項目前尚未提供。
 
 ## 操作步驟
 

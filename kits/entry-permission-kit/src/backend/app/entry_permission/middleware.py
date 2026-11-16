@@ -17,6 +17,7 @@ from app.core import database
 from app.models.ep_user import EpUser
 from app.models.ep_role_entry_point import EpRoleEntryPoint
 from app.models.ep_user_entry_point_override import EpUserEntryPointOverride
+from .attempts import load_attempt_settings
 from .directory import Directory
 from .policy import builtin_admin, tenant_header_allowed
 from .security import binding_matches, load_secret, token_claims
@@ -28,13 +29,15 @@ DIRECTORY_ROUTES = {("GET", "/api/entry-points"), ("GET", "/api/entry-points/me"
 
 
 def configure_entry_permission(app, *, directory_path, default_tenant_id, machine_auth):
-    """Fail startup on missing/short key, invalid tenant, directory or machine gate."""
+    """Fail startup on missing/short key, unreadable attempt settings, invalid tenant, directory or machine gate."""
     secret = load_secret()
+    attempts = load_attempt_settings()
     UUID(str(default_tenant_id))
     directory = Directory.load(directory_path)
     if not callable(machine_auth):
         raise ValueError("Original machine API-key middleware is required")
     app.state.ep_secret = secret
+    app.state.ep_attempts = attempts
     app.state.ep_tenant_id = str(default_tenant_id)
     app.state.ep_directory = directory
     app.state.ep_machine_auth = machine_auth

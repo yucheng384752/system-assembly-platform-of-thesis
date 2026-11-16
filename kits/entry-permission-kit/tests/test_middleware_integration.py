@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.core.endpoint_permission_middleware import endpoint_permission_middleware
+from app.entry_permission.attempts import AttemptSettings
 from app.entry_permission.directory import Directory
 from app.entry_permission.middleware import admin_actor, configure_entry_permission, entry_permission_middleware
 from app.entry_permission.security import issue_token
@@ -44,6 +45,7 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
                                      role=SimpleNamespace(name="operator", is_builtin=True, is_readonly=False))
         self.app = FastAPI()
         self.app.state.ep_secret = SECRET
+        self.app.state.ep_attempts = AttemptSettings()
         self.app.state.ep_tenant_id = TENANT
         self.app.state.ep_directory = Directory({"format": "composer-entry-points", "version": 1,
             "publicPaths": ["/healthz", "/api/auth/login"], "entryPoints": [
