@@ -21,8 +21,21 @@ BACKEND_UID = 10001  # the generated backend image runs as this user
 SECRET_FILES = {'postgres_password': 'POSTGRES_PASSWORD', 'database_url': 'DATABASE_URL', 'secret_key': 'SECRET_KEY',
                 'entry_permission_jwt_secret': 'ENTRY_PERMISSION_JWT_SECRET', 'mod_webhook_secret': 'MOD_WEBHOOK_SECRET',
                 'mod_api_key': 'MOD_API_KEY'}
+# Optional failed-attempt settings of entry-permission-kit, which every package contains. Anything not given keeps
+# the Kit's own default. The rules repeat app/entry_permission/attempts.py: the backend refuses to start on a set it
+# cannot read, so the same set is refused here, before anything is written.
+ATTEMPT_SWITCHES = tuple('ENTRY_PERMISSION_' + name for name in (
+    'LOGIN_THROTTLE', 'LOGIN_THROTTLE_BY_ADDRESS', 'LOGIN_THROTTLE_UNKNOWN_ACCOUNTS', 'PASSWORD_THROTTLE', 'ACCOUNT_LOCKOUT'))
+ATTEMPT_LIMITS = {'ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS': 86400, 'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES': 1000,
+                  'ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS': 86400, 'ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES': 1000}
+ATTEMPT_STATUS = 'ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS'
+ATTEMPT_ENV = ATTEMPT_SWITCHES + tuple(ATTEMPT_LIMITS) + (ATTEMPT_STATUS,)
+ATTEMPT_NEEDS = {'ENTRY_PERMISSION_LOGIN_THROTTLE': ('ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS', 'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES',
+                                                     'ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS', 'ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS'),
+                 'ENTRY_PERMISSION_PASSWORD_THROTTLE': ('ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS',
+                                                        'ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES')}
 PUBLIC_ENV = ('POSTGRES_USER', 'POSTGRES_DB', 'DEFAULT_TENANT_ID', 'SYSTEM_ID', 'PROXY_BIND', 'HTTP_PORT',
-              'LICENSE_BLOCK_WINDOW', 'LICENSE_TIMEZONE', 'MOD_API_BASE_URL')
+              'LICENSE_BLOCK_WINDOW', 'LICENSE_TIMEZONE', 'MOD_API_BASE_URL') + ATTEMPT_ENV
 WINDOW_PATTERN = r'(daily|[a-z]{3}(?:-[a-z]{3}|(?:,[a-z]{3})*)) ([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])'
 
 
@@ -112,7 +125,7 @@ def private_input(body, plan):
                 'ENTRY_PERMISSION_JWT_SECRET', 'DEFAULT_TENANT_ID'}
     if 'MOD_WEBHOOK_SECRET' in plan['secretRef']:
         required.add('MOD_WEBHOOK_SECRET')
-    optional = {'PROXY_BIND', 'HTTP_PORT', 'LICENSE_BLOCK_WINDOW', 'LICENSE_TIMEZONE'}
+    optional = {'PROXY_BIND', 'HTTP_PORT', 'LICENSE_BLOCK_WINDOW', 'LICENSE_TIMEZONE', *ATTEMPT_ENV}
     if 'MOD_WEBHOOK_SECRET' in required:
         optional.update(('MOD_API_BASE_URL', 'MOD_API_KEY'))
     if not required <= env.keys() or set(env) - required - optional:
@@ -166,6 +179,19 @@ def private_input(body, plan):
             ZoneInfo(zone)
         except Exception:
             raise Failure(10, '時區不合法（需為 IANA 名稱，例如 Asia/Taipei）') from None
+    for name in ATTEMPT_SWITCHES:
+        if env.get(name, 'on') not in ('on', 'off'):
+            raise Failure(10, name + ' 須為 on 或 off')
+    for name, maximum in ATTEMPT_LIMITS.items():
+        value = env.get(name, '1')
+        if not (value.isascii() and value.isdigit() and 1 <= int(value) <= maximum):
+            raise Failure(10, name + ' 須為 1 至 ' + str(maximum) + ' 的整數')
+    if env.get(ATTEMPT_STATUS, '400') not in ('400', '401'):
+        raise Failure(10, ATTEMPT_STATUS + ' 須為 400 或 401')
+    for switch, needed in ATTEMPT_NEEDS.items():
+        missing = [name for name in needed if name not in env]
+        if env.get(switch) == 'on' and missing:
+            raise Failure(10, switch + ' 啟用時須一併提供 ' + '、'.join(missing))
     if not isinstance(admin, dict) or set(admin) != {'username', 'password', 'display_name'}:
         raise Failure(10, '管理員輸入格式不符')
     if any(not isinstance(v, str) or not v for v in admin.values()):

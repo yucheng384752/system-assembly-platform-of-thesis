@@ -226,6 +226,13 @@ async function checkDeployment(out, selected) {
   assert.match(await read('backend/app/guard.py'), /def collect\(sys_root\)/);
   assert.match(await read('backend/app/license_hardware.py'), /def evaluate\(/);
   assert.match(await read('deployment/.env.example'), /LICENSE_BLOCK_WINDOW=/);
+  // The sign-in Kit's manifest is the list of its settings; each must be offered to the site and passed to the backend.
+  const attemptSettings = JSON.parse(await readFile(new URL('../../../kits/entry-permission-kit/manifest.json', import.meta.url), 'utf8')).runtimeEnv;
+  assert.equal(attemptSettings.length, 10);
+  for (const name of attemptSettings) {
+    assert.ok(compose.includes(`      ${name}: \${${name}:-}\n`), 'backend environment lacks ' + name);
+    assert.ok((await read('deployment/.env.example')).includes(`\n${name}=\n`), '.env.example lacks ' + name);
+  }
   assert.match(main, /if not os.environ.get\(name, ""\).strip\(\)/);
   assert.ok(main.indexOf('Required environment variable') < main.indexOf('from app.api.deps'));
   assert.ok(main.indexOf('app.middleware("http")(endpoint_permission_middleware)') < main.indexOf('app.middleware("http")(entry_permission_middleware)'));

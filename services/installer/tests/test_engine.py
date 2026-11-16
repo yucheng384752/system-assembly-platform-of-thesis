@@ -892,6 +892,50 @@ class EngineTests(unittest.TestCase):
         self.assertIn("LICENSE_BLOCK_WINDOW='mon,wed 10:00-11:30'", text)
         self.assertIn("LICENSE_TIMEZONE='Asia/Tokyo'", text)
 
+    ATTEMPT_CASE = {'ENTRY_PERMISSION_LOGIN_THROTTLE': 'on', 'ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS': '60',
+                    'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES': '5', 'ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS': 'on',
+                    'ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS': 'on', 'ENTRY_PERMISSION_PASSWORD_THROTTLE': 'on',
+                    'ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS': '60', 'ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES': '10',
+                    'ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS': '401', 'ENTRY_PERMISSION_ACCOUNT_LOCKOUT': 'off'}
+
+    def test_attempt_settings_the_backend_could_not_start_on_are_refused_before_anything_is_written(self):
+        # The backend stops at startup on an unreadable or incomplete set; finding that out after the install is too late.
+        for key, bad in (('ENTRY_PERMISSION_LOGIN_THROTTLE', 'yes'), ('ENTRY_PERMISSION_ACCOUNT_LOCKOUT', 'true'),
+                         ('ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS', '0'), ('ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS', '86401'),
+                         ('ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES', '1001'), ('ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES', '5.0'),
+                         ('ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS', ' 60'), ('ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS', '403')):
+            body = copy.deepcopy(self.body)
+            body['env'].update(self.ATTEMPT_CASE)
+            body['env'][key] = bad
+            with self.subTest(key=key, bad=bad):
+                self.assert_code(10, lambda: private_input(body, self.plan))
+        for missing in ('ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS', 'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES',
+                        'ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS', 'ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS',
+                        'ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS', 'ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES'):
+            body = copy.deepcopy(self.body)
+            body['env'].update({key: value for key, value in self.ATTEMPT_CASE.items() if key != missing})
+            with self.subTest(missing=missing):
+                self.assert_code(10, lambda: private_input(body, self.plan))
+        self.assertFalse((self.base / 'installed').exists())
+        # A switch that is off, or a single independent choice, needs nothing else.
+        body = copy.deepcopy(self.body)
+        body['env'].update(ENTRY_PERMISSION_LOGIN_THROTTLE='off', ENTRY_PERMISSION_ACCOUNT_LOCKOUT='off')
+        private_input(body, self.plan)
+
+    def test_attempt_settings_are_written_only_when_given_and_reach_the_backend(self):
+        compose = (self.root / 'deployment/docker-compose.yml').read_text()
+        for name in self.ATTEMPT_CASE:
+            self.assertIn('      ' + name + ': ${' + name + ':-}\n', compose)
+        self.body['env'].update(self.ATTEMPT_CASE)
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        text = (self.base / 'installed/.env').read_text()
+        for name, value in self.ATTEMPT_CASE.items():
+            self.assertIn(name + "='" + value + "'\n", text)
+
+    def test_without_attempt_settings_the_environment_file_names_none_of_them(self):
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        self.assertNotIn('ENTRY_PERMISSION_', (self.base / 'installed/.env').read_text())
+
     def test_unknown_deployment_or_upgrade_rejected(self):
         (self.base / 'installed').mkdir()
         self.assert_code(10, lambda: make_plan(self.verified, self.root, self.source, self.detection,

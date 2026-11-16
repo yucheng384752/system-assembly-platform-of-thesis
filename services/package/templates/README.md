@@ -25,6 +25,14 @@ and the same credentials/database as POSTGRES_USER/POSTGRES_DB (URL-encode the p
 supplies the initial tenant name/code (maximum 50 characters); DEFAULT_TENANT_ID must be a UUID.
 `.dockerignore` keeps `secrets/`, `license/` and `.env` out of the build context.
 
+Failed sign-in and password-change attempts can be limited with ten optional public settings, all starting
+with `ENTRY_PERMISSION_` (listed in `.env.example`). With none set the system behaves as before: no
+throttling, and five failed sign-ins lock the account for 15 minutes. A throttle switched `on` needs its
+window and limit (the sign-in throttle also its two `on`/`off` choices); the backend refuses to start on an
+incomplete or unreadable set and names the setting. Counting by source address uses the address of the
+connection the backend sees. Behind this deployment's proxy that is the proxy itself, so every client
+shares one count until the backend is made to trust the forwarded address.
+
 <!-- MOD_RUNTIME -->
 For subscription synchronization, `MOD_API_BASE_URL` is an optional public setting: an http(s) URL
 without credentials. Omit it to leave synchronization unavailable. `MOD_API_KEY` is an optional
