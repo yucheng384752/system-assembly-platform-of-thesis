@@ -40,9 +40,21 @@ Kit 的子功能可以宣告設定值（`kits/form-analysis.kit-manifest.json` 4
 
 另外，路徑類的三項（`ANALYTICS_CONFIG_PATH`、`ANALYTICS_ARTIFACTS_DIR`、`ANALYTICAL_FOUR_DATA_DIR`）光有環境變數不夠，還要有檔案放在容器看得到的位置；範本目前只掛了 `/system/data`、`/system/permissions`、`/system/license` 等固定位置。
 
-## 3. WP-H 設計中將新增的設定（尚未實作）
+## 3. WP-H 新增的設定（2026-11-16 已實作，D211）
 
-依 Q4、Q5 的決定，登入節流與鎖定要可設定，設計見 thread。七項都屬於 `entry-permission-kit`，名稱尚未定案：登入節流的時間窗、門檻、是否計入來源位址；改密碼節流的時間窗與門檻；空白帳號是否回 401 並計數；鎖定是否啟用。全部不是秘密值，產品預設維持現況，復現案例要設成與來源相同。
+依 Q4、Q5 的決定，登入限流與鎖定可設定。設計表的七項對應十個環境變數，都屬於 `entry-permission-kit`，全部不是秘密值，產品預設維持現況，復現案例要設成與來源相同。本節先前列的「空白帳號是否回 401 並計數」不在設計表內，已更正為下表。
+
+| 設計表的項目 | 環境變數 | 產品預設 | 本案例 |
+|---|---|---|---|
+| 登入限流：是否開啟 | `ENTRY_PERMISSION_LOGIN_THROTTLE` | off | on |
+| 登入限流：時間窗秒數、門檻 | `ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS`、`ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES` | 開啟時必填 | 60、5 |
+| 登入限流：計數鍵是否含來源位址 | `ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS` | 開啟時必填 | on |
+| 登入限流：不存在的帳號是否計數 | `ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS` | 開啟時必填 | on |
+| 改密碼限流：是否開啟、時間窗、門檻 | `ENTRY_PERMISSION_PASSWORD_THROTTLE`、`..._WINDOW_SECONDS`、`..._MAX_FAILURES` | off | on、60、10 |
+| 改密碼舊密碼錯誤的回應 | `ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS` | 400 | 401 |
+| 帳號鎖定：是否開啟 | `ENTRY_PERMISSION_ACCOUNT_LOCKOUT` | on | off |
+
+「值怎麼到後端」已做：選填的安裝輸入（`install.py` 的 `ATTEMPT_ENV`），有提供才寫入安裝目錄的 `.env`，部署範本以 `${名稱:-}` 傳給後端。「值從哪裡來」（第 6 節的第一個問題）仍未決定，精靈畫面沒有這些欄位。第 1 節「公開的安裝輸入八個」的數字是合併 D210 與本項之前的狀況。
 
 ## 4. 已有管道、不屬於 Q12 的設定
 

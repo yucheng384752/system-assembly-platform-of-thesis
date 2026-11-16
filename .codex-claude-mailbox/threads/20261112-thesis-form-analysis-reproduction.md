@@ -4,7 +4,7 @@
 owner：claude（session composer-refactor-dual-wt-5e，由 composer-refactor-81 依 user 指示派工）
 分支：`feature/thesis-form-analysis-reproduction`，工作目錄 `C:\Users\gslab\Desktop\composer-refactor-repro-wt`
 依據：`docs/handoff-product-and-thesis.md` 第 4 節（S1 至 S6、4.4、4.5）、`docs/thesis-source-inventory.md`（已凍結）、`docs/thesis-s4-baseline.md`、`docs/kit-authoring.md`
-決議編號：尚未取號。main 到 D205，`feature/dual-account-handoff` 用了 D206；需要時取 D207，取號前再比對各分支並通知 composer-refactor-81。
+決議編號：WP-H 取 D211（2026-11-16，取號時比對過本機所有分支，main 到 D210；尚未經 composer-refactor-81 確認）。D207 保留給本分支的站點設定 Kit，尚未使用。
 
 ## 目的
 
@@ -366,6 +366,8 @@ Q16 分析頁的畫面。搬入的 12 條路由在本功能沒有頁面；與 Q9
 | 資料模型現況盤點（2026-11-13，唯讀） | 完成，見 `docs/data-model-inventory.md`；設計待 user 確認，未實作 | 只讀程式，未執行；命中行數為近似值 |
 | 設定項盤點（Q12 的依據，2026-11-15，唯讀） | 完成，見 `docs/generated-system-settings-inventory.md` | 只讀程式，未執行 |
 | 分析 Kit 完整測試（VM） | 177 通過、1 失敗（既有）；獨立指令因 WP-G 新測試而收集失敗，未修 | 見「2026-11-16 分析 Kit 完整測試」 |
+| 併入 main（aaebdbc，2026-11-16） | 完成（a87038e） | 見「2026-11-16 併入 main」；完整 vitest 有一項時間餘裕不足的測試，三次兩敗一過 |
+| WP-H 登入鎖定與新角色（2026-11-16） | 完成（be81c6b、2cd3a2a、2a9cbf8、db35a0c），T6 為已知失敗 | 見「2026-11-16 WP-H 實作」；端對端 49/49 與 27/27，T 列 9/10 與來源相同 |
 
 ### 2026-11-16 分析 Kit 完整測試（VM，user 同意後執行）
 
@@ -416,3 +418,86 @@ composer-refactor-81 要求，用來驗證整合分支上的 llm-scope 修復與
 - 警告 25 則，未逐一檢視；看到的兩種是 scikit-learn 的欄名提示與 starlette 對 httpx 測試用戶端的棄用提示。
 - VM：建置期間根目錄可用空間最低 4.2G；映像與 `~/a4kit-integ-5e` 已刪除，結束時可用 6.4G。沒有動 `integ-e2e`、`s4-baseline` 與其他人的東西。逐項紀錄在本機暫存資料夾，未進 repo。
 
+
+### 2026-11-16 併入 main（協調者 composer-refactor-81 派工，本次由 composer-refactor-dual-wt 的工作階段執行）
+
+- 把 `main`（aaebdbc）併入本分支，合併提交 a87038e。衝突只有 `.codex-claude-mailbox/index.md` 一處（兩邊各加一列，都保留）；其餘 89 個檔自動合併，預期會衝突的 entry-permission、`routes_generic_forms.py`、`db_capabilities.py`、analytical-four 的檔案都沒有衝突。
+- 第 6 版：程式輸出經由 main 的匯出函式已是第 6 版，產生案例檔的程式不必改；`docs/thesis-case/form-analysis.aov.json` 以 `THESIS_CASE_UPDATE=1` 重新產生，差異只有版號一行。第 5 版無損載入由 main 的測試涵蓋。沒有動任何畫布元件。
+- 驗證（開發機，除另註明）：
+  - `npm.cmd run typecheck` 通過。
+  - 完整 vitest：78 檔，1089 通過、1 略過。但 `ExampleLibrary.test.tsx` 的「standalone loads an example into the real canvas…」在完整套件下不穩定：合併當下三次完整執行，兩次因 5 秒逾時失敗、一次通過；之後 WP-H 期間的完整執行都通過。量測：該項在 main 同提交（`layers-wt`，aaebdbc）的完整套件下要 4402 毫秒，合併後 4588 毫秒；單獨執行分別是 1133 與 1317 毫秒。原因是 main 的測試本身只剩約一成餘裕，本分支把第一個範例（分析 Kit 的流程）由 22 個節點擴充為 26 個後更接近上限。沒有調整該測試的逾時，待 composer-refactor-81 決定。
+  - 系統包 node 測試 77 項、預覽 14 項、案例庫 38 項與 10 項、thesis-s4 14 項、雙帳號 11 項通過；CHANGELOG 檢查一致。
+  - Kit 測試（以全部 13 個 Kit 組裝的後端為匯入路徑，Python 3.13，套件版本同本分支的 requirements）：analytics 29、audit-edit 24、entry-permission 46、factory-core 31、generic-forms 5、import-pipeline 32、logs-ops 15、mod-subscription 27、platform-core 26、query-traceability 24、station-data-link 39、upload-validation 47，全部通過。
+  - 分析 Kit（VM，映像 `a4kit-merge-b1`，Python 3.12.8、torch 2.14.1+cpu、sentence-transformers 5.2.0、chromadb 1.4.1、fastapi 0.115.0；容器不連網路，程式唯讀掛入）：獨立指令 178 通過、1 失敗、1 略過；指向組裝後的後端 184 通過、1 失敗、0 略過。失敗的都是既有的 `test_measure_kit.py::MeasureTests::test_demo_cleanup_error_keeps_completed_measurement`。映像與資料夾已刪除，可用空間回到 6395M，建置期間最低 4111M。
+- 工作目錄沒有用 EnterWorktree 切入：工具以主資料夾擁有者不同（dubious ownership）為由拒絕，沒有為此修改全域 git 設定，直接以絕對路徑在本工作目錄作業。
+
+### 2026-11-16 WP-H 實作（D211）
+
+目的：讓產出系統能照來源的方式限制連續失敗的登入與改密碼（凍結清單 T1 至 T10），並備妥比對前的排除清單。依本檔「WP-H 設計」一節；與設計不同或設計沒寫到的地方都列在「我的判斷」與「待決定」。
+
+開發內容：
+
+- `entry-permission-kit`（be81c6b）：`app/entry_permission/attempts.py`（十個設定的讀取與計數鍵，無第三方匯入）、`attempt_store.py`（資料庫存取）、`models/ep_failed_attempt.py`（新表 `ep_failed_attempts`：種類、雜湊後的計數鍵、失敗時間）；`routes_ep_auth.py` 的登入與改密碼接上限流與鎖定開關；`configure_entry_permission` 啟動時載入設定。`manifest.json` 的 `runtimeEnv` 列出十個名稱；MIS 手冊補上設定表。沒有新增對外路由，流程描述與 CHANGELOG 不變。
+- 設定的傳遞（2cd3a2a）：`services/installer/engine/install.py` 的白名單與驗證、`services/package/templates/` 的 `docker-compose.yml`、`env.example`、`README.md`；兩份安裝文件補說明。
+- 端對端（2a9cbf8）：`tests/e2e/run_attempts.py` 與 `run.sh` 的第二、三段。
+- 排除清單（db35a0c）：`docs/thesis-case/form-analysis-exclusions.json` 十六筆，與 `tools/thesis-s4` 的一項測試。
+
+設定的名稱與預設見 `docs/generated-system-settings-inventory.md` 第 3 節。行為：
+
+- 限流在核對密碼之前檢查，用完後回 429（`Too many failed attempts`），密碼正確也一樣；失敗滿時間窗即不再計入，逐筆過期；登入或改密碼成功即清空該鍵。
+- 登入的計數鍵是租戶、輸入的帳號名稱、（選擇時）來源位址；改密碼的鍵是租戶與使用者識別碼，不含位址。鍵以清單編碼後雜湊，帳號名稱無法偽裝成另一組名稱加位址。
+- 同一個鍵的嘗試以資料庫的交易層級諮詢鎖排隊，同時送出的多次猜測不會一起通過上限。
+- 新密碼與目前密碼相同回 400，不計入失敗（T9）；欄位驗證的 422 在進入處理前就回應，不計入（T10）。
+- 鎖定關閉後不再鎖定，先前留下的鎖定也不再生效。
+
+測試方式與結果：
+
+- Kit 測試 66 項通過（原 46 項；設定與計數鍵 6 項，登入與改密碼的行為 14 項，後者以記憶體內的假儲存取代資料庫）。變異檢查：路由 11 處、設定模組 8 處，全部被至少一個測試抓到；過程中補強了兩個原本抓不到變異的測試（登入與改密碼用同一種鍵、計數鍵改用分隔字元串接）。清單見 `tests/README.md`。
+- 安裝引擎測試：VM 的 Linux 容器 98 項執行、0 失敗、19 略過（需要 Node、OpenSSL 或 cryptography 的授權測試）；開發機 98 項中 2 項失敗，是沒有這次改動時同樣失敗的 Windows 項目（檔案權限位元、處理器架構）。新增 3 項；安裝引擎的 6 處變異全部被抓到。
+- 系統包測試 77 項通過（部署檢查改為以 Kit 的 `manifest.json` 名稱清單為準，要求部署範本與 `.env.example` 都有）；完整 vitest 78 檔 1089 通過、1 略過；預覽 14 項；thesis-s4 15 項（原 14）。
+- 端對端（VM，Python 3.12.8 與 PostgreSQL 16.6 容器，兩輪；以下是第二輪）：既有 49/49；設定不完整時拒絕啟動並指出缺少的名稱；復現案例設定下 27/27；三份伺服器紀錄零錯誤。結束後清掉自己建立的容器、網路、資料夾，可用空間 6394M 與執行前相同。第一輪結束時留下 PostgreSQL 容器的匿名資料卷（49M），已確認建立時間後刪除，腳本與說明改為 `docker rm -f -v`。
+
+T1 至 T10 對照來源基準（只比狀態碼）：
+
+| 列 | 內容 | 來源 | 本 Kit | 結果 |
+|---|---|---|---|---|
+| T1 | 失敗 5 次後，第 6 次密碼正確 | 401 五次、429 | 401 五次、429 | 相同 |
+| T2 | 61 秒後密碼正確 | 200 | 200 | 相同 |
+| T3 | 不存在的帳號失敗 5 次後第 6 次 | 401 五次、429 | 401 五次、429 | 相同 |
+| T4 | 同位址被擋、另一位址可登入 | 429、200 | 429、200 | 相同（見下方限制） |
+| T5 | 失敗 4 次、成功、失敗 4 次、成功 | 401、200、401、200 | 相同數列 | 相同 |
+| T6 | 重新啟動後再失敗一次 | 401 | 429 | **不同（已知失敗）** |
+| T7 | 改密碼時舊密碼錯 | 401 | 401 | 相同 |
+| T8 | 改密碼失敗 10 次後，第 11 次舊密碼正確 | 401 十次、429 | 401 十次、429 | 相同 |
+| T9 | 新密碼與舊密碼相同 | 400 | 400 | 相同 |
+| T10 | 新密碼太短 | 422 | 422 | 相同 |
+
+T6 列為失敗：計數存在資料庫，重新啟動不清空（Q5 第 3 點的決定）。排除清單沒有收 T6，測試會擋下任何排除限流情境的條目。
+
+這個對照是 Kit 的端對端在單一容器內做的，不是 `tools/thesis-s4` 對產出系統的正式量測（產出系統的轉接層還沒有寫）。T4 用同一個容器的兩個位址，只證明計數鍵會分開位址。
+
+我的判斷（設計沒寫到，請確認）：
+
+1. 設計表七項對應十個環境變數：時間窗與門檻分開、開關各一。限流開啟時時間窗、門檻與兩個選擇都必填，不給預設值。
+2. 改密碼的失敗只要限流開啟就計入，與回應碼是 400 或 401 無關；回應碼是獨立的設定。
+3. 帳號已被鎖定時的登入嘗試不計入限流；停用的帳號登入失敗會計入。
+4. 兩個新角色不寫 Kit 程式：既有的角色 API 已能建立自訂角色與入口授權，端對端以 `system_admin`、`account_admin` 建立並驗證。入口授權表：系統管理者是入口目錄的全部入口，帳號管理者只有 `entry_permission.user_manage`。產出系統實際要建立這兩個角色時，由轉接層或安裝後的步驟呼叫同一組 API。
+5. 精靈畫面不加欄位：十個欄位放進精靈等於先決定「值由現場輸入」，而這正是待 user 回答的問題。目前只能經 `--input-file` 提供。
+6. 排除清單不收「只有金鑰自己改密碼」（PERM-03）：來源 401，但產出系統的對應身分是已登入的帳號，會成功，不是 401 對 403。
+
+待決定或待處理（我沒有裁決）：
+
+1. **來源位址（安全待辦 L4）**。Kit 用連線的對端位址。產出系統的後端在 nginx 之後，看到的是 nginx 容器的位址，所以「依位址分開計數」在產出系統目前無效，正式量測時 T4 預期不同。nginx 以附加的方式轉送位址，最右邊一筆才可信；固定版本的 uvicorn（0.30.6）不能以網段或主機名稱指定信任來源，全部信任則會採用最左邊、可由用戶端偽造的一筆。要做對需要選一種部署設計（代理固定位址、代理與後端之間的共用憑證、或升級 uvicorn），這是部署架構的決定，沒有動。
+2. **帳號管理者無法建立一般使用者**。使用者管理範圍的修復規定：不是內建管理員的人，不能發出「能開啟自己開不了的入口」的帳號。帳號管理者只開使用者管理，操作員能讀表單，所以建立操作員得到 403；來源的「只有金鑰」可以新增 Manager 與 User。設計與這條規則衝突，要嘛放寬規則、要嘛改角色的授權、要嘛照實列為差異。
+3. **自訂角色不能修改 Manager 帳號，也沒有「最後一位 Manager」規則**。來源允許金鑰+帳號與只有金鑰修改 Manager，Manager 之間也可以（只擋最後一位）；本 Kit 對非內建管理員一律 403。設計表寫的「不受最後一位 Manager 限制」因此無從成立或違反。
+4. **改密碼成功的回應碼**：來源 204，本 Kit 200（附使用者與新權杖）。影響 T9 的後續步驟、L5 與 PERM-03 三個身分。
+5. Kit 沒有刪除使用者的路由（來源 M4 是停用）；密碼長度本 Kit 要超過 8 字元、來源是至少 8 字元（先前已記）。
+6. 設定值從哪裡來（Q12）仍待 user。
+7. 排除清單的條目無法限定「只排除 401 對 403」：比對工具只看路徑，理由寫在文字裡。可考慮讓條目帶預期的兩個值並由工具檢查，沒有做。
+8. 既有安裝升級：新表由安裝的初始化步驟建立；已安裝的系統沒有這張表，啟用限流前需要補建，目前沒有升級步驟。
+
+未驗證：
+
+- 沒有組出完整的產出系統並安裝（沒有跑過安裝引擎的 apply 把十個設定送進真正的後端容器）；傳遞這一段只有安裝引擎與系統包的單元測試。
+- 沒有多個工作行程同時嘗試的測試；諮詢鎖的效果沒有實測。
+- 授權（誰能改這些設定）不在範圍內：設定只能由安裝輸入提供。
