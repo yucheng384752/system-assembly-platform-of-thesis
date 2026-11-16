@@ -3,12 +3,13 @@
 // - 合成資料可重現、不含實際批號樣式
 // - 比對不會把執行錯誤或缺少的情境算成通過；排除項目一定要有理由
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
 import { createSourceDriver } from '../adapters/source.mjs';
 import { classifyPdfRequest, createFakePdfServer } from '../fake-pdf-server.mjs';
 import { buildManifest } from '../generate-inputs.mjs';
-import { assertSameInputs, compareRuns, renderMarkdown } from '../lib/compare.mjs';
+import { assertSameInputs, compareRuns, isExcluded, renderMarkdown } from '../lib/compare.mjs';
 import { buildForm } from '../lib/http.mjs';
 import { runScenarios } from '../lib/runner.mjs';
 import {
@@ -194,6 +195,38 @@ test('執行錯誤、缺少或多出的情境都不算相同', () => {
     { a: 'same', b: 'error', c: 'missing', d: 'extra' },
   );
   assert.equal(report.summary.same, 1);
+});
+
+test('本案例的排除清單只蓋住事先決定的差異：每一筆都對得到基準的欄位，限流與來源允許的操作不在其中', () => {
+  const read = (name) => JSON.parse(readFileSync(new URL(`../../../docs/thesis-case/${name}`, import.meta.url), 'utf8'));
+  const exclusions = read('form-analysis-exclusions.json');
+  const baseline = read('s4-baseline-source.json');
+  // 每一筆都有 scenario、path 與理由，否則比對在開始前就會拒絕。
+  compareRuns(baseline, baseline, exclusions);
+  const leaves = (value, path = []) =>
+    value !== null && typeof value === 'object'
+      ? Object.entries(value).flatMap(([key, child]) => leaves(child, [...path, key]))
+      : [{ path: path.join('.'), value }];
+  const hits = new Map(exclusions.map((rule) => [rule, []]));
+  for (const item of baseline.scenarios) {
+    for (const leaf of leaves(item.observed)) {
+      const rule = isExcluded(exclusions, item.id, leaf.path);
+      if (rule) hits.get(rule).push({ id: item.id, ...leaf });
+    }
+  }
+  for (const [rule, found] of hits) {
+    // 情境編號或路徑打錯的條目什麼都不排除，卻會印在報告的排除清單裡，讓人以為那個差異已經處理。
+    assert.ok(found.length > 0, `排除條目對不到基準的任何欄位：${rule.scenario} ${rule.path}`);
+    // 一筆只管一個情境；用 * 會把沒有人決定過的差異一起蓋掉。
+    assert.notEqual(rule.scenario, '*');
+    // 「只有金鑰被拒絕」的理由只在來源回 401 時成立；來源允許的操作（列出、新增、修改使用者等）必須照常比對。
+    if (rule.path.split('.')[0] === 'keyOnly') for (const hit of found) assert.equal(hit.value, 401, `${hit.id} ${hit.path}`);
+  }
+  // 限流是 user 指定要比的項目（清單 3.5）；T6 預期不同，必須照實出現在報告裡，不能被排除。
+  const excludedScenarios = new Set([...hits.values()].flat().map((hit) => hit.id));
+  for (const item of baseline.scenarios) if (/^T\d/.test(item.id)) assert.ok(!excludedScenarios.has(item.id), item.id);
+  // 只有金鑰自己改密碼：來源 401，但產出系統的對應身分是已登入的帳號，會成功，不是 401 對 403，所以不排除。
+  assert.equal(isExcluded(exclusions, 'PERM-03-自己改密碼', 'keyOnly'), undefined);
 });
 
 test('兩份結果的輸入檔清單不同或缺少時拒絕比對（S4 的前提是同一批輸入）', () => {
