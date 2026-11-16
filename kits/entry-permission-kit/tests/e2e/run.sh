@@ -17,9 +17,13 @@ for secret in "" "0123456789012345678901234567890"; do
 done
 
 export ENTRY_PERMISSION_JWT_SECRET=e2e-jwt-secret-0123456789-0123456789-abc
+up() {  # $1 = log file
+  i=0; until python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=2)" 2>/dev/null; do
+    i=$((i+1)); [ $i -gt 40 ] && { echo "server did not start"; tail -30 "$1"; exit 91; }; sleep 1; done
+}
 python -m uvicorn app.e2e_main:app --host 127.0.0.1 --port 8000 >/tmp/server.log 2>&1 &
-i=0; until python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=2)" 2>/dev/null; do
-  i=$((i+1)); [ $i -gt 40 ] && { echo "server did not start"; tail -30 /tmp/server.log; exit 91; }; sleep 1; done
+server=$!
+up /tmp/server.log
 echo "== server up"
 
 echo "== bootstrap race: two simultaneous create_admin with the same username"
@@ -40,4 +44,31 @@ rc=$?
 echo "== server log errors"
 grep -c -E "Traceback|ERROR" /tmp/server.log
 grep -E "Traceback|ERROR" -A3 /tmp/server.log | head -20
-exit $rc
+kill $server; wait $server 2>/dev/null
+
+echo "== startup fail-loud: a throttle switched on without its limits"
+ENTRY_PERMISSION_LOGIN_THROTTLE=on timeout 20 python -m uvicorn app.e2e_main:app --port 8001 >/tmp/fail2.log 2>&1
+echo "exit=$? $(grep -c 'ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS' /tmp/fail2.log) mentions of the missing setting"
+
+# The values of the Form-analysis reproduction case. The second address of T4 needs the server on every interface.
+export ENTRY_PERMISSION_LOGIN_THROTTLE=on ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS=60 ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES=5 \
+  ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS=on ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS=on \
+  ENTRY_PERMISSION_PASSWORD_THROTTLE=on ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS=60 ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES=10 \
+  ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS=401 ENTRY_PERMISSION_ACCOUNT_LOCKOUT=off
+echo "== failed attempts and roles under the case settings"
+python -m uvicorn app.e2e_main:app --host 0.0.0.0 --port 8000 >/tmp/server2.log 2>&1 &
+server=$!
+up /tmp/server2.log
+python /work/e2e/run_attempts.py main
+rc2=$?
+kill $server; wait $server 2>/dev/null
+echo "== restart, then the second half of T6"
+python -m uvicorn app.e2e_main:app --host 0.0.0.0 --port 8000 >/tmp/server3.log 2>&1 &
+server=$!
+up /tmp/server3.log
+python /work/e2e/run_attempts.py after-restart
+rc3=$?
+echo "== server log errors (case settings)"
+grep -c -E "Traceback|ERROR" /tmp/server2.log /tmp/server3.log
+grep -h -E "Traceback|ERROR" -A3 /tmp/server2.log /tmp/server3.log | head -20
+[ $rc -eq 0 ] && [ $rc2 -eq 0 ] && [ $rc3 -eq 0 ]
