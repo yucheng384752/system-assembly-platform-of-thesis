@@ -36,8 +36,11 @@ def configure_entry_permission(app, *, directory_path, default_tenant_id, machin
     directory = Directory.load(directory_path)
     if not callable(machine_auth):
         raise ValueError("Original machine API-key middleware is required")
+    from .scopes import access_for  # imported here: it needs the platform's form data package, the pure checks above do not
     app.state.ep_secret = secret
     app.state.ep_attempts = attempts
+    # The common data entry asks this for the caller's tenant and scopes (D209).
+    app.state.form_access = access_for
     app.state.ep_tenant_id = str(default_tenant_id)
     app.state.ep_directory = directory
     app.state.ep_machine_auth = machine_auth

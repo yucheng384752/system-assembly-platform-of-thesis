@@ -115,6 +115,30 @@
       },
       "verified": true,
       "note": "Station、StationSchema、StationLink 資料模型；契約未宣告，但 query-traceability-kit 直接 import 使用"
+    },
+    {
+      "id": "form-records.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/form-records/{station_id}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "generic-forms-kit",
+        "mService": "form-records-list"
+      },
+      "verified": true
+    },
+    {
+      "id": "form-records.get",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/form-records/{station_id}/{record_id}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "generic-forms-kit",
+        "mService": "form-records-get"
+      },
+      "verified": true
     }
   ],
   "consumes": [
@@ -286,6 +310,70 @@
         "upsert-link"
       ],
       "failure": "指向自己回報 422；成環回報 409；站點不存在回報 404"
+    },
+    {
+      "id": "form-records-list",
+      "name": "瀏覽表單紀錄（依資料範圍）",
+      "responsibility": "經共同資料入口分頁列出已發布表單的紀錄，只含呼叫者租戶與資料範圍內的紀錄",
+      "provides": [
+        "form-records.list"
+      ],
+      "inputs": [
+        {
+          "name": "station_id",
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        },
+        {
+          "name": "offset",
+          "type": "integer"
+        },
+        {
+          "name": "sort",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "form-records-list"
+      ],
+      "failure": "403 無法判斷資料範圍；404 表單不存在或未發布；422 分頁或排序不合規"
+    },
+    {
+      "id": "form-records-get",
+      "name": "讀取一筆表單紀錄（依資料範圍）",
+      "responsibility": "經共同資料入口讀取一筆紀錄；不在資料範圍內與不存在的回應相同",
+      "provides": [
+        "form-records.get"
+      ],
+      "inputs": [
+        {
+          "name": "station_id",
+          "type": "string"
+        },
+        {
+          "name": "record_id",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "record",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "form-records-get"
+      ],
+      "failure": "403 無法判斷資料範圍；404 紀錄不存在或不在資料範圍內"
     }
   ],
   "functions": [
@@ -550,6 +638,70 @@
       "source": {
         "path": "kits/generic-forms-kit/src/backend/app/api/routes_generic_forms.py",
         "symbol": "upsert_dataflow_link"
+      }
+    },
+    {
+      "id": "form-records-list",
+      "primitive": "form-records-list",
+      "input": [
+        {
+          "name": "station_id",
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        },
+        {
+          "name": "offset",
+          "type": "integer"
+        },
+        {
+          "name": "sort",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "records",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 無法判斷資料範圍；404 表單不存在或未發布；422 分頁或排序不合規"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/generic-forms-kit/src/backend/app/api/routes_form_records.py",
+        "symbol": "list_form_records"
+      }
+    },
+    {
+      "id": "form-records-get",
+      "primitive": "form-records-get",
+      "input": [
+        {
+          "name": "station_id",
+          "type": "string"
+        },
+        {
+          "name": "record_id",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "record",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 無法判斷資料範圍；404 紀錄不存在或不在資料範圍內"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/generic-forms-kit/src/backend/app/api/routes_form_records.py",
+        "symbol": "get_form_record"
       }
     }
   ]

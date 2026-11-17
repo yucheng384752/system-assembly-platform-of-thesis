@@ -17,8 +17,9 @@ Needs Docker. Assemble a system first, so the tests run against the code that sh
 node services/package/assemble-system.mjs <dir> --recipe <recipe.json>
 ```
 
-Lay out a work directory: `backend/` = `<dir>/backend`, `dbtests/` = this directory, `req.txt` =
-`<dir>/deployment/backend/requirements.txt`. Then:
+Lay out a work directory: `backend/` = `<dir>/backend`, `permissions/` = `<dir>/permissions` (the real entry
+directory, used by the scope tests), `dbtests/` = this directory, `req.txt` = `<dir>/deployment/backend/requirements.txt`.
+Then:
 
 ```text
 docker network create dbtests
@@ -35,9 +36,14 @@ throwaway container. All data is synthetic.
 - `test_publish.py`: the publish service. The table, columns, types and indexes a first publish creates; item
   tables; refusal of definitions that cannot be stored; later versions may only add fields; nothing is left behind
   when a publish is refused, fails midway or cannot get its lock in time.
+- `test_attempt_store.py`: the failed-attempt store of entry-permission-kit. The window boundary, the limit,
+  simultaneous attempts, clearing.
+- `test_scopes.py`: data scopes. Resolving a caller to a tenant and scopes (role, unlimited role, machine key,
+  unknown caller); the built-in roles and the default scope; and over HTTP, through the real entry middleware and
+  routers, two accounts of two units each seeing their own, 404 outside one's scopes, switching a scope off, and the
+  administrator-only scope routes.
 - `test_entry.py`: the common data entry. A caller sees its tenant and its scopes only; outside the scope a record
   looks exactly like a missing one; the scope of a new record; value types; unique keys; items; paging, sorting and
   filters; a process noticing a publish made by another.
 
-Not covered here: the HTTP routes, the scope tables of `entry-permission-kit`, import, audit and links. They belong
-to later checkpoints of the vertical slice.
+Not covered here: import, editing, audit and links. They belong to later checkpoints of the vertical slice.

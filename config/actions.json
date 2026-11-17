@@ -841,6 +841,31 @@
       "needs": []
     },
     {
+      "id": "manage-data-scopes",
+      "name": "管理資料範圍",
+      "category": "平台與維運",
+      "description": "查詢、建立、修改或停用資料範圍，例如產線或部門",
+      "requires": [
+        "scopes.list",
+        "scopes.create",
+        "scopes.update"
+      ],
+      "parameters": [],
+      "needs": []
+    },
+    {
+      "id": "set-role-scopes",
+      "name": "設定角色的資料範圍",
+      "category": "平台與維運",
+      "description": "決定每個角色可以讀寫哪些資料範圍的紀錄",
+      "requires": [
+        "roles.scopes.get",
+        "roles.scopes.put"
+      ],
+      "parameters": [],
+      "needs": []
+    },
+    {
       "id": "receive-production-plan",
       "name": "接收生產計畫",
       "category": "生產管理",

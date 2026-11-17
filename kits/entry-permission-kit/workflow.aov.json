@@ -4,7 +4,7 @@
   "kitId": "entry-permission-kit",
   "kitVersion": "0.1.0",
   "status": "draft",
-  "scope": "描述登入、個人資料、入口目錄、角色與授權、使用者管理。連線只畫需要前一步結果的前置：設定角色授權需有角色，設定使用者入口例外需有使用者。登入取得的憑證是其餘所有路由的共同條件，不逐條畫出。既有角色與使用者可直接使用，不強制先建立。入口層只決定可見性，舊的端點權限中介層仍可拒絕請求，實際可存取範圍為兩層交集。未涵蓋身分驗證以外的授權效果測試（標為未涵蓋）。尚未完成執行驗證。",
+  "scope": "描述登入、個人資料、入口目錄、角色與授權、使用者管理、資料範圍。連線只畫需要前一步結果的前置：設定角色授權需有角色，設定使用者入口例外需有使用者，指派範圍給角色需先有範圍（內建的預設範圍在初始化時建立）。登入取得的憑證是其餘所有路由的共同條件，不逐條畫出。既有角色與使用者可直接使用，不強制先建立。入口層只決定可見性，舊的端點權限中介層仍可拒絕請求，實際可存取範圍為兩層交集。未涵蓋身分驗證以外的授權效果測試（標為未涵蓋）。尚未完成執行驗證。",
   "nodes": [
     {
       "id": "login",
@@ -117,6 +117,41 @@
       "capabilityIds": [
         "ep.users.overrides.put"
       ]
+    },
+    {
+      "id": "list-scopes",
+      "name": "查詢資料範圍",
+      "capabilityIds": [
+        "scopes.list"
+      ]
+    },
+    {
+      "id": "create-scope",
+      "name": "建立資料範圍",
+      "capabilityIds": [
+        "scopes.create"
+      ]
+    },
+    {
+      "id": "update-scope",
+      "name": "修改或停用資料範圍",
+      "capabilityIds": [
+        "scopes.update"
+      ]
+    },
+    {
+      "id": "get-role-scopes",
+      "name": "查詢角色的資料範圍",
+      "capabilityIds": [
+        "roles.scopes.get"
+      ]
+    },
+    {
+      "id": "set-role-scopes",
+      "name": "設定角色的資料範圍",
+      "capabilityIds": [
+        "roles.scopes.put"
+      ]
     }
   ],
   "edges": [
@@ -127,6 +162,10 @@
     {
       "from": "create-user",
       "to": "set-user-overrides"
+    },
+    {
+      "from": "create-scope",
+      "to": "set-role-scopes"
     }
   ]
 }

@@ -2,7 +2,7 @@
   "format": "composer-kit-registry",
   "version": 1,
   "kitId": "entry-permission-kit",
-  "scope": "登錄入口與使用權限的 16 個路由：登入與個人資料、入口目錄、角色與授權、使用者管理。入口層只決定可見性，舊的端點權限中介層仍可拒絕請求；授權測試標為未涵蓋。",
+  "scope": "登錄入口與使用權限的 21 個路由：登入與個人資料、入口目錄、角色與授權、使用者管理、資料範圍（D209）。入口層只決定可見性，舊的端點權限中介層仍可拒絕請求；授權測試標為未涵蓋。",
   "capabilities": [
     {
       "id": "auth.login",
@@ -193,6 +193,66 @@
       "implementedBy": {
         "kitId": "entry-permission-kit",
         "mService": "ep-users-overrides-put"
+      },
+      "verified": true
+    },
+    {
+      "id": "scopes.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/scopes",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "entry-permission-kit",
+        "mService": "ep-scopes-list"
+      },
+      "verified": true
+    },
+    {
+      "id": "scopes.create",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/scopes",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "entry-permission-kit",
+        "mService": "ep-scopes-create"
+      },
+      "verified": true
+    },
+    {
+      "id": "scopes.update",
+      "kind": "api",
+      "method": "PATCH",
+      "path": "/api/scopes/{code}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "entry-permission-kit",
+        "mService": "ep-scopes-update"
+      },
+      "verified": true
+    },
+    {
+      "id": "roles.scopes.get",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/roles/{role_id}/scopes",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "entry-permission-kit",
+        "mService": "ep-roles-scopes-get"
+      },
+      "verified": true
+    },
+    {
+      "id": "roles.scopes.put",
+      "kind": "api",
+      "method": "PUT",
+      "path": "/api/roles/{role_id}/scopes",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "entry-permission-kit",
+        "mService": "ep-roles-scopes-put"
       },
       "verified": true
     }
@@ -625,6 +685,137 @@
         "ep-users-overrides-put"
       ],
       "failure": "403 僅管理員；404 使用者不存在；422 入口不存在"
+    },
+    {
+      "id": "ep-scopes-list",
+      "name": "查詢資料範圍",
+      "responsibility": "列出全部資料範圍與是否啟用",
+      "provides": [
+        "scopes.list"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scopes",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "ep-scopes-list"
+      ],
+      "failure": "403 僅管理員"
+    },
+    {
+      "id": "ep-scopes-create",
+      "name": "建立資料範圍",
+      "responsibility": "建立一個資料範圍（例如產線或部門）",
+      "provides": [
+        "scopes.create"
+      ],
+      "inputs": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scope",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "ep-scopes-create"
+      ],
+      "failure": "403 僅管理員；409 代碼已存在；422 代碼格式不符"
+    },
+    {
+      "id": "ep-scopes-update",
+      "name": "修改資料範圍",
+      "responsibility": "修改資料範圍的名稱或停用；範圍不刪除",
+      "provides": [
+        "scopes.update"
+      ],
+      "inputs": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scope",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "ep-scopes-update"
+      ],
+      "failure": "403 僅管理員；404 範圍不存在"
+    },
+    {
+      "id": "ep-roles-scopes-get",
+      "name": "查詢角色的資料範圍",
+      "responsibility": "列出角色可讀寫的資料範圍與是否不受範圍限制",
+      "provides": [
+        "roles.scopes.get"
+      ],
+      "inputs": [
+        {
+          "name": "role_id",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "role_scopes",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "ep-roles-scopes-get"
+      ],
+      "failure": "403 僅管理員；404 角色不存在"
+    },
+    {
+      "id": "ep-roles-scopes-put",
+      "name": "設定角色的資料範圍",
+      "responsibility": "以完整清單取代角色可讀寫的資料範圍",
+      "provides": [
+        "roles.scopes.put"
+      ],
+      "inputs": [
+        {
+          "name": "role_id",
+          "type": "string"
+        },
+        {
+          "name": "scopes",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "role_scopes",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "ep-roles-scopes-put"
+      ],
+      "failure": "403 僅管理員；404 角色不存在；422 範圍不存在或重複"
     }
   ],
   "functions": [
@@ -1075,6 +1266,143 @@
       "source": {
         "path": "kits/entry-permission-kit/src/backend/app/api/routes_ep_users.py",
         "symbol": "set_overrides"
+      }
+    },
+    {
+      "id": "ep-scopes-list",
+      "primitive": "ep-scopes-list",
+      "input": [],
+      "output": [
+        {
+          "name": "scopes",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 僅管理員"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/entry-permission-kit/src/backend/app/api/routes_ep_scopes.py",
+        "symbol": "list_scopes"
+      }
+    },
+    {
+      "id": "ep-scopes-create",
+      "primitive": "ep-scopes-create",
+      "input": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "scope",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 僅管理員；409 代碼已存在；422 代碼格式不符"
+      ],
+      "sideEffects": [
+        "新增資料範圍"
+      ],
+      "source": {
+        "path": "kits/entry-permission-kit/src/backend/app/api/routes_ep_scopes.py",
+        "symbol": "create_scope"
+      }
+    },
+    {
+      "id": "ep-scopes-update",
+      "primitive": "ep-scopes-update",
+      "input": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean"
+        }
+      ],
+      "output": [
+        {
+          "name": "scope",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 僅管理員；404 範圍不存在"
+      ],
+      "sideEffects": [
+        "修改資料範圍"
+      ],
+      "source": {
+        "path": "kits/entry-permission-kit/src/backend/app/api/routes_ep_scopes.py",
+        "symbol": "update_scope"
+      }
+    },
+    {
+      "id": "ep-roles-scopes-get",
+      "primitive": "ep-roles-scopes-get",
+      "input": [
+        {
+          "name": "role_id",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "role_scopes",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 僅管理員；404 角色不存在"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/entry-permission-kit/src/backend/app/api/routes_ep_roles.py",
+        "symbol": "get_role_scopes"
+      }
+    },
+    {
+      "id": "ep-roles-scopes-put",
+      "primitive": "ep-roles-scopes-put",
+      "input": [
+        {
+          "name": "role_id",
+          "type": "string"
+        },
+        {
+          "name": "scopes",
+          "type": "json"
+        }
+      ],
+      "output": [
+        {
+          "name": "role_scopes",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 僅管理員；404 角色不存在；422 範圍不存在或重複"
+      ],
+      "sideEffects": [
+        "取代角色的資料範圍"
+      ],
+      "source": {
+        "path": "kits/entry-permission-kit/src/backend/app/api/routes_ep_roles.py",
+        "symbol": "set_role_scopes"
       }
     }
   ]

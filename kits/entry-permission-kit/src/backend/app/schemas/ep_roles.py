@@ -9,11 +9,13 @@ class RoleCreate(Input):
     name: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=50)
     display_name: str = Field(min_length=1, max_length=100)
     is_readonly: bool = False
+    all_scopes: bool = False
 
 
 class RoleUpdate(Input):
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     is_readonly: bool | None = None
+    all_scopes: bool | None = None
 
     @model_validator(mode="after")
     def nonnull(self):
@@ -29,3 +31,4 @@ class RoleRead(BaseModel):
     display_name: str
     is_builtin: bool
     is_readonly: bool
+    all_scopes: bool

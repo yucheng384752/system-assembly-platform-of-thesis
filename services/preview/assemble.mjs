@@ -28,12 +28,14 @@ export const prefixes = new Map([
   ['routes_mod_subscription', ''], ['routes_admin_permissions', ''],
   ['routes_import', '/api'],
   ['routes_ep_auth', ''], ['routes_ep_users', ''], ['routes_ep_roles', ''], ['routes_ep_entry_points', ''],
+  // D209 vertical slice: scopes (entry-permission) and reading form records through the common data entry (generic-forms).
+  ['routes_ep_scopes', ''], ['routes_form_records', ''],
   ['routes_factory', ''],
   ['routes_analytical_four', ''],
 ]);
 // Routers that never resolve a tenant: the broker and permission admin, plus the entry-permission routers (one fixed tenant, D127).
 export const tenantFree = new Set(['routes_kit_broker', 'routes_admin_permissions', 'routes_audit_events', 'routes_mod_subscription',
-  'routes_ep_auth', 'routes_ep_users', 'routes_ep_roles', 'routes_ep_entry_points',
+  'routes_ep_auth', 'routes_ep_users', 'routes_ep_roles', 'routes_ep_entry_points', 'routes_ep_scopes', 'routes_form_records',
   'routes_factory', 'routes_analytical_four']);
 
 /** @param {string} root @returns {Promise<string[]>} */

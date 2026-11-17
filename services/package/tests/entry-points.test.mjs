@@ -15,6 +15,8 @@ const fixedRules = new Set([
   'GET /api/entry-points', 'GET /api/entry-points/me',
   'GET /api/roles', 'POST /api/roles', 'PATCH /api/roles/{role_id}', 'DELETE /api/roles/{role_id}', 'PUT /api/roles/{role_id}/entry-points',
   'PUT /api/users/{user_id}/entry-point-overrides',
+  // D209: data scopes, administrator only like role management.
+  'GET /api/scopes', 'POST /api/scopes', 'PATCH /api/scopes/{code}', 'GET /api/roles/{role_id}/scopes', 'PUT /api/roles/{role_id}/scopes',
 ]);
 // Public exceptions (no user token). Kept in sync with PUBLIC in entry_permission/directory.py by the test below.
 const publicRoutes = new Set(['POST /api/mod/subscriptions/webhook']);
