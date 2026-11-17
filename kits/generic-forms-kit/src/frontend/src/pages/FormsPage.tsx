@@ -25,6 +25,13 @@ interface FormType {
   fields: FieldDef[] | null;
   status?: string | null;               // of the version above: draft, published or retired
   published_version?: number | null;    // the version records are written to; null until the form is published
+  has_items?: boolean;                  // a record of this form carries items (several rows of the file under one record)
+}
+
+interface ItemRow {
+  id: string;
+  row_no: number;
+  values: Record<string, unknown>;
 }
 
 export interface RecordRow {
@@ -133,6 +140,7 @@ export function FormsPage() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [editingRecord, setEditingRecord] = useState<RecordRow | null>(null);
+  const [shownItems, setShownItems] = useState<{ recordId: string; rows: ItemRow[] } | null>(null);
   const [publishing, setPublishing] = useState(false);
   const PAGE_SIZE = 50;
 
@@ -168,6 +176,7 @@ export function FormsPage() {
     setRecords([]);
     setPage(1);
     setTotal(0);
+    setShownItems(null);
   }
 
   async function createForm() {
@@ -305,7 +314,8 @@ export function FormsPage() {
       const fields = selected.fields ?? EMPTY_FIELDS;
       setRecords(data.records.map(r => ({
         id: r.id, lot_no_raw: r.scope_code ?? "", created_at: r.created_at, values: r.values, scope_code: r.scope_code,
-        data: Object.fromEntries(fields.filter(f => f.fieldKey).map(f => [f.name, r.values[f.fieldKey as string]])),
+        // A form that ships with a Kit names its fields by key only; normalizeField gives each a column name.
+        data: Object.fromEntries(fields.filter(f => f.fieldKey).map(f => [normalizeField(f).name, r.values[f.fieldKey as string]])),
       })));
       setTotal(data.total);
       return;
@@ -322,6 +332,15 @@ export function FormsPage() {
     if (subTab === "records" && selected) loadRecords(page);
   }, [subTab, selected, page]);
 
+  // The items of one record of a published form, in the order of the file, under the same data scopes as the record.
+  async function loadItems(recordId: string) {
+    if (!selected) return;
+    const res = await fetch(`/api/form-records/${selected.id}/${recordId}/items`, { headers: apiHeaders() });
+    if (!res.ok) { setNotice({ kind: "error", text: await failureText(res, "讀取明細失敗") }); return; }
+    const data: { items: ItemRow[] } = await res.json();
+    setShownItems({ recordId, rows: data.items });
+  }
+
   async function deleteRecord(id: string) {
     if (!selected) return;
     const res = await fetch(`/api/forms/${selected.code}/records/${id}`, { method: "DELETE", headers: apiHeaders() });
@@ -337,7 +356,7 @@ export function FormsPage() {
     if (f) setUploadFile(f);
   }
 
-  const columns = selected?.fields?.map(f => f.name) ?? [];
+  const columns = selected?.fields?.map(f => normalizeField(f).name) ?? [];
 
   return (
     <div style={{ display: "flex", height: "100%", minHeight: 0 }}>
@@ -600,6 +619,12 @@ export function FormsPage() {
                           <td style={cell}>
                             <div style={{ display: "flex", gap: 6 }}>
                               <button style={btn()} onClick={() => setEditingRecord(r)}>編輯</button>
+                              {selected.published_version != null && selected.has_items && (
+                                <button style={btn("#6b7280")} aria-pressed={shownItems?.recordId === r.id}
+                                  onClick={() => (shownItems?.recordId === r.id ? setShownItems(null) : loadItems(r.id))}>
+                                  {shownItems?.recordId === r.id ? "收起明細" : "明細"}
+                                </button>
+                              )}
                               {selected.published_version == null && (
                                 <button style={btn("#ef4444")} onClick={() => deleteRecord(r.id)}>刪除</button>
                               )}
@@ -613,6 +638,40 @@ export function FormsPage() {
                     </tbody>
                   </table>
                 </div>
+
+                {shownItems && (() => {
+                  const owner = records.find(r => r.id === shownItems.recordId);
+                  const itemColumns = Object.keys(shownItems.rows[0]?.values ?? {});
+                  return (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>
+                        明細{owner ? `（${columns.map(c => String(owner.data[c] ?? "")).join("／")}）` : ""}
+                        <span style={{ fontWeight: 400, fontSize: 13, color: "#6b7280" }}>　共 {shownItems.rows.length} 筆，依檔案順序</span>
+                      </div>
+                      <div style={{ overflowX: "auto" }}>
+                        <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
+                          <thead>
+                            <tr style={{ background: "#f9fafb" }}>
+                              <th style={cell}>序號</th>
+                              {itemColumns.map(c => <th key={c} style={cell}>{c}</th>)}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {shownItems.rows.map(item => (
+                              <tr key={item.id}>
+                                <td style={cell}>{item.row_no}</td>
+                                {itemColumns.map(c => <td key={c} style={cell}>{String(item.values[c] ?? "")}</td>)}
+                              </tr>
+                            ))}
+                            {shownItems.rows.length === 0 && (
+                              <tr><td style={{ ...cell, textAlign: "center", color: "#6b7280" }}>這筆紀錄沒有明細</td></tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {total > PAGE_SIZE && (
                   <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

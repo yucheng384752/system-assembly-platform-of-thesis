@@ -27,12 +27,15 @@ def _answer(error):
     return HTTPException(422, str(error))
 
 
+def _values(row):
+    return {key: (str(value) if value is not None and not isinstance(value, (str, int, bool)) else value)
+            for key, value in row["values"].items()}
+
+
 def _json(row):
-    values = {key: (str(value) if value is not None and not isinstance(value, (str, int, bool)) else value)
-              for key, value in row["values"].items()}
     return {"id": str(row["id"]), "scope_code": row["scope_code"], "schema_version_id": str(row["schema_version_id"]),
             "created_at": row["created_at"].isoformat(), "updated_at": row["updated_at"].isoformat(),
-            "values": values, "extras": row["extras"]}
+            "values": _values(row), "extras": row["extras"]}
 
 
 def _order(sort):
@@ -62,3 +65,15 @@ async def get_form_record(station_id: UUID, record_id: UUID, request: Request, d
     except (NoAccess, NotFound, Rejected, Conflict) as error:
         raise _answer(error) from None
     return _json(row)
+
+
+@router.get("/{station_id}/{record_id}/items")
+async def list_form_record_items(station_id: UUID, record_id: UUID, request: Request, db: AsyncSession = Depends(get_db)):
+    """The items of one record, in the order of the file. A form without items answers 422, whatever the record."""
+    try:
+        access = await request_access(request, db)
+        rows = await entry.list_items(db, access, station_id, record_id)
+    except (NoAccess, NotFound, Rejected, Conflict) as error:
+        raise _answer(error) from None
+    return {"items": [{"id": str(row["id"]), "row_no": row["row_no"], "values": _values(row), "extras": row["extras"]}
+                      for row in rows]}

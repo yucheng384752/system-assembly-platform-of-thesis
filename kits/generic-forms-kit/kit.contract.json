@@ -6,6 +6,7 @@
       { "capability": "forms.records.list", "method": "GET", "path": "/api/forms/{code}/records" },
       { "capability": "form-records.list", "method": "GET", "path": "/api/form-records/{station_id}" },
       { "capability": "form-records.get", "method": "GET", "path": "/api/form-records/{station_id}/{record_id}" },
+      { "capability": "form-records.items.list", "method": "GET", "path": "/api/form-records/{station_id}/{record_id}/items" },
       { "capability": "forms.publish", "method": "POST", "path": "/api/forms/{code}/publish" }
     ],
     "db": ["db.forms.list", "db.records.search"]
@@ -55,6 +56,11 @@
           "capability": "form-records.get",
           "method": "GET",
           "path": "/api/form-records/{station_id}/{record_id}"
+        },
+        {
+          "capability": "form-records.items.list",
+          "method": "GET",
+          "path": "/api/form-records/{station_id}/{record_id}/items"
         }
       ]
     },

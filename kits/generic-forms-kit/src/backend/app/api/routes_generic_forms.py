@@ -71,6 +71,8 @@ class StationRead(BaseModel):
     # D209: the status of the version above (draft, published or retired) and the version records are written to.
     status: str | None = None
     published_version: int | None = None
+    # Whether a record of this form carries items; they are read from /api/form-records/{id}/{record}/items.
+    has_items: bool = False
 
 
 class PublishResult(BaseModel):
@@ -139,6 +141,7 @@ def _to_station_read(station: Station, schema: StationSchema | None, published_v
         fields=schema.record_fields if schema else None,
         status=schema.status if schema else None,
         published_version=published_version,
+        has_items=bool(station.has_items),
     )
 
 

@@ -141,6 +141,18 @@
       "verified": true
     },
     {
+      "id": "form-records.items.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/form-records/{station_id}/{record_id}/items",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "generic-forms-kit",
+        "mService": "form-records-items-list"
+      },
+      "verified": true
+    },
+    {
       "id": "forms.publish",
       "kind": "api",
       "method": "POST",
@@ -386,6 +398,34 @@
         "form-records-get"
       ],
       "failure": "403 無法判斷資料範圍；404 紀錄不存在或不在資料範圍內"
+    },
+    {
+      "id": "form-records-items-list",
+      "name": "讀取一筆表單紀錄的明細（依資料範圍）",
+      "responsibility": "經共同資料入口讀取一筆紀錄的明細，依檔案順序排列；紀錄不在資料範圍內與不存在的回應相同",
+      "provides": [
+        "form-records.items.list"
+      ],
+      "inputs": [
+        {
+          "name": "station_id",
+          "type": "string"
+        },
+        {
+          "name": "record_id",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "form-records-items-list"
+      ],
+      "failure": "403 無法判斷資料範圍；404 紀錄不存在或不在資料範圍內；422 表單沒有明細"
     },
     {
       "id": "forms-publish",
@@ -738,6 +778,34 @@
       "source": {
         "path": "kits/generic-forms-kit/src/backend/app/api/routes_form_records.py",
         "symbol": "get_form_record"
+      }
+    },
+    {
+      "id": "form-records-items-list",
+      "primitive": "form-records-items-list",
+      "input": [
+        {
+          "name": "station_id",
+          "type": "string"
+        },
+        {
+          "name": "record_id",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "items",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 無法判斷資料範圍；404 紀錄不存在或不在資料範圍內；422 表單沒有明細"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/generic-forms-kit/src/backend/app/api/routes_form_records.py",
+        "symbol": "list_form_record_items"
       }
     },
     {

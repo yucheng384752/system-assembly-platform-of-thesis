@@ -165,6 +165,11 @@ def records(token, form_id, sort):
     return body["records"] if status == 200 else []
 
 
+def items_of(token, form_id, record_id):
+    """(status, body) of the route that reads the items of one record."""
+    return call("GET", "/api/form-records/%s/%s/items" % (form_id, record_id), token)
+
+
 def mine(rows, key):
     """Records of this run only: the P2 form is the same one for every run."""
     return [row for row in rows if str(row["values"].get(key, "")).startswith(LOT)]
@@ -282,11 +287,18 @@ def main(lan):
     done = job_import(alice, "p2_line_a.csv")
     check("a job import of a P2 file ends as completed, in the scope of the account that started it",
           (done.get("status"), done.get("scope_code")) == ("COMPLETED", "line-a"), done)
-    keys = [(row["values"]["lot_no_raw"], row["values"]["winder_number"]) for row in mine(records(alice, p2_id, "lot_no_raw,winder_number"), "lot_no_raw")]
+    p2_rows = mine(records(alice, p2_id, "lot_no_raw,winder_number"), "lot_no_raw")
+    keys = [(row["values"]["lot_no_raw"], row["values"]["winder_number"]) for row in p2_rows]
     check("four rows became three records", keys == [(LOT + "A01", 1), (LOT + "A01", 2), (LOT + "A09", 1)], keys)
+    with_two = p2_rows[0]["id"] if p2_rows else str(uuid.uuid4())
+    status, read = items_of(alice, p2_id, with_two)
+    got = [(item["row_no"], item["values"].get("trace_lot_no"), item["values"].get("production_date_yyyymmdd"), item["values"].get("sheet_width"))
+           for item in read["items"]] if status == 200 else read
+    check("the items of that record are read over HTTP: two, in the order of the file, with typed values",
+          got == [(1, "T-A01-1", 20261101, "120.5"), (2, "T-A01-2", 20261102, "120.4")], (status, got))
     items = psql("select i.row_no, i.f_trace_lot_no, i.scope_code from %s i join %s r on r.id = i.record_id "
                  "where r.f_lot_no_raw = '%sA01' and r.f_winder_number = 1 order by i.row_no" % (p2_items, p2_table, LOT))
-    check("one record carries two items, in the order of the file and in the record's scope",
+    check("the database holds the same two items, in the record's scope",
           items == [["1", "T-A01-1", "line-a"], ["2", "T-A01-2", "line-a"]], items)
     done = job_import(bob, "p2_line_b.csv")
     check("the other unit imports its own file", done.get("status") == "COMPLETED", done)
@@ -332,6 +344,11 @@ def main(lan):
           (theirs[0], missing[0]) == (404, 404) and theirs[1] == missing[1] and records(alice, form_id, "field_1")[0]["values"]["field_2"] == 11, (theirs, missing))
     theirs, missing = call("GET", "/api/form-links/%s/records/%s" % (link_id, first), bob), call("GET", "/api/form-links/%s/records/%s" % (link_id, uuid.uuid4()), bob)
     check("starting from another unit's record to read across a link answers 404 in the same way", (theirs[0], missing[0]) == (404, 404) and theirs[1] == missing[1], (theirs, missing))
+    theirs, missing, shown = items_of(bob, p2_id, with_two), items_of(bob, p2_id, uuid.uuid4()), items_of(admin, p2_id, with_two)
+    check("the items of another unit's record answer 404 in the same way; the administrator reads them",
+          (theirs[0], missing[0]) == (404, 404) and theirs[1] == missing[1] and shown[0] == 200 and len(shown[1]["items"]) == 2, (theirs, missing, shown))
+    none = items_of(alice, form_id, first)
+    check("a form without items answers 422 and says so", none[0] == 422 and "沒有明細" in str(none[1]), none)
     status, started = call("POST", "/api/v2/import/jobs", alice, files={"files": ("p2_after_restart.csv", data_file("p2_after_restart.csv"))}, fields={"table_code": "P2"})
     waiting = started.get("id") if status == 201 else str(uuid.uuid4())
     job_state(alice, waiting, ("READY", "FAILED"))
@@ -386,6 +403,8 @@ def main(lan):
         for name, token in (("alice", alice), ("bob", bob), ("admin", admin)):
             seen[name] = {"form": [(row["id"], row["values"], row["scope_code"], row["schema_version_id"]) for row in records(token, form_id, "field_1")],
                           "p2": [(row["id"], row["values"], row["scope_code"]) for row in mine(records(token, p2_id, "lot_no_raw,winder_number"), "lot_no_raw")],
+                          "items": [items_of(token, p2_id, row["id"]) for row in mine(records(token, p2_id, "lot_no_raw,winder_number"), "lot_no_raw")],
+                          "items of the first record": items_of(token, p2_id, with_two)[0],
                           "link": call("GET", "/api/form-links/%s/records/%s" % (link_id, first), token),
                           "other": call("GET", "/api/form-records/%s/%s" % (form_id, crossing), token)[0],
                           "job": call("GET", "/api/v2/import/jobs/" + waiting, token)[0]}
@@ -421,7 +440,7 @@ def main(lan):
         check("after the restart, unchanged in the database: " + what, stored_after[name] == stored_before[name] and stored_before[name] != [],
               (stored_before[name], stored_after[name]))
     for name in ("alice", "bob", "admin"):
-        check("after the restart %s sees exactly what it saw before: records, P2 records, linked records, 404 or not, the waiting job" % name,
+        check("after the restart %s sees exactly what it saw before: records, P2 records and their items, linked records, 404 or not, the waiting job" % name,
               seen_after[name] == seen_before[name], (seen_before[name], seen_after[name]))
     check("the two accounts still differ: each sees its own unit only",
           seen_after["alice"]["form"] != seen_after["bob"]["form"] and seen_after["bob"]["job"] == 404 and seen_after["alice"]["job"] == 200

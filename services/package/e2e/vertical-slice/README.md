@@ -17,7 +17,7 @@ accounts' passwords are made at run time, outside the repository, and are never 
 | `up.sh` | VM | Hardware sources, environment file, license, start of the stack, `compose` pass-through |
 | `make_input.py` | VM | Writes the private install input (random secrets, the ten sign-in settings of the reproduction case) |
 | `make_env.py` | VM | `.env` and `secrets/` by the installation engine's own code, without root (see below) |
-| `slice_e2e.py` | VM | The check: 84 lines of PASS or FAIL in eight sections |
+| `slice_e2e.py` | VM | The check: 87 lines of PASS or FAIL in eight sections |
 
 `services/package/e2e/client_address_e2e.py` is shipped along and run as section 8.
 
@@ -57,10 +57,11 @@ The secret files belong to the backend's user, so the folder is removed from a c
    the `default` scope and the built-in roles are as decided (contract sections 8 and 10).
 2. Group one: a form that is not P1, P2 or P3, designed through the API the screen uses, published, uploaded by two
    units, read, corrected with a history entry, and given a later version whose new field older records read as empty.
-3. Group two: a P2 file imported by job (one record with two items; a file with a taken key refused whole), and one
-   link from the form of group one to P2, read in both directions.
-4. Data scopes: each account sees its own unit; a record, a correction, a link start and an import job of the other
-   unit answer 404 exactly like something that does not exist.
+3. Group two: a P2 file imported by job (one record with two items, read through the route for a record's items and
+   compared with the database; a file with a taken key refused whole), and one link from the form of group one to
+   P2, read in both directions.
+4. Data scopes: each account sees its own unit; a record, its items, a correction, a link start and an import job of
+   the other unit answer 404 exactly like something that does not exist. A form without items answers 422 for items.
 5. Restart: `docker compose down` (containers and networks removed, volumes kept), then up. The database is compared
    before and after (table registrations, the tables, every item, the link, the history, every form version) and so
    is everything each of the three accounts sees. Then work goes on: an upload, the commit of an import job that was
@@ -92,4 +93,20 @@ uvicorn 0.30.6), package assembled from commit 7b5c3f1: 84 of 84, twice in a row
 six checks of section 5 that still run fail and the script ends with a failure, as it must. How that stack came to
 be, and what was not verified, is in the thread `.codex-claude-mailbox/threads/20261112-thesis-form-analysis-reproduction.md`.
 
-Reading the items of a record has no HTTP route yet, so the items are checked in the database (section 3).
+On 2026-11-17 the same stack was brought up to the code that adds `GET /api/form-records/{form}/{record}/items`
+(see below) and the script, now 87 lines, passed 87 of 87 twice in a row. The items are read through that route
+(sections 3, 4 and, before and after the restart, 5); the database query of section 3 is kept as the comparison.
+
+## Bringing a stack that is already there up to newer code
+
+`ship` refuses an existing `~/slice4`, and the product has no upgrade step (a known limit: a new installation
+only). What was done on 2026-11-17, with every volume and `~/slice4/private/` kept:
+
+1. `run.sh build`; unpack the new package over `~/slice4/pkg` and these scripts over `~/slice4/e2e`; remove the one
+   built frontend file the new build replaced.
+2. `run.sh license` and `up.sh license`: the license is bound to the package's manifest, which changed.
+3. `up.sh compose --profile init build`, then `up.sh compose up -d --wait` for `guard`, `backend`, `proxy`.
+4. Copy `pkg/permissions/entry_points.json` into the `slice4_permissions` volume (from a container, owner 10001) and
+   restart the backend. The volume was filled from the image when it was first created and is not refreshed by a
+   newer image, so without this step the backend's self-check finds the new route undeclared and the system answers
+   503. The file that was replaced is kept as `~/slice4/entry_points.before-items-route.json`.

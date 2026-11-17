@@ -984,3 +984,51 @@ bash services/package/e2e/vertical-slice/run.sh check --lan http://192.168.200.6
 4. **舊的上傳路由（`/api/upload`）沒有擋已發布的表單**（依第 A 步的界定只擋會寫入紀錄的 `/api/import`）。它仍會為 P2 檔名的檔案建立上傳工作，只是之後的匯入一律 409。要不要連上傳也擋，請決定。
 
 VM 上留下的堆疊：compose 專案 `slice4`（容器 `slice4-postgres-1`、`slice4-guard-1`、`slice4-backend-1`、`slice4-proxy-1`，資料卷 `slice4_database`、`slice4_files`、`slice4_permissions`、`slice4_guard`，映像 `slice4-backend`、`slice4-init`、`slice4-guard`），對外 `http://192.168.200.63:18080`。帳號 `admin`、`slice_alice`（範圍 `line-a`）、`slice_bob`（範圍 `line-b`）、`slice_probe`（範圍 `line-a`，登入限流檢查用）；密碼在 VM 的 `~/slice4/private/accounts.json`（權限 0600），安裝時的秘密值在同資料夾的 `install-input.json`。登入限流是開的（60 秒內 5 次失敗），從瀏覽器輸錯密碼會被擋一分鐘。
+
+### 2026-11-17 讀取明細的路由、容器網路網段的更換說明（user 決定「六題都照建議」中的兩題）
+
+本節由協調者 composer-refactor-81 派出的子代理在 account2 暫停期間接手完成。
+
+目的：檢查點四的提案 1 與 2。畫面與外部看不到一筆帶明細紀錄（例如內附的 P2）的明細；`EDGE_NETWORK_PREFIX` 的預設值獲得接受，手冊要寫明何時與如何更換。
+
+開發內容（讀取明細）：
+
+- `generic-forms-kit` 的 `routes_form_records.py`：新增 `GET /api/form-records/{station_id}/{record_id}/items`，經共同資料入口的 `list_items` 讀取，回應 `{"items": [{"id", "row_no", "values", "extras"}, ...]}`，依 `row_no`（檔案順序）排序，值的轉換與同檔的紀錄路由相同（數值以文字表示）。拒絕的對應沿用同檔的 `_answer`：無法判斷範圍 403；表單不存在、紀錄不存在或在範圍外 404，後兩者的回應與紀錄路由完全相同。
+- **沒有明細的表單回 422「這張表單沒有明細」**。這是共同資料入口既有的行為：它在找紀錄之前就拒絕，所以不論紀錄是自己的、別的單位的或不存在的，回應都相同，不透露紀錄是否存在。有明細的表單裡一筆沒有明細的紀錄回 200 與空清單。
+- `kit.contract.json`：能力 `form-records.items.list`，放進既有的 `forms.read` 入口；`config/registry/generic-forms-kit.json` 補上對應的三筆。路由模組沒有增加，預覽的路由模組數（18）與組裝的路由登記不變。動作目錄沒有改（既有的兩條讀取紀錄路由也沒有對應的動作），CHANGELOG 沒有改（由流程描述的節點變更產生，這次沒有節點變更）。
+- `routes_generic_forms.py`：`GET /api/forms` 的每張表單多回一個 `has_items`，畫面據此決定要不要提供明細。
+- 畫面（`FormsPage.tsx` 的「紀錄查詢」）：有明細的已發布表單，每列多一個「明細」按鈕，按下後在表格下方列出該筆紀錄的明細（序號加各欄位，依檔案順序），再按「收起明細」關閉；只能查看。沒有新增頁面或元件。另修一處讓這個檢視可用的既有問題：Kit 內附的表單（P2）欄位只有欄位鍵、沒有 `name`，紀錄表格的欄名是空的、兩欄顯示同一個值；改為經既有的 `normalizeField` 取欄名。
+- `slice_e2e.py`：第 3 節經這條路由查證明細（資料庫查詢保留作為對照），第 4 節加上別的單位的明細回 404 且與不存在相同、沒有明細的表單回 422，第 5 節重啟前後每個帳號看到的內容加上每筆 P2 紀錄的明細。84 行變成 87 行。
+- 手冊：`generic-forms-kit` 使用手冊加一步說明「明細」按鈕。
+
+開發內容（網段說明）：
+
+- 檢查結果：預設網段、更換時機、`EDGE_NETWORK_PREFIX` 三項在安裝操作手冊與 `env.example` 已有，部署說明（`templates/README.md`）沒寫更換時機；**三處都沒有寫已在執行的系統更換後要先停止再啟動**。已補上（安裝操作手冊 3.2 節該項之下三點、部署說明該段、`env.example` 的註解）。
+- 補之前在 VM 上以最小的 Compose 專案（nginx 1.28.0、Compose v5.6.0，與範本相同的網路寫法）查證：先 `down` 再以新的前三碼 `up`，網路改為新的網段、代理在新的 `.6`。由 Compose 自己建立的網路，在這個版本直接 `up` 也會重建；由別人先建好的網路不會（見下）。所以手冊寫的是兩種情形都成立的做法（先停止再啟動）。
+
+測試方式與結果：
+
+- 先寫 HTTP 層測試（`services/dbtests/test_scopes.py` 的 `ItemsOverHttpTests` 五項，經真實入口中介層），對未修改的程式在 VM 上執行：5 項全部失敗（路由不存在，入口層回 403）。實作後通過。`test_group_two.py` 另加一處斷言：表單清單的 `has_items` 對 P2 為真、對沒有明細的表單為假。
+- 資料庫測試（VM，PostgreSQL 16.6、Python 3.12.8 容器、fastapi 0.136.3，重新組裝的 11 個 Kit 後端，新的資料庫）：97 項通過、160 個子測試（原 92 項）。
+- 變異檢查 13 處全部被抓到：路由把明細倒序、丟掉 `extras`、不轉換值、不帶呼叫者的範圍讀取、無法判斷範圍時回空清單、沒有明細的表單回空清單、看不到的紀錄回空清單、回應不包在 `items` 裡、丟掉 `row_no`；共同資料入口不依編號排序、不先確認紀錄看得到；入口宣告裡沒有這條路由；`has_items` 一律為假。
+- `npm.cmd run typecheck` 通過；`npm.cmd test` 結束碼 0（vitest 1095 通過、1 略過）。第一次執行有兩項畫面測試逾時（`localData.test.tsx`、`shell.test.tsx`，5 秒上限，與這次改動無關的檔案），同一份程式重跑全部通過；`node --test services/package/tests` 77 項通過；11 個 Kit 的 Python 測試全部通過（generic-forms 5、platform-core 117、audit-edit 24、station-data-link 53、upload-validation 47、import-pipeline 40、entry-permission 74、query-traceability 24、analytics 29、logs-ops 15、mod-subscription 27）。
+- `FormsPage.tsx` 以組裝後的前端原始碼加 repo 的 TypeScript（strict）單獨檢查，無錯誤。Kit 的前端不在 repo 的 typecheck 範圍，這是另外做的。
+- 檢查點四的腳本在更新後的 `slice4` 堆疊上連續兩次 87/87（各節 12、14、13、8、20、5、5、10）。另由 VM 上以測試帳號呼叫：`/api/forms` 的 P2 `has_items` 為真、其餘表單為假；對外提供的前端檔含明細檢視的文字。
+
+`slice4` 堆疊的更新方式（資料卷與 `~/slice4/private/` 都保留；步驟寫進 `services/package/e2e/vertical-slice/README.md`）：重新組裝並建置前端、覆蓋到 `~/slice4/pkg`、重新簽發授權（授權綁定系統包清單，清單已變）、重建三個映像、重新建立 guard、backend、proxy 容器。被取代的三個舊映像已移除，其餘映像沒有動。
+
+契約與現實不合之處（沒有在程式裡繞過）：
+
+1. **只換映像不會更新入口宣告，系統會停止服務。** `permissions` 資料卷在第一次建立時由映像的內容填入，之後換新映像不會更新。新的後端啟動時現場自檢發現新路由「沒有任何入口宣告」，全部回 503。這是「沒有升級步驟」這項已知限制的具體表現，自檢的行為是對的。在 `slice4` 上的處理是把新系統包的 `entry_points.json` 複製進資料卷（新舊只差這一條路由，已比對）再重啟後端；被取代的檔案留在 VM 的 `~/slice4/entry_points.before-items-route.json`。產品要支援升級時，這個檔案的更新必須是升級步驟的一部分。
+2. **安裝引擎的 `network-volumes` 步驟與固定網段的範本不相容（依程式與 VM 上的模擬判斷，沒有實際執行引擎）。** 引擎先以 `docker network create` 建立 `<專案>_edge`，沒有指定網段（`services/installer/engine/install.py` 的 `network-volumes`）；提交 7cc2283 之後範本要求代理固定在 `<前三碼>.6`。在 VM 上以相同的標籤先建立沒有網段的網路再 `docker compose up`：Compose 沿用既有的網路，建立代理容器時失敗（`no configured subnet contains IP address`）。也就是說，以引擎 `apply` 安裝目前的系統包，預期會在啟動代理的步驟失敗。檢查點四沒有執行引擎的這一步（已列在未驗證），所以沒有被發現。提案：引擎建立 `edge` 網路時帶上與範本相同的網段與配發範圍，或改由 Compose 建立；需要一次真實的 `apply` 驗證。
+3. `generic-forms-kit` 的使用手冊沒有跟上 D209（發布、草稿、已發布表單不能刪除紀錄等都沒有寫），這次只加了明細的一步。
+4. 編輯視窗（`EditRecordModal`）對 Kit 內附的表單有同一個欄位名稱的問題（欄位沒有 `name`），這次沒有改，P2 紀錄的「編輯」預期無法正確顯示欄位。
+
+未驗證（如實列出）：
+
+- **畫面沒有在瀏覽器操作**：明細檢視與 P2 紀錄欄名的修正只經過型別檢查與建置，並確認對外提供的檔案含這段文字；堆疊留著供協調者檢查。
+- 已在執行的系統更換網段的步驟，只在 Compose 直接啟動的最小專案上實測，沒有在引擎安裝的系統上做，也沒有在 `slice4` 上做。「與另一個容器網路重疊時啟動會失敗」沒有實測，沒有寫進手冊。
+- 上面第 2 點沒有以真實的 `apply` 重現。
+- 明細檢視不顯示 `extras`，欄名是欄位鍵而不是業務名稱：表單清單沒有提供明細欄位的定義，要顯示名稱需要另外提供。
+
+VM 現況：compose 專案 `slice4` 四個容器執行中（`slice4-postgres-1`、`slice4-guard-1`、`slice4-backend-1` 健康，`slice4-proxy-1` 對外 `http://192.168.200.63:18080`），四個資料卷都在，帳號與密碼不變。資料庫測試用的容器、網路與工作資料夾（`dbtests-` 前綴）已清掉。

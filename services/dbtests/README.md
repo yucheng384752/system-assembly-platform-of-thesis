@@ -43,7 +43,8 @@ throwaway container. All data is synthetic.
 - `test_scopes.py`: data scopes. Resolving a caller to a tenant and scopes (role, unlimited role, machine key,
   unknown caller); the built-in roles and the default scope; and over HTTP, through the real entry middleware and
   routers, two accounts of two units each seeing their own, 404 outside one's scopes, switching a scope off, and the
-  administrator-only scope routes.
+  administrator-only scope routes; the items of a record over HTTP (file order, typed values, 404 outside one's
+  scopes exactly like a missing record, 422 for a form without items).
 - `test_entry.py`: the common data entry. A caller sees its tenant and its scopes only; outside the scope a record
   looks exactly like a missing one; the scope of a new record; value types; unique keys; items; paging, sorting and
   filters; a process noticing a publish made by another.

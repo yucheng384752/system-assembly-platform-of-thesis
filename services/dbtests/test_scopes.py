@@ -306,6 +306,79 @@ class TwoAccountsOverHttpTests(HttpCase):
         self.assertEqual(unknown.status_code, 404)
 
 
+class ItemsOverHttpTests(HttpCase):
+    """The items of a record are read under the rules of the record itself: whoever cannot read it learns nothing."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.with_items = await self.form([F("lot")], items=[F("width", "decimal"), F("note")], unique=["lot"])
+
+        def item(width, note, **extras):
+            return {"values": {"width": width, "note": note}, "extras": extras}
+        self.a = await self.do(entry.insert_record, self.access(self.line_a), self.with_items, {"lot": "A1"},
+                               items=[item("10.5", "first"), item("9", None, 備註="rework"), item("11", "third")])
+        self.b = await self.do(entry.insert_record, self.access(self.line_b), self.with_items, {"lot": "B1"}, items=[item("1", "theirs")])
+        self.bare = await self.do(entry.insert_record, self.access(self.line_a), self.with_items, {"lot": "A2"})
+        self.alice, self.bob = await self.headers(await self.role(self.line_a)), await self.headers(await self.role(self.line_b))
+
+    async def items(self, headers, record_id, form_id=None):
+        return await self.client.get(f"/api/form-records/{form_id or self.with_items}/{record_id}/items", headers=headers)
+
+    async def test_the_items_of_a_record_come_in_the_order_of_the_file_with_typed_values_and_extras(self):
+        # The place in the file is the stored number, not the order of writing: move the last item to the front.
+        table = "form_" + uuid.UUID(str(self.with_items)).hex[:12] + "_items"
+        async with self.engine.begin() as connection:
+            await connection.execute(text(f'update "{table}" set row_no = 0 where record_id = :r and row_no = 3'), {"r": self.a["id"]})
+        response = await self.items(self.alice, self.a["id"])
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(list(body), ["items"])
+        self.assertEqual([(i["row_no"], i["values"], i["extras"]) for i in body["items"]], [
+            (0, {"width": "11", "note": "third"}, {}), (1, {"width": "10.5", "note": "first"}, {}),
+            (2, {"width": "9", "note": None}, {"備註": "rework"})])
+        self.assertEqual([set(i) for i in body["items"]], [{"id", "row_no", "values", "extras"}] * 3)
+        self.assertEqual(len({uuid.UUID(i["id"]) for i in body["items"]}), 3)
+
+    async def test_a_record_without_items_answers_an_empty_list(self):
+        response = await self.items(self.alice, self.bare["id"])
+        self.assertEqual((response.status_code, response.json()), (200, {"items": []}))
+
+    async def test_the_items_of_another_units_record_answer_exactly_like_a_missing_record(self):
+        theirs = await self.items(self.bob, self.a["id"])
+        missing = await self.items(self.bob, uuid.uuid4())
+        plain = await self.client.get(f"/api/form-records/{self.with_items}/{uuid.uuid4()}", headers=self.bob)
+        self.assertEqual((theirs.status_code, missing.status_code), (404, 404))
+        self.assertEqual(theirs.json(), missing.json())
+        self.assertEqual(theirs.json(), plain.json())   # and like the record route itself
+        self.assertNotIn("first", theirs.text)
+        own = await self.items(self.bob, self.b["id"])
+        self.assertEqual([i["values"]["note"] for i in own.json()["items"]], ["theirs"])
+        # A role that reads forms but holds no scope sees no record, so no items; the administrator sees every unit's.
+        self.assertEqual((await self.items(await self.headers(await self.role()), self.a["id"])).status_code, 404)
+        admin = await self.headers(self.builtin["admin"])
+        self.assertEqual([len((await self.items(admin, row["id"])).json()["items"]) for row in (self.a, self.b)], [3, 1])
+
+    async def test_a_form_without_items_says_so_whatever_the_record(self):
+        # The common data entry refuses before it looks for the record, so the answer cannot tell whose record it is.
+        own, theirs, missing = [await self.items(self.bob, record_id, self.form_id) for record_id in (self.b1["id"], self.a1["id"], uuid.uuid4())]
+        self.assertEqual((own.status_code, theirs.status_code, missing.status_code), (422, 422, 422))
+        self.assertEqual((own.json(), own.json()), (theirs.json(), missing.json()))
+        self.assertIn("沒有明細", own.json()["detail"])
+
+    async def test_items_are_behind_the_same_entry_point_and_need_a_caller_whose_scopes_are_known(self):
+        path = f"/api/form-records/{self.with_items}/{self.a['id']}/items"
+        self.assertEqual((await self.client.get(path)).status_code, 401)
+        no_grant = await self.headers(await self.role(self.line_a, grants=()))
+        self.assertEqual((await self.client.get(path, headers=no_grant)).status_code, 403)
+        self.assertEqual((await self.items(self.alice, self.a["id"], uuid.uuid4())).status_code, 404)   # no such form
+        self.assertEqual((await self.items(self.alice, "not-an-id")).status_code, 422)
+        # Without the Kit that knows the caller's scopes nothing is readable, a record of one's own included.
+        self.app.state.form_access = None
+        refused = await self.client.get(path, headers=self.alice)
+        self.assertEqual(refused.status_code, 403)
+        self.assertNotIn("first", refused.text)
+
+
 class UserManagerScopeTests(HttpCase):
     """A user manager who is not the built-in administrator hands out and takes over only accounts whose data scopes
     are within the manager's own (review of checkpoint two). Otherwise the manager could create an account of another

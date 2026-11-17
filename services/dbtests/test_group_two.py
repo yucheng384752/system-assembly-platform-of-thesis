@@ -195,6 +195,9 @@ class JobImportTests(GroupTwoCase):
         self.assertEqual([(i["row_no"], i["values"]["production_date_yyyymmdd"], str(i["values"]["sheet_width"]), i["values"]["thickness2"]) for i in items],
                          [(1, 20261101, "10.5", None), (2, 20261102, "11", None)])
         self.assertEqual(await self.stored(), (3, 4))
+        # The list of forms says which ones carry items: the screen offers the items of a record only for those.
+        listed = {form["id"]: form["has_items"] for form in (await self.client.get("/api/forms", headers=self.alice)).json()}
+        self.assertEqual((listed[str(self.p2)], listed[str(self.form_id)]), (True, False))
         # The other unit sees none of it, and nothing went to the tables the job import used to write.
         self.assertEqual(await self.keys(self.bob), [])
         for table in ("generic_records", "p2_records", "p2_items_v2"):
