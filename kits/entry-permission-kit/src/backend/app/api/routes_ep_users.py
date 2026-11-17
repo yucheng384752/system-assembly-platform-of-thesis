@@ -13,6 +13,7 @@ from app.entry_permission.policy import builtin_admin, may_manage_role, may_set_
 from app.entry_permission.security import hash_password
 from app.models.ep_role import EpRole
 from app.models.ep_role_entry_point import EpRoleEntryPoint
+from app.models.ep_scope import EpRoleScope
 from app.models.ep_user import EpUser
 from app.models.ep_user_entry_point_override import EpUserEntryPointOverride
 from app.schemas.ep_auth import NewPassword, UserRead
@@ -38,8 +39,15 @@ async def check_managed(request, db, actor, role, user=None):
         .where(EpUserEntryPointOverride.user_id == user.id))).all())
     if not may_manage_role(actor_admin=False, target_role=role.name,
                            target_reach=directory.reach(role, target_grants, target_overrides),
-                           actor_reach=directory.reach(actor.role, grants, overrides)):
+                           actor_reach=directory.reach(actor.role, grants, overrides),
+                           target_scopes=await assigned_scopes(db, role.id), actor_scopes=await assigned_scopes(db, actor.role.id),
+                           target_all_scopes=role.all_scopes, actor_all_scopes=actor.role.all_scopes):
         raise HTTPException(403, "Forbidden")
+
+
+async def assigned_scopes(db, role_id):
+    """Every scope assigned to the role, also those switched off (see may_manage_role)."""
+    return set((await db.scalars(select(EpRoleScope.scope_code).where(EpRoleScope.role_id == role_id))).all())
 
 
 async def target_user(db, user_id):

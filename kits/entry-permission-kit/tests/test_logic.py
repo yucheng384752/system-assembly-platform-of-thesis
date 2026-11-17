@@ -76,6 +76,19 @@ class PolicyTests(unittest.TestCase):
             self.assertTrue(policy.may_manage_role(actor_admin=True, target_role=role))
         self.assertTrue(policy.may_manage_role(actor_admin=False, target_role="custom"))
 
+    def test_data_scopes_bound_what_a_user_manager_may_hand_out(self):
+        rule = dict(actor_admin=False, target_role="clerk", target_reach=set(), actor_reach=set())
+        self.assertTrue(policy.may_manage_role(**rule, target_scopes={"a"}, actor_scopes={"a", "b"}))
+        self.assertTrue(policy.may_manage_role(**rule, target_scopes=set(), actor_scopes=set()))
+        self.assertFalse(policy.may_manage_role(**rule, target_scopes={"a", "c"}, actor_scopes={"a", "b"}))
+        self.assertFalse(policy.may_manage_role(**rule, target_all_scopes=True, actor_scopes={"a", "b"}))
+        self.assertTrue(policy.may_manage_role(**rule, target_all_scopes=True, actor_all_scopes=True))
+        self.assertTrue(policy.may_manage_role(**rule, target_scopes={"z"}, actor_all_scopes=True))
+        # Scopes never make up for a role name or an entry point the manager may not hand out.
+        self.assertFalse(policy.may_manage_role(**{**rule, "target_role": "manager"}, actor_all_scopes=True))
+        self.assertFalse(policy.may_manage_role(**{**rule, "target_reach": {"x"}}, actor_all_scopes=True))
+        self.assertTrue(policy.may_manage_role(actor_admin=True, target_role="admin", target_all_scopes=True))
+
     def test_a_role_name_does_not_make_a_role_harmless(self):
         # A custom role can be granted more than manager has. Handing it out, or resetting the password of someone
         # who holds it, would give a manager access the administrator never gave them.

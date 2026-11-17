@@ -18,7 +18,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from app.api import routes_ep_roles, routes_ep_scopes, routes_form_records
+from app.api import routes_ep_roles, routes_ep_scopes, routes_ep_users, routes_form_records
 from app.core import database
 from app.entry_permission.attempts import AttemptSettings
 from app.entry_permission.create_admin import seed_builtins
@@ -167,8 +167,8 @@ class SeedTests(ScopeCase):
                     await connection.execute(text("insert into ep_scopes (code, name) values (:code, 'x')"), {"code": code})
 
 
-class TwoAccountsOverHttpTests(ScopeCase):
-    """The checkpoint's acceptance: two accounts of two units, each sees its own, and nothing else answers but 404."""
+class HttpCase(ScopeCase):
+    """The real entry middleware and routers on this database, with a form holding records of two scopes."""
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
@@ -184,7 +184,7 @@ class TwoAccountsOverHttpTests(ScopeCase):
         app.state.ep_machine_auth = None
         app.state.form_access = access_for
         app.middleware("http")(entry_permission_middleware)
-        for module in (routes_form_records, routes_ep_scopes, routes_ep_roles):
+        for module in (routes_form_records, routes_ep_scopes, routes_ep_roles, routes_ep_users):
             app.include_router(module.router)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
@@ -203,6 +203,11 @@ class TwoAccountsOverHttpTests(ScopeCase):
         self.assertEqual(response.status_code, 200, response.text)
         body = response.json()
         return body["total"], [row["values"]["lot"] for row in body["records"]]
+
+
+
+class TwoAccountsOverHttpTests(HttpCase):
+    """The checkpoint's acceptance: two accounts of two units, each sees its own, and nothing else answers but 404."""
 
     async def test_two_accounts_of_two_units_each_see_their_own(self):
         alice, bob = await self.headers(await self.role(self.line_a)), await self.headers(await self.role(self.line_b))
@@ -289,3 +294,74 @@ class TwoAccountsOverHttpTests(ScopeCase):
                 self.assertEqual(response.status_code, 422, response.text)
         unknown = await self.client.get(f"/api/form-records/{uuid.uuid4()}", headers=alice)
         self.assertEqual(unknown.status_code, 404)
+
+
+class UserManagerScopeTests(HttpCase):
+    """A user manager who is not the built-in administrator hands out and takes over only accounts whose data scopes
+    are within the manager's own (review of checkpoint two). Otherwise the manager could create an account of another
+    unit, or an unlimited one, set its password, sign in with it and read what the manager may not read.
+
+    The roles here open the same entry points, so the only thing that can refuse is the scope rule.
+    """
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        grants = ("entry_permission.user_manage", "forms.read")
+        self.manager_role = await self.role(self.line_a, grants=grants)
+        self.manager = await self.headers(self.manager_role)
+        self.same = await self.role(self.line_a)             # the manager's own scope
+        self.none = await self.role()                         # no scope at all
+        self.other = await self.role(self.line_b)             # another unit
+        self.wider = await self.role(self.line_a, self.line_b)
+        self.unlimited = await self.role(all_scopes=True)
+
+    async def create(self, role_id):
+        return await self.client.post("/api/users", headers=self.manager, json={
+            "username": "n_" + secrets.token_hex(5), "password": "initial-pass-123", "display_name": "new", "role_id": str(role_id)})
+
+    async def test_the_manager_can_still_hand_out_accounts_within_its_own_scopes(self):
+        for role_id in (self.same, self.none):
+            with self.subTest(role=str(role_id)):
+                response = await self.create(role_id)
+                self.assertEqual(response.status_code, 201, response.text)
+
+    async def test_an_account_of_another_unit_or_an_unlimited_one_cannot_be_created(self):
+        for name, role_id in (("another unit", self.other), ("a wider role", self.wider), ("an unlimited role", self.unlimited)):
+            with self.subTest(name):
+                before = await self.sql("select count(*) as n from ep_users where role_id = :id", id=role_id)
+                response = await self.create(role_id)
+                self.assertEqual(response.status_code, 403, response.text)
+                self.assertEqual(await self.sql("select count(*) as n from ep_users where role_id = :id", id=role_id), before)
+
+    async def test_an_account_cannot_be_moved_into_a_role_beyond_the_managers_scopes(self):
+        mine = await self.user(self.same)
+        for role_id in (self.other, self.unlimited):
+            with self.subTest(role=str(role_id)):
+                response = await self.client.patch(f"/api/users/{mine.id}", headers=self.manager, json={"role_id": str(role_id)})
+                self.assertEqual(response.status_code, 403, response.text)
+        still = await self.sql("select role_id from ep_users where id = :id", id=mine.id)
+        self.assertEqual(still[0].role_id, self.same)
+
+    async def test_an_account_beyond_the_managers_scopes_cannot_be_taken_over(self):
+        for role_id in (self.other, self.unlimited):
+            theirs = await self.user(role_id)
+            with self.subTest(role=str(role_id)):
+                reset = await self.client.post(f"/api/users/{theirs.id}/reset-password", headers=self.manager,
+                                               json={"new_password": "taken-over-123"})
+                renamed = await self.client.patch(f"/api/users/{theirs.id}", headers=self.manager, json={"display_name": "mine now"})
+                self.assertEqual((reset.status_code, renamed.status_code), (403, 403), (reset.text, renamed.text))
+                kept = await self.sql("select password_hash, display_name from ep_users where id = :id", id=theirs.id)
+                self.assertEqual((kept[0].password_hash, kept[0].display_name), (theirs.password_hash, theirs.display_name))
+
+    async def test_a_scope_that_is_switched_off_still_counts_against_the_manager(self):
+        # Otherwise switching the scope back on would hand the manager an account of another unit.
+        dormant = await self.scope(active=False)
+        response = await self.create(await self.role(self.line_a, dormant))
+        self.assertEqual(response.status_code, 403, response.text)
+
+    async def test_the_built_in_administrator_is_not_limited_by_this(self):
+        admin = await self.headers(self.builtin["admin"])
+        response = await self.client.post("/api/users", headers=admin, json={
+            "username": "n_" + secrets.token_hex(5), "password": "initial-pass-123", "display_name": "new", "role_id": str(self.unlimited)})
+        self.assertEqual(response.status_code, 201, response.text)
+
