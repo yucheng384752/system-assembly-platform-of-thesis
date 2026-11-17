@@ -16,3 +16,6 @@ __pycache__/
 *.pyc
 
 /data/
+
+# graphify output
+graphify-out/
