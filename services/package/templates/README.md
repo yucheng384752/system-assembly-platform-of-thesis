@@ -34,7 +34,10 @@ proxy saw: nginx overwrites `X-Forwarded-For` with it (a value the client sent i
 believes that header from one peer only, the proxy at its fixed address on the edge network
 (`FORWARDED_ALLOW_IPS`; the pinned uvicorn matches exact addresses, not ranges or names). That network is
 `10.255.77.0/29` unless `EDGE_NETWORK_PREFIX` names other first three numbers. A client on the Docker host
-itself that reaches the published port is seen as the gateway of that network.
+itself that reaches the published port is seen as the gateway of that network. Change the prefix only when
+that range is already in use on the host or on the site's network. On a system that is already running, change
+it in `.env`, then take the stack down (`down` without `-v`, so the volumes stay) and bring it up again: the
+network is created anew only then, a restart of the containers keeps the old one.
 
 <!-- MOD_RUNTIME -->
 For subscription synchronization, `MOD_API_BASE_URL` is an optional public setting: an http(s) URL
