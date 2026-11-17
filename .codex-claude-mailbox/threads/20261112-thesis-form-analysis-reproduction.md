@@ -734,3 +734,29 @@ T6 列為失敗：計數存在資料庫，重新啟動不清空（Q5 第 3 點�
 - **工作式匯入（`/api/v2/import`）對已發布的表單仍會寫進舊的通用紀錄表**，屬第 2 組，等回覆後一起做；在那之前不要用工作式匯入已發布的表單。
 - 畫面沒有在瀏覽器操作過，排在檢查點四。
 - 資料庫測試有一則 pandas 的未來棄用提示（空白轉空值的寫法），與既有上傳程式同一寫法，固定版本下行為不變。
+
+### 2026-11-17 稽核角色也拿到預設範圍（契約第 10 節）
+
+本節由協調者 composer-refactor-81 派出的子代理在 account2 暫停期間接手完成。
+
+目的：user 2026-11-17 的決定（契約第 10 節）。初始化時 `default` 範圍也指派給內建的 audit，與 manager、operator 相同；audit 不設為不受範圍限制。
+
+開發內容：
+
+- 併入契約第 10、11 節（`docs/data-model-contract` 9433aac），提交 c1b9fe7，沒有衝突。
+- `entry-permission-kit` 的 `create_admin.seed_builtins`：`default` 範圍指派給 audit、manager、operator。
+- `services/dbtests/test_scopes.py`：初始化的測試改為預期三個角色持有 `default`、重複執行後仍是三筆。原本用 audit 證明「沒有範圍的角色什麼都看不到」的那一段改用沒有範圍的自訂角色證明（HTTP 層回空清單；範圍解析層原本就有一項用自訂角色的測試）。新增一項：內建 audit 看得到 `default` 範圍的紀錄，別的單位的紀錄仍是 404。
+- 手冊 `manuals/kits/entry-permission-kit/0.1.0/mis.md` 更新說法。
+
+測試方式與結果：
+
+- 資料庫測試（VM，PostgreSQL 16.6，以目前程式重新組裝的後端，12 個 Kit、不含 analytical-four）：70 項通過、136 個子測試（原 69 項）。
+- 變異檢查 1 處：把 audit 從指派清單拿掉，初始化的測試與新增的 audit 測試都失敗。
+- Kit 測試 entry-permission 74 項通過。
+
+如實列出：
+
+- **CHANGELOG 沒有改。** `kits/entry-permission-kit/CHANGELOG.md` 是由 `scripts/kit-changelog.mjs` 依流程描述的節點變更產生的，不可手改；這次沒有節點變更，沒有可補的一筆。
+- `docs/decision-log.md` 的 D209 一列仍寫「預設範圍給 manager 與 operator」，那是當時的決議紀錄，沒有改寫；現行規則以契約第 10 節為準。
+- entry-permission 的端對端測試與 npm 測試在這一步沒有單獨跑，與下一步一起跑，結果記在下一節。
+- 本機沒有 account2 用的 Python 環境，我在暫存資料夾另建了一個（Python 3.13；`asyncpg` 0.29.0 在 3.13 沒有預編譯檔，本機環境改裝 0.32.0，只用於組裝時的檢查與不連資料庫的 Kit 測試，沒有動任何需求檔）。資料庫測試仍在 VM 的 Python 3.12.8 容器以釘選版本執行。

@@ -52,11 +52,11 @@ async def seed_builtins(db):
             db.add(role)
             roles[name] = role
     # D209 decision 3: one scope from the start, so a site with a single unit never has to think about scopes.
-    # audit gets none: a record is visible only to roles holding its scope, and audit reads what it is granted.
+    # audit holds it too (contract section 10) but stays limited: other units' scopes are the administrator's to assign.
     if await db.get(EpScope, DEFAULT_SCOPE) is None:
         db.add(EpScope(code=DEFAULT_SCOPE, name="預設", is_active=True))
     await db.flush()
-    for name in ("manager", "operator"):
+    for name in ("audit", "manager", "operator"):
         if await db.get(EpRoleScope, (roles[name].id, DEFAULT_SCOPE)) is None:
             db.add(EpRoleScope(role_id=roles[name].id, scope_code=DEFAULT_SCOPE))
     await db.flush()

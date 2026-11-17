@@ -141,12 +141,12 @@ class SeedTests(ScopeCase):
         self.assertEqual(rows, {"admin": (True, False), "audit": (False, True), "manager": (False, False), "operator": (False, False)})
         held = {row.name for row in await self.sql(
             "select r.name from ep_role_scopes s join ep_roles r on r.id = s.role_id where s.scope_code = 'default' and r.is_builtin")}
-        self.assertEqual(held, {"manager", "operator"})
+        self.assertEqual(held, {"audit", "manager", "operator"})
         self.assertEqual([tuple(row) for row in await self.sql("select code, is_active from ep_scopes where code = 'default'")], [("default", True)])
         async with self.Session() as db:  # running it again changes nothing
             await seed_builtins(db)
             await db.commit()
-        self.assertEqual(len(await self.sql("select 1 from ep_role_scopes where scope_code = 'default'")), 2)
+        self.assertEqual(len(await self.sql("select 1 from ep_role_scopes where scope_code = 'default'")), 3)
 
     async def test_a_single_unit_site_needs_no_scope_anywhere(self):
         # The operator holds only the default scope, so a new record lands there without naming it.
@@ -229,9 +229,18 @@ class TwoAccountsOverHttpTests(HttpCase):
     async def test_the_administrator_sees_every_unit_and_a_role_without_scope_sees_none(self):
         admin = await self.headers(self.builtin["admin"])
         self.assertEqual(await self.lots(admin, sort="lot"), (3, ["A1", "A2", "B1"]))
-        # audit may read forms by default, but holds no scope: it sees an empty list, not an error and not everything.
+        # A role may read forms yet hold no scope: it sees an empty list, not an error and not everything.
+        self.assertEqual(await self.lots(await self.headers(await self.role())), (0, []))
+
+    async def test_the_built_in_audit_role_reads_the_default_scope_and_no_other_unit(self):
+        # Contract section 10: audit holds the default scope like manager and operator, and is not unlimited, so
+        # on a site with several units it sees another unit's records only once the administrator assigns them.
         audit = await self.headers(self.builtin["audit"])
         self.assertEqual(await self.lots(audit), (0, []))
+        await self.do(entry.insert_record, self.access(DEFAULT_SCOPE), self.form_id, {"lot": "D1", "qty": 4})
+        self.assertEqual(await self.lots(audit), (1, ["D1"]))
+        hidden = await self.client.get(f"/api/form-records/{self.form_id}/{self.a1['id']}", headers=audit)
+        self.assertEqual(hidden.status_code, 404)
 
     async def test_switching_a_scope_off_takes_its_records_away_at_once(self):
         alice = await self.headers(await self.role(self.line_a))
