@@ -245,6 +245,21 @@ class AttemptSettingsTests(unittest.TestCase):
             with self.subTest(name=name, value=value), self.assertRaisesRegex(ValueError, name + " "):
                 load_attempt_settings({**self.CASE, name: value})
 
+    def test_a_value_given_for_a_throttle_that_is_off_is_still_checked(self):
+        # Otherwise a mistake sits unseen until the day someone switches the throttle on, and startup fails then.
+        for name, value in (("ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS", "0"),
+                            ("ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES", "1001"),
+                            ("ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS", "yes"),
+                            ("ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS", "1"),
+                            ("ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS", "x"),
+                            ("ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES", "0")):
+            for switches in ({}, {"ENTRY_PERMISSION_LOGIN_THROTTLE": "off", "ENTRY_PERMISSION_PASSWORD_THROTTLE": "off"}):
+                with self.subTest(name=name, switches=bool(switches)), self.assertRaisesRegex(ValueError, name + " "):
+                    load_attempt_settings({**switches, name: value})
+        # Valid values for a throttle that is off are accepted and change nothing.
+        off = {**self.CASE, "ENTRY_PERMISSION_LOGIN_THROTTLE": "off", "ENTRY_PERMISSION_PASSWORD_THROTTLE": "off"}
+        self.assertEqual(load_attempt_settings(off), AttemptSettings(wrong_current_password_status=401, account_lockout=False))
+
     def test_the_boundaries_of_the_limits_are_accepted(self):
         low = load_attempt_settings({**self.CASE, "ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS": "1",
                                      "ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES": "1"})

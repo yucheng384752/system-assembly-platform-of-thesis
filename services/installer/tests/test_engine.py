@@ -921,6 +921,18 @@ class EngineTests(unittest.TestCase):
         body = copy.deepcopy(self.body)
         body['env'].update(ENTRY_PERMISSION_LOGIN_THROTTLE='off', ENTRY_PERMISSION_ACCOUNT_LOCKOUT='off')
         private_input(body, self.plan)
+        # A value given for a throttle that is off is still checked, as the backend checks it.
+        body['env']['ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS'] = '0'
+        self.assert_code(10, lambda: private_input(body, self.plan))
+
+    def test_an_empty_attempt_setting_means_not_given_as_it_does_in_the_backend(self):
+        self.body['env'].update({name: '' for name in self.ATTEMPT_CASE})
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        self.assertNotIn('ENTRY_PERMISSION_', (self.base / 'installed/.env').read_text())
+        # Empty is not a way around the rule that a throttle switched on needs its limits.
+        body = copy.deepcopy(self.body)
+        body['env'].update(self.ATTEMPT_CASE, ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES='')
+        self.assert_code(10, lambda: private_input(body, self.plan))
 
     def test_attempt_settings_are_written_only_when_given_and_reach_the_backend(self):
         compose = (self.root / 'deployment/docker-compose.yml').read_text()

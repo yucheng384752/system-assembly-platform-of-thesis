@@ -41,18 +41,22 @@ def _switch(environ, name, default=None):
     return value == "on"
 
 
-def _whole(environ, name, maximum):
+def _whole(environ, name, maximum, required):
     value = environ.get(PREFIX + name) or ""
+    if value == "" and not required:
+        return None
     if not (value.isascii() and value.isdigit() and 1 <= int(value) <= maximum):
         raise ValueError(f"{PREFIX}{name} must be a whole number from 1 to {maximum}")
     return int(value)
 
 
 def _throttle(environ, name):
-    if not _switch(environ, name, default=False):
-        return None
-    return Throttle(window=timedelta(seconds=_whole(environ, name + "_WINDOW_SECONDS", MAX_WINDOW_SECONDS)),
-                    max_failures=_whole(environ, name + "_MAX_FAILURES", MAX_FAILURES))
+    """A value that is given is checked even while its throttle is off: a typing mistake must not wait unseen for
+    the day someone switches the throttle on."""
+    on = _switch(environ, name, default=False)
+    window = _whole(environ, name + "_WINDOW_SECONDS", MAX_WINDOW_SECONDS, required=on)
+    limit = _whole(environ, name + "_MAX_FAILURES", MAX_FAILURES, required=on)
+    return Throttle(window=timedelta(seconds=window), max_failures=limit) if on else None
 
 
 def load_attempt_settings(environ=None):
@@ -65,8 +69,9 @@ def load_attempt_settings(environ=None):
         raise ValueError(f"{PREFIX}WRONG_CURRENT_PASSWORD_STATUS must be 400 or 401")
     return AttemptSettings(
         login=login,
-        login_by_address=login is not None and _switch(environ, "LOGIN_THROTTLE_BY_ADDRESS"),
-        login_counts_unknown_accounts=login is not None and _switch(environ, "LOGIN_THROTTLE_UNKNOWN_ACCOUNTS"),
+        login_by_address=_switch(environ, "LOGIN_THROTTLE_BY_ADDRESS", default=None if login else False) and login is not None,
+        login_counts_unknown_accounts=_switch(environ, "LOGIN_THROTTLE_UNKNOWN_ACCOUNTS",
+                                              default=None if login else False) and login is not None,
         password=_throttle(environ, "PASSWORD_THROTTLE"),
         wrong_current_password_status=int(status),
         account_lockout=_switch(environ, "ACCOUNT_LOCKOUT", default=True))

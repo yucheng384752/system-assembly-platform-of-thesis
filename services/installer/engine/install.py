@@ -130,7 +130,8 @@ def private_input(body, plan):
         optional.update(('MOD_API_BASE_URL', 'MOD_API_KEY'))
     if not required <= env.keys() or set(env) - required - optional:
         raise Failure(10, 'env 欄位缺少或不支援')
-    for name in ('MOD_API_BASE_URL', 'MOD_API_KEY'):
+    # An empty value means "not given" for the optional settings, as it does in the backend that reads them.
+    for name in ('MOD_API_BASE_URL', 'MOD_API_KEY', *ATTEMPT_ENV):
         if env.get(name) == '':
             del env[name]
     if any(not isinstance(v, str) or not v or any(c in v for c in "\n\r\x00'") for v in env.values()):
