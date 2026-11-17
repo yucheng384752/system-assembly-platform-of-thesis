@@ -28,9 +28,10 @@ def dummy_hash():
 async def login(body: Login, request: Request, db: AsyncSession = Depends(get_db)):
     settings = request.app.state.ep_attempts
     now = datetime.now(timezone.utc)
-    key = None
+    key = subject = None
     if settings.login:
         address = (request.client.host if request.client else "") if settings.login_by_address else ""
+        subject = attempt_key("login", request.app.state.ep_tenant_id, body.username)
         key = attempt_key("login", request.app.state.ep_tenant_id, body.username, address)
         # Asked before the password is looked at: once the failures are used up, the correct password waits as well.
         if await attempt_store.used_up(db, key, settings.login, now):
@@ -42,7 +43,7 @@ async def login(body: Login, request: Request, db: AsyncSession = Depends(get_db
     valid = await asyncio.to_thread(verify_password, body.password.get_secret_value(), hashed)
     if user is None:
         if key and settings.login_counts_unknown_accounts:
-            await attempt_store.record_failure(db, "login", key, settings.login, now)
+            await attempt_store.record_failure(db, "login", key, subject, settings.login, now)
             await commit(db)
         raise HTTPException(401, "Invalid credentials")
     if settings.account_lockout and is_locked(user.locked_until, now):
@@ -51,7 +52,7 @@ async def login(body: Login, request: Request, db: AsyncSession = Depends(get_db
         if settings.account_lockout:
             user.failed_login_count, user.locked_until = failed_attempt(user.failed_login_count, user.locked_until, now)
         if key:
-            await attempt_store.record_failure(db, "login", key, settings.login, now)
+            await attempt_store.record_failure(db, "login", key, subject, settings.login, now)
         await commit(db)
         raise HTTPException(401, "Invalid credentials")
     if key:
@@ -95,7 +96,7 @@ async def change_password(body: ChangePassword, request: Request, actor=Depends(
         raise HTTPException(400, "Invalid password change")
     if not await asyncio.to_thread(verify_password, current, user.password_hash):
         if key:
-            await attempt_store.record_failure(db, "password", key, settings.password, now)
+            await attempt_store.record_failure(db, "password", key, key, settings.password, now)
             await commit(db)
         raise HTTPException(settings.wrong_current_password_status, "Invalid password change")
     if key:

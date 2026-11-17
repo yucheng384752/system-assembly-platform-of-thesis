@@ -6,6 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.entry_permission import attempt_store
+from app.entry_permission.attempts import attempt_key
 from app.entry_permission.middleware import admin_actor, commit, grants_for, user_manager
 from app.entry_permission.policy import builtin_admin, may_manage_role, may_set_overrides
 from app.entry_permission.security import hash_password
@@ -97,6 +99,11 @@ async def reset_password(user_id: UUID, body: NewPassword, request: Request, act
     user.must_change_password = True
     user.failed_login_count = 0
     user.locked_until = None
+    # The reset must leave the user able to sign in and to make the password change it forces. Without this, a user
+    # who had used up the failures would still be refused, with nothing anyone could do until the window ran out.
+    tenant = request.app.state.ep_tenant_id
+    await attempt_store.clear_subjects(db, [attempt_key("login", tenant, user.username),
+                                            attempt_key("password", tenant, str(user.id))])
     await commit(db)
     return user
 

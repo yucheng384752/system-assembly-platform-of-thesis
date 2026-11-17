@@ -13,9 +13,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
 
-from app.api import routes_ep_auth
+from app.api import routes_ep_auth, routes_ep_users
 from app.entry_permission.attempts import AttemptSettings, Throttle
-from app.schemas.ep_auth import ChangePassword, Login
+from app.schemas.ep_auth import ChangePassword, Login, NewPassword
 
 TENANT = "00000000-0000-0000-0000-000000000001"
 SECRET = "throttle-test-only-secret-32-characters-min"
@@ -32,13 +32,16 @@ class Store:
         self.rows = []
 
     async def used_up(self, db, key, throttle, now):
-        return sum(1 for _, k, at in self.rows if k == key and at > now - throttle.window) >= throttle.max_failures
+        return sum(1 for _, k, _, at in self.rows if k == key and at > now - throttle.window) >= throttle.max_failures
 
-    async def record_failure(self, db, kind, key, throttle, now):
-        self.rows.append((kind, key, now))
+    async def record_failure(self, db, kind, key, subject, throttle, now):
+        self.rows.append((kind, key, subject, now))
 
     async def clear(self, db, key):
         self.rows = [row for row in self.rows if row[1] != key]
+
+    async def clear_subjects(self, db, subjects):
+        self.rows = [row for row in self.rows if row[2] not in subjects]
 
 
 class Clock:
@@ -53,7 +56,8 @@ class ThrottleTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.user = SimpleNamespace(id=uuid4(), username="mia", display_name="Mia", employee_no=None, role_id=uuid4(),
                                     password_hash="hash:" + RIGHT, is_active=True, must_change_password=False,
-                                    failed_login_count=0, locked_until=None, last_login_at=None)
+                                    failed_login_count=0, locked_until=None, last_login_at=None,
+                                    role=SimpleNamespace(name="operator", is_builtin=True, is_readonly=False))
         self.store, self.clock, self.checked = Store(), Clock(), []
         self.commits = AsyncMock()
 
@@ -193,8 +197,33 @@ class ThrottleTests(unittest.IsolatedAsyncioTestCase):
                                  wrong_current_password_status=401, account_lockout=False)
         self.assertEqual([await self.login(shared, WRONG, username=str(self.user.id)) for _ in range(5)], [401] * 5)
         self.assertEqual(await self.change(shared, WRONG), 401)
-        self.assertEqual(sorted({kind for kind, _, _ in self.store.rows}), ["login", "password"])
-        self.assertEqual(len({key for _, key, _ in self.store.rows}), 2)
+        self.assertEqual(sorted({kind for kind, _, _, _ in self.store.rows}), ["login", "password"])
+        self.assertEqual(len({key for _, key, _, _ in self.store.rows}), 2)
+
+    async def reset(self, new="reset-password-1"):
+        administrator = SimpleNamespace(id=uuid4(), role=SimpleNamespace(name="admin", is_builtin=True))
+        with patch.object(routes_ep_users, "attempt_store", self.store),              patch.object(routes_ep_users, "hash_password", lambda password: "hash:" + password):
+            await routes_ep_users.reset_password(self.user.id, NewPassword(new_password=new), self.request(CASE),
+                                                 administrator, self.db(self.user))
+        return new
+
+    async def test_a_reset_by_a_user_manager_gives_every_failure_back(self):
+        # The user has used up both limits, the login one from two addresses.
+        for address in ("10.0.0.1", "10.0.0.2"):
+            self.assertEqual([await self.login(CASE, WRONG, address=address) for _ in range(6)], [401] * 5 + [429])
+        self.assertEqual([await self.change(CASE, WRONG) for _ in range(11)], [401] * 10 + [429])
+        new = await self.reset()
+        self.assertEqual(self.store.rows, [])
+        # The reset forces a password change at the next sign-in. Both steps must work at once, not a window later.
+        self.assertEqual(await self.login(CASE, new, address="10.0.0.2"), 200)
+        self.assertEqual(await self.change(CASE, new, new="chosen-by-the-user-1"), 200)
+
+    async def test_a_reset_leaves_other_accounts_failures_alone(self):
+        self.assertEqual([await self.login(CASE, WRONG, username="ghost") for _ in range(3)], [401] * 3)
+        await self.login(CASE, WRONG)
+        await self.reset()
+        self.assertEqual(len(self.store.rows), 3)
+        self.assertEqual([await self.login(CASE, WRONG, username="ghost") for _ in range(3)], [401, 401, 429])
 
 
 if __name__ == "__main__":

@@ -14,13 +14,19 @@ async def used_up(db, key, throttle, now):
     return count >= throttle.max_failures
 
 
-async def record_failure(db, kind, key, throttle, now):
+async def record_failure(db, kind, key, subject, throttle, now):
+    """subject: the key of the same account without the source address (equal to key when no address is used)."""
     # Failures older than the window count for no key of this kind; dropping them here keeps the table no larger
     # than what one window can hold.
     await db.execute(delete(EpFailedAttempt).where(
         EpFailedAttempt.kind == kind, EpFailedAttempt.failed_at <= now - throttle.window))
-    db.add(EpFailedAttempt(kind=kind, attempt_key=key, failed_at=now))
+    db.add(EpFailedAttempt(kind=kind, attempt_key=key, subject_key=subject, failed_at=now))
 
 
 async def clear(db, key):
     await db.execute(delete(EpFailedAttempt).where(EpFailedAttempt.attempt_key == key))
+
+
+async def clear_subjects(db, subjects):
+    """Every failure of these accounts, from any address. For a reset by someone entitled to manage the account."""
+    await db.execute(delete(EpFailedAttempt).where(EpFailedAttempt.subject_key.in_(list(subjects))))
