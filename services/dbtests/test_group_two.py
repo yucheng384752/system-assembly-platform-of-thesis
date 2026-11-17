@@ -317,10 +317,10 @@ class LegacyImportTests(GroupTwoCase):
     """The P1/P2/P3 import (POST /api/import) writes the older `records` tables, outside the common data entry and
     every data scope. Contract section 11, point 3: a form published into its own table takes the new path only."""
 
-    async def legacy(self, filename, content=b"product_name,quantity\nwidget,3\n"):
+    async def legacy(self, filename, content=b"product_name,quantity\nwidget,3\n", state=JobStatus.VALIDATED):
         process_id = uuid.uuid4()
         async with self.Session() as db:
-            db.add(UploadJob(id=uuid.uuid4(), process_id=process_id, filename=filename, file_content=content, status=JobStatus.VALIDATED))
+            db.add(UploadJob(id=uuid.uuid4(), process_id=process_id, filename=filename, file_content=content, status=state))
             await db.commit()
         response = await self.client.post("/api/import", headers=self.admin, json={"process_id": str(process_id)})
         status = (await self.sql("select status from upload_jobs where process_id = :p", p=process_id))[0].status
@@ -346,6 +346,10 @@ class LegacyImportTests(GroupTwoCase):
                 self.assertEqual((refused.status_code, status), (409, "VALIDATED"), refused.text)
                 self.assertIn("/api/v2/import", refused.json()["detail"])
         self.assertEqual((await self.older_records(other), await self.older_records("0000000_00")), (0, 0))
+        # Whatever state the upload job is in: one that failed its check is told the same, not to have itself checked.
+        for state in (JobStatus.PENDING, JobStatus.IMPORTED):
+            with self.subTest(state=state):
+                self.assertEqual((await self.legacy(f"p1_{other}.csv", state=state))[0].status_code, 409)
         # P3 has no table of its own here: its files are not held back.
         self.assertNotEqual((await self.legacy(f"P3_{other}.csv", b"lot no,P3_No.\n" + other.encode() + b",x\n"))[0].status_code, 409)
 

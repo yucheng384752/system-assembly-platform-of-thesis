@@ -477,6 +477,14 @@ async def import_data(
             },
         )
 
+    # A form published into its own table is imported by job only (D209, contract section 11): this route writes the
+    # older tables, outside the common data entry and every data scope. Those tables have no tenant, and a code is
+    # published once per deployment, so the code alone decides. Asked before the state of the upload
+    # job: whatever that is, this is not the way in for such a form.
+    if await _has_form_table(_legacy_code(job.filename), db):
+        raise HTTPException(status_code=409, detail="此表單已發布，請改用工作式匯入（POST /api/v2/import/jobs，"
+                                                    "再 POST /api/v2/import/jobs/{id}/commit）")
+
     # 2. 檢查工作狀態
     if job.status == JobStatus.PENDING:
         raise HTTPException(
@@ -497,14 +505,6 @@ async def import_data(
                 "error_code": "JOB_ALREADY_IMPORTED",
             },
         )
-
-    # A form published into its own table is imported by job only (D209, contract section 11): this route writes the
-    # older tables, outside the common data entry and every data scope. Those tables have no tenant, and a code is
-    # published once per deployment, so the code alone decides. Asked before the try below, which turns any
-    # HTTPException into a 500.
-    if await _has_form_table(_legacy_code(job.filename), db):
-        raise HTTPException(status_code=409, detail="此表單已發布，請改用工作式匯入（POST /api/v2/import/jobs，"
-                                                    "再 POST /api/v2/import/jobs/{id}/commit）")
 
     try:
         # 3. 重新讀取並處理檔案內容
