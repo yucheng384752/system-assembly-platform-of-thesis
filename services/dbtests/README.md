@@ -53,9 +53,12 @@ throwaway container. All data is synthetic.
 - `test_group_two.py`: the P2 form a Kit ships with. The installation step publishes it and can be run again; the
   job import turns rows into records and items, writes only into the scope recorded on the job, and refuses a job
   whole when a row cannot be read or a key is taken; a job does not exist for another unit; links between two
-  published forms, their rules, loops, and reading across a link within the caller's scopes.
+  published forms, their rules, loops, and reading across a link within the caller's scopes; the two older routes
+  (`/api/dataflows/links`, `/api/import`) refusing a published form and working as before for any other.
 
-The installation test publishes the form under its real code, `P2`, which is registered once per deployment, so the
-suite needs a database of its own for every run (the commands above start a new container).
+The installation test publishes the form under its real code, `P2`, and the test of the older import publishes one
+under `P1`; a code is registered once per deployment, so the suite needs a database of its own for every run (the
+commands above start a new container).
 
-Not covered here: editing items, the screens, and a deployed system (checkpoint four of the vertical slice).
+Not covered here: editing items and the screens. A deployed system is checked by
+`services/package/e2e/vertical-slice/` (checkpoint four of the vertical slice).

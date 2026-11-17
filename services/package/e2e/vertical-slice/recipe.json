@@ -1,0 +1,15 @@
+{
+  "recipeVersion": "0.2.0",
+  "name": "slice4-vertical",
+  "sourceManifest": "form-analysis.kit-manifest.json",
+  "database": { "engine": "postgresql" },
+  "enabledKits": [
+    "platform-core-kit",
+    "entry-permission-kit",
+    "station-data-link-kit",
+    "upload-validation-kit",
+    "import-pipeline-kit",
+    "generic-forms-kit",
+    "audit-edit-kit"
+  ]
+}
