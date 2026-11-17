@@ -67,6 +67,10 @@ def load_attempt_settings(environ=None):
     status = environ.get(PREFIX + "WRONG_CURRENT_PASSWORD_STATUS") or "400"
     if status not in ("400", "401"):
         raise ValueError(f"{PREFIX}WRONG_CURRENT_PASSWORD_STATUS must be 400 or 401")
+    lockout = _switch(environ, "ACCOUNT_LOCKOUT", default=True)
+    if not lockout and login is None:
+        # Password guessing would then be free (user decision 2026-11-17). The installer refuses the same set.
+        raise ValueError(f"{PREFIX}ACCOUNT_LOCKOUT may be off only while {PREFIX}LOGIN_THROTTLE is on")
     return AttemptSettings(
         login=login,
         login_by_address=_switch(environ, "LOGIN_THROTTLE_BY_ADDRESS", default=None if login else False) and login is not None,
@@ -74,7 +78,7 @@ def load_attempt_settings(environ=None):
                                               default=None if login else False) and login is not None,
         password=_throttle(environ, "PASSWORD_THROTTLE"),
         wrong_current_password_status=int(status),
-        account_lockout=_switch(environ, "ACCOUNT_LOCKOUT", default=True))
+        account_lockout=lockout)
 
 
 def attempt_key(kind, tenant_id, subject, address=""):

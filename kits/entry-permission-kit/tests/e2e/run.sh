@@ -57,6 +57,7 @@ echo "== startup fail-loud: attempt settings the backend cannot read"
 ENTRY_PERMISSION_LOGIN_THROTTLE=on refuses "a throttle switched on without its limits" "ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS"
 ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES=0 refuses "a bad limit for a throttle that is off" "ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES"
 ENTRY_PERMISSION_ACCOUNT_LOCKOUT=no refuses "a lockout switch that is neither on nor off" "ENTRY_PERMISSION_ACCOUNT_LOCKOUT"
+ENTRY_PERMISSION_ACCOUNT_LOCKOUT=off refuses "the lockout off with no login throttle" "ENTRY_PERMISSION_ACCOUNT_LOCKOUT"
 
 # The values of the Form-analysis reproduction case. The second address of T4 needs the server on every interface.
 export ENTRY_PERMISSION_LOGIN_THROTTLE=on ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS=60 ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES=5 \

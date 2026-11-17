@@ -36,7 +36,7 @@ restarts it once more and runs `run_attempts.py after-restart`. The exit code of
 - A table sets each inventory row T1 to T10 beside the status codes of the source baseline
   (`docs/thesis-source-inventory.md` 3.5). A row that differs is printed as DIFFERENT and stays that way.
 
-Run by Claude on the test VM, last on 2026-11-17 (Python 3.12.8 and PostgreSQL 16.6 containers): five startup
+Run by Claude on the test VM, last on 2026-11-17 (Python 3.12.8 and PostgreSQL 16.6 containers): six startup
 refusals, 49/49, then 29/29, no error in any server log. Every one of these decides the exit code of `run.sh`.
 
 Compared with the source, status codes only, 11 steps: 9 the same. By the fields each inventory row states, T1 to

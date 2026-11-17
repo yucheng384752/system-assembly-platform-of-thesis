@@ -193,6 +193,10 @@ def private_input(body, plan):
         missing = [name for name in needed if name not in env]
         if env.get(switch) == 'on' and missing:
             raise Failure(10, switch + ' 啟用時須一併提供 ' + '、'.join(missing))
+    # Lockout off with no login throttle leaves password guessing unlimited (user decision 2026-11-17); the backend
+    # refuses to start on it, so it is refused here first.
+    if env.get('ENTRY_PERMISSION_ACCOUNT_LOCKOUT') == 'off' and env.get('ENTRY_PERMISSION_LOGIN_THROTTLE') != 'on':
+        raise Failure(10, 'ENTRY_PERMISSION_ACCOUNT_LOCKOUT 只有在 ENTRY_PERMISSION_LOGIN_THROTTLE 為 on 時才能設為 off，否則猜密碼沒有任何限制')
     if not isinstance(admin, dict) or set(admin) != {'username', 'password', 'display_name'}:
         raise Failure(10, '管理員輸入格式不符')
     if any(not isinstance(v, str) or not v for v in admin.values()):

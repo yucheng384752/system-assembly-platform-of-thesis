@@ -919,8 +919,14 @@ class EngineTests(unittest.TestCase):
         self.assertFalse((self.base / 'installed').exists())
         # A switch that is off, or a single independent choice, needs nothing else.
         body = copy.deepcopy(self.body)
-        body['env'].update(ENTRY_PERMISSION_LOGIN_THROTTLE='off', ENTRY_PERMISSION_ACCOUNT_LOCKOUT='off')
+        body['env'].update(ENTRY_PERMISSION_LOGIN_THROTTLE='off', ENTRY_PERMISSION_PASSWORD_THROTTLE='off')
         private_input(body, self.plan)
+        # The lockout may go only where the login throttle takes its place: otherwise guessing a password is free.
+        for throttle in ({'ENTRY_PERMISSION_LOGIN_THROTTLE': 'off'}, {}):
+            off = copy.deepcopy(self.body)
+            off['env'].update(throttle, ENTRY_PERMISSION_ACCOUNT_LOCKOUT='off')
+            with self.subTest(throttle=throttle):
+                self.assert_code(10, lambda: private_input(off, self.plan))
         # A value given for a throttle that is off is still checked, as the backend checks it.
         body['env']['ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS'] = '0'
         self.assert_code(10, lambda: private_input(body, self.plan))

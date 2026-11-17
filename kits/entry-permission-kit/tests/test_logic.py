@@ -257,8 +257,17 @@ class AttemptSettingsTests(unittest.TestCase):
                 with self.subTest(name=name, switches=bool(switches)), self.assertRaisesRegex(ValueError, name + " "):
                     load_attempt_settings({**switches, name: value})
         # Valid values for a throttle that is off are accepted and change nothing.
-        off = {**self.CASE, "ENTRY_PERMISSION_LOGIN_THROTTLE": "off", "ENTRY_PERMISSION_PASSWORD_THROTTLE": "off"}
-        self.assertEqual(load_attempt_settings(off), AttemptSettings(wrong_current_password_status=401, account_lockout=False))
+        off = {**self.CASE, "ENTRY_PERMISSION_LOGIN_THROTTLE": "off", "ENTRY_PERMISSION_PASSWORD_THROTTLE": "off",
+               "ENTRY_PERMISSION_ACCOUNT_LOCKOUT": "on"}
+        self.assertEqual(load_attempt_settings(off), AttemptSettings(wrong_current_password_status=401, account_lockout=True))
+
+    def test_the_lockout_may_be_switched_off_only_where_the_login_throttle_takes_its_place(self):
+        # With neither, guessing a password would be unlimited (user decision 2026-11-17).
+        for throttle in ({"ENTRY_PERMISSION_LOGIN_THROTTLE": "off"}, {}):
+            with self.subTest(throttle=throttle), self.assertRaisesRegex(ValueError, "ENTRY_PERMISSION_ACCOUNT_LOCKOUT "):
+                load_attempt_settings({**throttle, "ENTRY_PERMISSION_ACCOUNT_LOCKOUT": "off"})
+        self.assertFalse(load_attempt_settings(self.CASE).account_lockout)  # the reproduction case: lockout off, throttle on
+        self.assertTrue(load_attempt_settings({"ENTRY_PERMISSION_LOGIN_THROTTLE": "off"}).account_lockout)
 
     def test_the_boundaries_of_the_limits_are_accepted(self):
         low = load_attempt_settings({**self.CASE, "ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS": "1",

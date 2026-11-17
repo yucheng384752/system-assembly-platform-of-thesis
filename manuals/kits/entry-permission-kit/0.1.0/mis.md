@@ -36,7 +36,7 @@ sources:
 | ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS | 1 至 86400 | 啟用時必填 | 變更密碼失敗計入的秒數 |
 | ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES | 1 至 1000 | 啟用時必填 | 時間內允許的變更密碼失敗次數 |
 | ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS | 400、401 | 400 | 變更密碼時目前密碼輸錯的回應碼。新密碼與目前密碼相同一律回 400，且不計入失敗 |
-| ENTRY_PERMISSION_ACCOUNT_LOCKOUT | on、off | on | 連續輸錯 5 次鎖定 15 分鐘。關閉後不再鎖定，先前留下的鎖定也不再生效 |
+| ENTRY_PERMISSION_ACCOUNT_LOCKOUT | on、off | on | 連續輸錯 5 次鎖定 15 分鐘。關閉後不再鎖定，先前留下的鎖定也不再生效。只有在登入限流為 on 時才能關閉，否則系統不啟動，安裝時也會拒絕 |
 
 失敗紀錄存在資料庫（資料表 ep_failed_attempts，只存雜湊後的計數對象與時間，不存帳號名稱或位址），所以重新啟動後端不會清空計數，多個工作行程共用同一份計數。登入成功或變更密碼成功後，該對象的失敗紀錄清除。管理者為使用者重設密碼時，該使用者從任何來源位址累積的登入失敗與變更密碼失敗一併清除，使用者可以立刻登入並完成被要求的變更密碼。
 
