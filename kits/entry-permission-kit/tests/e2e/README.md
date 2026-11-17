@@ -36,13 +36,19 @@ restarts it once more and runs `run_attempts.py after-restart`. The exit code of
 - A table sets each inventory row T1 to T10 beside the status codes of the source baseline
   (`docs/thesis-source-inventory.md` 3.5). A row that differs is printed as DIFFERENT and stays that way.
 
-Run by Claude on the test VM on 2026-11-16 (Python 3.12.8 and PostgreSQL 16.6 containers): 49/49, then 27/27, no
-error in any server log. T rows: 9 of 10 the same as the source. **T6 differs and is a known failure of the
-reproduction**: right after a restart the source answers 401 because its count lives in memory, this Kit answers 429
-because the count is in the database. The run also lists differences outside the T rows: a successful password
-change answers 200 here and 204 in the source; `account_admin` cannot create an operator (the operator role opens
-entry points that `account_admin` does not); neither custom role can change a Manager account; role management is
-open only to the built-in administrator.
+Run by Claude on the test VM, last on 2026-11-17 (Python 3.12.8 and PostgreSQL 16.6 containers): five startup
+refusals, 49/49, then 29/29, no error in any server log. Every one of these decides the exit code of `run.sh`.
+
+Compared with the source, status codes only, 11 steps: 9 the same. By the fields each inventory row states, T1 to
+T10 are 9 of 10 the same. **T6 differs and is a known failure of the reproduction**: right after a restart the source
+answers 401 because its count lives in memory, this Kit answers 429 because the count is in the database. The other
+difference is step L5, the normal password change that ends the harness scenario T9-T10: 204 in the source, 200
+here, because this Kit returns a new token. It is an accepted difference, and it means the harness will report
+scenario T9-T10 as different although rows T9 and T10 themselves match.
+
+The run also lists differences outside these steps: `account_admin` cannot create an operator (the operator role
+opens entry points that `account_admin` does not); neither custom role can change a Manager account; role
+management is open only to the built-in administrator.
 
 T4 uses two addresses of the same container (127.0.0.1 and the container's own address), so it shows that the key
 separates addresses, not that a deployed system sees real client addresses: behind the generated system's proxy the

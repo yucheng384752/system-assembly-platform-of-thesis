@@ -140,8 +140,19 @@ def main_phase():
     check("T9/T10: both rejections answer 400 and 422 and neither is counted as a failure",
           (same_as_old, too_short, after) == (400, 422, before), (same_as_old, too_short, before, after))
     check("a normal change still works afterwards", still == 200, still)
-    notes.append("change-password success: the source answers 204, this Kit answers %d with the user and a new token "
-                 "(inventory L5; outside the T rows)" % still)
+    # The harness scenario T9-T10 ends with this step, so that scenario as a whole will be reported as different.
+    compare("L5", "the normal password change that ends scenario T9-T10 (accepted difference: this Kit returns a new token)",
+            {"stillAllowed": 204}, {"stillAllowed": still})
+
+    # A manager's reset after the user has used up the password-change limit (review finding 3)
+    stuck, t_reset = provision(c, adm, operator, "s4_reset")
+    used = [change(c, t_reset, WRONG, "yet-another-pass-%02d" % i).status_code for i in range(11)]
+    reset = c.post("/api/users/" + stuck["id"] + "/reset-password", headers=adm, json={"new_password": "reset-by-admin-1"})
+    again = login(c, "s4_reset", "reset-by-admin-1")
+    forced = change(c, auth(again.json().get("access_token", "")), "reset-by-admin-1", "chosen-after-reset-1")
+    check("after a reset the user can sign in and make the forced password change at once",
+          (used, reset.status_code, again.status_code, forced.status_code) == ([401] * 10 + [429], 200, 200, 200),
+          (used, reset.status_code, again.status_code, forced.status_code, forced.text[:120]))
 
     roles_part(c, adm, roles)
 
@@ -201,9 +212,11 @@ def roles_part(c, adm, roles):
           (c.get("/api/forms", headers=account).status_code, c.post("/api/forms", headers=account, json={}).status_code) == (403, 403))
 
     check("system administrator opens every entry point", sorted(c.get("/api/entry-points/me", headers=system).json()) == sorted(keys))
-    check("system administrator reads and writes forms and manages users",
-          c.get("/api/forms", headers=system).status_code == 200 and c.post("/api/forms", headers=system, json={}).status_code not in (401, 403)
-          and c.get("/api/users", headers=system).status_code == 200)
+    written = c.post("/api/forms", headers=system, json={"code": "S4SYS", "name": "created by the system administrator"})
+    listed = [form["code"] for form in c.get("/api/forms", headers=system).json()] if written.status_code == 201 else []
+    check("system administrator creates a form and reads it back", written.status_code == 201 and "S4SYS" in listed,
+          (written.status_code, written.text[:200], listed))
+    check("system administrator lists users", c.get("/api/users", headers=system).status_code == 200)
 
     # Rules of this Kit that the source does not have. They are checked so a change is noticed, and reported as differences.
     manager = next(u for u in c.get("/api/users", headers=adm).json() if u["username"] == "mgr")
@@ -233,13 +246,19 @@ def after_restart():
 
     print("\nInventory rows beside the source baseline (status codes only):", flush=True)
     different = []
-    for item in sorted(rows, key=lambda x: int(x["row"][1:])):
+    for item in sorted(rows, key=lambda x: (not x["row"].startswith("T"), int(x["row"][1:]))):
         same = item["source"] == item["observed"]
         if not same:
             different.append(item["row"])
         print("%-4s %-9s %s\n       source   %s\n       observed %s" % (item["row"], "same" if same else "DIFFERENT", item["what"],
               json.dumps(item["source"]), json.dumps(item["observed"])), flush=True)
-    print("\nT rows same as the source: %d/%d; different: %s" % (len(rows) - len(different), len(rows), ", ".join(different) or "none"), flush=True)
+    t_rows = [item for item in rows if item["row"].startswith("T")]
+    t_different = [row for row in different if row.startswith("T")]
+    print("\nInventory rows T1..T10, by the fields each row states: %d/%d the same; different: %s"
+          % (len(t_rows) - len(t_different), len(t_rows), ", ".join(t_different) or "none"), flush=True)
+    print("Compared steps in all: %d/%d the same; different: %s. Scenario T9-T10 of the harness contains step L5, so the"
+          " harness will report that scenario as different although rows T9 and T10 themselves match."
+          % (len(rows) - len(different), len(rows), ", ".join(different) or "none"), flush=True)
     print("Other differences from the source seen in this run:", flush=True)
     for note in notes:
         print("  - " + note, flush=True)
