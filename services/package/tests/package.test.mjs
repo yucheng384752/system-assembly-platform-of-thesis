@@ -275,6 +275,16 @@ async function checkDeployment(out, selected) {
   assert.match(proxy, /root \/usr\/share\/nginx\/html;/); assert.match(proxy, /try_files \$uri \/index\.html =404;/);
   assert.match(proxy, /location = \/license/);
   assert.equal(proxy.match(/proxy_pass/g)?.length, 3);
+  // The client address (login attempts are counted by it): nginx overwrites the header with the address it saw,
+  // and the backend believes the header from the proxy's fixed address only. Appending would let a client choose it.
+  assert.match(proxy, /proxy_set_header X-Forwarded-For \$remote_addr;/);
+  assert.doesNotMatch(proxy, /proxy_add_x_forwarded_for/);
+  const prefix = '$' + '{EDGE_NETWORK_PREFIX:-10.255.77}';
+  assert.ok(compose.includes('      FORWARDED_ALLOW_IPS: ' + prefix + '.6\n'));
+  assert.ok(compose.includes('  proxy:\n') && compose.includes('    networks:\n      edge:\n        ipv4_address: ' + prefix + '.6\n'));
+  // Other containers get .2 or .3 only, so none can take the proxy's address by starting first.
+  assert.ok(compose.includes('        - subnet: ' + prefix + '.0/29\n          ip_range: ' + prefix + '.0/30\n'));
+  assert.doesNotMatch(dockerfile, /forwarded-allow-ips|proxy-headers/);
   for (const line of (await read('deployment/.env.example')).split('\n').filter(s => s && !s.startsWith('#'))) assert.match(line, /^[A-Z_]+=$/);
   const requirements = (await read('deployment/backend/requirements.txt')).trim().split('\n');
   assert.ok(requirements.includes('PyJWT==2.15.1')); assert.ok(requirements.includes('bcrypt==5.0.0'));

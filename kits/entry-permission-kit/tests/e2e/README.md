@@ -51,5 +51,9 @@ opens entry points that `account_admin` does not); neither custom role can chang
 management is open only to the built-in administrator.
 
 T4 uses two addresses of the same container (127.0.0.1 and the container's own address), so it shows that the key
-separates addresses, not that a deployed system sees real client addresses: behind the generated system's proxy the
-backend sees the proxy.
+separates addresses, not that a deployed system sees real client addresses. That part belongs to the deployment and
+is checked on a running system by `services/package/e2e/client_address_e2e.py`: the generated proxy overwrites
+`X-Forwarded-For` with the address it saw and the backend believes it from the proxy's fixed address only (run by
+Claude on the test VM on 2026-11-17 with real nginx and the real backend: 9 of 9; with the earlier templates, where
+the backend saw the proxy as every client, the same script failed T4 and the check that one address cannot use up
+another's attempts).

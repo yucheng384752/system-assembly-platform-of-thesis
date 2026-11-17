@@ -37,6 +37,8 @@ services:
       LICENSE_STATE_FILE: /system/data/license-state.json
       LICENSE_BLOCK_WINDOW: ${LICENSE_BLOCK_WINDOW:-mon-fri 09:00-15:00}
       LICENSE_TIMEZONE: ${LICENSE_TIMEZONE:-Asia/Taipei}
+      # The only peer whose X-Forwarded-For the backend believes is the proxy, by its fixed address on the edge network.
+      FORWARDED_ALLOW_IPS: ${EDGE_NETWORK_PREFIX:-10.255.77}.6
       ENTRY_PERMISSION_LOGIN_THROTTLE: ${ENTRY_PERMISSION_LOGIN_THROTTLE:-}
       ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS: ${ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS:-}
       ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES: ${ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES:-}
@@ -112,12 +114,20 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ../frontend/dist:/usr/share/nginx/html:ro
-    networks: [edge]
+    networks:
+      edge:
+        ipv4_address: ${EDGE_NETWORK_PREFIX:-10.255.77}.6
     depends_on: [backend]
 networks:
   data:
     internal: true
-  edge: {}
+  edge:
+    # The proxy has a fixed address (.6) so that the backend can name it; every other container is given an
+    # address from .2 and .3 only, whatever the order they start in.
+    ipam:
+      config:
+        - subnet: ${EDGE_NETWORK_PREFIX:-10.255.77}.0/29
+          ip_range: ${EDGE_NETWORK_PREFIX:-10.255.77}.0/30
 volumes:
   database:
   files:

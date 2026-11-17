@@ -892,6 +892,25 @@ class EngineTests(unittest.TestCase):
         self.assertIn("LICENSE_BLOCK_WINDOW='mon,wed 10:00-11:30'", text)
         self.assertIn("LICENSE_TIMEZONE='Asia/Tokyo'", text)
 
+    def test_the_proxy_network_prefix_is_validated_and_written_only_when_given(self):
+        # Compose builds the proxy's fixed address from it, and that address is the one peer whose forwarded client
+        # address the backend believes. A value Compose cannot build a private network from must stop here.
+        for bad in ('10.255', '10.255.77.0', '10.255.77.', '10.300.1', '8.8.8', 'a.b.c', '10.255.77/29'):
+            body = copy.deepcopy(self.body)
+            body['env']['EDGE_NETWORK_PREFIX'] = bad
+            with self.subTest(bad=bad):
+                self.assert_code(10, lambda: private_input(body, self.plan))
+        compose = (self.root / 'deployment/docker-compose.yml').read_text()
+        self.assertIn('      FORWARDED_ALLOW_IPS: ${EDGE_NETWORK_PREFIX:-10.255.77}.6\n', compose)
+        self.assertIn('        ipv4_address: ${EDGE_NETWORK_PREFIX:-10.255.77}.6\n', compose)
+        self.body['env']['EDGE_NETWORK_PREFIX'] = '192.168.250'
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        self.assertIn("EDGE_NETWORK_PREFIX='192.168.250'\n", (self.base / 'installed/.env').read_text())
+
+    def test_without_a_proxy_network_prefix_the_environment_file_does_not_name_it(self):
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        self.assertNotIn('EDGE_NETWORK_PREFIX', (self.base / 'installed/.env').read_text())
+
     ATTEMPT_CASE = {'ENTRY_PERMISSION_LOGIN_THROTTLE': 'on', 'ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS': '60',
                     'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES': '5', 'ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS': 'on',
                     'ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS': 'on', 'ENTRY_PERMISSION_PASSWORD_THROTTLE': 'on',
