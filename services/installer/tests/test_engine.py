@@ -944,6 +944,16 @@ class EngineTests(unittest.TestCase):
         for name, value in self.ATTEMPT_CASE.items():
             self.assertIn(name + "='" + value + "'\n", text)
 
+    def test_the_settings_file_of_the_reproduction_case_is_accepted_and_is_what_the_case_was_measured_with(self):
+        # The values the Form-analysis case installs with (user decision 2026-11-17: given through the install input).
+        # They hold no secret, so they sit in the repository; a value the installer refuses would only be found on site.
+        case = json.loads((Path(__file__).resolve().parents[3] / 'docs/thesis-case/form-analysis-install-settings.example.json').read_text('utf-8'))
+        self.assertEqual(case, self.ATTEMPT_CASE)
+        self.body['env'].update(case)
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        for name, value in case.items():
+            self.assertIn(name + "='" + value + "'", (self.base / 'installed/.env').read_text())
+
     def test_without_attempt_settings_the_environment_file_names_none_of_them(self):
         self.assertEqual(self.installer.apply(self.root, self.body), 0)
         self.assertNotIn('ENTRY_PERMISSION_', (self.base / 'installed/.env').read_text())

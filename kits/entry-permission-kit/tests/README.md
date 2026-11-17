@@ -118,7 +118,8 @@ No mutation or security rejection path is claimed to have passed.
 
 Statements above about lockout describe the product defaults and still hold when nothing is set. The settings below
 are read once at startup by `configure_entry_permission` (`app/entry_permission/attempts.py`); an unreadable value
-stops startup and names the variable. An empty value counts as not set.
+stops startup and names the variable, also when it belongs to a throttle that is off. An empty value counts as not
+set. A password reset by a user manager deletes that user's failures of both kinds, from every address.
 
 - `ENTRY_PERMISSION_LOGIN_THROTTLE` (`on`/`off`, default `off`), with `..._WINDOW_SECONDS` (1 to 86400),
   `..._MAX_FAILURES` (1 to 1000), `..._BY_ADDRESS` and `..._UNKNOWN_ACCOUNTS` (`on`/`off`); the last four are
@@ -135,7 +136,8 @@ address header.
 
 `test_logic.py` covers the settings and the key (standard library only). `test_attempt_throttle.py` runs the real
 login and change-password handlers against an in-memory stand-in for the store; the SQL of the real store is only
-exercised by `tests/e2e` on PostgreSQL. Mutation checks run by Claude on 2026-11-16, one change at a time on a
+exercised on PostgreSQL, by `services/dbtests/test_attempt_store.py` (window boundary, the limit, simultaneous
+attempts, clearing) and by `tests/e2e`. Mutation checks run by Claude on 2026-11-16, one change at a time on a
 throwaway copy, each caught by at least one test: counting unknown accounts unconditionally; honouring or counting
 the lockout while it is off; always answering 400; keeping failures after a successful login or change; always
 putting the address in the key; not recording a login failure; asking the limit after the password; counting a
