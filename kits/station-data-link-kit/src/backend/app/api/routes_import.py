@@ -134,6 +134,20 @@ def _build_p3_extras_rows(all_rows: list[dict]) -> list[dict]:
     return rows
 
 
+def _legacy_code(filename: str) -> str:
+    """The form a file is imported as: the rule import_data applies to the file name further down."""
+    prefix = filename.lower()[:3]
+    return prefix[:2].upper() if prefix in ("p1_", "p2_", "p3_") else "P1"
+
+
+async def _has_form_table(code: str, db: AsyncSession) -> bool:
+    from app.models.core.form_table import FormTable
+    from app.models.station import Station
+
+    return await db.scalar(select(Station.id).join(FormTable, FormTable.station_id == Station.id)
+                           .where(Station.code == code).limit(1)) is not None
+
+
 async def _resolve_tenant_for_analytics(
     db: AsyncSession, http_request: Request
 ) -> Tenant | None:
@@ -483,6 +497,14 @@ async def import_data(
                 "error_code": "JOB_ALREADY_IMPORTED",
             },
         )
+
+    # A form published into its own table is imported by job only (D209, contract section 11): this route writes the
+    # older tables, outside the common data entry and every data scope. Those tables have no tenant, and a code is
+    # published once per deployment, so the code alone decides. Asked before the try below, which turns any
+    # HTTPException into a 500.
+    if await _has_form_table(_legacy_code(job.filename), db):
+        raise HTTPException(status_code=409, detail="此表單已發布，請改用工作式匯入（POST /api/v2/import/jobs，"
+                                                    "再 POST /api/v2/import/jobs/{id}/commit）")
 
     try:
         # 3. 重新讀取並處理檔案內容

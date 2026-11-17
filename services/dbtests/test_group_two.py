@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from app.api import deps, routes_edit, routes_form_links, routes_generic_forms, routes_import_v2
+from app.api import deps, routes_edit, routes_form_links, routes_generic_forms, routes_import, routes_import_v2
 from app.core.config import get_settings
 from app.entry_permission.security import issue_token
 from app.form_data import bundled, entry
@@ -23,7 +23,9 @@ from app.form_data.definition import Rejected
 from app.models.core.edit_reason import EditReason
 from app.models.core.tenant import Tenant
 from app.models.form_link import FormLink
+from app.models.upload_job import JobStatus, UploadJob
 
+from support import F
 from test_scopes import SECRET, HttpCase
 
 WORK = ("forms.read", "forms.import", "import.job_run", "import.job_read", "form_links.read", "edit.record_edit", "edit.reasons_read")
@@ -311,6 +313,43 @@ class JobImportTests(GroupTwoCase):
         self.assertEqual([(h.before_json, h.after_json) for h in history], [({"winder_number": 1}, {"winder_number": 7})])
 
 
+class LegacyImportTests(GroupTwoCase):
+    """The P1/P2/P3 import (POST /api/import) writes the older `records` tables, outside the common data entry and
+    every data scope. Contract section 11, point 3: a form published into its own table takes the new path only."""
+
+    async def legacy(self, filename, content=b"product_name,quantity\nwidget,3\n"):
+        process_id = uuid.uuid4()
+        async with self.Session() as db:
+            db.add(UploadJob(id=uuid.uuid4(), process_id=process_id, filename=filename, file_content=content, status=JobStatus.VALIDATED))
+            await db.commit()
+        response = await self.client.post("/api/import", headers=self.admin, json={"process_id": str(process_id)})
+        status = (await self.sql("select status from upload_jobs where process_id = :p", p=process_id))[0].status
+        return response, status
+
+    async def older_records(self, lot):
+        return (await self.sql("select count(*) as n from records where lot_no = :lot", lot=lot))[0].n
+
+    async def test_the_older_import_refuses_a_form_published_into_its_own_table(self):
+        self.app.include_router(routes_import.router, prefix="/api")
+        lot = f"{secrets.randbelow(9000000) + 1000000}_01"
+        # A form with the code P1 exists but is not published yet: the older import works as it always did.
+        _, draft = await self.draft([F("lot")], code="P1")
+        before, status = await self.legacy(f"P1_{lot}.csv")
+        self.assertEqual((before.status_code, before.json()["imported_rows"], status, await self.older_records(lot)), (200, 1, "IMPORTED", 1), before.text)
+        # Once a form with that code has a table of its own, a file that would be imported as P1 is refused: by its
+        # name, and by having no P1/P2/P3 prefix at all (the older import takes such a file for P1).
+        await self.publish(draft)
+        other = f"{secrets.randbelow(9000000) + 1000000}_02"
+        for filename in (f"p1_{other}.csv", f"{other}.csv"):
+            with self.subTest(filename=filename):
+                refused, status = await self.legacy(filename)
+                self.assertEqual((refused.status_code, status), (409, "VALIDATED"), refused.text)
+                self.assertIn("/api/v2/import", refused.json()["detail"])
+        self.assertEqual((await self.older_records(other), await self.older_records("0000000_00")), (0, 0))
+        # P3 has no table of its own here: its files are not held back.
+        self.assertNotEqual((await self.legacy(f"P3_{other}.csv", b"lot no,P3_No.\n" + other.encode() + b",x\n"))[0].status_code, 409)
+
+
 class FormLinkTests(GroupTwoCase):
     """One link: the form designed on the screen (group 1) to P2, lot equals lot."""
 
@@ -414,6 +453,23 @@ class FormLinkTests(GroupTwoCase):
         self.assertEqual(len((await self.client.get("/api/form-links", headers=self.alice)).json()), 3)
         gone = await self.client.delete(f"/api/form-links/{second.json()['id']}", headers=self.admin)
         self.assertEqual((gone.status_code, (await self.client.delete(f"/api/form-links/{second.json()['id']}", headers=self.admin)).status_code), (204, 404))
+
+    async def test_the_older_link_route_refuses_a_published_form_at_either_end(self):
+        # Contract section 11, point 3: while station_links still exists, a form published into its own table is
+        # linked through form_links only. Forms that are not published keep the older route as it was.
+        plain = ["D" + secrets.token_hex(3), "D" + secrets.token_hex(3)]
+        for code in plain:
+            self.assertEqual((await self.client.post("/api/forms", headers=self.admin, json={"code": code, "name": code})).status_code, 201)
+        body = {"flow_code": "default", "from_station_code": plain[0], "to_station_code": plain[1], "parent_column": "lot", "child_column": "lot"}
+        self.assertEqual((await self.client.post("/api/dataflows/links", headers=self.admin, json=body)).status_code, 200)
+        for method in ("POST", "PUT"):
+            for ends in ({"from_station_code": self.q_code}, {"to_station_code": self.q_code}, {"from_station_code": self.q_code, "to_station_code": self.code}):
+                with self.subTest(method=method, ends=ends):
+                    refused = await self.client.request(method, "/api/dataflows/links", headers=self.admin, json={**body, "flow_code": "other", **ends})
+                    self.assertEqual(refused.status_code, 409, refused.text)
+                    self.assertIn("/api/form-links", refused.json()["detail"])
+        links = await self.sql("select link_config from station_links where tenant_id = :t", t=self.tenant_id)
+        self.assertEqual([row.link_config["flowCodes"] for row in links], [["default"]])
 
     async def test_setting_links_up_is_its_own_permission_and_links_stay_inside_the_tenant(self):
         self.assertEqual((await self.link(headers=self.alice)).status_code, 403)   # may read links, not set them

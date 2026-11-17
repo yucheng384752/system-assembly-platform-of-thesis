@@ -488,6 +488,9 @@ async def upsert_dataflow_link(
     to_station = await _get_station(body.to_station_code, tenant.id, db)
     if from_station.id == to_station.id:
         raise HTTPException(status_code=422, detail="A dataflow link cannot point to itself")
+    # A form published into its own table is linked through form_links only (D209, contract section 11).
+    if await _has_form_table(from_station.id, db) or await _has_form_table(to_station.id, db):
+        raise HTTPException(status_code=409, detail="已發布的表單不使用這種關聯，請以 /api/form-links 建立表單關聯")
     links = (await db.execute(select(StationLink).where(StationLink.tenant_id == tenant.id))).scalars().all()
     existing = next((link for link in links if link.from_station_id == from_station.id and link.to_station_id == to_station.id), None)
     already_in_flow = existing is not None and flow_code in _flow_codes(existing)
