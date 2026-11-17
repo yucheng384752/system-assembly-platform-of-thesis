@@ -40,6 +40,10 @@ async def initialize():
             for code in sorted({item.strip() for item in os.environ.get("LEGACY_TABLE_CODES_CSV", "").split(",") if item.strip()}):
                 if await connection.scalar(registry.select().with_only_columns(registry.c.id).where(registry.c.table_code == code)) is None:
                     await connection.execute(registry.insert().values(table_code=code, display_name=code))
+        # Forms that ship with the selected Kits are published by the same service as any other form, after the
+        # tables above exist (contract 3.3). Running the installation again publishes nothing twice.
+        from app.form_data.bundled import publish_bundled
+        await publish_bundled(database.get_db_context, tenant_id)
     finally:
         await database.close_db()
 @@FACTORY_INIT@@

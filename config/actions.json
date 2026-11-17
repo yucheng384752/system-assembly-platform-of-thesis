@@ -1034,6 +1034,54 @@
       ]
     },
     {
+      "id": "manage-form-links",
+      "name": "設定表單關聯",
+      "category": "表單",
+      "description": "查詢、建立或刪除兩張已發布表單之間的關聯：哪些欄位相等的紀錄算是相連",
+      "requires": [
+        "form-links.list",
+        "form-links.create",
+        "form-links.delete"
+      ],
+      "parameters": [],
+      "needs": [
+        "form"
+      ],
+      "requiresKits": [
+        {
+          "kitId": "generic-forms-kit",
+          "reason": "使用表格的動作一律需要通用表格管理"
+        },
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "使用表格的動作一律需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "browse-linked-records",
+      "name": "查看相連的紀錄",
+      "category": "表單",
+      "description": "由一筆紀錄出發，查看另一張表單中與它相連的紀錄；只會看到自己資料範圍內的紀錄",
+      "requires": [
+        "form-links.records"
+      ],
+      "parameters": [],
+      "needs": [
+        "form"
+      ],
+      "requiresKits": [
+        {
+          "kitId": "generic-forms-kit",
+          "reason": "使用表格的動作一律需要通用表格管理"
+        },
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "使用表格的動作一律需要站點資料串聯"
+        }
+      ]
+    },
+    {
       "id": "create-import-from-upload",
       "name": "從上傳工作建立匯入",
       "category": "資料匯入",

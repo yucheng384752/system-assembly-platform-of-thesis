@@ -106,7 +106,7 @@ def _conditions(mapping, filters):
     return conditions
 
 
-def _new_scope(access, scope_code):
+def new_scope(access, scope_code):
     """Contract 3.4: a named scope must be the caller's; left out, it is filled in only when there is exactly one."""
     if scope_code is None:
         if len(access.scopes) == 1:
@@ -163,7 +163,7 @@ async def get_record(db, access, station_id, record_id, *, cache=CACHE):
 async def insert_record(db, access, station_id, values, *, scope_code=None, extras=None, items=None, cache=CACHE):
     """A new record of the form's current version. items: [{"values": {...}, "extras": {...}}, ...] in row order."""
     mapping = await cache.mapping(db, access.tenant_id, station_id)
-    scope = _new_scope(access, scope_code)
+    scope = new_scope(access, scope_code)
     record = {"id": uuid.uuid4(), "tenant_id": access.tenant_id, "scope_code": scope,
               "schema_version_id": mapping.schema_version_id, "extras": _extras(extras),
               **_values(mapping.record_fields, mapping.column, values, "紀錄")}

@@ -2,7 +2,7 @@
   "format": "composer-kit-registry",
   "version": 1,
   "kitId": "station-data-link-kit",
-  "scope": "此 Kit 的目錄只有契約、manifest 與安裝腳本，沒有原始碼；契約宣告的四項 db.* 能力，實作在 platform-core-kit。站點串聯（StationLink）的實作在 generic-forms-kit（D24）",
+  "scope": "契約宣告的四項 db.* 能力，實作在 platform-core-kit。舊的站點串聯（StationLink）實作在 generic-forms-kit（D24），維持不動。已發布表單之間的關聯（form_links）的設定與依關聯取資料在本 Kit（D209）；內附 P2 表單的定義檔也在本 Kit",
   "capabilities": [
     {
       "id": "db.tables.resolve",
@@ -47,6 +47,54 @@
       },
       "verified": true,
       "note": "契約宣告，實作在 platform-core-kit，後者的契約未宣告"
+    },
+    {
+      "id": "form-links.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/form-links",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "station-data-link-kit",
+        "mService": "form-links-list"
+      },
+      "verified": true
+    },
+    {
+      "id": "form-links.create",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/form-links",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "station-data-link-kit",
+        "mService": "form-links-create"
+      },
+      "verified": true
+    },
+    {
+      "id": "form-links.delete",
+      "kind": "api",
+      "method": "DELETE",
+      "path": "/api/form-links/{link_id}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "station-data-link-kit",
+        "mService": "form-links-delete"
+      },
+      "verified": true
+    },
+    {
+      "id": "form-links.records",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/form-links/{link_id}/records/{record_id}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "station-data-link-kit",
+        "mService": "form-links-records"
+      },
+      "verified": true
     }
   ],
   "consumes": [
@@ -56,6 +104,252 @@
       "declared": true
     }
   ],
-  "mServices": [],
-  "functions": []
+  "mServices": [
+    {
+      "id": "form-links-list",
+      "name": "查詢表單關聯",
+      "responsibility": "列出租戶內的表單關聯，可依流程篩選",
+      "provides": [
+        "form-links.list"
+      ],
+      "inputs": [
+        {
+          "name": "flow_code",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "links",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "form-links-list"
+      ],
+      "failure": "403 沒有這個入口的授權"
+    },
+    {
+      "id": "form-links-create",
+      "name": "建立表單關聯",
+      "responsibility": "建立兩張已發布表單之間的一條關聯；規則是紀錄欄位相等的配對清單",
+      "provides": [
+        "form-links.create"
+      ],
+      "inputs": [
+        {
+          "name": "from_station_id",
+          "type": "string"
+        },
+        {
+          "name": "to_station_id",
+          "type": "string"
+        },
+        {
+          "name": "flow_code",
+          "type": "string"
+        },
+        {
+          "name": "rules",
+          "type": "json"
+        },
+        {
+          "name": "sort_order",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "link",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "form-links-create"
+      ],
+      "failure": "404 表單不存在或尚未發布；409 會讓流程形成循環，或同一條流程已有相同序號的關聯；422 規則用到明細欄位、定義以外的欄位或型別不同的欄位"
+    },
+    {
+      "id": "form-links-delete",
+      "name": "刪除表單關聯",
+      "responsibility": "刪除一條表單關聯",
+      "provides": [
+        "form-links.delete"
+      ],
+      "inputs": [
+        {
+          "name": "link_id",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "number"
+        }
+      ],
+      "functions": [
+        "form-links-delete"
+      ],
+      "failure": "404 關聯不存在"
+    },
+    {
+      "id": "form-links-records",
+      "name": "依關聯取相連的紀錄",
+      "responsibility": "由一筆紀錄出發，經共同資料入口取出關聯另一端相連的全部紀錄；兩端都限制在呼叫者的資料範圍內",
+      "provides": [
+        "form-links.records"
+      ],
+      "inputs": [
+        {
+          "name": "link_id",
+          "type": "string"
+        },
+        {
+          "name": "record_id",
+          "type": "string"
+        },
+        {
+          "name": "direction",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "form-links-records"
+      ],
+      "failure": "403 無法判斷資料範圍；404 關聯不存在，或起點紀錄不存在或不在資料範圍內"
+    }
+  ],
+  "functions": [
+    {
+      "id": "form-links-list",
+      "primitive": "form-links-list",
+      "input": [
+        {
+          "name": "flow_code",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "links",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 沒有這個入口的授權"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/station-data-link-kit/src/backend/app/api/routes_form_links.py",
+        "symbol": "list_form_links"
+      }
+    },
+    {
+      "id": "form-links-create",
+      "primitive": "form-links-create",
+      "input": [
+        {
+          "name": "from_station_id",
+          "type": "string"
+        },
+        {
+          "name": "to_station_id",
+          "type": "string"
+        },
+        {
+          "name": "flow_code",
+          "type": "string"
+        },
+        {
+          "name": "rules",
+          "type": "json"
+        },
+        {
+          "name": "sort_order",
+          "type": "number"
+        }
+      ],
+      "output": [
+        {
+          "name": "link",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "404 表單不存在或尚未發布；409 會讓流程形成循環，或同一條流程已有相同序號的關聯；422 規則用到明細欄位、定義以外的欄位或型別不同的欄位"
+      ],
+      "sideEffects": [
+        "寫入一筆表單關聯"
+      ],
+      "source": {
+        "path": "kits/station-data-link-kit/src/backend/app/api/routes_form_links.py",
+        "symbol": "create_form_link"
+      }
+    },
+    {
+      "id": "form-links-delete",
+      "primitive": "form-links-delete",
+      "input": [
+        {
+          "name": "link_id",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "status",
+          "type": "number"
+        }
+      ],
+      "failures": [
+        "404 關聯不存在"
+      ],
+      "sideEffects": [
+        "刪除一筆表單關聯"
+      ],
+      "source": {
+        "path": "kits/station-data-link-kit/src/backend/app/api/routes_form_links.py",
+        "symbol": "delete_form_link"
+      }
+    },
+    {
+      "id": "form-links-records",
+      "primitive": "form-links-records",
+      "input": [
+        {
+          "name": "link_id",
+          "type": "string"
+        },
+        {
+          "name": "record_id",
+          "type": "string"
+        },
+        {
+          "name": "direction",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "records",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 無法判斷資料範圍；404 關聯不存在，或起點紀錄不存在或不在資料範圍內"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/station-data-link-kit/src/backend/app/api/routes_form_links.py",
+        "symbol": "list_linked_records"
+      }
+    }
+  ]
 }

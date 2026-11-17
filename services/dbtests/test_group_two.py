@@ -1,0 +1,438 @@
+"""Vertical slice, group 2 (contract sections 5 and 11, D209): a form with items that ships with a Kit (P2), published
+at installation, filled by the job import, and linked to a form designed on the screen.
+
+Why it matters: this is the path a production file takes. A file is written whole or not at all; rows become records
+and items by a stated rule, never by guessing; the background work writes only into the data scope its starter chose;
+and reading across a link never shows, or hints at, a record of another unit.
+
+Everything goes over HTTP through the real entry middleware and the real routers, on PostgreSQL. All data is synthetic.
+"""
+import json
+import os
+import secrets
+import tempfile
+import uuid
+from pathlib import Path
+from unittest import mock
+
+from app.api import deps, routes_edit, routes_form_links, routes_generic_forms, routes_import_v2
+from app.core.config import get_settings
+from app.entry_permission.security import issue_token
+from app.form_data import bundled, entry
+from app.form_data.definition import Rejected
+from app.models.core.edit_reason import EditReason
+from app.models.core.tenant import Tenant
+from app.models.form_link import FormLink
+
+from test_scopes import SECRET, HttpCase
+
+WORK = ("forms.read", "forms.import", "import.job_run", "import.job_read", "form_links.read", "edit.record_edit", "edit.reasons_read")
+HEADER = "lot_no,winder_number,production_date,sheet_width,thickness1"
+
+
+def csv(*rows, header=HEADER):
+    return ("\n".join([header, *rows]) + "\n").encode("utf-8")
+
+
+class GroupTwoCase(HttpCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.app.include_router(routes_generic_forms.router, prefix="/api")
+        self.app.include_router(routes_edit.router, prefix="/api/edit")
+        self.app.include_router(routes_import_v2.router, prefix="/api/v2/import")
+        self.app.include_router(routes_form_links.router)
+        tenant_id = self.tenant_id
+
+        async def this_tenant():
+            async with self.Session() as db:
+                return await db.get(Tenant, tenant_id)
+        self.app.dependency_overrides[deps.get_current_tenant] = this_tenant
+        self.admin = await self.headers(self.builtin["admin"])
+        self.alice_user = await self.user(await self.role(self.line_a, grants=WORK))
+        self.alice = {"Authorization": "Bearer " + issue_token(self.alice_user.id, SECRET, self.alice_user.password_hash)}
+        self.bob = await self.headers(await self.role(self.line_b, grants=WORK))
+        # The Kit's own definition file, under a code of this test's: a code is registered once per deployment.
+        self.definition = json.loads((bundled.DIRECTORY / "p2.json").read_text(encoding="utf-8"))
+        self.code = "P" + secrets.token_hex(4)
+        self.definition["code"] = self.code
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.assertEqual(await self.install(), [self.code])
+        self.p2 = (await self.sql("select id from stations where tenant_id = :t and code = :c", t=self.tenant_id, c=self.code))[0].id
+
+    async def install(self, tenant_id=None):
+        (self.directory / "p2.json").write_text(json.dumps(self.definition, ensure_ascii=False), encoding="utf-8")
+        return await bundled.publish_bundled(self.Session, tenant_id or self.tenant_id, self.directory)
+
+    async def start(self, headers, content, **data):
+        return await self.client.post("/api/v2/import/jobs", headers=headers, files={"files": ("p2.csv", content, "text/csv")},
+                                      data={"table_code": self.code, **data})
+
+    async def job(self, headers, job_id):
+        response = await self.client.get(f"/api/v2/import/jobs/{job_id}", headers=headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    async def imported(self, headers, content, **data):
+        """Start a job, let it be checked, commit it. Returns the job as read afterwards."""
+        started = await self.start(headers, content, **data)
+        self.assertEqual(started.status_code, 201, started.text)
+        job_id = started.json()["id"]
+        self.assertEqual((await self.job(headers, job_id))["status"], "READY")
+        committed = await self.client.post(f"/api/v2/import/jobs/{job_id}/commit", headers=headers)
+        self.assertEqual(committed.status_code, 200, committed.text)
+        return await self.job(headers, job_id)
+
+    async def p2_records(self, headers):
+        response = await self.client.get(f"/api/form-records/{self.p2}", headers=headers, params={"sort": "lot_no_raw,winder_number"})
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()["records"]
+
+    async def keys(self, headers):
+        return [(row["values"]["lot_no_raw"], row["values"]["winder_number"]) for row in await self.p2_records(headers)]
+
+    async def stored(self):
+        table = "form_" + uuid.UUID(str(self.p2)).hex[:12]
+        return ((await self.sql(f'select count(*) as n from "{table}"'))[0].n, (await self.sql(f'select count(*) as n from "{table}_items"'))[0].n)
+
+
+class BundledFormTests(GroupTwoCase):
+    async def test_installation_publishes_the_kits_p2_form_and_can_be_run_again(self):
+        # The real installation step (system_init), the Kit's real definition and the real code. Once per database: a
+        # code is registered once per deployment, and this one is P2. The P1/P2/P3 list seeds a registry row for P2
+        # first, as a site that kept the older import would have it.
+        from app import system_init
+
+        tenant = uuid.uuid4()
+        settings = {"DEFAULT_TENANT_ID": str(tenant), "SYSTEM_ID": "dbtests-" + self.tag, "LEGACY_TABLE_CODES_CSV": "P1,P2,P3"}
+        with mock.patch.dict(os.environ, settings):
+            await system_init.initialize()
+            station = (await self.sql("select id, has_items from stations where tenant_id = :t and code = 'P2'", t=tenant))[0]
+            first = await self.schema_states(station.id)
+            await system_init.initialize()   # installing again publishes nothing and leaves one version
+        self.assertEqual((first, await self.schema_states(station.id)), ({1: ("published", True)}, {1: ("published", True)}))
+        table = "form_" + station.id.hex[:12]
+        self.assertTrue(station.has_items)
+        columns, items = await self.columns(table), await self.columns(table + "_items")
+        self.assertEqual((columns["f_lot_no_raw"][0], columns["f_winder_number"][0]), ("text", "bigint"))
+        self.assertEqual((items["f_sheet_width"][0], items["f_thickness7"][0], items["f_slitting_result"][0], items["f_trace_lot_no"][0]),
+                         ("numeric", "numeric", "bigint", "text"))
+        unique = await self.sql("select indexdef from pg_indexes where indexname = :name", name=table + "_uq1")
+        self.assertIn("(tenant_id, f_lot_no_raw, f_winder_number)", unique[0].indexdef)
+        registered = await self.sql("select count(distinct r.id) as tables, count(v.id) as versions from table_registry r "
+                                    "left join schema_versions v on v.table_id = r.id where r.table_code = 'P2'")
+        self.assertEqual(tuple(registered[0]), (1, 1))
+
+    async def test_publishing_registers_the_form_for_the_job_import_once(self):
+        registered = "select v.schema_json from schema_versions v join table_registry r on r.id = v.table_id where r.table_code = :c"
+        rows = await self.sql(registered, c=self.code)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].schema_json["unique_key_fields"], ["lot_no_raw", "winder_number"])
+        # A column only this test's form has, so that its header row belongs to one form in this database.
+        mark = "mark_" + self.tag
+        self.definition["itemFields"].append({"fieldKey": mark, "sourceName": mark, "label": "記號", "type": "string"})
+        self.assertEqual(await self.install(), [self.code])
+        # A file with exactly the form's columns finds the form without naming it.
+        names = [f["sourceName"] for f in [*self.definition["recordFields"], *self.definition["itemFields"]]]
+        found = await self.client.post("/api/v2/import/jobs", headers=self.alice, data={"table_code": "UNKNOWN"},
+                                       files={"files": ("p2.csv", (",".join(names) + "\nL1,5" + "," * (len(names) - 2) + "\n").encode(), "text/csv")})
+        self.assertEqual((found.status_code, found.json().get("table_code")), (201, self.code), found.text)
+        # A later version with the same columns (only a label changed) must not register those columns a second time.
+        self.definition["recordFields"][0]["label"] = "生產批號"
+        self.assertEqual(await self.install(), [self.code])
+        rows = await self.sql(registered, c=self.code)
+        self.assertEqual(sorted(row.schema_json["fields"][0]["label"] for row in rows), ["批號", "生產批號"])
+
+    async def test_a_changed_definition_is_a_new_version_under_the_same_rules_as_any_other(self):
+        await self.imported(self.alice, csv("L1,5,20261101,10.5,1.1"))
+        self.definition["itemFields"].append({"fieldKey": "inspector", "sourceName": "inspector", "label": "檢驗員", "type": "string"})
+        self.assertEqual(await self.install(), [self.code])
+        self.assertEqual(await self.schema_states(self.p2), {1: ("retired", False), 2: ("published", True)})
+        await self.imported(self.alice, csv("L2,5,20261102,11,1.2,王", header=HEADER + ",inspector"))
+        old, new = await self.p2_records(self.alice)
+        self.assertNotEqual(old["schema_version_id"], new["schema_version_id"])
+        access = self.access(self.line_a)
+        # The older record is still readable; the field it never had reads as empty.
+        self.assertEqual([item["values"]["inspector"] for item in await self.do(entry.list_items, access, self.p2, uuid.UUID(old["id"]), cache=entry.CACHE)], [None])
+        self.assertEqual([item["values"]["inspector"] for item in await self.do(entry.list_items, access, self.p2, uuid.UUID(new["id"]), cache=entry.CACHE)], ["王"])
+        # Dropping a field is refused like for any form, and nothing of the attempt stays behind.
+        self.definition["itemFields"] = self.definition["itemFields"][1:]
+        with self.assertRaises(Rejected):
+            await self.install()
+        self.assertEqual(await self.schema_states(self.p2), {1: ("retired", False), 2: ("published", True)})
+
+    async def test_a_code_another_published_form_holds_refuses_the_publish_and_creates_nothing(self):
+        other = await self.new_tenant()
+        with self.assertRaises(Rejected):
+            await self.install(other)
+        self.assertEqual(await self.sql("select 1 from stations where tenant_id = :t", t=other), [])
+        self.assertEqual(len(await self.sql("select 1 from table_registry where table_code = :c", c=self.code)), 1)
+
+    async def test_a_registry_row_nobody_published_under_is_taken_over(self):
+        # system_init seeds such rows for LEGACY_TABLE_CODES_CSV before any form is published.
+        self.definition["code"] = self.code = "L" + secrets.token_hex(4)
+        async with self.engine.begin() as connection:
+            from sqlalchemy import text
+            await connection.execute(text("insert into table_registry (id, table_code, display_name) values (:i, :c, :c)"),
+                                     {"i": uuid.uuid4(), "c": self.code})
+        self.assertEqual(await self.install(), [self.code])
+        self.assertEqual(len(await self.sql("select 1 from table_registry where table_code = :c", c=self.code)), 1)
+
+
+class JobImportTests(GroupTwoCase):
+    async def test_a_file_becomes_records_with_items_in_the_starters_scope_and_nowhere_else(self):
+        done = await self.imported(self.alice, csv("L1,5,20261101,10.5,1.1", "L2,5,20261101,9,1.0", "L1,5,20261102,11,1.3", "L1,6,20261101,8,0.9"))
+        self.assertEqual((done["status"], done["scope_code"], done["error_count"]), ("COMPLETED", self.line_a, 0), done)
+        job = (await self.sql("select scope_code, started_by from import_jobs where id = :id", id=uuid.UUID(done["id"])))[0]
+        self.assertEqual((job.scope_code, job.started_by), (self.line_a, str(self.alice_user.id)))
+        # Rows with the same lot and winder are one record; each row is one item, numbered in file order.
+        records = await self.p2_records(self.alice)
+        self.assertEqual([(r["values"], r["scope_code"]) for r in records], [
+            ({"lot_no_raw": "L1", "winder_number": 5}, self.line_a), ({"lot_no_raw": "L1", "winder_number": 6}, self.line_a),
+            ({"lot_no_raw": "L2", "winder_number": 5}, self.line_a)])
+        items = await self.do(entry.list_items, self.access(self.line_a), self.p2, uuid.UUID(records[0]["id"]), cache=entry.CACHE)
+        self.assertEqual([(i["row_no"], i["values"]["production_date_yyyymmdd"], str(i["values"]["sheet_width"]), i["values"]["thickness2"]) for i in items],
+                         [(1, 20261101, "10.5", None), (2, 20261102, "11", None)])
+        self.assertEqual(await self.stored(), (3, 4))
+        # The other unit sees none of it, and nothing went to the tables the job import used to write.
+        self.assertEqual(await self.keys(self.bob), [])
+        for table in ("generic_records", "p2_records", "p2_items_v2"):
+            self.assertEqual((await self.sql(f"select count(*) as n from {table} where tenant_id = :t", t=self.tenant_id))[0].n, 0, table)
+
+    async def test_two_units_import_and_each_sees_its_own(self):
+        await self.imported(self.alice, csv("A1,1,20261101,10,1"))
+        await self.imported(self.bob, csv("B1,1,20261101,10,1", "B1,2,20261101,10,1"))
+        self.assertEqual((await self.keys(self.alice), await self.keys(self.bob)), ([("A1", 1)], [("B1", 1), ("B1", 2)]))
+        self.assertEqual(len(await self.keys(self.admin)), 3)
+
+    async def test_a_key_that_is_already_taken_refuses_the_whole_job_and_lists_it(self):
+        await self.imported(self.bob, csv("T1,1,20261101,10,1"))
+        # T1/1 belongs to another unit. Nothing of the file is written, not the rows that were fine either.
+        done = await self.imported(self.alice, csv("N1,1,20261101,10,1", "T1,1,20261102,10,1", "T1,1,20261103,10,1", "N2,1,20261101,10,1"))
+        self.assertEqual(done["status"], "FAILED", done)
+        self.assertEqual(done["error_summary"]["rows"], [{"rows": [2, 3], "message": "鍵已存在，無法匯入"}])
+        self.assertNotIn(self.line_b, json.dumps(done["error_summary"], ensure_ascii=False))
+        self.assertEqual(await self.keys(self.alice), [])
+        self.assertEqual(await self.stored(), (1, 1))
+        # The same job cannot be committed again into a partial result either.
+        again = await self.client.post(f"/api/v2/import/jobs/{done['id']}/commit", headers=self.alice)
+        self.assertEqual(again.status_code, 400, again.text)
+        # Importing the same key twice in the unit that holds it is refused the same way: no overwrite, no skip.
+        twice = await self.imported(self.bob, csv("T1,1,20261109,99,9"))
+        self.assertEqual((twice["status"], twice["error_summary"]["rows"][0]["message"]), ("FAILED", "鍵已存在，無法匯入"))
+        self.assertEqual(await self.stored(), (1, 1))
+
+    async def test_rows_that_cannot_be_read_are_named_before_the_commit_and_the_commit_writes_nothing(self):
+        self.definition["recordFields"].append({"fieldKey": "shift", "sourceName": "shift", "label": "班別", "type": "string"})
+        self.assertEqual(await self.install(), [self.code])
+        header = HEADER + ",shift"
+        started = await self.start(self.alice, csv("G1,1,20261101,10,1,早", "G1,1,20261102,10,1,晚", "G2,x,20261101,10,1,早",
+                                                   ",1,20261101,10,1,早", "G3,1,20261101,wide,1,早", "G4,1,20261101,10,1,早", header=header))
+        job = await self.job(self.alice, started.json()["id"])
+        self.assertEqual((job["status"], job["error_count"]), ("READY", 5))
+        errors = (await self.client.get(f"/api/v2/import/jobs/{job['id']}/errors", headers=self.alice)).json()
+        self.assertEqual([row["row_index"] for row in errors], [1, 2, 3, 4, 5])
+        self.assertIn("第 1、2 列", errors[0]["errors_json"][0]["message"])   # the group that disagrees on the shift
+        self.assertEqual([row["errors_json"][0]["field"] for row in errors[2:]], ["winder_number", "lot_no", "sheet_width"])
+        committed = await self.client.post(f"/api/v2/import/jobs/{job['id']}/commit", headers=self.alice)
+        self.assertEqual(committed.status_code, 200, committed.text)
+        done = await self.job(self.alice, job["id"])
+        self.assertEqual((done["status"], len(done["error_summary"]["rows"])), ("FAILED", 5), done)
+        self.assertEqual(await self.stored(), (0, 0))   # not even the one good row, G4
+
+    async def test_the_scope_of_a_job_is_the_callers_and_must_be_clear(self):
+        both = await self.headers(await self.role(self.line_a, self.line_b, grants=WORK))
+        none = await self.headers(await self.role(grants=WORK))
+        for name, headers, data in (("two scopes, none named", both, {}), ("a scope of another unit", self.alice, {"scope_code": self.line_b}),
+                                    ("no scope at all", none, {}), ("an unknown scope", both, {"scope_code": "nowhere"})):
+            with self.subTest(name):
+                refused = await self.start(headers, csv("S1,1,20261101,10,1"), allow_duplicate="true", **data)
+                self.assertEqual(refused.status_code, 422, refused.text)
+        self.assertEqual(await self.sql("select 1 from import_jobs where tenant_id = :t", t=self.tenant_id), [])
+        done = await self.imported(both, csv("S1,1,20261101,10,1"), scope_code=self.line_b)
+        self.assertEqual((done["status"], await self.keys(self.bob), await self.keys(self.alice)), ("COMPLETED", [("S1", 1)], []))
+
+    async def test_a_job_and_its_rows_do_not_exist_for_another_unit(self):
+        started = await self.start(self.alice, csv("V1,x,20261101,10,1"))
+        job_id = started.json()["id"]
+        missing = await self.client.get(f"/api/v2/import/jobs/{uuid.uuid4()}", headers=self.bob)
+        for method, path in (("GET", ""), ("GET", "/errors"), ("POST", "/commit"), ("POST", "/cancel")):
+            with self.subTest(path=path):
+                response = await self.client.request(method, f"/api/v2/import/jobs/{job_id}{path}", headers=self.bob)
+                self.assertEqual((response.status_code, response.json()), (404, missing.json()))
+        self.assertEqual((await self.job(self.alice, job_id))["status"], "READY")
+        # A caller not limited by scopes may look at it.
+        self.assertEqual((await self.job(self.admin, job_id))["scope_code"], self.line_a)
+
+    async def test_a_scope_switched_off_after_the_job_was_started_cannot_be_written_into(self):
+        started = await self.start(self.alice, csv("O1,1,20261101,10,1"))
+        await self.client.patch(f"/api/scopes/{self.line_a}", headers=self.admin, json={"is_active": False})
+        for headers in (self.alice, self.admin):
+            refused = await self.client.post(f"/api/v2/import/jobs/{started.json()['id']}/commit", headers=headers)
+            self.assertEqual(refused.status_code, 404, refused.text)
+        self.assertEqual(await self.stored(), (0, 0))
+
+    async def test_a_job_without_a_recorded_scope_writes_nothing(self):
+        started = await self.start(self.alice, csv("W1,1,20261101,10,1"))
+        job_id = uuid.UUID(started.json()["id"])
+        async with self.engine.begin() as connection:
+            from sqlalchemy import text
+            await connection.execute(text("update import_jobs set scope_code = null where id = :id"), {"id": job_id})
+        committed = await self.client.post(f"/api/v2/import/jobs/{job_id}/commit", headers=self.alice)
+        self.assertEqual(committed.status_code, 200, committed.text)
+        job = (await self.sql("select status, error_summary from import_jobs where id = :id", id=job_id))[0]
+        self.assertEqual(job.status, "FAILED")
+        self.assertIn("資料範圍", job.error_summary["error"])
+        self.assertEqual(await self.stored(), (0, 0))
+
+    async def test_a_published_form_is_never_diverted_to_the_legacy_tables_by_its_code(self):
+        settings = get_settings()
+        before = settings.legacy_table_codes_csv
+        settings.legacy_table_codes_csv = f"P1,{self.code},P3"
+        self.addCleanup(setattr, settings, "legacy_table_codes_csv", before)
+        done = await self.imported(self.alice, csv("X1,1,20261101,10,1"))
+        self.assertEqual((done["status"], await self.keys(self.alice)), ("COMPLETED", [("X1", 1)]))
+        self.assertEqual((await self.sql("select count(*) as n from p2_records where tenant_id = :t", t=self.tenant_id))[0].n, 0)
+
+    async def test_an_imported_record_is_edited_within_its_scope_with_a_history_entry(self):
+        async with self.Session() as db:
+            reason = EditReason(id=uuid.uuid4(), tenant_id=self.tenant_id, code="fix-" + self.tag, label="輸入錯誤", is_active=True)
+            db.add(reason)
+            await db.commit()
+        await self.imported(self.alice, csv("E1,1,20261101,10,1"))
+        record = (await self.p2_records(self.alice))[0]
+        path = f"/api/edit/form-records/{self.p2}/{record['id']}"
+        body = {"reason_id": str(reason.id), "changes": {"winder_number": "7"}}
+        theirs = await self.client.patch(path, headers=self.bob, json=body)
+        missing = await self.client.patch(f"/api/edit/form-records/{self.p2}/{uuid.uuid4()}", headers=self.bob, json=body)
+        self.assertEqual((theirs.status_code, missing.status_code, theirs.json()), (404, 404, missing.json()))
+        done = await self.client.patch(path, headers=self.alice, json=body)
+        self.assertEqual((done.status_code, await self.keys(self.alice)), (200, [("E1", 7)]), done.text)
+        history = await self.sql("select before_json, after_json from row_edits where record_id = :id", id=uuid.UUID(record["id"]))
+        self.assertEqual([(h.before_json, h.after_json) for h in history], [({"winder_number": 1}, {"winder_number": 7})])
+
+
+class FormLinkTests(GroupTwoCase):
+    """One link: the form designed on the screen (group 1) to P2, lot equals lot."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        async with self.Session() as db:
+            reason = EditReason(id=uuid.uuid4(), tenant_id=self.tenant_id, code="new-" + self.tag, label="新增", is_active=True)
+            db.add(reason)
+            await db.commit()
+        self.q_code = "Q" + secrets.token_hex(3)
+        self.q = (await self.client.post("/api/forms", headers=self.admin, json={"code": self.q_code, "name": "品質抽查"})).json()["id"]
+        fields = [{"name": "lot", "type": "string", "sourceName": "批號"},{"name": "qty", "type": "integer", "sourceName": "數量"}]
+        saved = await self.client.put(f"/api/forms/{self.q_code}/schema", headers=self.admin, json={"fields": fields, "reason_id": str(reason.id)})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual((await self.client.post(f"/api/forms/{self.q_code}/publish", headers=self.admin)).status_code, 200)
+        self.rules = [{"from": "field_1", "to": "lot_no_raw"}]
+
+    async def link(self, headers=None, **changes):
+        body = {"from_station_id": self.q, "to_station_id": str(self.p2), "flow_code": "default", "rules": self.rules, **changes}
+        return await self.client.post("/api/form-links", headers=headers or self.admin, json=body)
+
+    async def check(self, headers, lot, qty="1"):
+        done = await self.client.post(f"/api/forms/{self.q_code}/upload", headers=headers,
+                                      files={"file": ("q.csv", f"批號,數量\n{lot},{qty}\n".encode(), "text/csv")})
+        self.assertEqual(done.status_code, 200, done.text)
+        rows = (await self.client.get(f"/api/form-records/{self.q}", headers=self.admin, params={"limit": 500})).json()["records"]
+        return next(row["id"] for row in rows if row["values"]["field_1"] == (lot or None) and row["values"]["field_2"] == int(qty))
+
+    async def linked(self, headers, link_id, record_id, **params):
+        return await self.client.get(f"/api/form-links/{link_id}/records/{record_id}", headers=headers, params=params)
+
+    async def test_records_are_read_across_the_link_and_each_end_keeps_to_the_callers_scopes(self):
+        created = await self.link()
+        self.assertEqual(created.status_code, 201, created.text)
+        link_id = created.json()["id"]
+        await self.imported(self.alice, csv("L1,5,20261101,10,1", "L2,5,20261101,10,1"))
+        await self.imported(self.bob, csv("L1,6,20261101,10,1"))
+        mine = await self.check(self.alice, "L1")
+        # Alice's check of lot L1: her unit's P2 record of that lot, every one of them, and not the other unit's.
+        seen = await self.linked(self.alice, link_id, mine)
+        self.assertEqual((seen.status_code, seen.json()["total"], [r["values"] for r in seen.json()["records"]]),
+                         (200, 1, [{"lot_no_raw": "L1", "winder_number": 5}]), seen.text)
+        self.assertNotIn(self.line_b, seen.text)
+        # A caller not limited by scopes gets all matches, not the first one.
+        everything = await self.linked(self.admin, link_id, mine)
+        self.assertEqual(sorted(r["values"]["winder_number"] for r in everything.json()["records"]), [5, 6])
+        self.assertEqual(everything.json()["total"], 2)
+        # Bob cannot start from Alice's record: the same answer as for a record that does not exist.
+        theirs, missing = await self.linked(self.bob, link_id, mine), await self.linked(self.bob, link_id, uuid.uuid4())
+        self.assertEqual((theirs.status_code, missing.status_code, theirs.json()), (404, 404, missing.json()))
+        # Backwards, from a P2 record to the checks of its lot; Bob's P2 record of L1 has no check in his unit.
+        l1 = next(r["id"] for r in await self.p2_records(self.alice) if r["values"]["lot_no_raw"] == "L1")
+        back = await self.linked(self.alice, link_id, l1, direction="backward")
+        self.assertEqual([r["id"] for r in back.json()["records"]], [mine])
+        bobs = (await self.p2_records(self.bob))[0]["id"]
+        self.assertEqual((await self.linked(self.bob, link_id, bobs, direction="backward")).json()["total"], 0)
+        # A record of the wrong end is not a record of this end.
+        self.assertEqual((await self.linked(self.alice, link_id, l1)).status_code, 404)
+        self.assertEqual((await self.linked(self.alice, uuid.uuid4(), mine)).status_code, 404)
+        # Nothing of this used the older link table.
+        self.assertEqual(await self.sql("select 1 from station_links where tenant_id = :t", t=self.tenant_id), [])
+
+    async def test_an_empty_value_links_to_nothing_and_every_pair_must_hold(self):
+        self.rules = [{"from": "field_1", "to": "lot_no_raw"}, {"from": "field_2", "to": "winder_number"}]
+        link_id = (await self.link()).json()["id"]
+        await self.imported(self.alice, csv("L1,5,20261101,10,1", "L1,6,20261101,10,1"))
+        both = await self.check(self.alice, "L1", "6")
+        self.assertEqual([r["values"]["winder_number"] for r in (await self.linked(self.alice, link_id, both)).json()["records"]], [6])
+        other = await self.check(self.alice, "L1", "7")
+        self.assertEqual((await self.linked(self.alice, link_id, other)).json()["total"], 0)
+        empty = await self.check(self.alice, "", "5")
+        self.assertEqual((await self.linked(self.alice, link_id, empty)).json(), {"total": 0, "limit": 50, "offset": 0, "records": []})
+
+    async def test_a_rule_may_only_compare_record_fields_the_forms_define(self):
+        for name, rules in (("an item field", [{"from": "field_1", "to": "trace_lot_no"}]),
+                            ("a column outside the definition", [{"from": "field_1", "to": "extras"}]),
+                            ("a field of the other form", [{"from": "lot_no_raw", "to": "lot_no_raw"}]),
+                            ("fields of different types", [{"from": "field_1", "to": "winder_number"}]),
+                            ("no pair", []), ("an expression", [{"from": "field_1", "to": "lot_no_raw", "op": "like"}])):
+            with self.subTest(name):
+                refused = await self.link(rules=rules)
+                self.assertEqual(refused.status_code, 422, refused.text)
+        itself = await self.link(to_station_id=self.q, rules=[{"from": "field_1", "to": "field_1"}])
+        self.assertEqual(itself.status_code, 422, itself.text)                                # a form with itself
+        self.assertEqual((await self.link(to_station_id=str(uuid.uuid4()))).status_code, 404)  # not a published form
+        draft_id, _ = await self.draft([{"fieldKey": "lot", "type": "string"}])
+        self.assertEqual((await self.link(to_station_id=str(draft_id))).status_code, 404)      # a form never published
+        self.assertEqual(await self.sql("select 1 from form_links where tenant_id = :t", t=self.tenant_id), [])
+
+    async def test_a_loop_in_a_flow_is_refused_and_two_forms_may_be_linked_more_than_once(self):
+        self.assertEqual((await self.link()).status_code, 201)
+        back = {"from_station_id": str(self.p2), "to_station_id": self.q, "rules": [{"from": "lot_no_raw", "to": "field_1"}]}
+        self.assertEqual((await self.link(**back)).status_code, 409)                           # P2 -> Q would close the loop
+        self.assertEqual((await self.link(**back, flow_code="rework")).status_code, 201)       # another flow is another graph
+        self.assertEqual((await self.link()).status_code, 409)                                 # the same link twice
+        second = await self.link(sort_order=1)
+        self.assertEqual(second.status_code, 201, second.text)
+        listed = await self.client.get("/api/form-links", headers=self.alice, params={"flow_code": "default"})
+        self.assertEqual([(row["flow_code"], row["sort_order"], row["rules"]) for row in listed.json()],
+                         [("default", 0, self.rules), ("default", 1, self.rules)])
+        self.assertEqual(len((await self.client.get("/api/form-links", headers=self.alice)).json()), 3)
+        gone = await self.client.delete(f"/api/form-links/{second.json()['id']}", headers=self.admin)
+        self.assertEqual((gone.status_code, (await self.client.delete(f"/api/form-links/{second.json()['id']}", headers=self.admin)).status_code), (204, 404))
+
+    async def test_setting_links_up_is_its_own_permission_and_links_stay_inside_the_tenant(self):
+        self.assertEqual((await self.link(headers=self.alice)).status_code, 403)   # may read links, not set them
+        link_id = (await self.link()).json()["id"]
+        self.assertEqual((await self.client.delete(f"/api/form-links/{link_id}", headers=self.alice)).status_code, 403)
+        no_grant = await self.headers(await self.role(self.line_a, grants=("forms.read",)))
+        self.assertEqual((await self.client.get("/api/form-links", headers=no_grant)).status_code, 403)
+        # Another tenant's form cannot be an end of a link here.
+        other = await self.new_tenant()
+        foreign, schema_id = await self.draft([{"fieldKey": "lot", "type": "string"}], tenant_id=other)
+        await self.publish(schema_id, tenant_id=other)
+        self.assertEqual((await self.link(to_station_id=str(foreign), rules=[{"from": "field_1", "to": "lot"}])).status_code, 404)
+        # A link stored under another tenant does not exist here: not listed, not usable, not removable.
+        async with self.Session() as db:
+            theirs = FormLink(id=uuid.uuid4(), tenant_id=other, from_station_id=uuid.UUID(self.q), to_station_id=self.p2,
+                              flow_code="default", rules=self.rules, sort_order=5)
+            db.add(theirs)
+            await db.commit()
+        mine = await self.check(self.alice, "L1")
+        self.assertEqual((await self.linked(self.alice, theirs.id, mine)).status_code, 404)
+        self.assertEqual((await self.client.delete(f"/api/form-links/{theirs.id}", headers=self.admin)).status_code, 404)
+        self.assertEqual([row["id"] for row in (await self.client.get("/api/form-links", headers=self.admin)).json()], [link_id])

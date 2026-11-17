@@ -4,6 +4,9 @@ Everything happens in one transaction that this function commits itself, or roll
 form at a time (advisory lock); waiting for that lock or for the table lock is bounded, and running out of time is
 reported instead of waited out.
 """
+import hashlib
+import json
+
 from sqlalchemy import select, text, update
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
@@ -44,6 +47,42 @@ def _extension(existing, definition):
         added("items", definition.items, "明細") if definition.items is not None else [])
 
 
+def header_fingerprint(schema):
+    """The same hash the job import computes from a file's header row, over the columns this version reads."""
+    names = [field.get("sourceName") or field["fieldKey"] for field in [*schema.record_fields, *(schema.item_fields or [])]]
+    return hashlib.sha256("|".join(sorted(name.strip() for name in names if name and name.strip())).encode()).hexdigest()
+
+
+async def _register_for_import(db, station_id, schema, first):
+    """table_registry and schema_versions are derived from the published form (contract 3.1): import jobs point at
+    them, nothing edits them. The code is unique across the deployment, so a code another published form already
+    holds refuses the publish; a row nobody published under (the legacy seed of system_init) is taken over."""
+    from app.models.core.form_table import FormTable
+    from app.models.core.schema_registry import SchemaVersion, TableRegistry
+    from app.models.station import Station
+
+    station = (await db.execute(select(Station).where(Station.id == station_id))).scalar_one()
+    if first and await db.scalar(select(FormTable.station_id).join(Station, Station.id == FormTable.station_id)
+                                 .where(Station.code == station.code, Station.id != station_id).limit(1)) is not None:
+        raise Rejected("這個表單代碼已被另一張已發布的表單登記，無法發布")
+    registry = (await db.execute(select(TableRegistry).where(TableRegistry.table_code == station.code))).scalar_one_or_none()
+    if registry is None:
+        registry = TableRegistry(table_code=station.code, display_name=station.name)
+        db.add(registry)
+        await db.flush()
+    schema_json = {"station_schema_id": str(schema.id), "fields": schema.record_fields, "item_fields": schema.item_fields,
+                   "unique_key_fields": schema.unique_key_fields}
+    fingerprint = header_fingerprint(schema)
+    digest = hashlib.sha256(json.dumps(schema_json, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    # One row per set of headers: finding a form by a file's header row must never match the same form twice.
+    version = (await db.execute(select(SchemaVersion).where(
+        SchemaVersion.table_id == registry.id, SchemaVersion.header_fingerprint == fingerprint))).scalars().first()
+    if version is None:
+        db.add(SchemaVersion(table_id=registry.id, schema_hash=digest, header_fingerprint=fingerprint, schema_json=schema_json))
+    else:
+        version.schema_hash, version.schema_json = digest, schema_json
+
+
 async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS):
     """Make a draft version the form's current version, creating or extending its table.
 
@@ -69,6 +108,7 @@ async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS):
         definition = read_definition(schema.record_fields, schema.item_fields, schema.unique_key_fields)
         form = (await db.execute(select(FormTable).where(FormTable.station_id == station_id)
                                  .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+        await _register_for_import(db, station_id, schema, form is None)
         connection = await db.connection()
         if form is None:
             record_table, item_table = table_names(station_id)

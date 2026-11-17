@@ -11,7 +11,7 @@ sources:
 
 ## 用途
 
-provides.db 宣告 db.tables.resolve、db.forms.list、db.records.search、db.records.trend；provides.api 為空。
+provides.db 宣告 db.tables.resolve、db.forms.list、db.records.search、db.records.trend；provides.api 為已發布表單之間的關聯：form-links.list、form-links.create、form-links.delete、form-links.records（D209）。
 
 ## 前置條件
 
@@ -23,7 +23,7 @@ manifest.runtimeEnv 為空。功能清單有站點模型及相容層宣告；本
 
 ## 操作步驟
 
-契約未提供 API 路由。模型與服務實作、擴充與測試步驟尚未提供；其他 Kit 應依公開 capability 契約接續。
+表單關聯的資料表是 form_links，路由在 routes_form_links.py，規則檢查與依關聯取紀錄在 services/form_links.py；紀錄一律經共同資料入口讀取，不得自行查詢表單的資料表。內附表單的定義放在 app/form_definitions/，由初始化呼叫發布服務。舊的 station_links 與 /api/dataflows/links 屬通用表單功能，不得為已發布的表單新增對它們的依賴。其餘模型與服務的擴充與測試步驟尚未提供；其他 Kit 應依公開 capability 契約接續。
 
 ## 輸入輸出
 

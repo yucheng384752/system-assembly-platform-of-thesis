@@ -1,0 +1,24 @@
+{
+  "code": "P2",
+  "name": "P2 分條檢驗",
+  "recordFields": [
+    { "fieldKey": "lot_no_raw", "sourceName": "lot_no", "label": "批號", "type": "string", "required": true },
+    { "fieldKey": "winder_number", "sourceName": "winder_number", "label": "收卷機號", "type": "integer", "required": true }
+  ],
+  "itemFields": [
+    { "fieldKey": "production_date_yyyymmdd", "sourceName": "production_date", "label": "生產日期", "type": "integer" },
+    { "fieldKey": "trace_lot_no", "sourceName": "trace_lot_no", "label": "追溯批號", "type": "string" },
+    { "fieldKey": "sheet_width", "sourceName": "sheet_width", "label": "寬度", "type": "decimal" },
+    { "fieldKey": "thickness1", "sourceName": "thickness1", "label": "厚度一", "type": "decimal" },
+    { "fieldKey": "thickness2", "sourceName": "thickness2", "label": "厚度二", "type": "decimal" },
+    { "fieldKey": "thickness3", "sourceName": "thickness3", "label": "厚度三", "type": "decimal" },
+    { "fieldKey": "thickness4", "sourceName": "thickness4", "label": "厚度四", "type": "decimal" },
+    { "fieldKey": "thickness5", "sourceName": "thickness5", "label": "厚度五", "type": "decimal" },
+    { "fieldKey": "thickness6", "sourceName": "thickness6", "label": "厚度六", "type": "decimal" },
+    { "fieldKey": "thickness7", "sourceName": "thickness7", "label": "厚度七", "type": "decimal" },
+    { "fieldKey": "appearance", "sourceName": "appearance", "label": "外觀", "type": "integer" },
+    { "fieldKey": "rough_edge", "sourceName": "rough_edge", "label": "毛邊", "type": "integer" },
+    { "fieldKey": "slitting_result", "sourceName": "slitting_result", "label": "分條結果", "type": "integer" }
+  ],
+  "uniqueKeyFields": ["lot_no_raw", "winder_number"]
+}

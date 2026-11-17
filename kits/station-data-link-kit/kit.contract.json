@@ -1,7 +1,12 @@
 {
   "kit": "station-data-link-kit",
   "provides": {
-    "api": [],
+    "api": [
+      { "capability": "form-links.list", "method": "GET", "path": "/api/form-links" },
+      { "capability": "form-links.create", "method": "POST", "path": "/api/form-links" },
+      { "capability": "form-links.delete", "method": "DELETE", "path": "/api/form-links/{link_id}" },
+      { "capability": "form-links.records", "method": "GET", "path": "/api/form-links/{link_id}/records/{record_id}" }
+    ],
     "db": [
       { "capability": "db.tables.resolve" },
       { "capability": "db.forms.list" },
@@ -14,6 +19,50 @@
     "db": ["db.tenants.read"]
   },
   "entryPoints": [
+    {
+      "key": "form_links.read",
+      "label": "查看表單關聯與相連的紀錄",
+      "access": "read",
+      "defaultRoles": [
+        "admin",
+        "manager",
+        "operator",
+        "audit"
+      ],
+      "routes": [
+        {
+          "capability": "form-links.list",
+          "method": "GET",
+          "path": "/api/form-links"
+        },
+        {
+          "capability": "form-links.records",
+          "method": "GET",
+          "path": "/api/form-links/{link_id}/records/{record_id}"
+        }
+      ]
+    },
+    {
+      "key": "form_links.manage",
+      "label": "設定表單之間的關聯",
+      "access": "write",
+      "defaultRoles": [
+        "admin",
+        "manager"
+      ],
+      "routes": [
+        {
+          "capability": "form-links.create",
+          "method": "POST",
+          "path": "/api/form-links"
+        },
+        {
+          "capability": "form-links.delete",
+          "method": "DELETE",
+          "path": "/api/form-links/{link_id}"
+        }
+      ]
+    },
     {
       "key": "import.legacy_p123",
       "label": "匯入已驗證的上傳工作（P1/P2/P3 相容）",

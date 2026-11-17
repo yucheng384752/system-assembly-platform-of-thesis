@@ -15,6 +15,141 @@
 | verification-finding | 實測發現：在測試機實際操作後發現需要修改 |
 | other | 其他：須在修改原因寫清楚 |
 
+## #2　2026-11-17　new-feature
+
+- 修改原因分類：新增功能：Kit 多了能力，流程跟著補節點
+- 修改原因：已發布表單之間的關聯（D209 垂直切片檢查點三）：關聯的設定與依關聯取資料集中到本功能。規則是紀錄欄位相等的配對清單，循環會被拒絕；依關聯取紀錄時兩端都限制在登入者的資料範圍內。舊的站點串聯維持不動。
+- Kit 版本：c4b2b7b-ui.1　作者：yucheng384752　來源：manual
+
+### 被修改的節點
+
+| 節點名稱（node_name） | node_id | 動作 | 變化 |
+| --- | --- | --- | --- |
+| 建立表單關聯 | create-form-link | 新增 | 能力：form-links.create |
+| 刪除表單關聯 | delete-form-link | 新增 | 能力：form-links.delete |
+| 依關聯取相連的紀錄 | linked-records | 新增 | 能力：form-links.records |
+| 查詢表單關聯 | list-form-links | 新增 | 能力：form-links.list |
+
+### 連線變更
+
+- 新增連線：「建立表單關聯」→「刪除表單關聯」
+- 新增連線：「建立表單關聯」→「依關聯取相連的紀錄」
+
+### 畫布：修改前
+
+```mermaid
+flowchart LR
+  n_list_forms["查詢表單清單"]
+  n_records_trend["統計紀錄趨勢"]
+  n_resolve_table["解析資料表"]
+  n_search_records["搜尋站點紀錄"]
+  classDef add fill:#d6f5dc,stroke:#2e7d32
+  classDef remove fill:#fbd9d9,stroke:#c62828
+  classDef edit fill:#fff3c4,stroke:#b58900
+  classDef link fill:#dbe9ff,stroke:#1f5fbf
+```
+
+### 畫布：修改後
+
+```mermaid
+flowchart LR
+  n_create_form_link["建立表單關聯"]:::add
+  n_delete_form_link["刪除表單關聯"]:::add
+  n_linked_records["依關聯取相連的紀錄"]:::add
+  n_list_form_links["查詢表單關聯"]:::add
+  n_list_forms["查詢表單清單"]
+  n_records_trend["統計紀錄趨勢"]
+  n_resolve_table["解析資料表"]
+  n_search_records["搜尋站點紀錄"]
+  n_create_form_link --> n_delete_form_link
+  n_create_form_link --> n_linked_records
+  classDef add fill:#d6f5dc,stroke:#2e7d32
+  classDef remove fill:#fbd9d9,stroke:#c62828
+  classDef edit fill:#fff3c4,stroke:#b58900
+  classDef link fill:#dbe9ff,stroke:#1f5fbf
+```
+
+<details><summary>機器可讀資料</summary>
+
+<!-- kit-changelog-entry -->
+```json
+{
+  "seq": 2,
+  "kitVersion": "c4b2b7b-ui.1",
+  "date": "2026-11-17",
+  "author": "yucheng384752",
+  "source": "manual",
+  "cause": "new-feature",
+  "reason": "已發布表單之間的關聯（D209 垂直切片檢查點三）：關聯的設定與依關聯取資料集中到本功能。規則是紀錄欄位相等的配對清單，循環會被拒絕；依關聯取紀錄時兩端都限制在登入者的資料範圍內。舊的站點串聯維持不動。",
+  "nodes": [
+    {
+      "op": "add",
+      "nodeId": "create-form-link",
+      "nodeName": "建立表單關聯",
+      "after": {
+        "id": "create-form-link",
+        "name": "建立表單關聯",
+        "capabilityIds": [
+          "form-links.create"
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "nodeId": "delete-form-link",
+      "nodeName": "刪除表單關聯",
+      "after": {
+        "id": "delete-form-link",
+        "name": "刪除表單關聯",
+        "capabilityIds": [
+          "form-links.delete"
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "nodeId": "linked-records",
+      "nodeName": "依關聯取相連的紀錄",
+      "after": {
+        "id": "linked-records",
+        "name": "依關聯取相連的紀錄",
+        "capabilityIds": [
+          "form-links.records"
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "nodeId": "list-form-links",
+      "nodeName": "查詢表單關聯",
+      "after": {
+        "id": "list-form-links",
+        "name": "查詢表單關聯",
+        "capabilityIds": [
+          "form-links.list"
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "op": "add",
+      "from": "create-form-link",
+      "to": "delete-form-link"
+    },
+    {
+      "op": "add",
+      "from": "create-form-link",
+      "to": "linked-records"
+    }
+  ],
+  "beforeSha": "8d0ee29e38b3bdf27fe7d8a6c7deddc01b8984256240269724972081b9ef6312",
+  "afterSha": "267fa5d4e2c43382d8d4f56c84499527bb69d9c19ba507e714e458e7f9d22087"
+}
+```
+
+</details>
+
 ## #1　2026-10-18　initial
 
 - 修改原因分類：初版：Kit 第一次建立流程描述

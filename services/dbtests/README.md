@@ -19,6 +19,8 @@ node services/package/assemble-system.mjs <dir> --recipe <recipe.json>
 
 Lay out a work directory: `backend/` = `<dir>/backend`, `permissions/` = `<dir>/permissions` (the real entry
 directory, used by the scope tests), `dbtests/` = this directory, `req.txt` = `<dir>/deployment/backend/requirements.txt`.
+Use a recipe without `factory-core-kit` and `analytical-four-kit`: one test runs the assembled installation step
+(`app.system_init`), and those two add installation work of their own that these tests do not set up.
 Then:
 
 ```text
@@ -46,4 +48,14 @@ throwaway container. All data is synthetic.
   looks exactly like a missing one; the scope of a new record; value types; unique keys; items; paging, sorting and
   filters; a process noticing a publish made by another.
 
-Not covered here: import, editing, audit and links. They belong to later checkpoints of the vertical slice.
+- `test_group_one.py`: a form designed and published on the screen, uploaded by two units, edited with a history
+  entry, and a later version that adds a field.
+- `test_group_two.py`: the P2 form a Kit ships with. The installation step publishes it and can be run again; the
+  job import turns rows into records and items, writes only into the scope recorded on the job, and refuses a job
+  whole when a row cannot be read or a key is taken; a job does not exist for another unit; links between two
+  published forms, their rules, loops, and reading across a link within the caller's scopes.
+
+The installation test publishes the form under its real code, `P2`, which is registered once per deployment, so the
+suite needs a database of its own for every run (the commands above start a new container).
+
+Not covered here: editing items, the screens, and a deployed system (checkpoint four of the vertical slice).

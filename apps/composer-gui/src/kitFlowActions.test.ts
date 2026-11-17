@@ -40,6 +40,9 @@ const derived: [string, string[], string[]][] = [
   ...own('factory-core-kit', ['receive-production-plan', 'browse-production-plans', 'manage-plan-forms', 'propose-param-change', 'view-param-versions', 'decide-param-change',
     'create-work-order', 'start-work-order', 'view-work-order', 'raise-alarm', 'browse-alarms', 'acknowledge-alarm', 'collect-alarm-reminders']),
   ['browse-form-links', tables, tableGaps],
+  // D209: links between published forms, set up and read in station-data-link-kit.
+  ['manage-form-links', tables, tableGaps],
+  ['browse-linked-records', tables, tableGaps],
   ['create-import-from-upload', [...tables, 'import-pipeline-kit'], tableGaps],
   ['cancel-import-job', [...tables, 'import-pipeline-kit'], tableGaps],
   // upload-validation-kit hands converted files to the import pipeline, so the pipeline comes along.

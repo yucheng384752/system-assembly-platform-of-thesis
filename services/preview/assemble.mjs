@@ -30,6 +30,8 @@ export const prefixes = new Map([
   ['routes_ep_auth', ''], ['routes_ep_users', ''], ['routes_ep_roles', ''], ['routes_ep_entry_points', ''],
   // D209 vertical slice: scopes (entry-permission) and reading form records through the common data entry (generic-forms).
   ['routes_ep_scopes', ''], ['routes_form_records', ''],
+  // Links between published forms (station-data-link); the router declares its own /api/form-links prefix.
+  ['routes_form_links', ''],
   ['routes_factory', ''],
   ['routes_analytical_four', ''],
 ]);

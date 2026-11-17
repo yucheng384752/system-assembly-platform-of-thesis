@@ -126,6 +126,10 @@
         {
           "name": "allow_duplicate",
           "type": "boolean"
+        },
+        {
+          "name": "scope_code",
+          "type": "string"
         }
       ],
       "outputs": [
@@ -158,6 +162,10 @@
         {
           "name": "allow_duplicate",
           "type": "boolean"
+        },
+        {
+          "name": "scope_code",
+          "type": "string"
         }
       ],
       "outputs": [
@@ -316,6 +324,10 @@
         {
           "name": "allow_duplicate",
           "type": "boolean"
+        },
+        {
+          "name": "scope_code",
+          "type": "string"
         }
       ],
       "output": [
@@ -351,6 +363,10 @@
         {
           "name": "allow_duplicate",
           "type": "boolean"
+        },
+        {
+          "name": "scope_code",
+          "type": "string"
         }
       ],
       "output": [

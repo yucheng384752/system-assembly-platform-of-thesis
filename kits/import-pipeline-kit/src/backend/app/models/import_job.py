@@ -60,6 +60,11 @@ class ImportJob(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
+    # D209: a job of a form published into its own table writes into this one data scope, chosen by the person who
+    # started it; the background work has no other. A job without it cannot write such a form.
+    scope_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    started_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
     # Traceability
     actor_api_key_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),

@@ -7,5 +7,8 @@ pip install -q --no-cache-dir -r /work/req.txt pytest==9.1.1 >/tmp/pip.log 2>&1 
 export PYTHONPATH=/work/backend:/work/dbtests
 export DATABASE_URL=postgresql+asyncpg://dbtests:dbtests-local-only@dbtests-pg:5432/dbtests
 export ENTRY_POINTS_FILE=/work/permissions/entry_points.json
+# The job import keeps uploaded files in UPLOAD_TEMP_DIR: inside the container, so nothing is left in the mounted
+# work directory. Its settings also need a SECRET_KEY: a test value, used by nothing these tests check.
+export UPLOAD_TEMP_DIR=/tmp/dbtests-uploads SECRET_KEY=dbtests-only-secret-key-0123456789abcdef
 cd /work/dbtests
 python -B -m pytest -p no:cacheprovider -q "$@" .
