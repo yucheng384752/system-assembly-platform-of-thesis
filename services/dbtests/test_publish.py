@@ -4,6 +4,7 @@ Why it matters: publishing is the only thing in the product that changes the dat
 running. It must create exactly what the contract describes, refuse what cannot be undone, never leave a form half
 registered, and never hang a request behind a lock.
 """
+import asyncio
 import time
 import uuid
 
@@ -183,6 +184,56 @@ class PublishTests(DbCase):
             self.assertEqual((await self.sql("select version from form_tables where station_id = :id", id=station_id))[0].version, 1)
         finally:
             await reader.close()
+
+    async def test_two_forms_whose_table_names_collide_never_share_a_table(self):
+        # Names come from the first 12 hex digits of the form id, so two ids can map to one name (contract section 9).
+        first = await self.form([F("lot"), F("qty", "integer")])
+        await self.do(entry.insert_record, self.access("a"), first, {"lot": "kept", "qty": 1})
+        twin = uuid.UUID(first.hex[:12] + uuid.uuid4().hex[12:])
+        self.assertNotEqual(twin, first)
+        self.assertEqual(table_names(twin), table_names(first))
+        async with self.Session() as db:
+            from app.models.station import Station
+            db.add(Station(id=twin, tenant_id=self.tenant_id, code="twin" + uuid.uuid4().hex[:6], name="twin", has_items=False))
+            await db.commit()
+        _, schema_id = await self.draft([F("other", "date")], station_id=twin)
+        with self.assertRaises(DBAPIError):
+            await self.publish(schema_id)
+        # Nothing of the second form was recorded, and the first form's table and records are as they were.
+        self.assertEqual(await self.sql("select 1 from form_tables where station_id = :id", id=twin), [])
+        self.assertEqual(await self.schema_states(twin), {1: ("draft", False)})
+        self.assertNotIn("f_other", await self.columns(table_names(first)[0]))
+        rows = await self.do(entry.list_records, self.access("a"), first)
+        self.assertEqual([row["values"] for row in rows], [{"lot": "kept", "qty": 1}])
+
+    async def test_the_same_draft_published_at_once_from_several_sessions_is_published_once(self):
+        station_id, schema_id = await self.draft([F("lot")])
+        outcomes = await asyncio.gather(*(self.publish(schema_id) for _ in range(5)), return_exceptions=True)
+        self.assertEqual(sum(isinstance(item, dict) for item in outcomes), 1, outcomes)
+        self.assertTrue(all(isinstance(item, (dict, Rejected)) for item in outcomes), outcomes)
+        self.assertEqual(await self.schema_states(station_id), {1: ("published", True)})
+        self.assertEqual([row.version for row in await self.sql("select version from form_tables where station_id = :id", id=station_id)], [1])
+
+    async def test_different_versions_published_at_once_leave_one_consistent_form(self):
+        # Several sessions stand in for several processes: the advisory lock and the row locks belong to a session.
+        station_id, base = await self.draft([F("lot")])
+        await self.publish(base)
+        drafts = []
+        for extra in ("a", "b", "c", "d"):
+            _, schema_id = await self.draft([F("lot"), F("note_" + extra)], station_id=station_id)
+            drafts.append(schema_id)
+        outcomes = await asyncio.gather(*(self.publish(schema_id) for schema_id in drafts), return_exceptions=True)
+        succeeded = [item for item in outcomes if isinstance(item, dict)]
+        # Each later version drops the field an earlier one added, so only the first to get the lock can go through.
+        self.assertEqual(len(succeeded), 1, outcomes)
+        self.assertTrue(all(isinstance(item, (dict, Rejected)) for item in outcomes), outcomes)
+        states = await self.schema_states(station_id)
+        self.assertEqual(sum(status == "published" for status, _ in states.values()), 1)
+        self.assertEqual(sum(active for _, active in states.values()), 1)
+        added = succeeded[0]["added"][0]
+        columns = await self.columns(table_names(station_id)[0])
+        self.assertEqual(sorted(name for name in columns if name.startswith("f_")), sorted(["f_lot", "f_" + added]))
+        self.assertEqual([row.version for row in await self.sql("select version from form_tables where station_id = :id", id=station_id)], [2])
 
     async def test_a_failure_midway_undoes_the_whole_publish(self):
         station_id, schema_id = await self.draft([F("lot")], items=[F("roll")])
