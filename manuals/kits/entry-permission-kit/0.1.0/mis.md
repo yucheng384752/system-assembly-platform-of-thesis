@@ -31,7 +31,7 @@ sources:
 | ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS | 1 至 86400 | 啟用時必填 | 登入失敗計入的秒數；較早的失敗逐筆失效 |
 | ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES | 1 至 1000 | 啟用時必填 | 時間內允許的登入失敗次數 |
 | ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS | on、off | 啟用時必填 | on：不同來源位址分開計數；off：只依帳號名稱計數 |
-| ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS | on、off | 啟用時必填 | on：不存在的帳號名稱也計數 |
+| ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS | on、off | 啟用時必填 | on：不存在的帳號名稱也計數。設為 off 時，存在的帳號會到上限回 429、不存在的永遠回 401，旁人可以藉此分辨某個名稱是不是帳號；除非有特別理由，請設為 on |
 | ENTRY_PERMISSION_PASSWORD_THROTTLE | on、off | off | 變更密碼時目前密碼輸錯的次數限制，達上限後回 429 |
 | ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS | 1 至 86400 | 啟用時必填 | 變更密碼失敗計入的秒數 |
 | ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES | 1 至 1000 | 啟用時必填 | 時間內允許的變更密碼失敗次數 |
@@ -39,6 +39,8 @@ sources:
 | ENTRY_PERMISSION_ACCOUNT_LOCKOUT | on、off | on | 連續輸錯 5 次鎖定 15 分鐘。關閉後不再鎖定，先前留下的鎖定也不再生效 |
 
 失敗紀錄存在資料庫（資料表 ep_failed_attempts，只存雜湊後的計數對象與時間，不存帳號名稱或位址），所以重新啟動後端不會清空計數，多個工作行程共用同一份計數。登入成功或變更密碼成功後，該對象的失敗紀錄清除。管理者為使用者重設密碼時，該使用者從任何來源位址累積的登入失敗與變更密碼失敗一併清除，使用者可以立刻登入並完成被要求的變更密碼。
+
+帳號鎖定期間的登入嘗試同樣計入登入限流，所以存在與不存在的帳號會在同一次嘗試到達 429，無法以回應分辨帳號是否存在。
 
 有提供的設定值不論限流是否啟用都會檢查：例如限流為 off 時填了不合規的秒數，系統同樣不啟動。
 

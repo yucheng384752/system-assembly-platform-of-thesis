@@ -47,6 +47,11 @@ async def login(body: Login, request: Request, db: AsyncSession = Depends(get_db
             await commit(db)
         raise HTTPException(401, "Invalid credentials")
     if settings.account_lockout and is_locked(user.locked_until, now):
+        # Counted like any other failure. Otherwise a locked account would answer 401 for ever while a name that does
+        # not exist reaches 429, and the difference would tell which names are accounts (user decision 2026-11-17).
+        if key:
+            await attempt_store.record_failure(db, "login", key, subject, settings.login, now)
+            await commit(db)
         raise HTTPException(401, "Invalid credentials")
     if not valid or not user.is_active:
         if settings.account_lockout:

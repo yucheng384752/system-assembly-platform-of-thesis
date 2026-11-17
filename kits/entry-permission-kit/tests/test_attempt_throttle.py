@@ -159,6 +159,17 @@ class ThrottleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.login(AttemptSettings(), RIGHT), 401)
         self.assertEqual(await self.login(AttemptSettings(account_lockout=False), RIGHT), 200)
 
+    async def test_an_account_and_a_name_that_does_not_exist_reach_429_on_the_same_attempt(self):
+        # The case of the review: throttle and lockout both on, a limit above the lockout's five. Before the fix the
+        # locked account answered 401 for ever and the unknown name 429, which told an outsider which names exist.
+        both = AttemptSettings(login=Throttle(timedelta(seconds=60), 6), login_by_address=True,
+                               login_counts_unknown_accounts=True, account_lockout=True)
+        account = [await self.login(both, WRONG) for _ in range(7)]
+        nobody = [await self.login(both, WRONG, username="ghost") for _ in range(7)]
+        self.assertEqual(account, nobody)
+        self.assertEqual(account, [401] * 6 + [429])
+        self.assertIsNotNone(self.user.locked_until)  # the lockout still did its own work
+
     async def test_a_disabled_account_still_uses_up_failures(self):
         self.user.is_active = False
         self.assertEqual([await self.login(CASE, RIGHT) for _ in range(6)], [401] * 5 + [429])
