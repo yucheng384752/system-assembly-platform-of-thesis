@@ -22,6 +22,10 @@ from app.models.core.tenant import Tenant
 from app.models.generic_record import GenericRecord
 from app.models.station import Station, StationLink, StationSchema
 from app.services.audit_events import write_audit_event_best_effort
+from app.form_data import entry
+from app.form_data.access import NoAccess, request_access
+from app.form_data.definition import Conflict, NotFound, Rejected, read_definition
+from app.form_data.publish import Busy, publish
 
 router = APIRouter(tags=["Generic Forms"])
 
@@ -30,7 +34,10 @@ router = APIRouter(tags=["Generic Forms"])
 
 class FieldDef(BaseModel):
     name: str
-    type: str = "string"   # string | integer | decimal | date | boolean
+    type: str = "string"   # string | integer | decimal | date | datetime | boolean
+    # Assigned by the system the first time a field is saved and kept by every later version (D209, contract 7.1).
+    # The screen sends it back for fields it already knows; a new field leaves it out.
+    field_key: str | None = Field(default=None, alias="fieldKey")
     label: str | None = None
     required: bool = False
     is_key: bool = False   # True → value used as lot_no_raw (record identifier)
@@ -61,6 +68,15 @@ class StationRead(BaseModel):
     sort_order: int
     schema_version: int | None = None
     fields: list[dict] | None = None
+    # D209: the status of the version above (draft, published or retired) and the version records are written to.
+    status: str | None = None
+    published_version: int | None = None
+
+
+class PublishResult(BaseModel):
+    form_id: str
+    version: int
+    added_fields: list[str]
 
 
 class DataflowLinkIn(BaseModel):
@@ -113,7 +129,7 @@ class JobStatus(BaseModel):
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
-def _to_station_read(station: Station, schema: StationSchema | None) -> StationRead:
+def _to_station_read(station: Station, schema: StationSchema | None, published_version: int | None = None) -> StationRead:
     return StationRead(
         id=str(station.id),
         code=station.code,
@@ -121,6 +137,8 @@ def _to_station_read(station: Station, schema: StationSchema | None) -> StationR
         sort_order=station.sort_order,
         schema_version=schema.version if schema else None,
         fields=schema.record_fields if schema else None,
+        status=schema.status if schema else None,
+        published_version=published_version,
     )
 
 
@@ -346,6 +364,56 @@ async def _get_station(code: str, tenant_id: uuid.UUID, db: AsyncSession) -> Sta
     return station
 
 
+async def _latest_schema(station_id: uuid.UUID, db: AsyncSession) -> StationSchema | None:
+    return (await db.execute(select(StationSchema).where(StationSchema.station_id == station_id)
+                             .order_by(StationSchema.version.desc()).limit(1))).scalar_one_or_none()
+
+
+async def _published_version(station_id: uuid.UUID, db: AsyncSession) -> int | None:
+    return await db.scalar(select(StationSchema.version).where(StationSchema.station_id == station_id,
+                                                               StationSchema.status == "published"))
+
+
+async def _has_form_table(station_id: uuid.UUID, db: AsyncSession) -> bool:
+    from app.models.core.form_table import FormTable
+    return await db.scalar(select(FormTable.station_id).where(FormTable.station_id == station_id)) is not None
+
+
+async def _refuse_published(station: Station, db: AsyncSession) -> None:
+    """The routes that read or write GenericRecord must not touch a form published into its own table (D209):
+    its records live there, within the caller's data scopes, and nowhere else."""
+    if await _has_form_table(station.id, db):
+        raise HTTPException(status_code=409, detail="此表單已發布，紀錄請以上傳（/api/forms/{code}/upload）匯入，"
+                                                    "並以 /api/form-records 讀取")
+
+
+def _assign_keys(fields: list[FieldDef], earlier: list[StationSchema]) -> list[str]:
+    """A field key per field: the one it already has, else the one its name had in an earlier version, else the next
+    free field_<n>. Keys never change, so a later version can be published (only new fields may be added)."""
+    known_keys, by_name, numbers = set(), {}, [0]
+    for version in earlier:
+        for field in version.record_fields or []:
+            key = field.get("fieldKey")
+            if not isinstance(key, str):
+                continue
+            known_keys.add(key)
+            by_name.setdefault(field.get("name"), key)
+            if key.startswith("field_") and key[6:].isdigit():
+                numbers.append(int(key[6:]))
+    next_number = max(numbers) + 1
+    keys = []
+    for field in fields:
+        if field.field_key is not None and field.field_key not in known_keys:
+            raise HTTPException(status_code=422, detail=f"欄位「{field.name}」的欄位鍵 {field.field_key} 不屬於這張表單")
+        key = field.field_key or by_name.get(field.name)
+        if key is None:
+            key = f"field_{next_number}"
+            next_number += 1
+        keys.append(key)
+    # Two fields with one key (the same name twice) are refused by read_definition right after.
+    return keys
+
+
 async def _active_schema(station_id: uuid.UUID, db: AsyncSession) -> StationSchema | None:
     return (
         await db.execute(
@@ -488,8 +556,9 @@ async def list_forms(
 
     result = []
     for st in stations:
-        schema = await _active_schema(st.id, db)
-        result.append(_to_station_read(st, schema))
+        # The latest version, draft or not, is what the design screen edits; records go to the published one.
+        schema = await _latest_schema(st.id, db)
+        result.append(_to_station_read(st, schema, await _published_version(st.id, db)))
     return result
 
 
@@ -568,42 +637,32 @@ async def set_schema(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
-    """Set (or replace) the active schema for a form type."""
+    """Save a new draft version of the form (D209). Nothing changes for records until the draft is published."""
     station = await _get_station(code, tenant.id, db)
     reason = await DB_CAPABILITIES["db.edit-reasons.validate"](
         db=db, tenant_id=tenant.id, reason_id=body.reason_id
     )
+    earlier = (await db.execute(select(StationSchema).where(StationSchema.station_id == station.id))).scalars().all()
+    max_ver = max((version.version for version in earlier), default=0)
 
-    # Deactivate old schemas
-    old = (
-        await db.execute(
-            select(StationSchema).where(
-                StationSchema.station_id == station.id, StationSchema.is_active == True
-            )
-        )
-    ).scalars().all()
-    for s in old:
-        s.is_active = False
-
-    max_ver = (
-        await db.execute(
-            select(func.max(StationSchema.version)).where(
-                StationSchema.station_id == station.id
-            )
-        )
-    ).scalar() or 0
-
-    key_fields = [f.name for f in body.fields if f.is_key]
-    # by_alias=True so this saves as "sourceName" (camelCase) — every reader in this
-    # codebase (bootstrap-format seeding, CSV upload mapping, v2 import validation)
-    # looks for that exact key, never "source_name".
-    field_dicts = [f.model_dump(by_alias=True) for f in body.fields]
+    keys = _assign_keys(body.fields, earlier)
+    key_fields = [key for key, f in zip(keys, body.fields) if f.is_key]
+    # One field format (contract 7.1): fieldKey, sourceName (the column of an import file), label. name and is_key stay
+    # for the screen and the readers that have not moved to the new model yet.
+    field_dicts = [{"fieldKey": key, "name": f.name, "label": f.label or f.name, "type": f.type, "required": f.required,
+                    "is_key": f.is_key, "sourceName": f.source_name or f.name} for key, f in zip(keys, body.fields)]
+    try:
+        read_definition(field_dicts, None, key_fields)
+    except Rejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
     actor = _actor(request)
 
     schema = StationSchema(
         station_id=station.id,
         version=max_ver + 1,
-        is_active=True,
+        status="draft",
+        # Records keep going to the published version; publishing turns this one on.
+        is_active=False,
         record_fields=field_dicts,
         item_fields=None,
         unique_key_fields=key_fields,
@@ -621,7 +680,33 @@ async def set_schema(
         request, tenant.id, "forms.schema.save", f"form={code} version={schema.version}",
         form_code=code, version=schema.version, reason=reason["label"],
     )
-    return _to_station_read(station, schema)
+    return _to_station_read(station, schema, await _published_version(station.id, db))
+
+
+@router.post("/forms/{code}/publish", response_model=PublishResult)
+async def publish_form(
+    code: str,
+    request: Request,
+    tenant: Tenant = Depends(get_current_tenant),
+    db: AsyncSession = Depends(get_db),
+):
+    """Publish the latest draft: the only action that creates or alters the form's table (D209, contract 3.3)."""
+    station = await _get_station(code, tenant.id, db)
+    draft = await _latest_schema(station.id, db)
+    if draft is None or draft.status != "draft":
+        raise HTTPException(status_code=409, detail="沒有尚未發布的版本")
+    version = draft.version
+    try:
+        result = await publish(db, tenant_id=tenant.id, schema_id=draft.id)
+    except Rejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except Busy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except NotFound:
+        raise HTTPException(status_code=404, detail=f"Form '{code}' not found") from None
+    await _record_activity(request, tenant.id, "forms.publish", f"form={code} version={version}",
+                           form_code=code, version=version, added=result["added"])
+    return PublishResult(form_id=str(station.id), version=version, added_fields=result["added"])
 
 
 async def _list_domain_records(
@@ -702,6 +787,7 @@ async def list_records(
 ):
     """List records for a form type (paginated)."""
     station = await _get_station(code, tenant.id, db)
+    await _refuse_published(station, db)
     schema = await _active_schema(station.id, db)
 
     # Domain-backed tables (registered in table_registry) store rows in the physical table,
@@ -763,6 +849,8 @@ async def upload_csv(
 ):
     """Upload a CSV and import rows using the form's active schema."""
     station = await _get_station(code, tenant.id, db)
+    if await _has_form_table(station.id, db):
+        return await _upload_published(station, request, file, allow_duplicate, db)
     schema = await _active_schema(station.id, db)
     if not schema:
         raise HTTPException(
@@ -852,6 +940,62 @@ async def upload_csv(
     return UploadResult(total=len(df), imported=imported, skipped=skipped, errors=errors[:10])
 
 
+async def _upload_published(station: Station, request: Request, file: UploadFile, allow_duplicate: bool,
+                            db: AsyncSession) -> UploadResult:
+    """A file into a published form, through the common data entry (D209).
+
+    All or nothing: a value that does not fit its field or a key that is already taken refuses the whole file and lists
+    the rows, so a file is never half imported and nothing is skipped or overwritten (decision 7). Columns the form does
+    not define are kept in extras. The scope is the one named in the form field scope_code, or the caller's only one.
+    """
+    if allow_duplicate:
+        raise HTTPException(status_code=422, detail="已發布的表單不接受重複的紀錄")
+    scope_code = (await request.form()).get("scope_code") or None
+    content = await file.read()
+    try:
+        df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig", dtype=str)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Cannot read CSV: {exc}") from None
+    df = df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all")
+    schema = (await db.execute(select(StationSchema).where(StationSchema.station_id == station.id,
+                                                           StationSchema.status == "published"))).scalar_one()
+    fields = schema.record_fields
+    columns = {field["sourceName"]: field["fieldKey"] for field in fields}
+    absent = sorted(f["sourceName"] for f in fields if f.get("required") and f["sourceName"] not in df.columns)
+    if absent:
+        raise HTTPException(status_code=422, detail=f"檔案缺少必填欄位：{'、'.join(absent)}")
+    try:
+        access = await request_access(request, db)
+    except NoAccess as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    errors: list[dict] = []
+    for number, row in enumerate(df.to_dict(orient="records"), start=1):
+        clean = {column: (None if pd.isna(value) else value) for column, value in row.items()}
+        values = {columns[column]: value for column, value in clean.items() if column in columns}
+        required = [f["sourceName"] for f in fields if f.get("required") and values.get(f["fieldKey"]) is None]
+        if required:
+            errors.append({"row": number, "errors": [f"'{name}' 為必填欄位" for name in required]})
+            continue
+        extras = {column: value for column, value in clean.items() if column not in columns and value is not None}
+        try:
+            await entry.insert_record(db, access, station.id, values, scope_code=scope_code, extras=extras)
+        except Conflict:
+            errors.append({"row": number, "errors": ["鍵已存在，無法匯入"]})
+        except Rejected as exc:
+            errors.append({"row": number, "errors": [str(exc)]})
+        except NotFound:
+            raise HTTPException(status_code=404, detail=f"Form '{station.code}' not found") from None
+    if errors:
+        await db.rollback()
+        duplicates_only = all(e["errors"] == ["鍵已存在，無法匯入"] for e in errors)
+        raise HTTPException(status_code=409 if duplicates_only else 422,
+                            detail={"message": f"{len(errors)} 列無法匯入，整個檔案都沒有寫入", "errors": errors})
+    await db.commit()
+    await _record_activity(request, station.tenant_id, "forms.upload", f"form={station.code} imported={len(df)}",
+                           form_code=station.code, imported=len(df), skipped=0, error_count=0)
+    return UploadResult(total=len(df), imported=len(df), skipped=0, errors=[])
+
+
 @router.delete("/forms/{code}/records/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_record(
     code: str,
@@ -862,6 +1006,7 @@ async def delete_record(
 ):
     """Delete a single record."""
     station = await _get_station(code, tenant.id, db)
+    await _refuse_published(station, db)
     deleted = await db.execute(
         sql_delete(GenericRecord).where(
             GenericRecord.id == record_id,
@@ -887,6 +1032,7 @@ async def import_preview(
 ):
     """Dry-run CSV import: validate rows and report duplicates without writing to DB."""
     station = await _get_station(code, tenant.id, db)
+    await _refuse_published(station, db)
     schema = await _active_schema(station.id, db)
     if not schema:
         raise HTTPException(422, "No schema defined. Use PUT /api/forms/{code}/schema first.")
@@ -951,6 +1097,7 @@ async def import_commit(
 ):
     """Commit CSV import. Sync for files < GENERIC_FORMS_ASYNC_THRESHOLD_MB (default 1 MB), async otherwise."""
     station = await _get_station(code, tenant.id, db)
+    await _refuse_published(station, db)
     schema = await _active_schema(station.id, db)
     if not schema:
         raise HTTPException(422, "No schema defined. Use PUT /api/forms/{code}/schema first.")

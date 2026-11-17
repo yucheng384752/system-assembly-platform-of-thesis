@@ -139,6 +139,18 @@
         "mService": "form-records-get"
       },
       "verified": true
+    },
+    {
+      "id": "forms.publish",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/forms/{code}/publish",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "generic-forms-kit",
+        "mService": "forms-publish"
+      },
+      "verified": true
     }
   ],
   "consumes": [
@@ -374,6 +386,30 @@
         "form-records-get"
       ],
       "failure": "403 無法判斷資料範圍；404 紀錄不存在或不在資料範圍內"
+    },
+    {
+      "id": "forms-publish",
+      "name": "發布表單版本",
+      "responsibility": "把最新的草稿發布為表單的目前版本；第一次發布建立資料表，之後只能新增可空欄位",
+      "provides": [
+        "forms.publish"
+      ],
+      "inputs": [
+        {
+          "name": "code",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "published",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "forms-publish"
+      ],
+      "failure": "404 表單不存在；409 沒有草稿或正被另一個發布使用；422 定義不合規或改了已發布的欄位"
     }
   ],
   "functions": [
@@ -702,6 +738,33 @@
       "source": {
         "path": "kits/generic-forms-kit/src/backend/app/api/routes_form_records.py",
         "symbol": "get_form_record"
+      }
+    },
+    {
+      "id": "forms-publish",
+      "primitive": "forms-publish",
+      "input": [
+        {
+          "name": "code",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "published",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "404 表單不存在；409 沒有草稿或正被另一個發布使用；422 定義不合規或改了已發布的欄位"
+      ],
+      "sideEffects": [
+        "建立或擴充表單的資料表",
+        "舊版本改為已停用"
+      ],
+      "source": {
+        "path": "kits/generic-forms-kit/src/backend/app/api/routes_generic_forms.py",
+        "symbol": "publish_form"
       }
     }
   ]

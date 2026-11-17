@@ -186,6 +186,7 @@ class HttpCase(ScopeCase):
         app.middleware("http")(entry_permission_middleware)
         for module in (routes_form_records, routes_ep_scopes, routes_ep_roles, routes_ep_users):
             app.include_router(module.router)
+        self.app = app
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
         self.line_a, self.line_b = await self.scope(), await self.scope()

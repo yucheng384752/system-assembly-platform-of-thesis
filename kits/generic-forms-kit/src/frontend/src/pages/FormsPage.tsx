@@ -3,7 +3,7 @@ import { getApiKeyValue, getApiKeyHeaderName } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
 import { EditRecordModal } from "../components/EditRecordModal";
 
-export type FieldType = "string" | "integer" | "decimal" | "date" | "boolean";
+export type FieldType = "string" | "integer" | "decimal" | "date" | "datetime" | "boolean";
 
 export interface FieldDef {
   name: string;
@@ -12,6 +12,8 @@ export interface FieldDef {
   required: boolean;
   is_key: boolean;
   sourceName: string; // CSV column header this field reads from; "" means same as `name`
+  // Given by the system when the field is first saved and kept by every later version (D209); absent for a new field.
+  fieldKey?: string;
 }
 
 interface FormType {
@@ -21,6 +23,8 @@ interface FormType {
   sort_order: number;
   schema_version: number | null;
   fields: FieldDef[] | null;
+  status?: string | null;               // of the version above: draft, published or retired
+  published_version?: number | null;    // the version records are written to; null until the form is published
 }
 
 export interface RecordRow {
@@ -28,13 +32,15 @@ export interface RecordRow {
   lot_no_raw: string;
   data: Record<string, unknown>;
   created_at: string;
+  values?: Record<string, unknown>;   // a published form's record, by field key
+  scope_code?: string | null;
 }
 
 type SubTab = "schema" | "upload" | "records";
 type EditReason = { id: string; code: string; label: string; is_active: boolean };
 
-const FIELD_TYPES: FieldType[] = ["string", "integer", "decimal", "date", "boolean"];
-const TYPE_LABELS: Record<FieldType, string> = { string: "文字", integer: "整數", decimal: "數值", date: "日期", boolean: "是否" };
+const FIELD_TYPES: FieldType[] = ["string", "integer", "decimal", "date", "datetime", "boolean"];
+const TYPE_LABELS: Record<FieldType, string> = { string: "文字", integer: "整數", decimal: "數值", date: "日期", datetime: "日期時間", boolean: "是否" };
 
 type Notice = { kind: "ok" | "error"; text: string };
 
@@ -68,6 +74,7 @@ function normalizeField(f: Partial<FieldDef> & { fieldKey?: string; sourceName?:
     required: f.required ?? false,
     is_key: f.is_key ?? f.role === "lot",
     sourceName: f.sourceName && f.sourceName !== name ? f.sourceName : "",
+    ...(f.fieldKey ? { fieldKey: f.fieldKey } : {}),
   };
 }
 
@@ -126,6 +133,7 @@ export function FormsPage() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [editingRecord, setEditingRecord] = useState<RecordRow | null>(null);
+  const [publishing, setPublishing] = useState(false);
   const PAGE_SIZE = 50;
 
   async function loadForms() {
@@ -224,12 +232,33 @@ export function FormsPage() {
         setSelected(updated);
         setEditFields(updated.fields ? updated.fields.map(normalizeField) : []);
         setSchemaReasonId("");
-        setNotice({ kind: "ok", text: `欄位定義已儲存（版本 ${updated.schema_version ?? "-"}）。` });
+        setNotice({ kind: "ok", text: `欄位定義已儲存為草稿（版本 ${updated.schema_version ?? "-"}），發布後才會套用到紀錄。` });
       } else {
         setSchemaErrors([await failureText(res, "儲存失敗")]);
       }
     } finally {
       setSchemaSaving(false);
+    }
+  }
+
+  // Publishing is the only step that changes where records are stored; until then a saved definition is a draft (D209).
+  async function publishForm() {
+    if (!selected) return;
+    setPublishing(true);
+    try {
+      const res = await fetch(`/api/forms/${selected.code}/publish`, { method: "POST", headers: apiHeaders() });
+      if (!res.ok) { setNotice({ kind: "error", text: await failureText(res, "發布失敗") }); return; }
+      const done: { version: number } = await res.json();
+      const res2 = await fetch("/api/forms", { headers: apiHeaders() });
+      if (res2.ok) {
+        const all: FormType[] = await res2.json();
+        setForms(all);
+        const updated = all.find(f => f.code === selected.code);
+        if (updated) setSelected(updated);
+      }
+      setNotice({ kind: "ok", text: `已發布版本 ${done.version}，之後上傳的紀錄依此版本儲存。` });
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -250,8 +279,16 @@ export function FormsPage() {
       fd.append("file", uploadFile);
       fd.append("allow_duplicate", String(allowDup));
       const res = await fetch(`/api/forms/${selected.code}/upload`, { method: "POST", headers: apiHeaders(), body: fd });
-      if (res.ok) setUploadResult(await res.json());
-      else setNotice({ kind: "error", text: await failureText(res, "上傳失敗") });
+      if (res.ok) { setUploadResult(await res.json()); return; }
+      // A published form refuses the whole file and lists the rows; show them instead of a bare status.
+      const body = res.status === 409 || res.status === 422 ? await res.clone().json().catch(() => ({})) : {};
+      const detail = (body as { detail?: { message?: string; errors?: { row: number; errors: string[] }[] } }).detail;
+      if (detail && typeof detail === "object" && Array.isArray(detail.errors)) {
+        setUploadResult({ imported: 0, skipped: 0, errors: detail.errors });
+        setNotice({ kind: "error", text: detail.message ?? "上傳失敗" });
+      } else {
+        setNotice({ kind: "error", text: await failureText(res, "上傳失敗") });
+      }
     } finally {
       setUploading(false);
     }
@@ -259,6 +296,20 @@ export function FormsPage() {
 
   async function loadRecords(p = page) {
     if (!selected) return;
+    if (selected.published_version != null) {
+      // A published form's records come from its own table, limited to the caller's data scopes (D209).
+      const res = await fetch(`/api/form-records/${selected.id}?limit=${PAGE_SIZE}&offset=${(p - 1) * PAGE_SIZE}&sort=-created_at`,
+        { headers: apiHeaders() });
+      if (!res.ok) { setNotice({ kind: "error", text: await failureText(res, "讀取紀錄失敗") }); return; }
+      const data: { total: number; records: { id: string; created_at: string; scope_code: string | null; values: Record<string, unknown> }[] } = await res.json();
+      const fields = selected.fields ?? EMPTY_FIELDS;
+      setRecords(data.records.map(r => ({
+        id: r.id, lot_no_raw: r.scope_code ?? "", created_at: r.created_at, values: r.values, scope_code: r.scope_code,
+        data: Object.fromEntries(fields.filter(f => f.fieldKey).map(f => [f.name, r.values[f.fieldKey as string]])),
+      })));
+      setTotal(data.total);
+      return;
+    }
     const res = await fetch(`/api/forms/${selected.code}/records?page=${p}&page_size=${PAGE_SIZE}`, { headers: apiHeaders() });
     if (res.ok) {
       const data = await res.json();
@@ -424,6 +475,13 @@ export function FormsPage() {
                   <button style={btn()} onClick={saveSchema} disabled={schemaSaving}>
                     {schemaSaving ? "儲存中…" : "儲存欄位定義"}
                   </button>
+                  <button style={btn("#16a34a")} onClick={publishForm} disabled={publishing || selected.status !== "draft"}>
+                    {publishing ? "發布中…" : "發布"}
+                  </button>
+                  <span style={{ fontSize: 12, color: "#374151" }}>
+                    {selected.published_version != null ? `目前使用版本 ${selected.published_version}` : "尚未發布"}
+                    {selected.status === "draft" ? `；版本 ${selected.schema_version} 為草稿，發布後才會套用` : ""}
+                  </span>
                   <span style={{ fontSize: 12, color: "#6b7280" }}>* 必填欄位在 CSV 上傳時若缺少值將報錯；🔑 識別鍵用於去重</span>
                 </div>
                 {!loadingReasons && editReasons.length === 0 && (
@@ -542,7 +600,9 @@ export function FormsPage() {
                           <td style={cell}>
                             <div style={{ display: "flex", gap: 6 }}>
                               <button style={btn()} onClick={() => setEditingRecord(r)}>編輯</button>
-                              <button style={btn("#ef4444")} onClick={() => deleteRecord(r.id)}>刪除</button>
+                              {selected.published_version == null && (
+                                <button style={btn("#ef4444")} onClick={() => deleteRecord(r.id)}>刪除</button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -576,7 +636,10 @@ export function FormsPage() {
       {selected && editingRecord ? (
         <EditRecordModal
           tableCode={selected.code}
-          fields={selected.fields ?? EMPTY_FIELDS}
+          formId={selected.published_version != null ? selected.id : undefined}
+          fields={editingRecord.values
+            ? (selected.fields ?? EMPTY_FIELDS).filter(f => f.fieldKey && f.fieldKey in (editingRecord.values ?? {}))
+            : (selected.fields ?? EMPTY_FIELDS)}
           record={editingRecord}
           onClose={() => setEditingRecord(null)}
           onSaved={() => loadRecords(page)}

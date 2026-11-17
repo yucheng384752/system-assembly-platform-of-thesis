@@ -45,12 +45,15 @@ const inputStyle: CSSProperties = { padding: "7px 9px", border: "1px solid #d1d5
 
 export function EditRecordModal({
   tableCode,
+  formId,
   fields,
   record,
   onClose,
   onSaved,
 }: {
   tableCode: string;
+  // Set for a published form: the change goes through the common data entry, keyed by field key (D209).
+  formId?: string;
   fields: FieldDef[];
   record: RecordRow;
   onClose: () => void;
@@ -99,10 +102,16 @@ export function EditRecordModal({
     setSaving(true);
     setError("");
     try {
-      const res = await fetch(`/api/edit/records/${encodeURIComponent(tableCode)}/${record.id}`, {
+      const url = formId
+        ? `/api/edit/form-records/${encodeURIComponent(formId)}/${record.id}`
+        : `/api/edit/records/${encodeURIComponent(tableCode)}/${record.id}`;
+      const sent = formId
+        ? Object.fromEntries(Object.entries(changes).map(([name, value]) => [fields.find(f => f.name === name)?.fieldKey ?? name, value]))
+        : changes;
+      const res = await fetch(url, {
         method: "PATCH",
         headers: apiHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ reason_id: reasonId, changes }),
+        body: JSON.stringify({ reason_id: reasonId, changes: sent }),
       });
       if (!res.ok) throw new Error(await readErrorDetail(res));
       await onSaved();

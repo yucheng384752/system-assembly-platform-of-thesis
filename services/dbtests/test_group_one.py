@@ -1,0 +1,222 @@
+"""Vertical slice, group 1 (contract section 5, D209): a form that is not P1, P2 or P3 and has no items, designed and
+published on the screen, records uploaded on the screen by two units, edited with an entry in the edit history, and a
+later version that adds a field while older records stay readable.
+
+Everything goes over HTTP through the real entry middleware and the real generic-forms and edit routers, on PostgreSQL.
+Why it matters: this is the first path where a person's records reach a table of their own, and every step of it must
+keep each unit to its own records and never write half a file.
+"""
+import secrets
+import uuid
+
+from app.api import deps, routes_edit, routes_generic_forms
+from app.models.core.edit_reason import EditReason
+from app.models.core.tenant import Tenant
+
+from test_scopes import HttpCase
+
+FIELDS = [{"name": "lot", "type": "string", "is_key": True, "required": True, "sourceName": "批號"},
+          {"name": "qty", "type": "integer", "sourceName": "數量"},
+          {"name": "made", "type": "date", "sourceName": "日期"}]
+
+
+def csv(*rows, header="批號,數量,日期"):
+    return ("\n".join([header, *rows]) + "\n").encode("utf-8")
+
+
+class GroupOneTests(HttpCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.app.include_router(routes_generic_forms.router, prefix="/api")
+        self.app.include_router(routes_edit.router, prefix="/api/edit")
+        tenant_id = self.tenant_id
+
+        async def this_tenant():
+            async with self.Session() as db:
+                return await db.get(Tenant, tenant_id)
+        self.app.dependency_overrides[deps.get_current_tenant] = this_tenant
+        async with self.Session() as db:
+            reason = EditReason(id=uuid.uuid4(), tenant_id=self.tenant_id, code="fix-" + self.tag, label="輸入錯誤", is_active=True)
+            db.add(reason)
+            await db.commit()
+            self.reason = str(reason.id)
+        self.admin = await self.headers(self.builtin["admin"])
+        work = ("forms.read", "forms.import", "edit.record_edit", "edit.reasons_read")
+        self.alice = await self.headers(await self.role(self.line_a, grants=work))
+        self.bob = await self.headers(await self.role(self.line_b, grants=work))
+        self.code = "Q" + secrets.token_hex(3)
+        created = await self.client.post("/api/forms", headers=self.admin, json={"code": self.code, "name": "品質抽查"})
+        self.assertEqual(created.status_code, 201, created.text)
+        self.form_id = created.json()["id"]
+
+    async def save(self, fields):
+        return await self.client.put(f"/api/forms/{self.code}/schema", headers=self.admin, json={"fields": fields, "reason_id": self.reason})
+
+    async def publish_latest(self):
+        return await self.client.post(f"/api/forms/{self.code}/publish", headers=self.admin)
+
+    async def upload(self, headers, content, **data):
+        return await self.client.post(f"/api/forms/{self.code}/upload", headers=headers,
+                                      files={"file": ("records.csv", content, "text/csv")}, data=data)
+
+    async def records(self, headers):
+        response = await self.client.get(f"/api/form-records/{self.form_id}", headers=headers, params={"sort": "field_1"})
+        self.assertEqual(response.status_code, 200, response.text)
+        return [row["values"] for row in response.json()["records"]]
+
+    async def listed(self):
+        return next(row for row in (await self.client.get("/api/forms", headers=self.admin)).json() if row["code"] == self.code)
+
+    async def published(self):
+        saved = await self.save(FIELDS)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        done = await self.publish_latest()
+        self.assertEqual(done.status_code, 200, done.text)
+        return saved.json()
+
+    async def test_designing_saves_a_draft_with_system_keys_and_publishing_creates_the_table(self):
+        saved = await self.save(FIELDS)
+        body = saved.json()
+        self.assertEqual((saved.status_code, body["status"], body["schema_version"], body["published_version"]), (200, "draft", 1, None))
+        self.assertEqual([(f["fieldKey"], f["name"], f["sourceName"]) for f in body["fields"]],
+                         [("field_1", "lot", "批號"), ("field_2", "qty", "數量"), ("field_3", "made", "日期")])
+        # Nothing can be written before publishing: the draft has no table.
+        early = await self.upload(self.alice, csv("L1,1,2026-11-01"))
+        self.assertEqual(early.status_code, 422, early.text)
+        self.assertEqual((await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice)).status_code, 404)
+        done = await self.publish_latest()
+        self.assertEqual((done.status_code, done.json()["version"], done.json()["added_fields"]),
+                         (200, 1, ["field_1", "field_2", "field_3"]), done.text)
+        table = "form_" + uuid.UUID(self.form_id).hex[:12]
+        self.assertTrue(await self.table_exists(table))
+        self.assertEqual(((await self.listed())["status"], (await self.listed())["published_version"]), ("published", 1))
+        self.assertEqual((await self.publish_latest()).status_code, 409)  # nothing left to publish
+
+    async def test_each_unit_uploads_into_its_own_scope_and_sees_only_its_own(self):
+        await self.published()
+        a = await self.upload(self.alice, csv("A1,1,2026-11-01", "A2,2,2026-11-02"))
+        b = await self.upload(self.bob, csv("B1,3,2026-11-03"))
+        self.assertEqual((a.status_code, a.json()["imported"], b.status_code, b.json()["imported"]), (200, 2, 200, 1), (a.text, b.text))
+        self.assertEqual([r["field_1"] for r in await self.records(self.alice)], ["A1", "A2"])
+        self.assertEqual(await self.records(self.bob), [{"field_1": "B1", "field_2": 3, "field_3": "2026-11-03"}])
+        self.assertEqual([r["field_1"] for r in await self.records(self.admin)], ["A1", "A2", "B1"])
+
+    async def test_a_file_with_a_taken_key_or_a_bad_value_is_refused_whole_and_names_the_rows(self):
+        await self.published()
+        await self.upload(self.alice, csv("A1,1,2026-11-01"))
+        # The key A1 belongs to another unit: refused in the same words as any taken key, nothing of the file written.
+        taken = await self.upload(self.bob, csv("B1,1,2026-11-01", "A1,2,2026-11-02", "B2,3,2026-11-03"))
+        self.assertEqual(taken.status_code, 409, taken.text)
+        self.assertEqual([e["row"] for e in taken.json()["detail"]["errors"]], [2])
+        self.assertNotIn("line", taken.text)
+        twice = await self.upload(self.bob, csv("B1,1,2026-11-01", "B1,2,2026-11-02"))
+        self.assertEqual((twice.status_code, [e["row"] for e in twice.json()["detail"]["errors"]]), (409, [2]))
+        bad = await self.upload(self.bob, csv("B1,many,2026-11-01", "B2,2,someday", "B3,3,2026-11-03"))
+        self.assertEqual((bad.status_code, [e["row"] for e in bad.json()["detail"]["errors"]]), (422, [1, 2]))
+        missing = await self.upload(self.bob, csv(",1,2026-11-01"))
+        self.assertEqual(missing.status_code, 422, missing.text)
+        no_key_column = await self.upload(self.bob, csv("1,2026-11-01", header="數量,日期"))
+        self.assertEqual(no_key_column.status_code, 422, no_key_column.text)
+        self.assertEqual(await self.records(self.bob), [])
+        self.assertEqual((await self.upload(self.bob, csv("B9,1,2026-11-01"), allow_duplicate="true")).status_code, 422)
+
+    async def test_columns_the_form_does_not_define_are_kept_and_the_scope_can_be_named(self):
+        await self.published()
+        both = await self.headers(await self.role(self.line_a, self.line_b, grants=("forms.read", "forms.import")))
+        self.assertEqual((await self.upload(both, csv("X1,1,2026-11-01"))).status_code, 422)  # two scopes, none named
+        response = await self.upload(both, csv("X1,1,2026-11-01,紅", header="批號,數量,日期,顏色"), scope_code=self.line_b)
+        self.assertEqual(response.status_code, 200, response.text)
+        row = (await self.client.get(f"/api/form-records/{self.form_id}", headers=self.bob)).json()["records"][0]
+        self.assertEqual((row["scope_code"], row["extras"]), (self.line_b, {"顏色": "紅"}))
+        elsewhere = await self.upload(self.alice, csv("X2,1,2026-11-01"), scope_code=self.line_b)
+        self.assertEqual(elsewhere.status_code, 422, elsewhere.text)
+
+    async def test_a_record_is_edited_within_its_scope_and_the_change_is_in_the_history(self):
+        await self.published()
+        await self.upload(self.alice, csv("A1,1,2026-11-01"))
+        record = (await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice)).json()["records"][0]
+        path = f"/api/edit/form-records/{self.form_id}/{record['id']}"
+        done = await self.client.patch(path, headers=self.alice, json={"reason_id": self.reason, "changes": {"field_2": "5", "field_3": "2026-11-01"}})
+        self.assertEqual((done.status_code, done.json()["changes"]), (200, {"field_2": 5}), done.text)
+        history = await self.sql("select table_code, before_json, after_json, reason_id from row_edits where record_id = :id", id=uuid.UUID(record["id"]))
+        self.assertEqual([(h.table_code, h.before_json, h.after_json, str(h.reason_id)) for h in history],
+                         [(self.form_id, {"field_2": 1}, {"field_2": 5}, self.reason)])
+        # Another unit: the same answer as a record that does not exist, and nothing written anywhere.
+        theirs = await self.client.patch(path, headers=self.bob, json={"reason_id": self.reason, "changes": {"field_2": "9"}})
+        missing = await self.client.patch(f"/api/edit/form-records/{self.form_id}/{uuid.uuid4()}", headers=self.bob,
+                                          json={"reason_id": self.reason, "changes": {"field_2": "9"}})
+        self.assertEqual((theirs.status_code, missing.status_code, theirs.json()), (404, 404, missing.json()))
+        for changes in ({"scope_code": self.line_b}, {"unknown": 1}, {"field_2": "many"}):
+            with self.subTest(changes=changes):
+                refused = await self.client.patch(path, headers=self.alice, json={"reason_id": self.reason, "changes": changes})
+                self.assertEqual(refused.status_code, 422, refused.text)
+        inactive = await self.client.patch(path, headers=self.alice, json={"reason_id": str(uuid.uuid4()), "changes": {"field_2": "6"}})
+        self.assertEqual(inactive.status_code, 422)
+        self.assertEqual((await self.records(self.alice))[0]["field_2"], 5)
+        self.assertEqual(len(await self.sql("select 1 from row_edits where record_id = :id", id=uuid.UUID(record["id"]))), 1)
+
+    async def test_a_taken_key_cannot_be_edited_in_either(self):
+        await self.published()
+        await self.upload(self.alice, csv("A1,1,2026-11-01", "A2,2,2026-11-02"))
+        second = [r for r in (await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice)).json()["records"]
+                  if r["values"]["field_1"] == "A2"][0]
+        clash = await self.client.patch(f"/api/edit/form-records/{self.form_id}/{second['id']}", headers=self.alice,
+                                        json={"reason_id": self.reason, "changes": {"field_1": "A1"}})
+        self.assertEqual(clash.status_code, 409, clash.text)
+        self.assertEqual(await self.sql("select 1 from row_edits where record_id = :id", id=uuid.UUID(second["id"])), [])
+
+    async def test_a_later_version_adds_a_field_and_older_records_stay_readable(self):
+        first = await self.published()
+        await self.upload(self.alice, csv("A1,1,2026-11-01"))
+        # The screen sends back the keys it knows; the new field gets the next free key.
+        fields = [{**f, "fieldKey": known["fieldKey"]} for f, known in zip(FIELDS, first["fields"])]
+        fields.append({"name": "note", "type": "string", "sourceName": "備註"})
+        saved = await self.save(fields)
+        self.assertEqual([f["fieldKey"] for f in saved.json()["fields"]], ["field_1", "field_2", "field_3", "field_4"])
+        # Until the new version is published, records still go to version 1 and the draft column does not exist.
+        self.assertEqual(((await self.listed())["status"], (await self.listed())["published_version"]), ("draft", 1))
+        done = await self.publish_latest()
+        self.assertEqual((done.status_code, done.json()["added_fields"]), (200, ["field_4"]), done.text)
+        await self.upload(self.alice, csv("A2,2,2026-11-02,新", header="批號,數量,日期,備註"))
+        self.assertEqual(await self.records(self.alice), [
+            {"field_1": "A1", "field_2": 1, "field_3": "2026-11-01", "field_4": None},
+            {"field_1": "A2", "field_2": 2, "field_3": "2026-11-02", "field_4": "新"}])
+        versions = [row["schema_version_id"] for row in (await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice,
+                                                                                  params={"sort": "field_1"})).json()["records"]]
+        self.assertEqual(len(set(versions)), 2)  # each record keeps the version it was written under
+
+    async def test_a_field_cannot_be_dropped_or_retyped_after_publishing_and_the_form_stays_as_it_was(self):
+        first = await self.published()
+        keyed = [{**f, "fieldKey": known["fieldKey"]} for f, known in zip(FIELDS, first["fields"])]
+        for name, fields in (("dropped", keyed[:2]), ("retyped", [keyed[0], {**keyed[1], "type": "decimal"}, keyed[2]])):
+            with self.subTest(name):
+                self.assertEqual((await self.save(fields)).status_code, 200)
+                refused = await self.publish_latest()
+                self.assertEqual(refused.status_code, 422, refused.text)
+                self.assertEqual((await self.listed())["published_version"], 1)
+        await self.upload(self.alice, csv("A1,1,2026-11-01"))
+        self.assertEqual(len(await self.records(self.alice)), 1)
+
+    async def test_the_old_routes_leave_a_published_form_alone(self):
+        await self.published()
+        await self.upload(self.alice, csv("A1,1,2026-11-01"))
+        record = (await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice)).json()["records"][0]
+        for method, path, extra in (
+                ("GET", f"/api/forms/{self.code}/records", {}),
+                ("DELETE", f"/api/forms/{self.code}/records/{record['id']}", {}),
+                ("POST", f"/api/forms/{self.code}/import/preview", {"files": {"file": ("x.csv", csv("A9,1,2026-11-01"), "text/csv")}}),
+                ("POST", f"/api/forms/{self.code}/import/commit", {"files": {"file": ("x.csv", csv("A9,1,2026-11-01"), "text/csv")}}),
+                ("PATCH", f"/api/edit/records/{self.code}/{record['id']}", {"json": {"reason_id": self.reason, "changes": {"lot": "Z"}}})):
+            with self.subTest(path=path):
+                response = await self.client.request(method, path, headers=self.admin, **extra)
+                self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual([r["field_1"] for r in await self.records(self.alice)], ["A1"])
+
+    async def test_keys_given_back_must_belong_to_the_form(self):
+        await self.published()
+        foreign = await self.save([{**FIELDS[0], "fieldKey": "field_99"}])
+        self.assertEqual(foreign.status_code, 422, foreign.text)
+        same_name = await self.save([FIELDS[0], {**FIELDS[1], "name": "lot"}])
+        self.assertEqual(same_name.status_code, 422, same_name.text)
+        uppercase_type = await self.save([{**FIELDS[0], "type": "json"}])
+        self.assertEqual(uppercase_type.status_code, 422, uppercase_type.text)
