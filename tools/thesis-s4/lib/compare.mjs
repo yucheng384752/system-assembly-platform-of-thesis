@@ -7,7 +7,13 @@
 
 /**
  * 排除清單的一筆：
- * { scenario: '情境編號或 *', path: '以 . 分隔的欄位路徑，* 代表任一層', reason: '理由' }
+ * { scenario: '情境編號', path: '以 . 分隔的欄位路徑，* 代表任一層', reason: '理由',
+ *   baseline: 基準預期的值, candidate: 比對對象預期的值 }
+ *
+ * 一筆只排除「基準是這個值、比對對象是那個值」的差異。路徑對得上但值不是事先寫下的那兩個，就不排除，
+ * 照常列為不同：排除的是事先講好的那一種差異，不是那個欄位上的任何差異。
+ * 比對對象的值事先無法得知時（來源的機制在產出系統刻意不重做），以 anyCandidate: true 取代 candidate，
+ * 並在理由中說明；基準的值仍須寫明。
  */
 
 function pathMatches(pattern, path) {
@@ -17,10 +23,32 @@ function pathMatches(pattern, path) {
   return want.every((segment, index) => segment === '*' || segment === have[index]);
 }
 
-export function isExcluded(exclusions, scenarioId, path) {
-  return exclusions.find(
+/** 路徑對得上這個欄位的條目（不看值）。用來檢查清單本身有沒有對不到任何欄位的條目。 */
+export function rulesFor(exclusions, scenarioId, path) {
+  return exclusions.filter(
     (rule) => (rule.scenario === '*' || rule.scenario === scenarioId) && pathMatches(rule.path, path),
   );
+}
+
+/** 排除這一筆差異的條目：路徑對得上，而且兩邊的值正是條目事先寫下的。沒有就回傳 undefined。 */
+export function isExcluded(exclusions, scenarioId, path, baselineValue, candidateValue) {
+  return rulesFor(exclusions, scenarioId, path).find(
+    (rule) =>
+      JSON.stringify(rule.baseline) === JSON.stringify(baselineValue) &&
+      (rule.anyCandidate === true || JSON.stringify(rule.candidate) === JSON.stringify(candidateValue)),
+  );
+}
+
+function assertRule(rule) {
+  const has = (name) => Object.prototype.hasOwnProperty.call(rule, name) && rule[name] !== undefined;
+  if (!rule.scenario || !rule.path || !rule.reason || !String(rule.reason).trim()) {
+    throw new Error(`排除清單的每一筆都要有 scenario、path 與 reason：${JSON.stringify(rule)}`);
+  }
+  if (!has('baseline')) throw new Error(`排除清單的每一筆都要寫明基準預期的值（baseline）：${JSON.stringify(rule)}`);
+  if (has('candidate') === (rule.anyCandidate === true)) {
+    throw new Error(`排除清單的每一筆都要寫明比對對象預期的值（candidate），或以 anyCandidate: true 表示無法事先得知，兩者擇一：${JSON.stringify(rule)}`);
+  }
+  if (has('anyCandidate') && rule.anyCandidate !== true) throw new Error(`anyCandidate 只能是 true：${JSON.stringify(rule)}`);
 }
 
 function describe(value) {
@@ -37,7 +65,7 @@ function walk(baseline, candidate, path, out) {
 
   if (!bothObjects) {
     if (JSON.stringify(baseline) !== JSON.stringify(candidate)) {
-      out.push({ path, baseline: describe(baseline), candidate: describe(candidate) });
+      out.push({ path, baseline: describe(baseline), candidate: describe(candidate), values: [baseline, candidate] });
     }
     return;
   }
@@ -54,7 +82,7 @@ function walk(baseline, candidate, path, out) {
 /**
  * @param {{ scenarios: Array<{ id: string, steps: string[], observed: unknown, error?: string }> }} baseline
  * @param {{ scenarios: Array<{ id: string, steps: string[], observed: unknown, error?: string }> }} candidate
- * @param {Array<{ scenario: string, path: string, reason: string }>} exclusions
+ * @param {Array<{ scenario: string, path: string, reason: string, baseline: unknown, candidate?: unknown, anyCandidate?: true }>} exclusions
  */
 /** S4 的前提是「同一批輸入」：兩份結果記錄的輸入檔清單（含 SHA-256）必須完全相同。 */
 export function assertSameInputs(baseline, candidate) {
@@ -67,11 +95,7 @@ export function assertSameInputs(baseline, candidate) {
 }
 
 export function compareRuns(baseline, candidate, exclusions = []) {
-  for (const rule of exclusions) {
-    if (!rule.scenario || !rule.path || !rule.reason || !String(rule.reason).trim()) {
-      throw new Error(`排除清單的每一筆都要有 scenario、path 與 reason：${JSON.stringify(rule)}`);
-    }
-  }
+  for (const rule of exclusions) assertRule(rule);
 
   const candidateById = new Map(candidate.scenarios.map((scenario) => [scenario.id, scenario]));
   const baselineIds = new Set(baseline.scenarios.map((scenario) => scenario.id));
@@ -101,8 +125,8 @@ export function compareRuns(baseline, candidate, exclusions = []) {
     walk(base.observed, other.observed, '', raw);
     const differences = [];
     const excluded = [];
-    for (const difference of raw) {
-      const rule = isExcluded(exclusions, base.id, difference.path);
+    for (const { values, ...difference } of raw) {
+      const rule = isExcluded(exclusions, base.id, difference.path, values[0], values[1]);
       if (rule) excluded.push({ ...difference, reason: rule.reason });
       else differences.push(difference);
     }
@@ -149,8 +173,11 @@ export function renderMarkdown(report, { baselineLabel, candidateLabel }) {
   if (report.exclusions.length === 0) {
     lines.push('沒有排除項目。');
   } else {
-    lines.push('| 情境 | 欄位 | 理由 |', '|---|---|---|');
-    for (const rule of report.exclusions) lines.push(`| ${rule.scenario} | ${rule.path} | ${rule.reason} |`);
+    lines.push('| 情境 | 欄位 | 基準預期 | 比對對象預期 | 理由 |', '|---|---|---|---|---|');
+    for (const rule of report.exclusions) {
+      const expected = rule.anyCandidate === true ? '（無法事先得知）' : JSON.stringify(rule.candidate);
+      lines.push(`| ${rule.scenario} | ${rule.path} | ${JSON.stringify(rule.baseline)} | ${expected} | ${rule.reason} |`);
+    }
   }
   lines.push('', '## 逐情境結果', '');
   lines.push('| 情境 | 對應步驟 | 結果 | 不同的欄位數 |', '|---|---|---|---|');

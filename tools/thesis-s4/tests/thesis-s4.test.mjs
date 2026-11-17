@@ -9,7 +9,7 @@ import { crc32 } from 'node:zlib';
 import { createSourceDriver } from '../adapters/source.mjs';
 import { classifyPdfRequest, createFakePdfServer } from '../fake-pdf-server.mjs';
 import { buildManifest } from '../generate-inputs.mjs';
-import { assertSameInputs, compareRuns, isExcluded, renderMarkdown } from '../lib/compare.mjs';
+import { assertSameInputs, compareRuns, renderMarkdown, rulesFor } from '../lib/compare.mjs';
 import { buildForm } from '../lib/http.mjs';
 import { runScenarios } from '../lib/runner.mjs';
 import {
@@ -176,14 +176,45 @@ test('相同的結果判為相同；不同的欄位逐一列出路徑', () => {
 test('排除清單：每一筆都要有理由；被排除的差異不計入，但仍列在報告裡', () => {
   const base = run([scenario('a', { status: 401, note: 'x' })]);
   const other = run([scenario('a', { status: 403, note: 'x' })]);
-  assert.throws(() => compareRuns(base, other, [{ scenario: 'a', path: 'status', reason: ' ' }]), /reason/);
+  const rule = { scenario: 'a', path: 'status', reason: '登入機制為刻意差異（清單 3.4）', baseline: 401, candidate: 403 };
+  assert.throws(() => compareRuns(base, other, [{ ...rule, reason: ' ' }]), /reason/);
 
-  const report = compareRuns(base, other, [{ scenario: 'a', path: 'status', reason: '登入機制為刻意差異（清單 3.4）' }]);
+  const report = compareRuns(base, other, [rule]);
   assert.equal(report.results[0].verdict, 'same');
   assert.equal(report.results[0].excluded.length, 1);
-  assert.match(renderMarkdown(report, { baselineLabel: 'A', candidateLabel: 'B' }), /登入機制為刻意差異/);
+  const text = renderMarkdown(report, { baselineLabel: 'A', candidateLabel: 'B' });
+  assert.match(text, /登入機制為刻意差異/);
+  assert.match(text, /\| a \| status \| 401 \| 403 \|/);
   // 排除規則只對指定的情境生效
-  assert.equal(compareRuns(base, other, [{ scenario: 'b', path: 'status', reason: 'r' }]).results[0].verdict, 'different');
+  assert.equal(compareRuns(base, other, [{ ...rule, scenario: 'b' }]).results[0].verdict, 'different');
+});
+
+test('排除的是事先寫下的那一種差異，不是那個欄位上的任何差異', () => {
+  const base = run([scenario('a', { status: 401 })]);
+  const rule = { scenario: 'a', path: 'status', reason: '已登入的帳號被拒絕時回 403', baseline: 401, candidate: 403 };
+  const verdict = (candidateStatus, rules = [rule]) => compareRuns(base, run([scenario('a', { status: candidateStatus })]), rules).results[0].verdict;
+  assert.equal(verdict(403), 'same');
+  // 比對對象若是成功或伺服器錯誤，那不是講好的差異，必須照實列為不同。
+  for (const unexpected of [200, 500, 404, '403', null]) assert.equal(verdict(unexpected), 'different', String(unexpected));
+  // 基準的值與寫下的不同時，條目同樣不適用（例如基準重跑後變了）。
+  assert.equal(compareRuns(run([scenario('a', { status: 200 })]), run([scenario('a', { status: 403 })]), [rule]).results[0].verdict, 'different');
+  // 沒被排除的差異照常出現在明細，排除的條目不會把它吃掉。
+  const report = compareRuns(base, run([scenario('a', { status: 500 })]), [rule]);
+  assert.deepEqual(report.results[0].differences, [{ path: 'status', baseline: '401', candidate: '500' }]);
+  assert.deepEqual(report.results[0].excluded, []);
+
+  // 比對對象無法事先得知時要明講，而且基準的值仍要寫明。
+  const open = { scenario: 'a', path: 'status', reason: '來源的機制刻意不重做', baseline: 401, anyCandidate: true };
+  assert.equal(verdict(200, [open]), 'same');
+  assert.equal(compareRuns(run([scenario('a', { status: 200 })]), run([scenario('a', { status: 500 })]), [open]).results[0].verdict, 'different');
+  assert.match(renderMarkdown(compareRuns(base, base, [open]), { baselineLabel: 'A', candidateLabel: 'B' }), /無法事先得知/);
+
+  // 兩個預期值缺一不可；也不能兩種寫法並用。
+  const { baseline: _b, ...noBaseline } = rule;
+  const { candidate: _c, ...noCandidate } = rule;
+  for (const bad of [noBaseline, noCandidate, { ...rule, anyCandidate: true }, { ...noCandidate, anyCandidate: false }, { ...noCandidate, anyCandidate: 'yes' }]) {
+    assert.throws(() => compareRuns(base, base, [bad]), /baseline|candidate|anyCandidate/, JSON.stringify(bad));
+  }
 });
 
 test('執行錯誤、缺少或多出的情境都不算相同', () => {
@@ -201,7 +232,7 @@ test('本案例的排除清單只蓋住事先決定的差異：每一筆都對�
   const read = (name) => JSON.parse(readFileSync(new URL(`../../../docs/thesis-case/${name}`, import.meta.url), 'utf8'));
   const exclusions = read('form-analysis-exclusions.json');
   const baseline = read('s4-baseline-source.json');
-  // 每一筆都有 scenario、path 與理由，否則比對在開始前就會拒絕。
+  // 每一筆都有 scenario、path、理由與兩個預期值，否則比對在開始前就會拒絕。
   compareRuns(baseline, baseline, exclusions);
   const leaves = (value, path = []) =>
     value !== null && typeof value === 'object'
@@ -210,8 +241,7 @@ test('本案例的排除清單只蓋住事先決定的差異：每一筆都對�
   const hits = new Map(exclusions.map((rule) => [rule, []]));
   for (const item of baseline.scenarios) {
     for (const leaf of leaves(item.observed)) {
-      const rule = isExcluded(exclusions, item.id, leaf.path);
-      if (rule) hits.get(rule).push({ id: item.id, ...leaf });
+      for (const rule of rulesFor(exclusions, item.id, leaf.path)) hits.get(rule).push({ id: item.id, ...leaf });
     }
   }
   for (const [rule, found] of hits) {
@@ -219,14 +249,21 @@ test('本案例的排除清單只蓋住事先決定的差異：每一筆都對�
     assert.ok(found.length > 0, `排除條目對不到基準的任何欄位：${rule.scenario} ${rule.path}`);
     // 一筆只管一個情境；用 * 會把沒有人決定過的差異一起蓋掉。
     assert.notEqual(rule.scenario, '*');
-    // 「只有金鑰被拒絕」的理由只在來源回 401 時成立；來源允許的操作（列出、新增、修改使用者等）必須照常比對。
-    if (rule.path.split('.')[0] === 'keyOnly') for (const hit of found) assert.equal(hit.value, 401, `${hit.id} ${hit.path}`);
+    // 條目寫的基準值必須就是凍結基準在它涵蓋的每個欄位上的值，否則這一筆在那個欄位永遠不會生效，等於寫錯。
+    for (const hit of found) assert.deepEqual(hit.value, rule.baseline, `${hit.id} ${hit.path}`);
+    // 寫成「兩邊相同」的條目沒有意義。
+    if (rule.anyCandidate !== true) assert.notDeepEqual(rule.candidate, rule.baseline, `${rule.scenario} ${rule.path}`);
   }
   // 限流是 user 指定要比的項目（清單 3.5）；T6 預期不同，必須照實出現在報告裡，不能被排除。
-  const excludedScenarios = new Set([...hits.values()].flat().map((hit) => hit.id));
-  for (const item of baseline.scenarios) if (/^T\d/.test(item.id)) assert.ok(!excludedScenarios.has(item.id), item.id);
+  const touched = new Set([...hits.values()].flat().map((hit) => hit.id));
+  for (const item of baseline.scenarios) if (/^T\d/.test(item.id)) assert.ok(!touched.has(item.id), item.id);
   // 只有金鑰自己改密碼：來源 401，但產出系統的對應身分是已登入的帳號，會成功，不是 401 對 403，所以不排除。
-  assert.equal(isExcluded(exclusions, 'PERM-03-自己改密碼', 'keyOnly'), undefined);
+  assert.deepEqual(rulesFor(exclusions, 'PERM-03-自己改密碼', 'keyOnly'), []);
+  // 改密碼成功 204 對 200 決定「列為差異」，不是排除：三處都要照常出現在報告裡。
+  assert.deepEqual(rulesFor(exclusions, 'L5-自己改密碼', 'change'), []);
+  assert.deepEqual(rulesFor(exclusions, 'PERM-03-自己改密碼', 'user'), []);
+  // 無法事先得知比對對象的值，只用在來源機制刻意不重做的管理者解鎖（L7）。
+  for (const rule of exclusions) if (rule.anyCandidate === true) assert.match(rule.scenario, /解鎖/, rule.scenario);
 });
 
 test('兩份結果的輸入檔清單不同或缺少時拒絕比對（S4 的前提是同一批輸入）', () => {
