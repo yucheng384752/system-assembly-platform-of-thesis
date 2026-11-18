@@ -427,11 +427,19 @@ class ScreenUploadTests(GroupTwoCase):
     async def test_the_scope_is_the_callers_and_must_be_clear(self):
         both = await self.headers(await self.role(self.line_a, self.line_b, grants=WORK))
         none = await self.headers(await self.role(grants=WORK))
-        for name, headers, data in (("two scopes, none named", both, {}), ("a scope of another unit", self.alice, {"scope_code": self.line_b}),
-                                    ("no scope at all", none, {}), ("an unknown scope", both, {"scope_code": "nowhere"})):
+        answers = {}
+        for name, headers, data, told in (("two scopes, none named", both, {}, "請指定資料範圍"),
+                                          ("a scope of another unit", self.alice, {"scope_code": self.line_b}, "資料範圍不在允許的範圍內"),
+                                          ("an unknown scope", self.alice, {"scope_code": "nowhere"}, "資料範圍不在允許的範圍內"),
+                                          ("no scope at all", none, {}, "沒有可用的資料範圍，無法新增")):
             with self.subTest(name):
                 refused = await self.upload(headers, csv("S1,1,20261101,10,1"), **data)
-                self.assertIn(refused.status_code, (403, 422), refused.text)
+                answers[name] = (refused.status_code, refused.json())
+                self.assertEqual(answers[name], (422, {"detail": {"message": "1 列無法匯入，整個檔案都沒有寫入",
+                                                                   "errors": [{"row": 1, "errors": [told]}]}}))
+        # Naming a scope of another unit must read exactly like naming one that does not exist, or the answer tells
+        # the caller which scopes exist elsewhere (D209 decision 7).
+        self.assertEqual(answers["a scope of another unit"], answers["an unknown scope"])
         self.assertEqual(await self.stored(), (0, 0))
         done = await self.upload(both, csv("S1,1,20261101,10,1"), scope_code=self.line_b)
         self.assertEqual((done.status_code, await self.keys(self.bob), await self.keys(self.alice)), (200, [("S1", 1)], []), done.text)
