@@ -1,5 +1,6 @@
 // 用法（npm 腳本見 package.json）：
 //   node tools/dual-account/cli.mjs sync [--apply]      互相鏡像還活著的 session 登記檔，預設只列計畫
+//   node tools/dual-account/cli.mjs sync --watch [秒]   持續同步（預設 60 秒一輪），讓之後才開的 session 也被對方看到
 //   node tools/dual-account/cli.mjs status              列出本分支的鎖與兩帳號的鏡像狀態
 //   node tools/dual-account/cli.mjs run --thread <mailbox thread> --task <文字|@檔案> [--start A|B] [--max-switches 4] [--no-sync] [-- claude 額外參數]
 // 環境變數：CLAUDE_ACCOUNT_B_DIR（必填）、CLAUDE_ACCOUNT_A_DIR（預設 ~/.claude）、CLAUDE_LIMIT_PATTERN、CLAUDE_BIN
@@ -36,12 +37,21 @@ function context() {
   return { worktree, branch, lockDir: join(common, 'dual-account') };
 }
 
-function sync(accounts, apply) {
+function sync(accounts, apply, quiet = false) {
   const plans = [
     planMirror(accounts.A, accounts.B, 'A'),
     planMirror(accounts.B, accounts.A, 'B'),
   ];
   for (const p of plans) {
+    const added = p.copy.filter((f) => !p.mirrored.includes(f));
+    if (quiet) {
+      // 持續同步時只報有變化的輪次：新出現或已結束的 session
+      if (added.length || p.remove.length || p.skippedConflict.length) {
+        console.log(`${new Date().toISOString()} ${p.srcLabel} -> ${otherAccount(p.srcLabel)}：新增 ${added.join(', ') || '無'}；移除 ${p.remove.join(', ') || '無'}；衝突略過 ${p.skippedConflict.length}`);
+      }
+      applyMirror(p);
+      continue;
+    }
     console.log(`${p.srcLabel} -> ${otherAccount(p.srcLabel)}：複製 ${p.copy.length}、移除 ${p.remove.length}、同名衝突略過 ${p.skippedConflict.length}`);
     for (const f of p.skippedConflict) console.log(`  衝突（對方已有同名且非本工具鏡像）：${f}`);
     if (apply) applyMirror(p);
@@ -72,6 +82,21 @@ async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { opts, extra } = parseArgs(rest);
   const accounts = resolveAccounts();
+  if (cmd === 'sync' && opts.watch) {
+    // 鏡像是快照：之後才開的 session（含背景工作）對方看不到，所以提供持續同步
+    const sec = opts.watch === true ? 60 : Number(opts.watch);
+    if (!Number.isFinite(sec) || sec < 5) throw new Error('--watch 的秒數至少 5');
+    console.log(`持續同步，每 ${sec} 秒一次（等同 --apply）；Ctrl+C 停止。`);
+    for (;;) {
+      try {
+        sync(accounts, true, true);
+      } catch (e) {
+        // 單輪失敗（例如檔案正被寫入）報出來，下一輪再試，不默默吞掉
+        console.error(`${new Date().toISOString()} 本輪同步失敗：${e.message}`);
+      }
+      await new Promise((r) => setTimeout(r, sec * 1000));
+    }
+  }
   if (cmd === 'sync') return sync(accounts, Boolean(opts.apply));
   const ctx = context();
   if (cmd === 'status') {
@@ -106,7 +131,7 @@ async function main() {
     process.exitCode = result.status === 'done' ? 0 : 2;
     return;
   }
-  throw new Error('用法：sync [--apply] | status | run --thread <檔> --task <文字|@檔>');
+  throw new Error('用法：sync [--apply] | sync --watch [秒] | status | run --thread <檔> --task <文字|@檔>');
 }
 
 main().catch((e) => {
