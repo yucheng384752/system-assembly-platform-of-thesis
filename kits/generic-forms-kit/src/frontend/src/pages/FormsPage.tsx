@@ -130,7 +130,7 @@ function ImportColumns({ fields }: { fields: FieldDef[] }) {
           <span key={f.fieldKey ?? f.name} style={{ padding: "2px 8px", background: bg, border: `1px solid ${border}`, borderRadius: 12, fontSize: 12 }}>
             {f.required && <span style={{ color: "#dc2626", marginRight: 2 }}>*</span>}
             {column}
-            {f.is_key ? " 🔑" : ""}
+            {f.is_key ? "（識別鍵）" : ""}
             {shown !== column && <span style={{ marginLeft: 4, color: "#4b5563" }}>{shown}</span>}
             <span style={{ marginLeft: 4, color: "#6b7280", fontSize: 10 }}>{TYPE_LABELS[f.type] ?? f.type}</span>
           </span>
@@ -453,7 +453,7 @@ export function FormsPage() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ fontWeight: 600, fontSize: 14 }}>表單類型</span>
           <div style={{ display: "flex", gap: 4 }}>
-            <button style={btn("#6b7280")} onClick={loadForms} title="重新整理">↻</button>
+            <button style={btn("#6b7280")} onClick={loadForms} >重新整理</button>
             <button style={btn()} onClick={() => setCreating(true)}>＋</button>
           </div>
         </div>
@@ -483,7 +483,7 @@ export function FormsPage() {
               <div style={{ fontSize: 11, color: "#6b7280" }}>{f.code}{f.schema_version ? ` v${f.schema_version}` : ""}</div>
             </div>
             <button style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", fontSize: 14 }}
-              onClick={e => { e.stopPropagation(); deleteForm(f.code); }}>✕</button>
+              onClick={e => { e.stopPropagation(); deleteForm(f.code); }}>刪除</button>
           </div>
         ))}
       </div>
@@ -526,7 +526,7 @@ export function FormsPage() {
                 {schemaErrors.length > 0 && (
                   <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 6, padding: "10px 14px" }}>
                     {schemaErrors.map((e, i) => (
-                      <div key={i} style={{ color: "#dc2626", fontSize: 13 }}>✕ {e}</div>
+                      <div key={i} style={{ color: "#dc2626", fontSize: 13 }}>{e}</div>
                     ))}
                   </div>
                 )}
@@ -537,7 +537,7 @@ export function FormsPage() {
                       <th style={cell}>CSV 對應欄位 <span style={{ color: "#6b7280", fontWeight: 400, fontSize: 11 }}>(留空＝同欄位名稱)</span></th>
                       <th style={cell}>型別</th>
                       <th style={{ ...cell, textAlign: "center" }}>必填 *</th>
-                      <th style={{ ...cell, textAlign: "center" }}>識別鍵 🔑</th>
+                      <th style={{ ...cell, textAlign: "center" }}>識別鍵</th>
                       <th style={cell}></th>
                     </tr>
                   </thead>
@@ -599,7 +599,7 @@ export function FormsPage() {
                     {selected.published_version != null ? `目前使用版本 ${selected.published_version}` : "尚未發布"}
                     {selected.status === "draft" ? `；版本 ${selected.schema_version} 為草稿，發布後才會套用` : ""}
                   </span>
-                  <span style={{ fontSize: 12, color: "#6b7280" }}>* 必填欄位在 CSV 上傳時若缺少值將報錯；🔑 識別鍵用於去重</span>
+                  <span style={{ fontSize: 12, color: "#6b7280" }}>* 必填欄位在 CSV 上傳時若缺少值將報錯；識別鍵用於去重</span>
                 </div>
                 {!loadingReasons && editReasons.length === 0 && (
                   <div style={{ fontSize: 12, color: "#d97706" }}>
@@ -616,7 +616,7 @@ export function FormsPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {(!selected.fields || selected.fields.length === 0) ? (
                   <div style={{ background: "#fffbeb", border: "1px solid #fbbf24", borderRadius: 6, padding: "10px 14px", fontSize: 13, color: "#92400e" }}>
-                    ⚠ 尚未定義欄位。請先至「欄位定義」分頁建立欄位再上傳 CSV。
+                    尚未定義欄位。請先至「欄位定義」分頁建立欄位再上傳 CSV。
                   </div>
                 ) : (
                   <div>
@@ -628,7 +628,7 @@ export function FormsPage() {
                       </div>
                     )}
                     <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 6 }}>
-                      {fixedDefinition ? "紀錄欄位的檔案欄名" : "CSV 欄位對應"}（<span style={{ color: "#dc2626" }}>*</span> 必填，🔑 識別鍵）：
+                      {fixedDefinition ? "紀錄欄位的檔案欄名" : "CSV 欄位對應"}（<span style={{ color: "#dc2626" }}>*</span> 必填，標「識別鍵」者為識別鍵）：
                     </div>
                     <ImportColumns fields={recordFields} />
                     {fixedDefinition && (
@@ -653,7 +653,7 @@ export function FormsPage() {
                   <input ref={fileInputRef} type="file" accept=".csv" style={{ display: "none" }}
                     onChange={e => setUploadFile(e.target.files?.[0] ?? null)} />
                   {uploadFile
-                    ? <div style={{ color: "#16a34a", fontWeight: 500 }}>📄 {uploadFile.name}</div>
+                    ? <div style={{ color: "#16a34a", fontWeight: 500 }}>已選擇：{uploadFile.name}</div>
                     : <div style={{ color: "#6b7280" }}>拖放 CSV 或點擊選擇檔案</div>
                   }
                 </div>
@@ -672,9 +672,9 @@ export function FormsPage() {
                   <div style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 6, padding: 12 }}>
                     <div style={{ fontWeight: 600, marginBottom: 6 }}>上傳結果</div>
                     <div style={{ fontSize: 14, display: "flex", gap: 16 }}>
-                      <span style={{ color: "#16a34a" }}>✔ {fixedDefinition ? "匯入列數" : "匯入"}：{uploadResult.imported}</span>
-                      <span style={{ color: "#d97706" }}>⊘ 跳過：{uploadResult.skipped}</span>
-                      <span style={{ color: uploadResult.errors.length > 0 ? "#dc2626" : "#6b7280" }}>✕ 錯誤：{uploadResult.errors.length}</span>
+                      <span style={{ color: "#16a34a" }}>{fixedDefinition ? "匯入列數" : "匯入"}：{uploadResult.imported}</span>
+                      <span style={{ color: "#d97706" }}>跳過：{uploadResult.skipped}</span>
+                      <span style={{ color: uploadResult.errors.length > 0 ? "#dc2626" : "#6b7280" }}>錯誤：{uploadResult.errors.length}</span>
                     </div>
                     {uploadResult.errors.length > 0 && (
                       <ul style={{ marginTop: 8, fontSize: 12, color: "#dc2626" }}>
