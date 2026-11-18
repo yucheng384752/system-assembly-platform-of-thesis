@@ -1298,3 +1298,28 @@ npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整�
   - VM 資料庫測試 109 項通過；FormsPage 型別檢查沒有錯誤。
 - 變異檢查：把 `imported_records` 改回列數，測試失敗（回 4，應為 3）。
 - 未驗證：沒有用瀏覽器操作過。
+
+### 2026-11-18 併入 feature/upgrade（D212、D213）與併入後重跑（協調者派工 B）
+
+- A 的提交原本是 6ee4ced。依 user 的長期規則（提交不加 Claude 署名，規則記在 account1 的記憶，由協調者轉達），以 `--amend` 拿掉署名，新編號為 8897686。
+- 合併提交 0e93f87：`git merge --no-ff feature/upgrade`，feature/upgrade 的最後提交是 679f100。
+  - 唯一的衝突在 `docs/installation-operations-manual.md` 第 7 節「沒有升級遷移」，以 feature/upgrade 為準，合併後與 feature/upgrade 完全相同。本分支 71f209e 改的那一段因此不再存在。
+  - 合併提交沒有署名；`git log e69e2f7..HEAD --format=%B | grep -ci co-authored` 為 0。
+- 尚未處理：12b72b2..e69e2f7 的 10 個提交帶有署名，要不要改寫等 user 決定。8a 的 feature/form-tiered-edit 從 e69e2f7 分出，所以目前不 rebase、不 amend。
+- 併入後重跑：
+
+| 項目 | 結果 |
+|---|---|
+| 資料庫測試全套（VM，PostgreSQL 16.6，空資料庫） | 123 通過，0 失敗（含 test_schema_versions） |
+| 系統包測試逐檔（11 檔） | 80 通過，0 失敗 |
+| 安裝引擎測試（VM，Linux 容器，uid 10001，無網路） | 150 項，OK，19 略過 |
+| `npm.cmd run typecheck` | 通過 |
+| `npm.cmd test` | exit 0；vitest 1095 通過、1 略過，其餘 node 測試全過 |
+| 各 Kit 測試（以合併後組裝的後端為模組路徑，本機 integ-venv2） | 12 個 Kit 全過：platform-core 131（含 test_schema_revisions）、entry-permission 74、station-data-link 53、upload-validation 47、import-pipeline 32、factory-core 31、analytics 29、mod-subscription 27、audit-edit 24、query-traceability 24、logs-ops 15、generic-forms 5；analytical-four 缺 sentence_transformers，收集失敗，未跑 |
+| slice4 檢查（現有系統，未重裝） | 92/92 通過（run 658F） |
+
+- 資料表結構版本：本分支沒有新增或修改資料表。test_schema_revisions 與資料庫測試「逐版執行後與模型相同」都通過。
+- 未驗證：
+  - slice4 跑的是先前部署的版本，不含本分支與 feature/upgrade 合併後的程式。
+  - 表單畫面沒有用瀏覽器操作過。
+  - analytical-four-kit 的測試沒有跑。
