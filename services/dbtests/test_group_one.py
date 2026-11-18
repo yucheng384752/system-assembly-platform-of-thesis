@@ -6,8 +6,10 @@ Everything goes over HTTP through the real entry middleware and the real generic
 Why it matters: this is the first path where a person's records reach a table of their own, and every step of it must
 keep each unit to its own records and never write half a file.
 """
+import asyncio
 import secrets
 import uuid
+from unittest import mock
 
 from app.api import deps, routes_edit, routes_generic_forms
 from app.models.core.edit_reason import EditReason
@@ -158,6 +160,41 @@ class GroupOneTests(HttpCase):
         self.assertEqual(inactive.status_code, 422)
         self.assertEqual((await self.records(self.alice))[0]["field_2"], 5)
         self.assertEqual(len(await self.sql("select 1 from row_edits where record_id = :id", id=uuid.UUID(record["id"]))), 1)
+
+    async def test_an_edit_that_changes_nothing_leaves_no_history(self):
+        # Why: the history is what an auditor reads. An entry with nothing in it says a change was made when none was.
+        await self.published()
+        await self.upload(self.alice, csv("A1,1,2026-11-01"))
+        record = (await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice)).json()["records"][0]
+        same = await self.client.patch(f"/api/edit/form-records/{self.form_id}/{record['id']}", headers=self.alice,
+                                       json={"reason_id": self.reason, "changes": {"field_2": "1", "field_3": "2026-11-01"}})
+        self.assertEqual((same.status_code, same.json()["unchanged"], same.json()["changes"]), (200, True, {}), same.text)
+        self.assertEqual(same.json()["values"]["field_2"], 1)   # the fields the screen reads are all still there
+        self.assertEqual(await self.sql("select 1 from row_edits where record_id = :id", id=uuid.UUID(record["id"])), [])
+        after = (await self.client.get(f"/api/form-records/{self.form_id}/{record['id']}", headers=self.alice)).json()
+        self.assertEqual(after["updated_at"], record["updated_at"])   # not even the time of the last change moves
+
+    async def test_two_people_changing_one_record_at_once_each_get_the_value_they_replaced(self):
+        # Why: each history entry must hold the value its change really replaced. Without the lock both requests read
+        # the same old value, and the history shows two changes from 1 although the second one replaced 2.
+        await self.published()
+        await self.upload(self.alice, csv("A1,1,2026-11-01"))
+        record = (await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice)).json()["records"][0]
+        path = f"/api/edit/form-records/{self.form_id}/{record['id']}"
+        update = routes_edit.entry.update_record
+
+        async def slow(*args, **kwargs):   # widens the gap between reading the old value and writing the new one
+            await asyncio.sleep(0.5)
+            return await update(*args, **kwargs)
+        with mock.patch.object(routes_edit.entry, "update_record", slow):
+            done = await asyncio.gather(*(self.client.patch(path, headers=self.alice, json={"reason_id": self.reason, "changes": {"field_2": value}})
+                                          for value in ("2", "3")))
+        self.assertEqual([r.status_code for r in done], [200, 200], [r.text for r in done])
+        history = await self.sql("select before_json, after_json from row_edits where record_id = :id", id=uuid.UUID(record["id"]))
+        # created_at is when each transaction began, not when it committed, so the chain is put in order by its values.
+        steps = sorted(((h.before_json["field_2"], h.after_json["field_2"]) for h in history), key=lambda step: step[0] != 1)
+        self.assertIn(steps, ([(1, 2), (2, 3)], [(1, 3), (3, 2)]), steps)
+        self.assertEqual((await self.records(self.alice))[0]["field_2"], steps[-1][1])
 
     async def test_a_taken_key_cannot_be_edited_in_either(self):
         await self.published()

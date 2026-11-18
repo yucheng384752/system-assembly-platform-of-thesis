@@ -151,10 +151,12 @@ async def list_records(db, access, station_id, *, filters=(), order_by=(), limit
     return [_row(mapping, row) for row in rows]
 
 
-async def get_record(db, access, station_id, record_id, *, cache=CACHE):
+async def get_record(db, access, station_id, record_id, *, for_update=False, cache=CACHE):
+    """for_update: lock the row until the caller's transaction ends, so a value read here to record what a change
+    replaced cannot be changed by another session before that change is made (one change after the other)."""
     mapping = await cache.mapping(db, access.tenant_id, station_id)
-    row = (await db.execute(select(mapping.record).where(mapping.record.c.id == record_id,
-                                                         _visible(mapping.record, access)))).one_or_none()
+    query = select(mapping.record).where(mapping.record.c.id == record_id, _visible(mapping.record, access))
+    row = (await db.execute(query.with_for_update() if for_update else query)).one_or_none()
     if row is None:
         raise NotFound("找不到紀錄")
     return _row(mapping, row)

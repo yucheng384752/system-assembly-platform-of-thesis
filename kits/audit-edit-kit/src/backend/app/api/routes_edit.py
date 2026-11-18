@@ -236,22 +236,31 @@ async def edit_form_record(
     The record must be within the caller's data scopes; outside them it answers 404 like a missing one. The change and
     its entry in the edit history are one transaction: neither is kept without the other. The data scope is not a field
     and cannot be changed here. Item rows are not edited here (not in the vertical slice).
+
+    The record is read locked (by the common data entry) until the change is committed, so two people changing it at
+    once are written one after the other and each history entry holds the value its change really replaced. Values
+    equal to the stored ones change nothing: no history entry is written and the answer says `unchanged`.
     """
     await _active_reason(db, tenant.id, body.reason_id)
     try:
         access = await request_access(request, db)
-        before_row = await entry.get_record(db, access, station_id, record_id)
+        before_row = await entry.get_record(db, access, station_id, record_id, for_update=True)
         after_row = await entry.update_record(db, access, station_id, record_id, dict(body.changes))
     except NoAccess as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
     except NotFound:
-        raise HTTPException(status_code=404, detail="Record not found") from None
+        raise HTTPException(status_code=404, detail="找不到紀錄") from None
     except Conflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except Rejected as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     old, new = before_row["values"], after_row["values"]
     changed = sorted(key for key in body.changes if old.get(key) != new.get(key))
+    if not changed:
+        # Nothing to record: undo the write (it only moved updated_at) and release the lock.
+        await db.rollback()
+        return {"id": str(record_id), "form_id": str(station_id), "changes": {}, "unchanged": True,
+                "values": {key: _plain(value) for key, value in old.items()}}
     before = {key: _plain(old.get(key)) for key in changed}
     after = {key: _plain(new.get(key)) for key in changed}
     db.add(RowEdit(tenant_id=access.tenant_id, table_code=str(station_id), record_id=record_id, reason_id=body.reason_id,
@@ -271,7 +280,7 @@ async def edit_form_record(
         client_host=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
     )
-    return {"id": str(record_id), "form_id": str(station_id), "changes": after,
+    return {"id": str(record_id), "form_id": str(station_id), "changes": after, "unchanged": False,
             "values": {key: _plain(value) for key, value in new.items()}}
 
 
