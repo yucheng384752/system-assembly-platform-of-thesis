@@ -284,6 +284,12 @@ async function checkDeployment(out, selected) {
   assert.ok(compose.includes('  proxy:\n') && compose.includes('    networks:\n      edge:\n        ipv4_address: ' + prefix + '.6\n'));
   // Other containers get .2 or .3 only, so none can take the proxy's address by starting first.
   assert.ok(compose.includes('        - subnet: ' + prefix + '.0/29\n          ip_range: ' + prefix + '.0/30\n'));
+  // After a host reboot Docker starts only the services that have a restart policy, in no particular order. Every
+  // long-running service has one, or the system stays down until an engineer starts it; the one-off init step has none.
+  const policy = new Map(compose.slice(compose.indexOf('\nservices:\n'), compose.indexOf('\nnetworks:\n')).split(/\n(?=  [a-z]+:\n)/).slice(1)
+    .map(block => [block.slice(2, block.indexOf(':')), block.match(/\n    restart: (.+)/)?.[1]]));
+  assert.deepEqual([...policy].sort(), [['backend', 'unless-stopped'], ['guard', 'unless-stopped'], ['init', '"no"'],
+    ['postgres', 'unless-stopped'], ['proxy', 'unless-stopped']]);
   assert.doesNotMatch(dockerfile, /forwarded-allow-ips|proxy-headers/);
   for (const line of (await read('deployment/.env.example')).split('\n').filter(s => s && !s.startsWith('#'))) assert.match(line, /^[A-Z_]+=$/);
   const requirements = (await read('deployment/backend/requirements.txt')).trim().split('\n');
