@@ -1205,3 +1205,40 @@ user 先前已決定、尚未動工的事項：
 - 切片暫不併入 main。併入前要先併入最新的 main。
 
 請 account2 先審閱協調者接手期間的提交（c1b9fe7 之後），把意見與發現的問題回報給協調者，再處理上面的清單。
+
+### 2026-11-18 account2 審閱協調者接手期間的提交（c1b9fe7..12b72b2）
+
+c1b9fe7 到 bd47a51 先前已審過三次，意見由 user 轉給協調者。本節只逐行看 bd47a51 之後的 7 個提交
+（b3bd31b、7830bfc、59cc5d4、3bc8370、92f3d29、b6b7a56、12b72b2），並列出前三次審閱中仍未處理的項目。
+
+重跑：`kits/platform-core-kit/tests` 在本機 105 項通過（含搬過來的 `test_form_rows.py`）；`test_bundled_forms.py`、
+`test_constants.py` 需要 sqlalchemy 與 fastapi，本機虛擬環境沒有，**未跑**。VM 上的資料庫測試與端對端未重跑。
+
+同意的部分：
+
+- 檔案列轉紀錄的規則搬到 `app.form_data.rows`，兩條匯入路徑共用一份；`ImportRefused` 留在匯入 Kit，相依方向正確。
+- 帶明細的表單從上傳頁寫入時，每筆紀錄在 `begin_nested` 保存點內，某筆撞鍵不會中斷後面的紀錄，最後整份回復，符合全有或全無。
+- `ScreenUploadTests` 用工作式匯入的結果當對照，能抓到兩條路徑分歧；不寫入任何舊表也有檢查。
+- CSV 一律以文字讀入（`dtype=str`），批號前導 0 不會遺失。
+
+發現的問題（依影響排序）：
+
+1. `ScreenUploadTests.test_the_scope_is_the_callers_and_must_be_clear` 對四種情況都只要求 403 或 422 之一。
+   「別的單位的範圍」與「不存在的範圍」若回不同代碼，就等於告訴呼叫者該範圍存在，違反「範圍外與不存在一樣」的原則，
+   但這個測試抓不到。建議每種情況釘死一個代碼，並斷言前兩者的代碼與訊息相同。
+2. 上傳結果的 `imported` 在帶明細的表單是列數，在其他表單是紀錄數，同一個欄位兩種意思；畫面以「匯入列數」補救。
+   API 的其他呼叫者看不出差別。建議回應另加紀錄數，或在 API 說明寫明。影響小。
+3. 共同資料入口的衝突訊息是「鍵已存在，無法寫入」，上傳頁改寫成「…無法匯入」並靠字串比對判斷是否全是撞鍵（`duplicates_only`）。
+   之後入口改字，判斷就會失準。建議以例外型別判斷，不比對字串。影響小。
+4. 表單 Kit 的畫面仍用 emoji（鑰匙、勾、叉）當標記，DESIGN.md 規定不用 emoji。這是基線版原有，這次只是搬動；
+   列出來供決定是否在第 2 項的畫面修正中一併處理。
+
+前三次審閱仍未處理的項目：
+
+- P2 定義檔（`station-data-link-kit/.../form_definitions/p2.json`）的欄名是自造的英文，`appearance`、`slitting_result`
+  等三欄定為整數；真實檔案這三欄是 `OK`/`NG` 文字，會整份被拒。影響之後的量測。
+- `EDGE_NETWORK_PREFIX` 只檢查 `is_private`，127、169.254、0 開頭的網段也會通過。程式在 `services/installer/engine`，
+  依協調者交代本分支不動，交給升級分支或另開項目。
+- `npm.cmd test` 在完整套件下的逾時不穩定。
+
+重啟策略已由協調者在 `feature/restart-policy`（D212）完成，不再列入。
