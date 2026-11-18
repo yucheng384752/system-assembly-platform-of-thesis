@@ -214,6 +214,9 @@ class GroupOneTests(HttpCase):
             with self.subTest(path=path):
                 response = await self.client.request(method, path, headers=self.admin, **extra)
                 self.assertEqual(response.status_code, 409, response.text)
+                # The forms screen shows this text: it names the pages to use, not routes.
+                self.assertIn("此表單已發布", response.json()["detail"])
+                self.assertNotIn("/api", response.json()["detail"])
         self.assertEqual([r["field_1"] for r in await self.records(self.alice)], ["A1"])
 
     async def test_keys_given_back_must_belong_to_the_form(self):

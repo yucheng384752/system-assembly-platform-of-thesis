@@ -231,7 +231,7 @@ def _parse_csv_content(content: bytes) -> tuple["pd.DataFrame | None", "HTTPExce
     try:
         df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig", dtype=str)
     except Exception as exc:
-        return None, HTTPException(status_code=422, detail=f"Cannot read CSV: {exc}")
+        return None, HTTPException(status_code=422, detail="無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔")
     df = df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all")
     return df, None
 
@@ -374,7 +374,7 @@ async def _get_station(code: str, tenant_id: uuid.UUID, db: AsyncSession) -> Sta
         )
     ).scalar_one_or_none()
     if not station:
-        raise HTTPException(status_code=404, detail=f"Form '{code}' not found")
+        raise HTTPException(status_code=404, detail=f"找不到表單 {code}")
     return station
 
 
@@ -397,8 +397,8 @@ async def _refuse_published(station: Station, db: AsyncSession) -> None:
     """The routes that read or write GenericRecord must not touch a form published into its own table (D209):
     its records live there, within the caller's data scopes, and nowhere else."""
     if await _has_form_table(station.id, db):
-        raise HTTPException(status_code=409, detail="此表單已發布，紀錄請以上傳（/api/forms/{code}/upload）匯入，"
-                                                    "並以 /api/form-records 讀取")
+        raise HTTPException(status_code=409, detail="此表單已發布，紀錄請在「上傳資料」頁上傳，"
+                                                    "並在「紀錄查詢」頁查看")
 
 
 def _assign_keys(fields: list[FieldDef], earlier: list[StationSchema]) -> list[str]:
@@ -497,19 +497,19 @@ async def upsert_dataflow_link(
 ):
     flow_code = body.flow_code.strip()
     if not flow_code:
-        raise HTTPException(status_code=422, detail="flow_code is required")
+        raise HTTPException(status_code=422, detail="請填寫資料流代碼")
     from_station = await _get_station(body.from_station_code, tenant.id, db)
     to_station = await _get_station(body.to_station_code, tenant.id, db)
     if from_station.id == to_station.id:
-        raise HTTPException(status_code=422, detail="A dataflow link cannot point to itself")
+        raise HTTPException(status_code=422, detail="關聯的上游與下游不能是同一張表單")
     # A form published into its own table is linked through form_links only (D209, contract section 11).
     if await _has_form_table(from_station.id, db) or await _has_form_table(to_station.id, db):
-        raise HTTPException(status_code=409, detail="已發布的表單不使用這種關聯，請以 /api/form-links 建立表單關聯")
+        raise HTTPException(status_code=409, detail="已發布的表單之間的關聯不在這裡設定，請洽管理者")
     links = (await db.execute(select(StationLink).where(StationLink.tenant_id == tenant.id))).scalars().all()
     existing = next((link for link in links if link.from_station_id == from_station.id and link.to_station_id == to_station.id), None)
     already_in_flow = existing is not None and flow_code in _flow_codes(existing)
     if not already_in_flow and _would_create_cycle(links, flow_code, from_station.id, to_station.id):
-        raise HTTPException(status_code=409, detail=f"Link would create a cycle in dataflow '{flow_code}'")
+        raise HTTPException(status_code=409, detail=f"這條關聯會讓資料流「{flow_code}」形成循環")
     link = existing or StationLink(
         tenant_id=tenant.id, from_station_id=from_station.id, to_station_id=to_station.id,
         link_type="sequential", link_config={}, sort_order=body.sort_order,
@@ -544,7 +544,7 @@ async def delete_dataflow_link(
         StationLink.to_station_id == to_station.id,
     ))).scalar_one_or_none()
     if not link or flow_code not in _flow_codes(link):
-        raise HTTPException(status_code=404, detail="Dataflow link not found")
+        raise HTTPException(status_code=404, detail="找不到這條關聯")
     remaining = [code for code in _flow_codes(link) if code != flow_code]
     if not remaining:
         await db.delete(link)
@@ -589,7 +589,7 @@ async def create_form(
     """Create a new form type (station)."""
     code = body.code.strip()
     if not code:
-        raise HTTPException(status_code=422, detail="code is required")
+        raise HTTPException(status_code=422, detail="請填寫表單代號")
 
     existing = (
         await db.execute(
@@ -597,7 +597,7 @@ async def create_form(
         )
     ).scalar_one_or_none()
     if existing:
-        raise HTTPException(status_code=409, detail=f"Form code '{code}' already exists")
+        raise HTTPException(status_code=409, detail=f"表單代號 {code} 已存在")
 
     station = Station(
         tenant_id=tenant.id,
@@ -724,7 +724,7 @@ async def publish_form(
     except Busy as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except NotFound:
-        raise HTTPException(status_code=404, detail=f"Form '{code}' not found") from None
+        raise HTTPException(status_code=404, detail=f"找不到表單 {code}") from None
     await _record_activity(request, tenant.id, "forms.publish", f"form={code} version={version}",
                            form_code=code, version=version, added=result["added"])
     return PublishResult(form_id=str(station.id), version=version, added_fields=result["added"])
@@ -883,7 +883,7 @@ async def upload_csv(
     try:
         df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig", dtype=str)
     except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"Cannot read CSV: {exc}")
+        raise HTTPException(status_code=422, detail="無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔")
 
     df = df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all")
     if df.empty:
@@ -898,7 +898,8 @@ async def upload_csv(
         if not csv_columns & schema_source_names:
             raise HTTPException(
                 status_code=422,
-                detail=f"No CSV columns match the form schema. Expected headers: {sorted(schema_source_names)}, got: {sorted(csv_columns)}",
+                detail=f"檔案的欄名都對不上這張表單。應有的欄名：{'、'.join(sorted(schema_source_names))}；"
+                       f"檔案中的欄名：{'、'.join(sorted(csv_columns))}",
             )
 
     # Support both API-created format (name/is_key) and bootstrap format (fieldKey/sourceName/role)
@@ -979,7 +980,7 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     try:
         df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig", dtype=str)
     except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"Cannot read CSV: {exc}") from None
+        raise HTTPException(status_code=422, detail="無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔") from None
     df = df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all")
     schema = (await db.execute(select(StationSchema).where(StationSchema.station_id == station.id,
                                                            StationSchema.status == "published"))).scalar_one()
@@ -1015,7 +1016,7 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
             except Rejected as exc:
                 errors.append({"row": number, "errors": [str(exc)]})
             except NotFound:
-                raise HTTPException(status_code=404, detail=f"Form '{station.code}' not found") from None
+                raise HTTPException(status_code=404, detail=f"找不到表單 {station.code}") from None
     if errors:
         await db.rollback()
         raise HTTPException(status_code=409 if taken == len(errors) else 422,
@@ -1048,7 +1049,7 @@ async def _insert_with_items(db: AsyncSession, access: Any, station: Station, sc
         except Rejected as exc:
             errors += [{"row": number, "errors": [str(exc)]} for number in record["rows"]]
         except NotFound:
-            raise HTTPException(status_code=404, detail=f"Form '{station.code}' not found") from None
+            raise HTTPException(status_code=404, detail=f"找不到表單 {station.code}") from None
     return sorted(errors, key=lambda error: error["row"]), taken
 
 
@@ -1071,7 +1072,7 @@ async def delete_record(
         )
     )
     if deleted.rowcount == 0:
-        raise HTTPException(status_code=404, detail="Record not found")
+        raise HTTPException(status_code=404, detail="找不到紀錄")
     await db.commit()
     await _record_activity(
         request, tenant.id, "forms.record.delete", f"form={code} record={record_id}", 204,
@@ -1091,7 +1092,7 @@ async def import_preview(
     await _refuse_published(station, db)
     schema = await _active_schema(station.id, db)
     if not schema:
-        raise HTTPException(422, "No schema defined. Use PUT /api/forms/{code}/schema first.")
+        raise HTTPException(422, "這張表單還沒有欄位定義，請先在「欄位定義」頁儲存欄位定義")
 
     content = await file.read()
     df, exc = _parse_csv_content(content)
@@ -1156,7 +1157,7 @@ async def import_commit(
     await _refuse_published(station, db)
     schema = await _active_schema(station.id, db)
     if not schema:
-        raise HTTPException(422, "No schema defined. Use PUT /api/forms/{code}/schema first.")
+        raise HTTPException(422, "這張表單還沒有欄位定義，請先在「欄位定義」頁儲存欄位定義")
 
     content = await file.read()
     fields: list[dict] = schema.record_fields or []
@@ -1240,7 +1241,7 @@ async def get_import_job(
     job = _import_jobs.get(job_id)
     # 404 (not 403) for a job owned by another tenant, so we don't confirm the job_id exists at all.
     if not job or job.get("tenant_id") != tenant.id:
-        raise HTTPException(404, f"Import job '{job_id}' not found")
+        raise HTTPException(404, f"找不到匯入工作 {job_id}")
     return JobStatus(
         job_id=job_id,
         status=job["status"],

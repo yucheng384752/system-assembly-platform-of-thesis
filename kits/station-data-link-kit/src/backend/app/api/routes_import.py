@@ -482,8 +482,8 @@ async def import_data(
     # published once per deployment, so the code alone decides. Asked before the state of the upload
     # job: whatever that is, this is not the way in for such a form.
     if await _has_form_table(_legacy_code(job.filename), db):
-        raise HTTPException(status_code=409, detail="此表單已發布，請改用工作式匯入（POST /api/v2/import/jobs，"
-                                                    "再 POST /api/v2/import/jobs/{id}/commit）")
+        raise HTTPException(status_code=409, detail="此表單已發布，資料請在表單的「上傳資料」頁上傳，"
+                                                    "或交給匯入工作處理")
 
     # 2. 檢查工作狀態
     if job.status == JobStatus.PENDING:

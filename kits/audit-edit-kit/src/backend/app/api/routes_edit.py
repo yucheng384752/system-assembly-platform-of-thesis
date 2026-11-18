@@ -150,7 +150,7 @@ async def edit_record(
         raise HTTPException(status_code=404, detail=f"Form '{table_code}' not found")
     if await db.scalar(select(FormTable.station_id).where(FormTable.station_id == station.id)) is not None:
         # A published form keeps its records in its own table, within data scopes (D209).
-        raise HTTPException(status_code=409, detail="此表單已發布，請以 /api/edit/form-records/{表單識別碼}/{紀錄識別碼} 修改")
+        raise HTTPException(status_code=409, detail="此表單已發布，請在表單的「紀錄查詢」頁按「編輯」修改")
 
     schema = (
         await db.execute(

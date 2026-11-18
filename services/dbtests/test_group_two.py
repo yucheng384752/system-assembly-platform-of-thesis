@@ -424,6 +424,16 @@ class ScreenUploadTests(GroupTwoCase):
         self.assertEqual([name in errors[row] for row, name in ((3, "winder_number"), (4, "lot_no"), (5, "sheet_width"))], [True] * 3, errors)
         self.assertEqual(await self.stored(), (0, 0))   # not even the one good row, G4
 
+    async def test_what_the_page_says_is_in_the_words_of_the_person_using_it(self):
+        # The upload page shows these texts as they come: no English, no field of the request, no route.
+        missing = "Q" + secrets.token_hex(4).upper()
+        gone = await self.client.post(f"/api/forms/{missing}/upload", headers=self.alice,
+                                      files={"file": ("p2.csv", csv("S1,1,20261101,10,1"), "text/csv")})
+        self.assertEqual((gone.status_code, gone.json()), (404, {"detail": f"找不到表單 {missing}"}))
+        unreadable = await self.upload(self.alice, b"\xff\xfe\x00\x00not text")
+        self.assertEqual((unreadable.status_code, unreadable.json()), (422, {"detail": "無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔"}))
+        self.assertEqual(await self.stored(), (0, 0))
+
     async def test_the_scope_is_the_callers_and_must_be_clear(self):
         both = await self.headers(await self.role(self.line_a, self.line_b, grants=WORK))
         none = await self.headers(await self.role(grants=WORK))
@@ -476,7 +486,9 @@ class LegacyImportTests(GroupTwoCase):
             with self.subTest(filename=filename):
                 refused, status = await self.legacy(filename)
                 self.assertEqual((refused.status_code, status), (409, "VALIDATED"), refused.text)
-                self.assertIn("/api/v2/import", refused.json()["detail"])
+                # Read by a person: where to go instead, in the words of the screen, and no route.
+                self.assertIn("「上傳資料」頁", refused.json()["detail"])
+                self.assertNotIn("/api", refused.json()["detail"])
         self.assertEqual((await self.older_records(other), await self.older_records("0000000_00")), (0, 0))
         # Whatever state the upload job is in: one that failed its check is told the same, not to have itself checked.
         for state in (JobStatus.PENDING, JobStatus.IMPORTED):
@@ -603,7 +615,7 @@ class FormLinkTests(GroupTwoCase):
                 with self.subTest(method=method, ends=ends):
                     refused = await self.client.request(method, "/api/dataflows/links", headers=self.admin, json={**body, "flow_code": "other", **ends})
                     self.assertEqual(refused.status_code, 409, refused.text)
-                    self.assertIn("/api/form-links", refused.json()["detail"])
+                    self.assertEqual(refused.json()["detail"], "已發布的表單之間的關聯不在這裡設定，請洽管理者")
         links = await self.sql("select link_config from station_links where tenant_id = :t", t=self.tenant_id)
         self.assertEqual([row.link_config["flowCodes"] for row in links], [["default"]])
 
