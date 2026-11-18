@@ -430,9 +430,30 @@ class ScreenUploadTests(GroupTwoCase):
         gone = await self.client.post(f"/api/forms/{missing}/upload", headers=self.alice,
                                       files={"file": ("p2.csv", csv("S1,1,20261101,10,1"), "text/csv")})
         self.assertEqual((gone.status_code, gone.json()), (404, {"detail": f"找不到表單 {missing}"}))
-        unreadable = await self.upload(self.alice, b"\xff\xfe\x00\x00not text")
+        # A file that cannot be read: the person gets what to check, the log gets the parser's error, never silence.
+        with self.assertLogs("app.api.routes_generic_forms", level="WARNING") as logged:
+            unreadable = await self.upload(self.alice, b"\xff\xfe\x00\x00not text")
         self.assertEqual((unreadable.status_code, unreadable.json()), (422, {"detail": "無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔"}))
+        self.assertEqual(len(logged.records), 1, logged.output)
+        self.assertIn("UnicodeDecodeError", logged.output[0])
+        self.assertNotIn("not text", logged.output[0])   # the kind of error and its message, not the file's content
         self.assertEqual(await self.stored(), (0, 0))
+
+    async def test_the_upload_page_learns_the_callers_own_scopes_and_no_other(self):
+        # With several scopes the page asks which one; it must never be offered a scope of another unit.
+        both = await self.headers(await self.role(self.line_a, self.line_b, grants=WORK))
+        none = await self.headers(await self.role(grants=WORK))
+        reader = await self.headers(await self.role(self.line_a, grants=("forms.read",)))
+        for name, headers, expected in (("one scope", self.alice, [self.line_a]), ("two scopes", both, sorted([self.line_a, self.line_b])),
+                                        ("no scope", none, [])):
+            with self.subTest(name):
+                got = await self.client.get(f"/api/forms/{self.code}/upload-scopes", headers=headers)
+                self.assertEqual((got.status_code, got.json()), (200, {"scopes": expected}), got.text)
+        self.assertNotIn(self.line_b, (await self.client.get(f"/api/forms/{self.code}/upload-scopes", headers=self.alice)).text)
+        # Who may not upload is not told either: the route belongs to the upload entry point.
+        self.assertEqual((await self.client.get(f"/api/forms/{self.code}/upload-scopes", headers=reader)).status_code, 403)
+        missing = "Q" + secrets.token_hex(4).upper()
+        self.assertEqual((await self.client.get(f"/api/forms/{missing}/upload-scopes", headers=self.alice)).status_code, 404)
 
     async def test_the_scope_is_the_callers_and_must_be_clear(self):
         both = await self.headers(await self.role(self.line_a, self.line_b, grants=WORK))

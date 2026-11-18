@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import math
 import os
 import uuid
@@ -29,10 +30,19 @@ from app.form_data.publish import Busy, publish
 from app.form_data.rows import plan
 
 router = APIRouter(tags=["Generic Forms"])
+logger = logging.getLogger(__name__)
 
 # What a row refused for a taken key says on the upload page. Only shown: whether a file was refused for taken keys
 # alone is counted from the entry's Conflict, so changing these words changes nothing else.
 KEY_TAKEN = "鍵已存在，無法匯入"
+UNREADABLE = "無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔"
+
+
+def _unreadable(exc: Exception) -> HTTPException:
+    """A file that cannot be read as CSV. The person is told what to check; the parser's own words, which mean
+    nothing to them, go to the log with the kind of error, never the file's content."""
+    logger.warning("An uploaded file could not be read as CSV: %s: %s", type(exc).__name__, exc)
+    return HTTPException(status_code=422, detail=UNREADABLE)
 
 
 # ── Pydantic models ──────────────────────────────────────────────────────────
@@ -231,7 +241,7 @@ def _parse_csv_content(content: bytes) -> tuple["pd.DataFrame | None", "HTTPExce
     try:
         df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig", dtype=str)
     except Exception as exc:
-        return None, HTTPException(status_code=422, detail="無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔")
+        return None, _unreadable(exc)
     df = df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all")
     return df, None
 
@@ -859,6 +869,23 @@ async def list_records(
     }
 
 
+@router.get("/forms/{code}/upload-scopes")
+async def list_upload_scopes(
+    code: str,
+    request: Request,
+    tenant: Tenant = Depends(get_current_tenant),
+    db: AsyncSession = Depends(get_db),
+):
+    """The scopes the caller may upload records of this form into, so the upload page can ask which one when there
+    are several (contract 3.4). Only the caller's own: a scope of another unit is never named."""
+    await _get_station(code, tenant.id, db)
+    try:
+        access = await request_access(request, db)
+    except NoAccess as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    return {"scopes": sorted(access.scopes)}
+
+
 @router.post("/forms/{code}/upload", response_model=UploadResult)
 async def upload_csv(
     code: str,
@@ -883,7 +910,7 @@ async def upload_csv(
     try:
         df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig", dtype=str)
     except Exception as exc:
-        raise HTTPException(status_code=422, detail="無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔")
+        raise _unreadable(exc) from None
 
     df = df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all")
     if df.empty:
@@ -980,7 +1007,7 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     try:
         df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig", dtype=str)
     except Exception as exc:
-        raise HTTPException(status_code=422, detail="無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔") from None
+        raise _unreadable(exc) from None
     df = df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all")
     schema = (await db.execute(select(StationSchema).where(StationSchema.station_id == station.id,
                                                            StationSchema.status == "published"))).scalar_one()

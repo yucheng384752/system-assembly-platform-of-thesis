@@ -153,6 +153,18 @@
       "verified": true
     },
     {
+      "id": "forms.upload-scopes.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/forms/{code}/upload-scopes",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "generic-forms-kit",
+        "mService": "forms-upload-scopes-list"
+      },
+      "verified": true
+    },
+    {
       "id": "forms.publish",
       "kind": "api",
       "method": "POST",
@@ -426,6 +438,30 @@
         "form-records-items-list"
       ],
       "failure": "403 無法判斷資料範圍；404 紀錄不存在或不在資料範圍內；422 表單沒有明細"
+    },
+    {
+      "id": "forms-upload-scopes-list",
+      "name": "列出可上傳的資料範圍",
+      "responsibility": "經共同資料入口取得呼叫者自己可寫入的資料範圍，供上傳頁在持有多個範圍時選擇；不列出其他單位的範圍",
+      "provides": [
+        "forms.upload-scopes.list"
+      ],
+      "inputs": [
+        {
+          "name": "code",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scopes",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "forms-upload-scopes-list"
+      ],
+      "failure": "403 無法判斷資料範圍；404 表單不存在"
     },
     {
       "id": "forms-publish",
@@ -806,6 +842,30 @@
       "source": {
         "path": "kits/generic-forms-kit/src/backend/app/api/routes_form_records.py",
         "symbol": "list_form_record_items"
+      }
+    },
+    {
+      "id": "forms-upload-scopes-list",
+      "primitive": "forms-upload-scopes-list",
+      "input": [
+        {
+          "name": "code",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "scopes",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 無法判斷資料範圍；404 表單不存在"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/generic-forms-kit/src/backend/app/api/routes_generic_forms.py",
+        "symbol": "list_upload_scopes"
       }
     },
     {

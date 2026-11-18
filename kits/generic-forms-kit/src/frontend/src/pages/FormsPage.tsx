@@ -204,6 +204,9 @@ export function FormsPage() {
   // upload
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [allowDup, setAllowDup] = useState(false);
+  // The scopes the caller may upload a published form into (null until known), and the one chosen when there are several.
+  const [uploadScopes, setUploadScopes] = useState<string[] | null>(null);
+  const [uploadScope, setUploadScope] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState<{ imported: number; skipped: number; errors: { row: number; errors: string[] }[] } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -247,6 +250,9 @@ export function FormsPage() {
     setSchemaReasonId("");
     setUploadResult(null);
     setUploadFile(null);
+    setAllowDup(false);
+    setUploadScopes(null);
+    setUploadScope("");
     setRecords([]);
     setPage(1);
     setTotal(0);
@@ -360,7 +366,9 @@ export function FormsPage() {
     try {
       const fd = new FormData();
       fd.append("file", uploadFile);
-      fd.append("allow_duplicate", String(allowDup));
+      // A published form never takes a second record with the same key, so the box is not offered there.
+      fd.append("allow_duplicate", String(allowDup && selected.published_version == null));
+      if (selected.published_version != null && uploadScope) fd.append("scope_code", uploadScope);
       const res = await fetch(`/api/forms/${selected.code}/upload`, { method: "POST", headers: apiHeaders(), body: fd });
       if (res.ok) { setUploadResult(await res.json()); return; }
       // A published form refuses the whole file and lists the rows; show them instead of a bare status.
@@ -406,6 +414,21 @@ export function FormsPage() {
     if (subTab === "records" && selected) loadRecords(page);
   }, [subTab, selected, page]);
 
+  // A record of a published form goes into one data scope of the caller. With one there is nothing to ask; with several
+  // the person chooses before uploading, since the system will not guess (contract 3.4).
+  useEffect(() => {
+    if (subTab !== "upload" || !selected || selected.published_version == null || uploadScopes !== null) return;
+    let cancelled = false;
+    fetch(`/api/forms/${selected.code}/upload-scopes`, { headers: apiHeaders() })
+      .then(async res => {
+        if (!res.ok) throw new Error(await failureText(res, "讀取資料範圍失敗"));
+        return res.json() as Promise<{ scopes: string[] }>;
+      })
+      .then(body => { if (!cancelled) setUploadScopes(body.scopes); })
+      .catch(cause => { if (!cancelled) { setUploadScopes([]); setNotice({ kind: "error", text: cause instanceof Error ? cause.message : "讀取資料範圍失敗" }); } });
+    return () => { cancelled = true; };
+  }, [subTab, selected, uploadScopes]);
+
   // The items of one record of a published form, in the order of the file, under the same data scopes as the record.
   async function loadItems(recordId: string) {
     if (!selected) return;
@@ -438,7 +461,9 @@ export function FormsPage() {
   const editingFields = useMemo(() => {
     if (!selected || !editingRecord) return EMPTY_FIELDS;
     const values = editingRecord.values;
-    return values ? fieldsOf(selected).filter(f => f.fieldKey && f.fieldKey in values) : fieldsOf(selected);
+    const shown = values ? fieldsOf(selected).filter(f => f.fieldKey && f.fieldKey in values) : fieldsOf(selected);
+    // The window heads each field as the table above does: its current name, not the label kept from an earlier save.
+    return shown.map(f => ({ ...f, label: columnTitle(f) }));
   }, [selected, editingRecord]);
   const published = selected?.published_version != null;
   // The definition of a form with items comes with the system; this screen can only show it (the route refuses a save).
@@ -658,13 +683,30 @@ export function FormsPage() {
                   }
                 </div>
 
-                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
-                  <input type="checkbox" checked={allowDup} onChange={e => setAllowDup(e.target.checked)} />
-                  允許重複匯入（相同識別鍵）
-                </label>
+                {!published && (
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+                    <input type="checkbox" checked={allowDup} onChange={e => setAllowDup(e.target.checked)} />
+                    允許重複匯入（相同識別鍵）
+                  </label>
+                )}
+
+                {published && uploadScopes !== null && uploadScopes.length > 1 && (
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+                    資料範圍 <span style={{ color: "#dc2626" }}>*</span>
+                    <select value={uploadScope} onChange={e => setUploadScope(e.target.value)}
+                      style={{ padding: "4px 8px", border: "1px solid #d1d5db", borderRadius: 4, fontSize: 13 }}>
+                      <option value="">請選擇這份檔案的資料範圍</option>
+                      {uploadScopes.map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </label>
+                )}
+                {published && uploadScopes !== null && uploadScopes.length === 0 && (
+                  <div style={{ fontSize: 13, color: "#dc2626" }}>您的帳號沒有可用的資料範圍，無法上傳，請洽管理者。</div>
+                )}
 
                 <button style={btn()} onClick={uploadCsv}
-                  disabled={!uploadFile || uploading || !selected.fields || selected.fields.length === 0}>
+                  disabled={!uploadFile || uploading || !selected.fields || selected.fields.length === 0
+                    || (published && (uploadScopes === null || uploadScopes.length === 0 || (uploadScopes.length > 1 && !uploadScope)))}>
                   {uploading ? "上傳中…" : "開始上傳"}
                 </button>
 
