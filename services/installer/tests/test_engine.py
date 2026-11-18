@@ -3,9 +3,11 @@ import base64
 import contextlib
 import copy
 import io
+import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -910,6 +912,52 @@ class EngineTests(unittest.TestCase):
     def test_without_a_proxy_network_prefix_the_environment_file_does_not_name_it(self):
         self.assertEqual(self.installer.apply(self.root, self.body), 0)
         self.assertNotIn('EDGE_NETWORK_PREFIX', (self.base / 'installed/.env').read_text())
+
+    def edge_network_as_the_deployment_declares_it(self, prefix):
+        """The subnet and range of the edge network, read from the Compose file the package ships."""
+        compose = (self.root / 'deployment/docker-compose.yml').read_text()
+        found = dict(re.findall(r'^ +(?:- )?(subnet|ip_range): (\S+)$', compose[compose.index('\nnetworks:\n'):], re.M))
+        self.assertEqual(set(found), {'subnet', 'ip_range'})
+        return {key: value.replace('${EDGE_NETWORK_PREFIX:-10.255.77}', prefix) for key, value in found.items()}
+
+    def created_network(self, name):
+        commands = [c for c in self.runner.commands if c[:3] == ['docker', 'network', 'create'] and c[-1].endswith('_' + name)]
+        self.assertEqual(len(commands), 1)
+        return commands[0]
+
+    def test_the_engine_creates_the_proxy_network_with_the_subnet_the_deployment_fixes_the_proxy_in(self):
+        # Compose adopts the network the engine created and does not change it. The deployment gives the proxy the
+        # fixed address <prefix>.6, which Docker refuses on a network that has no subnet containing it; a network
+        # created without the subnet therefore makes every installation fail when the proxy starts. The range keeps
+        # the other containers off the proxy's address, whatever order they start in.
+        for prefix, given in (('10.255.77', {}), ('192.168.250', {'EDGE_NETWORK_PREFIX': '192.168.250'})):
+            with self.subTest(prefix=prefix):
+                self.setUp()
+                self.body['env'].update(given)
+                self.assertEqual(self.installer.apply(self.root, self.body), 0)
+                declared = self.edge_network_as_the_deployment_declares_it(prefix)
+                self.assertEqual(declared, {'subnet': prefix + '.0/29', 'ip_range': prefix + '.0/30'})
+                edge = self.created_network('edge')
+                self.assertIn('--subnet', edge)
+                self.assertIn('--ip-range', edge)
+                self.assertEqual(edge[edge.index('--subnet') + 1], declared['subnet'])
+                self.assertEqual(edge[edge.index('--ip-range') + 1], declared['ip_range'])
+                self.assertIn(ipaddress.ip_address(prefix + '.6'), ipaddress.ip_network(edge[edge.index('--subnet') + 1]))
+                self.assertNotIn(ipaddress.ip_address(prefix + '.6'), ipaddress.ip_network(edge[edge.index('--ip-range') + 1]))
+                # The database network stays internal and is left to Docker's own addressing.
+                data = self.created_network('data')
+                self.assertIn('--internal', data)
+                self.assertNotIn('--subnet', data)
+                self.assertNotIn('--internal', edge)
+
+    def test_rollback_removes_the_proxy_network_the_engine_created(self):
+        self.body['env']['EDGE_NETWORK_PREFIX'] = '192.168.250'
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        edge = self.created_network('edge')[-1]
+        self.assertIn(edge, self.runner.resources['network'])
+        plan = self.installer.rollback_plan()
+        self.installer.rollback(plan, plan['planSha256'])
+        self.assertNotIn(edge, self.runner.resources['network'])
 
     ATTEMPT_CASE = {'ENTRY_PERMISSION_LOGIN_THROTTLE': 'on', 'ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS': '60',
                     'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES': '5', 'ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS': 'on',

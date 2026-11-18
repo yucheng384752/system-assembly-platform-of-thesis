@@ -85,6 +85,9 @@ Not covered, therefore: the engine's own steps as the engine runs them (`docker-
 `--no-build`), its rollback, and a signed package archive. Those were last run end to end for the kit matrix
 (`../kit-matrix/`), before this branch's changes.
 
+On 2026-11-18 they were run for real on the same VM, beside this stack, for a package of the same seven Kits: signed
+archive, `verify`, `issue-license`, `plan`, `apply`, restart, `rollback`. The record is in the thread named below.
+
 ## Results
 
 Run by Claude on the test VM on 2026-11-17 (Docker Compose v5.6.0, nginx 1.28.0, PostgreSQL 16.6, Python 3.12.8,

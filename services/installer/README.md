@@ -91,7 +91,7 @@ sh services/installer/install.sh wizard --system-id example [--state-dir ...] [-
 
 固定十一步：Docker、信任庫／新安裝目錄、映像、網路與卷、秘密檔、啟動 DB、首次建表與管理員、license-install、guard-up、後端／代理、經代理 healthz 與授權／硬體狀態檢查。guard-up 先啟動 guard 容器（沿用後端映像，manifest 的映像必須同時指派給 guard），讓後端啟動時已有第一份硬體回報；health-check 要求 `/api/license/status` 回 `valid: true` 且硬體為 `match`（最多等 60 秒），確認從宿主簽發授權到容器內比對的整條路徑。`migration` 只呼叫既有 `app.system_init` 與經 `app.secret_files` 載入秘密後的 `app.entry_permission.create_admin`，不冒充升級遷移。license-install 在服務啟動前寫入 `license/license.lic`（目錄 0755、檔案 0644，擁有者為後端使用者 10001，因為後端在上傳新授權時要能替換檔案），state 記錄本次建立者；後端啟動後 health-check 會要求 `/api/license/status` 回 `valid: true`，確認執行中的後端自己接受這份授權；還原只刪本次授權檔與本次建立的空目錄，目錄內有其他檔案則保留並回報失敗。
 
-`compose.override.yml` 是 JSON（合法 YAML），替每個服務、網路與卷加 install-id label，服務用 image ID 與 `pull_policy: never`；命令另加 `--no-build --pull never`。專案名 `<system-id>-<install-id>`。映像不加 label；state 記錄載入前存在與否、載入後 ID、載入標籤。遇到原有標籤指向其他映像就停止，不覆蓋。
+`compose.override.yml` 是 JSON（合法 YAML），替每個服務、網路與卷加 install-id label，服務用 image ID 與 `pull_policy: never`；命令另加 `--no-build --pull never`。專案名 `<system-id>-<install-id>`。引擎在 network-volumes 步驟自行建立兩個網路與四個卷並加上標籤，Compose 沿用而不更改；`edge` 網路以部署範本相同的網段與配發範圍建立（`<前三碼>.0/29`、`<前三碼>.0/30`，前三碼取安裝輸入的 `EDGE_NETWORK_PREFIX`，預設 `10.255.77`），否則代理的固定位址 `<前三碼>.6` 會被 Docker 拒絕；範本與引擎的這兩個值由測試比對。映像不加 label；state 記錄載入前存在與否、載入後 ID、載入標籤。遇到原有標籤指向其他映像就停止，不覆蓋。
 
 apply／rollback 共用 flock；記錄 PID／命令，持有期間第二個命令回 16。狀態逐步寫入、寫入副作用前先記 undo 意圖；事件連續編號，狀態原子替換。取消在完整步驟後生效，回 15。一般失敗只還原失敗步驟；能回到前一完成點回 13，還原失敗或有保留事項回 14。
 

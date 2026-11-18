@@ -36,6 +36,11 @@ ATTEMPT_NEEDS = {'ENTRY_PERMISSION_LOGIN_THROTTLE': ('ENTRY_PERMISSION_LOGIN_THR
                                                         'ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES')}
 PUBLIC_ENV = ('POSTGRES_USER', 'POSTGRES_DB', 'DEFAULT_TENANT_ID', 'SYSTEM_ID', 'PROXY_BIND', 'HTTP_PORT', 'EDGE_NETWORK_PREFIX',
               'LICENSE_BLOCK_WINDOW', 'LICENSE_TIMEZONE', 'MOD_API_BASE_URL') + ATTEMPT_ENV
+# The deployment's Compose file gives the proxy a fixed address on the edge network (<prefix>.6) and lets every other
+# container have .2 or .3 only. The engine creates that network itself, so it must create it with the same subnet and
+# range: Compose adopts an existing network as it is, and refuses the fixed address on a network without the subnet.
+EDGE_PREFIX = '10.255.77'
+EDGE_SUBNET, EDGE_RANGE = '.0/29', '.0/30'
 WINDOW_PATTERN = r'(daily|[a-z]{3}(?:-[a-z]{3}|(?:,[a-z]{3})*)) ([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])'
 
 
@@ -163,7 +168,7 @@ def private_input(body, plan):
         if not 1 <= port <= 65535:
             raise ValueError()
         # Compose builds the subnet, the address range and the proxy address from these three numbers.
-        if not ipaddress.IPv4Address(env.get('EDGE_NETWORK_PREFIX', '10.255.77') + '.0').is_private:
+        if not ipaddress.IPv4Address(env.get('EDGE_NETWORK_PREFIX', EDGE_PREFIX) + '.0').is_private:
             raise ValueError()
     except ValueError:
         raise Failure(10, '租戶 UUID、IPv4 綁定位址、連接埠或代理網路前三碼（須為私有位址）不合法') from None
@@ -326,10 +331,15 @@ class Installer:
                     if resource in existing:
                         raise Failure(13, '資源已存在；拒絕取得原有資源所有權')
                     self.remember(step, {'kind': kind, 'name': resource, 'logicalName': name})
+                    options = []
+                    if kind == 'network' and name == 'data':
+                        options = ['--internal']
+                    elif kind == 'network' and name == 'edge':
+                        prefix = env.get('EDGE_NETWORK_PREFIX', EDGE_PREFIX)
+                        options = ['--subnet', prefix + EDGE_SUBNET, '--ip-range', prefix + EDGE_RANGE]
                     self.docker([kind, 'create', '--label', LABEL + '=' + self.install_id,
                                  '--label', 'com.docker.compose.project=' + self.project,
-                                 '--label', 'com.docker.compose.' + kind + '=' + name,
-                                 *(['--internal'] if kind == 'network' and name == 'data' else []), resource])
+                                 '--label', 'com.docker.compose.' + kind + '=' + name, *options, resource])
         elif step == 'env-secrets':
             secrets = self.target / 'secrets'
             self.create_fs(step, 'directory', secrets, 'mkdir', mode=0o700)
