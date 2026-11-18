@@ -21,6 +21,7 @@ from sqlalchemy.pool import NullPool
 
 import app.models  # noqa: F401
 from app.core.database import Base
+from app import selfcheck
 from app.schema_migrations import runner
 
 FIRST = '''from alembic import op
@@ -187,3 +188,56 @@ class UpgradeTests(SchemaVersionCase):
             "select column_name from information_schema.columns where table_schema = current_schema() and table_name = 'demo_things' order by 1"))])
         self.assertEqual(columns, ["id", "name"])
         self.assertEqual(await self.in_schema(lambda connection: runner.current(connection, root)), {"demo-kit": "demo_kit_0001"})
+
+
+class SelfCheckSchemaTests(SchemaVersionCase):
+    """What the running system reads about its own database (the on-site self-check, D182 and D213)."""
+
+    class Database:
+        Base = Base
+
+        def __init__(self, engine):
+            self.engine = engine
+
+    async def read(self):
+        engine = create_async_engine(os.environ["DATABASE_URL"], poolclass=NullPool,
+                                     connect_args={"server_settings": {"search_path": self.schema}})
+        self.addAsyncCleanup(engine.dispose)
+        return await selfcheck.collect_schema(self.Database(engine))
+
+    async def findings(self):
+        columns, versions = await self.read()
+        declared = {name: "" for name in Base.metadata.tables}
+        return selfcheck.database_findings(True, set(columns), declared, True, {}, columns=columns, versions=versions)
+
+    async def install(self):
+        def work(connection):
+            Base.metadata.create_all(connection)
+            runner.stamp(connection)
+
+        await self.in_schema(work)
+
+    async def test_a_newly_installed_database_has_nothing_to_report(self):
+        await self.install()
+        columns, versions = await self.read()
+        self.assertEqual(set(columns), set(Base.metadata.tables))
+        self.assertEqual(versions, (runner.heads(), runner.heads()))
+        self.assertEqual(await self.findings(), [])
+
+    async def test_a_dropped_column_is_reported_by_table_and_name(self):
+        await self.install()
+        await self.in_schema(lambda connection: connection.execute(text("alter table tenants drop column name")))
+        found = await self.findings()
+        self.assertEqual([f["check"] for f in found], ["database-column-missing"])
+        self.assertIn("「tenants」缺少欄位「name」", found[0]["reason"])
+
+    async def test_tables_without_schema_versions_are_reported_for_every_kit_that_has_them(self):
+        await self.in_schema(Base.metadata.create_all)
+        found = await self.findings()
+        self.assertEqual({f["check"] for f in found}, {"database-schema-version"})
+        self.assertEqual({f["kit"] for f in found}, set(runner.heads()))
+
+    async def test_a_database_that_cannot_be_reached_gives_nothing_rather_than_an_error(self):
+        engine = create_async_engine("postgresql+asyncpg://nobody:nothing@127.0.0.1:1/none", poolclass=NullPool)
+        self.addAsyncCleanup(engine.dispose)
+        self.assertEqual(await selfcheck.collect_schema(self.Database(engine)), (None, None))

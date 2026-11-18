@@ -184,6 +184,45 @@ class Database(unittest.TestCase):
     def test_a_ready_database_has_no_findings(self):
         self.assertEqual(sc.database_findings(True, {"orders"}, {"orders": "app.models.orders"}, True, self.OWNERS), [])
 
+    # D213. The tables are all there after an image is replaced without an upgrade; what is missing is a column, and
+    # the first request that touches it fails. The check must say which Kit and which column before any request does.
+    def ready(self, **more):
+        return sc.database_findings(True, {"orders"}, {"orders": "app.models.orders"}, True, self.OWNERS, **more)
+
+    def test_a_column_the_model_declares_and_the_database_lacks_names_the_kit_table_and_column(self):
+        found = self.ready(columns={"orders": ({"id", "note", "state"}, {"id", "legacy"})})
+        self.assertEqual([(f["kit"], f["check"]) for f in found], [("alpha-kit", "database-column-missing")] * 2)
+        self.assertIn("「orders」缺少欄位「note」", found[0]["reason"])
+        self.assertIn("「state」", found[1]["reason"])
+
+    def test_a_column_only_the_database_has_is_not_a_finding(self):
+        # A column a later version stopped using stays in the database (upgrades only add).
+        self.assertEqual(self.ready(columns={"orders": ({"id"}, {"id", "legacy"})}), [])
+
+    def test_a_database_behind_or_ahead_of_the_package_names_the_kit_and_both_versions(self):
+        found = self.ready(versions=({"alpha-kit": "alpha_kit_0002", "beta-kit": "beta_kit_0001"},
+                                     {"alpha-kit": "alpha_kit_0001", "beta-kit": "beta_kit_0001"}))
+        self.assertEqual([(f["kit"], f["check"]) for f in found], [("alpha-kit", "database-schema-version")])
+        self.assertIn("alpha_kit_0001", found[0]["reason"])
+        self.assertIn("alpha_kit_0002", found[0]["reason"])
+
+    def test_a_database_that_was_never_stamped_is_reported_for_every_kit(self):
+        found = self.ready(versions=({"alpha-kit": "alpha_kit_0001", "beta-kit": "beta_kit_0001"}, {}))
+        self.assertEqual([f["kit"] for f in found], ["alpha-kit", "beta-kit"])
+        self.assertTrue(all("未標記" in f["reason"] for f in found))
+
+    def test_a_version_of_a_kit_the_package_does_not_have_is_reported(self):
+        found = self.ready(versions=({"alpha-kit": "alpha_kit_0001"}, {"alpha-kit": "alpha_kit_0001", "gone-kit": "gone_kit_0003"}))
+        self.assertEqual([(f["kit"], f["check"]) for f in found], [("gone-kit", "database-schema-version")])
+
+    def test_a_revision_the_package_cannot_read_is_one_finding(self):
+        found = self.ready(versions=({"alpha-kit": "alpha_kit_0001"}, {"": "the database is at revision x_0009, which this package does not carry"}))
+        self.assertEqual([(f["kit"], f["check"]) for f in found], [(None, "database-schema-version")])
+        self.assertIn("x_0009", found[0]["reason"])
+
+    def test_matching_columns_and_versions_are_no_findings(self):
+        self.assertEqual(self.ready(columns={"orders": ({"id"}, {"id"})}, versions=({"alpha-kit": "a_0001"}, {"alpha-kit": "a_0001"})), [])
+
 
 class Reporting(unittest.TestCase):
     def test_a_message_names_the_kit_or_else_the_area(self):
