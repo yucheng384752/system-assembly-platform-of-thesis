@@ -95,6 +95,12 @@ function fieldsOf(form: FormType): FieldDef[] {
   return (form.fields ?? EMPTY_FIELDS).map(f => normalizeField(f, form.unique_key_fields ?? []));
 }
 
+// What heads a column of records. A field named on this screen keeps the name its author gave it; a field of a form
+// that ships with a Kit has no such name (fieldsOf falls back to its key), so it shows its display name instead.
+function columnTitle(f: FieldDef): string {
+  return f.fieldKey !== undefined && f.name === f.fieldKey ? (f.label || f.name) : f.name;
+}
+
 function apiHeaders(extra: Record<string, string> = {}): HeadersInit {
   const tenantId = window.localStorage.getItem(TENANT_STORAGE_KEY) || "";
   const apiKey = getApiKeyValue();
@@ -109,6 +115,30 @@ const btn = (color = "#2563eb"): CSSProperties => ({
   padding: "5px 12px", background: color, color: "#fff", border: "none",
   borderRadius: 4, cursor: "pointer", fontSize: 13,
 });
+
+// The columns a file must have to be uploaded, one chip per field: the column name of the file, then the field's
+// display name when it differs. Shared by the fields of a record and those of an item.
+function ImportColumns({ fields }: { fields: FieldDef[] }) {
+  return (
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {fields.map(f => {
+        const column = f.sourceName || f.name;
+        const shown = columnTitle(f);
+        const bg = f.is_key ? "#dbeafe" : f.required ? "#fef2f2" : "#f3f4f6";
+        const border = f.is_key ? "#93c5fd" : f.required ? "#fca5a5" : "#d1d5db";
+        return (
+          <span key={f.fieldKey ?? f.name} style={{ padding: "2px 8px", background: bg, border: `1px solid ${border}`, borderRadius: 12, fontSize: 12 }}>
+            {f.required && <span style={{ color: "#dc2626", marginRight: 2 }}>*</span>}
+            {column}
+            {f.is_key ? " 🔑" : ""}
+            {shown !== column && <span style={{ marginLeft: 4, color: "#4b5563" }}>{shown}</span>}
+            <span style={{ marginLeft: 4, color: "#6b7280", fontSize: 10 }}>{TYPE_LABELS[f.type] ?? f.type}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
 
 // The fields of a definition that cannot be changed here, as a plain table.
 function ReadOnlyFields({ title, fields, showKey = false }: { title: string; fields: FieldDef[]; showKey?: boolean }) {
@@ -400,7 +430,8 @@ export function FormsPage() {
     if (f) setUploadFile(f);
   }
 
-  const columns = selected ? fieldsOf(selected).map(f => f.name) : [];
+  const recordFields = selected ? fieldsOf(selected) : EMPTY_FIELDS;
+  const columns = recordFields.map(f => f.name);
   // The edit window reads and shows a record by the same field names as the table above, so that a form whose fields
   // have a key but no name (one that ships with a Kit) shows its current values. Memoized: the window starts over
   // whenever it is handed a new list of fields.
@@ -589,25 +620,23 @@ export function FormsPage() {
                   </div>
                 ) : (
                   <div>
+                    {fixedDefinition && (
+                      <div style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 6, padding: "10px 14px", fontSize: 13, color: "#374151", marginBottom: 8 }}>
+                        {`這張表單的每筆紀錄帶有明細。檔案中識別鍵（${recordFields.filter(f => f.is_key).map(columnTitle).join("、")}）相同的各列會合成一筆紀錄，`
+                          + "每一列成為這筆紀錄的一筆明細，依檔案順序編號；同一筆紀錄的各列，紀錄欄位的值必須相同。"
+                          + "整份檔案全部寫入或全部不寫入；識別鍵已存在的紀錄不會被覆寫，也不會補上明細。"}
+                      </div>
+                    )}
                     <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 6 }}>
-                      CSV 欄位對應（<span style={{ color: "#dc2626" }}>*</span> 必填，🔑 識別鍵）：
+                      {fixedDefinition ? "紀錄欄位的檔案欄名" : "CSV 欄位對應"}（<span style={{ color: "#dc2626" }}>*</span> 必填，🔑 識別鍵）：
                     </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {selected.fields.map(f => {
-                        const isRequired = f.required;
-                        const isKey = f.is_key;
-                        const bg = isKey ? "#dbeafe" : isRequired ? "#fef2f2" : "#f3f4f6";
-                        const border = isKey ? "#93c5fd" : isRequired ? "#fca5a5" : "#d1d5db";
-                        return (
-                          <span key={f.name} style={{ padding: "2px 8px", background: bg, border: `1px solid ${border}`, borderRadius: 12, fontSize: 12 }}>
-                            {isRequired && <span style={{ color: "#dc2626", marginRight: 2 }}>*</span>}
-                            {f.name}
-                            {isKey ? " 🔑" : ""}
-                            <span style={{ marginLeft: 4, color: "#9ca3af", fontSize: 10 }}>{TYPE_LABELS[f.type as FieldType] ?? f.type}</span>
-                          </span>
-                        );
-                      })}
-                    </div>
+                    <ImportColumns fields={recordFields} />
+                    {fixedDefinition && (
+                      <>
+                        <div style={{ fontSize: 12, color: "#6b7280", margin: "8px 0 6px" }}>明細欄位的檔案欄名（每一列一筆明細）：</div>
+                        <ImportColumns fields={itemFields} />
+                      </>
+                    )}
                     {selected.fields.some(f => f.required) && (
                       <div style={{ marginTop: 6, fontSize: 12, color: "#dc2626" }}>
                         <span style={{ color: "#dc2626" }}>*</span> 標示欄位為必填，CSV 中對應欄若為空值將計為錯誤
@@ -643,7 +672,7 @@ export function FormsPage() {
                   <div style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 6, padding: 12 }}>
                     <div style={{ fontWeight: 600, marginBottom: 6 }}>上傳結果</div>
                     <div style={{ fontSize: 14, display: "flex", gap: 16 }}>
-                      <span style={{ color: "#16a34a" }}>✔ 匯入：{uploadResult.imported}</span>
+                      <span style={{ color: "#16a34a" }}>✔ {fixedDefinition ? "匯入列數" : "匯入"}：{uploadResult.imported}</span>
                       <span style={{ color: "#d97706" }}>⊘ 跳過：{uploadResult.skipped}</span>
                       <span style={{ color: uploadResult.errors.length > 0 ? "#dc2626" : "#6b7280" }}>✕ 錯誤：{uploadResult.errors.length}</span>
                     </div>
@@ -672,7 +701,7 @@ export function FormsPage() {
                     <thead>
                       <tr style={{ background: "#f9fafb" }}>
                         <th style={cell}>{published ? "資料範圍" : "識別鍵"}</th>
-                        {columns.map(c => <th key={c} style={cell}>{c}</th>)}
+                        {recordFields.map(f => <th key={f.name} style={cell}>{columnTitle(f)}</th>)}
                         <th style={cell}>建立時間</th>
                         <th style={cell}></th>
                       </tr>

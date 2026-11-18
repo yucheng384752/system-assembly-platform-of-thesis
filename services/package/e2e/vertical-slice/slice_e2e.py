@@ -248,8 +248,11 @@ def main(lan):
     status, saved = call("PUT", "/api/forms/%s/schema" % code, admin, body={"fields": fields, "reason_id": reason_id})
     check("its fields are saved as a draft with keys the system gives",
           status == 200 and saved["status"] == "draft" and [f["fieldKey"] for f in saved["fields"]] == ["field_1", "field_2", "field_3"], (status, saved))
-    early = call("POST", "/api/forms/%s/upload" % code, alice, files={"file": ("quality_line_a.csv", data_file("quality_line_a.csv"))})[0]
+    early, told = call("POST", "/api/forms/%s/upload" % code, alice, files={"file": ("quality_line_a.csv", data_file("quality_line_a.csv"))})
     check("nothing can be uploaded or read before it is published", (early, call("GET", "/api/form-records/" + form_id, alice)[0]) == (422, 404), early)
+    told = told.get("detail") if isinstance(told, dict) else told
+    check("the refusal tells the person to publish first, in their words and without a route",
+          isinstance(told, str) and "發布" in told and not any(word in told for word in ("/api", "PUT", "schema")), told)
     status, done = call("POST", "/api/forms/%s/publish" % code, admin)
     check("publishing answers with the fields it added", status == 200 and done.get("added_fields") == ["field_1", "field_2", "field_3"], (status, done))
     table = "form_" + uuid.UUID(form_id).hex[:12]
@@ -311,6 +314,23 @@ def main(lan):
           and "line-a" not in json.dumps(summary, ensure_ascii=False), refused)
     everyone = [row["values"]["lot_no_raw"] for row in mine(records(admin, p2_id, "lot_no_raw"), "lot_no_raw")]
     check("the rows of that file that were fine were not written either", LOT + "B50" not in everyone and LOT + "B51" not in everyone, everyone)
+    # The upload page of the forms screen takes the same kind of file and turns it into records and items by the same rule.
+    up = call("POST", "/api/forms/P2/upload", alice, files={"file": ("p2_screen_upload.csv", data_file("p2_screen_upload.csv"))})
+    check("the upload page of the forms screen takes a P2 file of three rows", up[0] == 200 and up[1].get("imported") == 3, up)
+    shown = [row for row in mine(records(alice, p2_id, "lot_no_raw,winder_number"), "lot_no_raw") if row["values"]["lot_no_raw"] in (LOT + "A30", LOT + "A31")]
+    status, read = items_of(alice, p2_id, shown[0]["id"] if shown else uuid.uuid4())
+    got = [(item["row_no"], item["values"].get("trace_lot_no")) for item in read["items"]] if status == 200 else read
+    check("the three rows became two records, the first with its two items in the order of the file",
+          [(row["values"]["lot_no_raw"], row["values"]["winder_number"], row["scope_code"]) for row in shown] == [(LOT + "A30", 1, "line-a"), (LOT + "A31", 1, "line-a")]
+          and got == [(1, "T-A30-1"), (2, "T-A30-2")], (shown, status, got))
+    bare = psql("select count(*) from %s r where r.f_lot_no_raw like '%s' and not exists (select 1 from %s i where i.record_id = r.id)" % (p2_table, LOT + "%", p2_items))
+    check("no P2 record of this run is without items", bare == [["0"]], bare)
+    refused = call("POST", "/api/forms/P2/upload", bob, files={"file": ("p2_taken_key.csv", data_file("p2_taken_key.csv"))})
+    listed = refused[1].get("detail") if isinstance(refused[1], dict) else None
+    everyone = [row["values"]["lot_no_raw"] for row in mine(records(admin, p2_id, "lot_no_raw"), "lot_no_raw")]
+    check("the upload page refuses a file with a key that is already held whole, names the row and writes none of it",
+          refused[0] == 409 and isinstance(listed, dict) and [e.get("row") for e in listed.get("errors", [])] == [2]
+          and "line-a" not in json.dumps(listed, ensure_ascii=False) and LOT + "B50" not in everyone and LOT + "B51" not in everyone, (refused, everyone))
     status, link = call("POST", "/api/form-links", admin, body={"from_station_id": form_id, "to_station_id": p2_id, "flow_code": "slice-" + TAG,
                                                                 "rules": [{"from": "field_1", "to": "lot_no_raw"}]})
     check("one link is set up: the lot of the screen-designed form equals the lot of P2", status == 201, (status, link))

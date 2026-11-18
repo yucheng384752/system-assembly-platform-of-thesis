@@ -26,6 +26,7 @@ from app.form_data import entry
 from app.form_data.access import NoAccess, request_access
 from app.form_data.definition import Conflict, NotFound, Rejected, read_definition
 from app.form_data.publish import Busy, publish
+from app.form_data.rows import plan
 
 router = APIRouter(tags=["Generic Forms"])
 
@@ -869,10 +870,10 @@ async def upload_csv(
         return await _upload_published(station, request, file, allow_duplicate, db)
     schema = await _active_schema(station.id, db)
     if not schema:
-        raise HTTPException(
-            status_code=422,
-            detail="No schema defined. Use PUT /api/forms/{code}/schema first.",
-        )
+        # Read by the person on the upload page: what to do next, in their words, and no route.
+        how = ("這張表單由系統提供，請洽管理者。" if station.has_items
+               else "請先在「欄位定義」頁儲存欄位定義，再按「發布」。")
+        raise HTTPException(status_code=422, detail="這張表單尚未發布，還不能上傳資料。" + how)
 
     content = await file.read()
     try:
@@ -963,6 +964,9 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     All or nothing: a value that does not fit its field or a key that is already taken refuses the whole file and lists
     the rows, so a file is never half imported and nothing is skipped or overwritten (decision 7). Columns the form does
     not define are kept in extras. The scope is the one named in the form field scope_code, or the caller's only one.
+
+    A form whose records carry items takes the same file the job import takes: rows with the same unique key are one
+    record and each row one of its items (contract section 11, point 1). Never a record without its items.
     """
     if allow_duplicate:
         raise HTTPException(status_code=422, detail="已發布的表單不接受重複的紀錄")
@@ -985,22 +989,26 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     except NoAccess as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
     errors: list[dict] = []
-    for number, row in enumerate(df.to_dict(orient="records"), start=1):
-        clean = {column: (None if pd.isna(value) else value) for column, value in row.items()}
-        values = {columns[column]: value for column, value in clean.items() if column in columns}
-        required = [f["sourceName"] for f in fields if f.get("required") and values.get(f["fieldKey"]) is None]
-        if required:
-            errors.append({"row": number, "errors": [f"'{name}' 為必填欄位" for name in required]})
-            continue
-        extras = {column: value for column, value in clean.items() if column not in columns and value is not None}
-        try:
-            await entry.insert_record(db, access, station.id, values, scope_code=scope_code, extras=extras)
-        except Conflict:
-            errors.append({"row": number, "errors": ["鍵已存在，無法匯入"]})
-        except Rejected as exc:
-            errors.append({"row": number, "errors": [str(exc)]})
-        except NotFound:
-            raise HTTPException(status_code=404, detail=f"Form '{station.code}' not found") from None
+    rows = [(number, {column: (None if pd.isna(value) else value) for column, value in row.items()})
+            for number, row in enumerate(df.to_dict(orient="records"), start=1)]
+    if schema.item_fields is not None:
+        errors = await _insert_with_items(db, access, station, schema, rows, scope_code)
+    else:
+        for number, clean in rows:
+            values = {columns[column]: value for column, value in clean.items() if column in columns}
+            required = [f["sourceName"] for f in fields if f.get("required") and values.get(f["fieldKey"]) is None]
+            if required:
+                errors.append({"row": number, "errors": [f"'{name}' 為必填欄位" for name in required]})
+                continue
+            extras = {column: value for column, value in clean.items() if column not in columns and value is not None}
+            try:
+                await entry.insert_record(db, access, station.id, values, scope_code=scope_code, extras=extras)
+            except Conflict:
+                errors.append({"row": number, "errors": ["鍵已存在，無法匯入"]})
+            except Rejected as exc:
+                errors.append({"row": number, "errors": [str(exc)]})
+            except NotFound:
+                raise HTTPException(status_code=404, detail=f"Form '{station.code}' not found") from None
     if errors:
         await db.rollback()
         duplicates_only = all(e["errors"] == ["鍵已存在，無法匯入"] for e in errors)
@@ -1010,6 +1018,29 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     await _record_activity(request, station.tenant_id, "forms.upload", f"form={station.code} imported={len(df)}",
                            form_code=station.code, imported=len(df), skipped=0, error_count=0)
     return UploadResult(total=len(df), imported=len(df), skipped=0, errors=[])
+
+
+async def _insert_with_items(db: AsyncSession, access: Any, station: Station, schema: StationSchema,
+                             rows: list[tuple[int, dict]], scope_code: str | None) -> list[dict]:
+    """The rows of a file into a form whose records carry items, grouped by the rule of app.form_data.rows (the one
+    the job import uses). Returns the rows that cannot be written, as the upload answers them; the caller then writes
+    nothing. Rows that cannot be read are answered before anything is tried, as the job import does."""
+    records, unreadable = plan(schema.record_fields, schema.item_fields, list(schema.unique_key_fields or []), rows)
+    if unreadable:
+        return [{"row": number, "errors": [f"'{e['field']}' {e['message']}" if e["field"] else e["message"] for e in found]}
+                for number, found in sorted(unreadable.items())]
+    errors: list[dict] = []
+    for record in records:
+        try:
+            await entry.insert_record(db, access, station.id, record["values"], scope_code=scope_code,
+                                      extras=record["extras"], items=record["items"])
+        except Conflict:
+            errors += [{"row": number, "errors": ["鍵已存在，無法匯入"]} for number in record["rows"]]
+        except Rejected as exc:
+            errors += [{"row": number, "errors": [str(exc)]} for number in record["rows"]]
+        except NotFound:
+            raise HTTPException(status_code=404, detail=f"Form '{station.code}' not found") from None
+    return sorted(errors, key=lambda error: error["row"])
 
 
 @router.delete("/forms/{code}/records/{record_id}", status_code=status.HTTP_204_NO_CONTENT)

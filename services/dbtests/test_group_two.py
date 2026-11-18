@@ -352,6 +352,91 @@ class JobImportTests(GroupTwoCase):
         self.assertEqual([(h.before_json, h.after_json) for h in history], [({"winder_number": 1}, {"winder_number": 7})])
 
 
+class ScreenUploadTests(GroupTwoCase):
+    """The "upload" page of the forms screen (POST /api/forms/{code}/upload) for a form whose records carry items.
+
+    Why it matters: this page is where a person is sent to bring a file in. For a form with items a record without its
+    items is half a record: the measurements are the items. So the page must turn rows into records and items by the
+    one rule the job import uses (contract section 11, point 1), or write nothing.
+    """
+
+    async def upload(self, headers, content, **data):
+        return await self.client.post(f"/api/forms/{self.code}/upload", headers=headers,
+                                      files={"file": ("p2.csv", content, "text/csv")}, data=data)
+
+    async def records_without_items(self):
+        table = "form_" + uuid.UUID(str(self.p2)).hex[:12]
+        return (await self.sql(f'select count(*) as n from "{table}" r where not exists '
+                               f'(select 1 from "{table}_items" i where i.record_id = r.id)'))[0].n
+
+    async def shape(self, headers):
+        """What a unit holds, without what differs from one import to the next: per record its winder and its items."""
+        found = []
+        for record in await self.p2_records(headers):
+            items = (await self.client.get(f"/api/form-records/{self.p2}/{record['id']}/items", headers=headers)).json()["items"]
+            found.append((record["values"]["winder_number"], record["scope_code"], record["extras"],
+                          [(item["row_no"], item["values"], item["extras"]) for item in items]))
+        return found
+
+    async def test_a_file_becomes_records_with_their_items_exactly_as_the_job_import_makes_them(self):
+        rows = ("L1,5,20261101,10.5,1.1,甲", "L2,5,20261101,9,1.0,", "L1,5,20261102,11,1.3,乙", "L1,6,20261101,8,0.9,")
+        header = HEADER + ",inspector"   # a column the form does not define: kept with the item
+        done = await self.upload(self.alice, csv(*rows, header=header))
+        self.assertEqual((done.status_code, done.json().get("imported"), done.json().get("errors")), (200, 4, []), done.text)
+        self.assertEqual(await self.keys(self.alice), [("L1", 5), ("L1", 6), ("L2", 5)])
+        self.assertEqual((await self.stored(), await self.records_without_items()), ((3, 4), 0))
+        mine = await self.shape(self.alice)
+        self.assertEqual([(winder, scope, [(number, values["production_date_yyyymmdd"], values["sheet_width"], extras) for number, values, extras in items])
+                          for winder, scope, _, items in mine],
+                         [(5, self.line_a, [(1, 20261101, "10.5", {"inspector": "甲"}), (2, 20261102, "11", {"inspector": "乙"})]),
+                          (6, self.line_a, [(1, 20261101, "8", {})]), (5, self.line_a, [(1, 20261101, "9", {})])])
+        # The same rows under other lot numbers, through the job import of the other unit: the same records and items.
+        await self.imported(self.bob, csv(*(row.replace("L", "M", 1) for row in rows), header=header))
+        theirs = await self.shape(self.bob)
+        self.assertEqual([(w, e, i) for w, _, e, i in theirs], [(w, e, i) for w, _, e, i in mine])
+        self.assertEqual(await self.keys(self.bob), [("M1", 5), ("M1", 6), ("M2", 5)])   # and each unit sees its own
+        for table in ("generic_records", "p2_records", "p2_items_v2"):
+            self.assertEqual((await self.sql(f"select count(*) as n from {table} where tenant_id = :t", t=self.tenant_id))[0].n, 0, table)
+
+    async def test_a_key_that_is_already_taken_refuses_the_whole_file_and_names_its_rows(self):
+        await self.imported(self.bob, csv("T1,1,20261101,10,1"))
+        # T1/1 belongs to another unit. Nothing of the file is written, not the rows that were fine either.
+        # N1/1 comes twice: that is one record with two items, not a key taken by the file itself.
+        taken = await self.upload(self.alice, csv("N1,1,20261101,10,1", "T1,1,20261102,10,1", "T1,1,20261103,10,1", "N1,1,20261102,10,1"))
+        self.assertEqual(taken.status_code, 409, taken.text)
+        self.assertEqual([(e["row"], e["errors"]) for e in taken.json()["detail"]["errors"]],
+                         [(2, ["鍵已存在，無法匯入"]), (3, ["鍵已存在，無法匯入"])])
+        self.assertNotIn(self.line_b, taken.text)
+        # In the unit that holds the key it is refused the same way: no overwrite, no items added to the record.
+        twice = await self.upload(self.bob, csv("T1,1,20261109,99,9"))
+        self.assertEqual((twice.status_code, twice.json()["detail"]["errors"]), (409, [{"row": 1, "errors": ["鍵已存在，無法匯入"]}]))
+        self.assertEqual((await self.keys(self.alice), await self.stored()), ([], (1, 1)))
+
+    async def test_rows_that_cannot_be_read_refuse_the_whole_file_and_are_named(self):
+        self.definition["recordFields"].append({"fieldKey": "shift", "sourceName": "shift", "label": "班別", "type": "string"})
+        self.assertEqual(await self.install(), [self.code])
+        refused = await self.upload(self.alice, csv("G1,1,20261101,10,1,早", "G1,1,20261102,10,1,晚", "G2,x,20261101,10,1,早",
+                                                    ",1,20261101,10,1,早", "G3,1,20261101,wide,1,早", "G4,1,20261101,10,1,早", header=HEADER + ",shift"))
+        self.assertEqual(refused.status_code, 422, refused.text)
+        errors = {e["row"]: "；".join(e["errors"]) for e in refused.json()["detail"]["errors"]}
+        self.assertEqual(sorted(errors), [1, 2, 3, 4, 5])
+        self.assertIn("第 1、2 列", errors[1])   # two rows of one record that disagree on a field of the record
+        self.assertEqual([name in errors[row] for row, name in ((3, "winder_number"), (4, "lot_no"), (5, "sheet_width"))], [True] * 3, errors)
+        self.assertEqual(await self.stored(), (0, 0))   # not even the one good row, G4
+
+    async def test_the_scope_is_the_callers_and_must_be_clear(self):
+        both = await self.headers(await self.role(self.line_a, self.line_b, grants=WORK))
+        none = await self.headers(await self.role(grants=WORK))
+        for name, headers, data in (("two scopes, none named", both, {}), ("a scope of another unit", self.alice, {"scope_code": self.line_b}),
+                                    ("no scope at all", none, {}), ("an unknown scope", both, {"scope_code": "nowhere"})):
+            with self.subTest(name):
+                refused = await self.upload(headers, csv("S1,1,20261101,10,1"), **data)
+                self.assertIn(refused.status_code, (403, 422), refused.text)
+        self.assertEqual(await self.stored(), (0, 0))
+        done = await self.upload(both, csv("S1,1,20261101,10,1"), scope_code=self.line_b)
+        self.assertEqual((done.status_code, await self.keys(self.bob), await self.keys(self.alice)), (200, [("S1", 1)], []), done.text)
+
+
 class LegacyImportTests(GroupTwoCase):
     """The P1/P2/P3 import (POST /api/import) writes the older `records` tables, outside the common data entry and
     every data scope. Contract section 11, point 3: a form published into its own table takes the new path only."""

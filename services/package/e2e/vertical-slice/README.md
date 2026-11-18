@@ -17,7 +17,7 @@ accounts' passwords are made at run time, outside the repository, and are never 
 | `up.sh` | VM | Hardware sources, environment file, license, start of the stack, `compose` pass-through |
 | `make_input.py` | VM | Writes the private install input (random secrets, the ten sign-in settings of the reproduction case) |
 | `make_env.py` | VM | `.env` and `secrets/` by the installation engine's own code, without root (see below) |
-| `slice_e2e.py` | VM | The check: 87 lines of PASS or FAIL in eight sections |
+| `slice_e2e.py` | VM | The check: 92 lines of PASS or FAIL in eight sections |
 
 `services/package/e2e/client_address_e2e.py` is shipped along and run as section 8.
 
@@ -58,8 +58,9 @@ The secret files belong to the backend's user, so the folder is removed from a c
 2. Group one: a form that is not P1, P2 or P3, designed through the API the screen uses, published, uploaded by two
    units, read, corrected with a history entry, and given a later version whose new field older records read as empty.
 3. Group two: a P2 file imported by job (one record with two items, read through the route for a record's items and
-   compared with the database; a file with a taken key refused whole), and one link from the form of group one to
-   P2, read in both directions.
+   compared with the database; a file with a taken key refused whole), the same kind of file taken by the upload
+   page of the forms screen (rows grouped into records and items by the same rule, no record without items, a taken
+   key refused whole), and one link from the form of group one to P2, read in both directions.
 4. Data scopes: each account sees its own unit; a record, its items, a correction, a link start and an import job of
    the other unit answer 404 exactly like something that does not exist. A form without items answers 422 for items.
 5. Restart: `docker compose down` (containers and networks removed, volumes kept), then up. The database is compared
@@ -102,6 +103,10 @@ On 2026-11-17 the same stack was brought up to the code that adds `GET /api/form
 
 On 2026-11-18 the stack was brought up to commit dbf311b (the forms screen for a bundled form) in the same way;
 the entry declarations had not changed, so step 4 below was not needed. 87 of 87.
+
+On 2026-11-18 the stack was brought up again, to the code that lets the upload page of the forms screen take a file
+for a form with items, and the script, now 92 lines, passed 92 of 92. Two files of the earlier build were removed
+from `~/slice4/pkg` (the replaced frontend file and a backend module that moved); step 4 was not needed.
 
 ## Bringing a stack that is already there up to newer code
 

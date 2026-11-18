@@ -83,6 +83,10 @@ class GroupOneTests(HttpCase):
         # Nothing can be written before publishing: the draft has no table.
         early = await self.upload(self.alice, csv("L1,1,2026-11-01"))
         self.assertEqual(early.status_code, 422, early.text)
+        # The person on the upload page reads this: it says what to do in their words, and names no route.
+        told = early.json()["detail"]
+        self.assertIn("發布", told)
+        self.assertFalse(any(word in told for word in ("/api", "PUT", "schema")), told)
         self.assertEqual((await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice)).status_code, 404)
         done = await self.publish_latest()
         self.assertEqual((done.status_code, done.json()["version"], done.json()["added_fields"]),
