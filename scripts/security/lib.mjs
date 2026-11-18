@@ -66,21 +66,35 @@ export function readStoreZip(bytes) {
   if (view.getUint32(end, true) !== 0x06054b50) fail('找不到目錄結尾（不支援註解或 ZIP64）');
   const count = view.getUint16(end + 10, true); const size = view.getUint32(end + 12, true); let at = view.getUint32(end + 16, true);
   if (at + size !== end) fail('中央目錄位置不符');
+  // Entry data lives before the central directory; nothing may reach into it or past the file.
+  const dataEnd = at;
   const decoder = new TextDecoder('utf-8', { fatal: true });
   /** @type {Map<string, Uint8Array>} */
   const files = new Map();
   for (let i = 0; i < count; i++) {
     if (at + 46 > end || view.getUint32(at, true) !== 0x02014b50) fail('中央目錄項目損毀');
-    const method = view.getUint16(at + 10, true); const crc = view.getUint32(at + 16, true);
-    const length = view.getUint32(at + 20, true); const nameLength = view.getUint16(at + 28, true);
+    const flags = view.getUint16(at + 8, true); const method = view.getUint16(at + 10, true); const crc = view.getUint32(at + 16, true);
+    const length = view.getUint32(at + 20, true); const unpacked = view.getUint32(at + 24, true); const nameLength = view.getUint16(at + 28, true);
     const local = view.getUint32(at + 42, true);
-    const path = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    if (at + 46 + nameLength > end) fail('中央目錄項目損毀');
+    const nameBytes = bytes.subarray(at + 46, at + 46 + nameLength);
+    const path = decoder.decode(nameBytes);
     if (method !== 0) fail(`${path} 不是未壓縮項目`);
+    // createZip only sets the UTF-8 name bit; encryption, data descriptors and the rest are refused.
+    if ((flags & ~0x0800) !== 0) fail(`${path} 使用不支援的旗標`);
+    if (length !== unpacked) fail(`${path} 的大小紀錄不一致`);
     if (!path || path.startsWith('/') || path.includes('\\') || path.split('/').some(s => !s || s === '.' || s === '..')) fail(`路徑不安全：${path}`);
     if (files.has(path)) fail(`路徑重複：${path}`);
-    if (local + 30 > end || view.getUint32(local, true) !== 0x04034b50) fail(`${path} 的檔頭損毀`);
-    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-    if (start + length > end) fail(`${path} 超出檔案範圍`);
+    if (local + 30 > dataEnd || view.getUint32(local, true) !== 0x04034b50) fail(`${path} 的檔頭損毀`);
+    // The local header is what other unzip tools read; it must say exactly what the central directory says.
+    const localNameLength = view.getUint16(local + 26, true);
+    if (view.getUint16(local + 6, true) !== flags || view.getUint16(local + 8, true) !== method || view.getUint32(local + 14, true) !== crc
+      || view.getUint32(local + 18, true) !== length || view.getUint32(local + 22, true) !== unpacked || localNameLength !== nameLength
+      || local + 30 + localNameLength > dataEnd || !bytes.subarray(local + 30, local + 30 + localNameLength).every((b, k) => b === nameBytes[k])) {
+      fail(`${path} 的檔頭與中央目錄不一致`);
+    }
+    const start = local + 30 + localNameLength + view.getUint16(local + 28, true);
+    if (start + length > dataEnd) fail(`${path} 超出檔案範圍`);
     const data = bytes.subarray(start, start + length);
     if (crc32(data) !== crc) fail(`${path} 的 CRC 不符`);
     files.set(path, data);
