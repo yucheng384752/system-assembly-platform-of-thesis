@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type CSSProperties } from "react";
+import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { getApiKeyValue, getApiKeyHeaderName } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
 import { EditRecordModal } from "../components/EditRecordModal";
@@ -26,6 +26,8 @@ interface FormType {
   status?: string | null;               // of the version above: draft, published or retired
   published_version?: number | null;    // the version records are written to; null until the form is published
   has_items?: boolean;                  // a record of this form carries items (several rows of the file under one record)
+  item_fields?: FieldDef[] | null;      // the definition of an item, in the format of `fields`; null when there are none
+  unique_key_fields?: string[] | null;  // the field keys that together identify a record
 }
 
 interface ItemRow {
@@ -72,17 +74,25 @@ const EMPTY_FIELDS: FieldDef[] = [];
 // an English field named "lot_no"). It must round-trip through this editor as its own
 // value, not get folded into `label` — losing it here silently breaks every future
 // upload against that field until someone notices records are landing empty/rejected.
-function normalizeField(f: Partial<FieldDef> & { fieldKey?: string; sourceName?: string; role?: string }): FieldDef {
+//
+// A form that ships with a Kit does not mark its key fields one by one either: the form lists their field keys
+// (`keyFields`), so a field without `is_key` is a key when its field key is in that list.
+function normalizeField(f: Partial<FieldDef> & { fieldKey?: string; sourceName?: string; role?: string }, keyFields: string[] = []): FieldDef {
   const name = f.name ?? f.fieldKey ?? "";
   return {
     name,
     type: (String(f.type ?? "string").toLowerCase() as FieldType),
     label: f.label ?? f.sourceName ?? name ?? f.fieldKey ?? "",
     required: f.required ?? false,
-    is_key: f.is_key ?? f.role === "lot",
+    is_key: f.is_key ?? (f.role === "lot" || (f.fieldKey !== undefined && keyFields.includes(f.fieldKey))),
     sourceName: f.sourceName && f.sourceName !== name ? f.sourceName : "",
     ...(f.fieldKey ? { fieldKey: f.fieldKey } : {}),
   };
+}
+
+// The record fields of a form as the screen uses them: every field has a name, a label and its key mark.
+function fieldsOf(form: FormType): FieldDef[] {
+  return (form.fields ?? EMPTY_FIELDS).map(f => normalizeField(f, form.unique_key_fields ?? []));
 }
 
 function apiHeaders(extra: Record<string, string> = {}): HeadersInit {
@@ -99,6 +109,40 @@ const btn = (color = "#2563eb"): CSSProperties => ({
   padding: "5px 12px", background: color, color: "#fff", border: "none",
   borderRadius: 4, cursor: "pointer", fontSize: 13,
 });
+
+// The fields of a definition that cannot be changed here, as a plain table.
+function ReadOnlyFields({ title, fields, showKey = false }: { title: string; fields: FieldDef[]; showKey?: boolean }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <div style={{ fontWeight: 600, fontSize: 14 }}>{title}</div>
+      <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
+        <thead>
+          <tr style={{ background: "#f9fafb" }}>
+            <th style={cell}>顯示名稱</th>
+            <th style={cell}>匯入檔欄名</th>
+            <th style={cell}>型別</th>
+            <th style={{ ...cell, textAlign: "center" }}>必填</th>
+            {showKey && <th style={{ ...cell, textAlign: "center" }}>識別鍵</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {fields.map(f => (
+            <tr key={f.fieldKey ?? f.name}>
+              <td style={cell}>{f.label || f.name}</td>
+              <td style={cell}>{f.sourceName || f.name}</td>
+              <td style={cell}>{TYPE_LABELS[f.type] ?? f.type}</td>
+              <td style={{ ...cell, textAlign: "center" }}>{f.required ? "是" : ""}</td>
+              {showKey && <td style={{ ...cell, textAlign: "center" }}>{f.is_key ? "是" : ""}</td>}
+            </tr>
+          ))}
+          {fields.length === 0 && (
+            <tr><td colSpan={showKey ? 5 : 4} style={{ ...cell, textAlign: "center", color: "#6b7280" }}>沒有欄位</td></tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export function FormsPage() {
   const [forms, setForms] = useState<FormType[]>([]);
@@ -169,7 +213,7 @@ export function FormsPage() {
   function selectForm(f: FormType) {
     setSelected(f);
     setSubTab("schema");
-    setEditFields(f.fields ? f.fields.map(normalizeField) : []);
+    setEditFields(fieldsOf(f));
     setSchemaReasonId("");
     setUploadResult(null);
     setUploadFile(null);
@@ -239,7 +283,7 @@ export function FormsPage() {
         const updated: FormType = await res.json();
         setForms(prev => prev.map(f => f.code === updated.code ? updated : f));
         setSelected(updated);
-        setEditFields(updated.fields ? updated.fields.map(normalizeField) : []);
+        setEditFields(fieldsOf(updated));
         setSchemaReasonId("");
         setNotice({ kind: "ok", text: `欄位定義已儲存為草稿（版本 ${updated.schema_version ?? "-"}），發布後才會套用到紀錄。` });
       } else {
@@ -311,11 +355,11 @@ export function FormsPage() {
         { headers: apiHeaders() });
       if (!res.ok) { setNotice({ kind: "error", text: await failureText(res, "讀取紀錄失敗") }); return; }
       const data: { total: number; records: { id: string; created_at: string; scope_code: string | null; values: Record<string, unknown> }[] } = await res.json();
-      const fields = selected.fields ?? EMPTY_FIELDS;
+      const fields = fieldsOf(selected);
       setRecords(data.records.map(r => ({
         id: r.id, lot_no_raw: r.scope_code ?? "", created_at: r.created_at, values: r.values, scope_code: r.scope_code,
-        // A form that ships with a Kit names its fields by key only; normalizeField gives each a column name.
-        data: Object.fromEntries(fields.filter(f => f.fieldKey).map(f => [normalizeField(f).name, r.values[f.fieldKey as string]])),
+        // A form that ships with a Kit names its fields by key only; fieldsOf gives each a column name.
+        data: Object.fromEntries(fields.filter(f => f.fieldKey).map(f => [f.name, r.values[f.fieldKey as string]])),
       })));
       setTotal(data.total);
       return;
@@ -356,7 +400,20 @@ export function FormsPage() {
     if (f) setUploadFile(f);
   }
 
-  const columns = selected?.fields?.map(f => normalizeField(f).name) ?? [];
+  const columns = selected ? fieldsOf(selected).map(f => f.name) : [];
+  // The edit window reads and shows a record by the same field names as the table above, so that a form whose fields
+  // have a key but no name (one that ships with a Kit) shows its current values. Memoized: the window starts over
+  // whenever it is handed a new list of fields.
+  const editingFields = useMemo(() => {
+    if (!selected || !editingRecord) return EMPTY_FIELDS;
+    const values = editingRecord.values;
+    return values ? fieldsOf(selected).filter(f => f.fieldKey && f.fieldKey in values) : fieldsOf(selected);
+  }, [selected, editingRecord]);
+  const published = selected?.published_version != null;
+  // The definition of a form with items comes with the system; this screen can only show it (the route refuses a save).
+  const fixedDefinition = Boolean(selected?.has_items);
+  const itemFields = (selected?.item_fields ?? EMPTY_FIELDS).map(f => normalizeField(f));
+  const itemLabels = new Map(itemFields.map(f => [f.fieldKey ?? f.name, f.label || f.name]));
 
   return (
     <div style={{ display: "flex", height: "100%", minHeight: 0 }}>
@@ -423,7 +480,17 @@ export function FormsPage() {
             </div>
 
             {/* Schema tab */}
-            {subTab === "schema" && (
+            {subTab === "schema" && fixedDefinition && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 6, padding: "10px 14px", fontSize: 13, color: "#374151" }}>
+                  這張表單由系統提供，每筆紀錄帶有明細。欄位定義只能查看，不能在這裡修改或發布。
+                  {selected.published_version != null ? `目前使用版本 ${selected.published_version}。` : "尚未發布。"}
+                </div>
+                <ReadOnlyFields title="紀錄欄位" fields={fieldsOf(selected)} showKey />
+                <ReadOnlyFields title="明細欄位（每筆紀錄可有多筆明細）" fields={itemFields} />
+              </div>
+            )}
+            {subTab === "schema" && !fixedDefinition && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {schemaErrors.length > 0 && (
                   <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 6, padding: "10px 14px" }}>
@@ -604,7 +671,7 @@ export function FormsPage() {
                   <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
                     <thead>
                       <tr style={{ background: "#f9fafb" }}>
-                        <th style={cell}>識別鍵</th>
+                        <th style={cell}>{published ? "資料範圍" : "識別鍵"}</th>
                         {columns.map(c => <th key={c} style={cell}>{c}</th>)}
                         <th style={cell}>建立時間</th>
                         <th style={cell}></th>
@@ -653,7 +720,7 @@ export function FormsPage() {
                           <thead>
                             <tr style={{ background: "#f9fafb" }}>
                               <th style={cell}>序號</th>
-                              {itemColumns.map(c => <th key={c} style={cell}>{c}</th>)}
+                              {itemColumns.map(c => <th key={c} style={cell}>{itemLabels.get(c) ?? c}</th>)}
                             </tr>
                           </thead>
                           <tbody>
@@ -696,9 +763,7 @@ export function FormsPage() {
         <EditRecordModal
           tableCode={selected.code}
           formId={selected.published_version != null ? selected.id : undefined}
-          fields={editingRecord.values
-            ? (selected.fields ?? EMPTY_FIELDS).filter(f => f.fieldKey && f.fieldKey in (editingRecord.values ?? {}))
-            : (selected.fields ?? EMPTY_FIELDS)}
+          fields={editingFields}
           record={editingRecord}
           onClose={() => setEditingRecord(null)}
           onSaved={() => loadRecords(page)}

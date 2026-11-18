@@ -73,6 +73,10 @@ class StationRead(BaseModel):
     published_version: int | None = None
     # Whether a record of this form carries items; they are read from /api/form-records/{id}/{record}/items.
     has_items: bool = False
+    # The definition of the items (same field format as `fields`) and the field keys that identify a record. The
+    # screen has no other way to name the columns of an item or to mark the key fields of a form a Kit ships with.
+    item_fields: list[dict] | None = None
+    unique_key_fields: list[str] | None = None
 
 
 class PublishResult(BaseModel):
@@ -142,6 +146,8 @@ def _to_station_read(station: Station, schema: StationSchema | None, published_v
         status=schema.status if schema else None,
         published_version=published_version,
         has_items=bool(station.has_items),
+        item_fields=schema.item_fields if schema else None,
+        unique_key_fields=schema.unique_key_fields if schema else None,
     )
 
 
@@ -645,6 +651,10 @@ async def set_schema(
 ):
     """Save a new draft version of the form (D209). Nothing changes for records until the draft is published."""
     station = await _get_station(code, tenant.id, db)
+    if station.has_items:
+        # This route can only describe the fields of a record. A draft saved here would drop the items, and such a
+        # draft can never be published (contract 9, point 4: a later version may not add or remove items).
+        raise HTTPException(status_code=409, detail="這張表單帶有明細，欄位定義由系統提供，不能在畫面上修改")
     reason = await DB_CAPABILITIES["db.edit-reasons.validate"](
         db=db, tenant_id=tenant.id, reason_id=body.reason_id
     )

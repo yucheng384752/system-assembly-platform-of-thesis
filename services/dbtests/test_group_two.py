@@ -179,6 +179,39 @@ class BundledFormTests(GroupTwoCase):
         self.assertEqual(await self.install(), [self.code])
         self.assertEqual(len(await self.sql("select 1 from table_registry where table_code = :c", c=self.code)), 1)
 
+    async def listed(self):
+        forms = (await self.client.get("/api/forms", headers=self.admin)).json()
+        return next(form for form in forms if form["id"] == str(self.p2))
+
+    async def test_the_list_of_forms_names_the_item_fields_and_the_key_fields_for_the_screen(self):
+        # The screen heads the columns of an item with these labels and marks these record fields as the key. A form
+        # that ships with a Kit says both only here: its fields carry no key mark of their own, and the route that
+        # reads items returns field keys.
+        form = await self.listed()
+        self.assertEqual(form["unique_key_fields"], ["lot_no_raw", "winder_number"])
+        self.assertEqual([field["fieldKey"] for field in form["item_fields"]], [field["fieldKey"] for field in self.definition["itemFields"]])
+        labels = {field["fieldKey"]: field["label"] for field in form["item_fields"]}
+        self.assertEqual((labels["sheet_width"], labels["thickness1"], labels["slitting_result"]), ("寬度", "厚度一", "分條結果"))
+        self.assertTrue(all(isinstance(label, str) and label and label != key for key, label in labels.items()), labels)
+        self.assertEqual([field["label"] for field in form["fields"]], ["批號", "收卷機號"])
+
+    async def test_the_screen_cannot_save_a_definition_over_a_form_with_items(self):
+        # The screen's route describes the fields of a record only. A draft saved through it would have no items; it
+        # could never be published (a later version may not remove items) and would be what the screen shows from
+        # then on. It is refused, and the published definition stays the newest and only version.
+        async with self.Session() as db:
+            reason = EditReason(id=uuid.uuid4(), tenant_id=self.tenant_id, code="fix-" + self.tag, label="輸入錯誤", is_active=True)
+            db.add(reason)
+            await db.commit()
+        fields = [{"name": "lot_no_raw", "fieldKey": "lot_no_raw", "type": "string", "required": True, "is_key": True},
+                  {"name": "winder_number", "fieldKey": "winder_number", "type": "integer", "required": True, "is_key": True}]
+        refused = await self.client.put(f"/api/forms/{self.code}/schema", headers=self.admin, json={"fields": fields, "reason_id": str(reason.id)})
+        self.assertEqual(refused.status_code, 409, refused.text)
+        self.assertIn("明細", refused.json()["detail"])
+        self.assertEqual(await self.schema_states(self.p2), {1: ("published", True)})
+        form = await self.listed()
+        self.assertEqual((form["schema_version"], form["status"], len(form["item_fields"])), (1, "published", len(self.definition["itemFields"])))
+
 
 class JobImportTests(GroupTwoCase):
     async def test_a_file_becomes_records_with_items_in_the_starters_scope_and_nowhere_else(self):
@@ -196,8 +229,11 @@ class JobImportTests(GroupTwoCase):
                          [(1, 20261101, "10.5", None), (2, 20261102, "11", None)])
         self.assertEqual(await self.stored(), (3, 4))
         # The list of forms says which ones carry items: the screen offers the items of a record only for those.
-        listed = {form["id"]: form["has_items"] for form in (await self.client.get("/api/forms", headers=self.alice)).json()}
+        forms = (await self.client.get("/api/forms", headers=self.alice)).json()
+        listed = {form["id"]: form["has_items"] for form in forms}
         self.assertEqual((listed[str(self.p2)], listed[str(self.form_id)]), (True, False))
+        # A form without items has no item fields to name.
+        self.assertIsNone(next(form for form in forms if form["id"] == str(self.form_id))["item_fields"])
         # The other unit sees none of it, and nothing went to the tables the job import used to write.
         self.assertEqual(await self.keys(self.bob), [])
         for table in ("generic_records", "p2_records", "p2_items_v2"):

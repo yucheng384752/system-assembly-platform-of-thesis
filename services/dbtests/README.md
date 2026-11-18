@@ -52,6 +52,8 @@ throwaway container. All data is synthetic.
 - `test_group_one.py`: a form designed and published on the screen, uploaded by two units, edited with a history
   entry, and a later version that adds a field.
 - `test_group_two.py`: the P2 form a Kit ships with. The installation step publishes it and can be run again; the
+  list of forms names its item fields and key fields for the screen, and the screen's route cannot save a
+  definition over a form with items; the
   job import turns rows into records and items, writes only into the scope recorded on the job, and refuses a job
   whole when a row cannot be read or a key is taken; a job does not exist for another unit; links between two
   published forms, their rules, loops, and reading across a link within the caller's scopes; the two older routes
