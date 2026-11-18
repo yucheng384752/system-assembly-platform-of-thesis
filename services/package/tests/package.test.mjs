@@ -359,7 +359,10 @@ test('factory-core-kit: its migration runs in the init step only when the kit is
   assert.ok(line.includes('prefix=""'));
   const requirements = /** @type {string} */ (on.get('deployment/backend/requirements.txt')).trim().split('\n');
   for (const pin of ['alembic==1.14.0', 'psycopg==3.2.3', 'psycopg-binary==3.2.3']) assert.ok(requirements.includes(pin), pin);
-  assert.ok(!(/** @type {string} */ (off.get('deployment/backend/requirements.txt'))).includes('alembic'));
+  // Every system carries Alembic since D213 (the Kits' schema versions); the factory's own driver still comes only with it.
+  const without = /** @type {string} */ (off.get('deployment/backend/requirements.txt')).trim().split('\n');
+  assert.ok(without.includes('alembic==1.14.0'));
+  assert.ok(!without.some(pin => pin.startsWith('psycopg==') || pin.startsWith('psycopg-binary==')));
   assert.equal(new Set(requirements).size, requirements.length);
 });
 

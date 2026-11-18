@@ -1,12 +1,18 @@
-"""Explicit first-install schema/tenant creation; not an upgrade migration."""
+"""Explicit schema/tenant creation of a first installation, or (argument `upgrade`) the schema step of an upgrade (D213).
+
+A first installation creates the tables from the models and marks the database as being at the newest schema
+version of every Kit. An upgrade runs the revisions the database has not had instead; it never creates tables from
+the models, because the revisions create the new ones themselves. Everything after the tables is the same.
+"""
 import asyncio
 import os
+import sys
 from uuid import UUID
 
 from app.secret_files import load_secret_files
 
 
-async def initialize():
+async def initialize(upgrade=False):
     load_secret_files()
     for name in ("DATABASE_URL", "SECRET_KEY", "DEFAULT_TENANT_ID", "SYSTEM_ID"):
         if not os.environ.get(name, "").strip():
@@ -25,7 +31,12 @@ async def initialize():
         async with database.engine.begin() as connection:
             # Serialize concurrent first installs; all DDL and tenant creation commit together.
             await connection.execute(text("SELECT pg_advisory_xact_lock(12720261025)"))
-            await connection.run_sync(database.Base.metadata.create_all)
+            from app.schema_migrations import runner
+            if upgrade:
+                await connection.run_sync(runner.upgrade)
+            else:
+                await connection.run_sync(database.Base.metadata.create_all)
+                await connection.run_sync(runner.stamp)
             # logs-ops keeps system_logs as plain DDL (no ORM model), so create_all does not see it.
             if hasattr(monitoring, "_DDL_PG"):
                 await connection.execute(text(monitoring._DDL_PG))
@@ -49,4 +60,6 @@ async def initialize():
 @@FACTORY_INIT@@
 
 if __name__ == "__main__":
-    asyncio.run(initialize())
+    if sys.argv[1:] not in ([], ["upgrade"]):
+        raise SystemExit("usage: python -m app.system_init [upgrade]")
+    asyncio.run(initialize(upgrade=sys.argv[1:] == ["upgrade"]))
