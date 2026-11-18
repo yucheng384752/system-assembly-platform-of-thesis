@@ -11,6 +11,7 @@ from detect import detect, fingerprint, current_sources
 from license import checked_license, issue_license
 from install import Installer, LIMITATIONS, STEPS, deployment_names, make_plan, private_input
 from package import verify
+from upgrade import Upgrader, make_upgrade_plan
 
 
 class Arguments(argparse.ArgumentParser):
@@ -38,10 +39,11 @@ def archive_rolled_back_state(directory, journal):
 def parser():
     result = Arguments(description='WP3b 首次安裝引擎')
     result.add_argument('command', choices=['detect', 'verify', 'plan', 'apply', 'status', 'cancel', 'rollback',
-                                            'issue-license', 'fingerprint', 'license-install', 'guard-up', 'wizard'])
+                                            'issue-license', 'fingerprint', 'license-install', 'guard-up', 'wizard',
+                                            'upgrade-plan', 'upgrade'])
     result.add_argument('--json', action='store_true')
     for name in ('archive', 'signature', 'key', 'confirm-key-prefix', 'plan', 'plan-sha256', 'state-dir',
-                 'install-dir', 'trust-dir', 'input-file', 'rollback-plan', 'checkpoint',
+                 'install-dir', 'trust-dir', 'input-file', 'rollback-plan', 'checkpoint', 'upgrade-plan',
                  'subkey', 'certificate', 'out', 'license'):
         result.add_argument('--' + name)
     result.add_argument('--system-id', default='composer')
@@ -94,6 +96,60 @@ def source_args(args, trust=None):
         key = trust / 'root.pem'
     return dict(archive=str(Path(args.archive).resolve()), signature=str(Path(args.signature).resolve()),
                 key=str(key), prefix=args.confirm_key_prefix)
+
+
+def upgrade_command(args, runner, emit, directory):
+    """upgrade-plan writes what an upgrade would do and refuses what it cannot; upgrade carries out a confirmed plan (D213).
+
+    Both verify the package and the license again and build the plan from what is installed now, so a plan made
+    before something changed (another upgrade, a different package, a moved directory) is not carried out.
+    """
+    if not args.license or not args.upgrade_plan:
+        raise Failure(10, '需要 --license 與 --upgrade-plan')
+    confirmed = None
+    if args.command == 'upgrade':
+        confirmed = read_json(args.upgrade_plan)
+        if confirmed.get('format') != 'composer-upgrade-plan' or confirmed.get('version') != 1:
+            raise Failure(12, '升級計畫格式不符')
+        check_plan(confirmed, args.plan_sha256)
+    elif not args.plan:
+        raise Failure(10, '需要 --plan（安裝時確認的計畫檔）')
+    with Lock(args.lock_file, args.command):
+        try:
+            state = read_json(directory / 'state.json')
+        except (OSError, ValueError):
+            raise Failure(10, '找不到安裝狀態；升級只能用在以本引擎安裝的系統') from None
+        installed_plan = read_json(args.plan) if args.plan else None
+        if installed_plan is None:
+            raise Failure(10, '需要 --plan（安裝時確認的計畫檔）')
+        if installed_plan.get('format') != 'composer-install-plan' or installed_plan['package']['systemId'] != args.system_id:
+            raise Failure(12, '安裝計畫格式或 system-id 不符')
+        trust = Path(installed_plan['target']['trustDir'])
+        source = confirmed['source'] if confirmed else source_args(args, trust)
+        with tempfile.TemporaryDirectory(prefix='composer-upgrade-') as tmp:
+            result = verify(runner, **source, destination=tmp)
+            if result['manifest']['systemId'] != args.system_id:
+                raise Failure(11, 'system-id 與 manifest 不符')
+            try:
+                _, license_info = checked_license(runner, args.license, result, current_sources(runner, args.sys_root))
+            except Failure:
+                raise Failure(12, '授權或硬體與新版安裝包不符') from None
+            target = Path(args.install_dir or '/opt/' + args.system_id + '-' + result['manifest']['systemVersion']).absolute()
+            if confirmed:
+                target = Path(confirmed['to']['installDir'])
+            plan = make_upgrade_plan(result, tmp, source, state, installed_plan, target, license_info,
+                                     directory.parent / 'upgrade-backup')
+            if directory == target or target in directory.parents:
+                raise Failure(10, '狀態目錄不得位於安裝目錄中')
+            if not confirmed:
+                write_json(args.upgrade_plan, plan)
+                emit(plan)
+                return 0
+            if plan != confirmed:
+                raise Failure(12, '環境、安裝狀態或安裝包已改變，請重新產生與確認升級計畫')
+            journal = Journal(directory, emit)
+            return Upgrader(runner, journal, plan, state, key_pem=result['keyPem'],
+                            license_path=args.license, sys_root=args.sys_root).run(tmp)
 
 
 def run(args, runner, emit, stream):
@@ -186,6 +242,8 @@ def run(args, runner, emit, stream):
         write_json(directory / 'cancel.request', {'installId': state['installId']})
         emit({'status': 'ok', 'message': '已要求在目前步驟完成後停止'})
         return 0
+    if args.command in ('upgrade-plan', 'upgrade'):
+        return upgrade_command(args, runner, emit, directory)
     if not args.plan:
         raise Failure(10, '需要 --plan')
     plan = read_json(args.plan)

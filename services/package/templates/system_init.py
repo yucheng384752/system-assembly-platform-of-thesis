@@ -12,6 +12,22 @@ from uuid import UUID
 from app.secret_files import load_secret_files
 
 
+async def versions():
+    """Prints, as one JSON line, the schema versions the database is at and the ones this package carries. Changes nothing."""
+    import json
+    load_secret_files()
+    from app.core import database
+    from app.schema_migrations import runner
+
+    await database.init_db()
+    try:
+        async with database.engine.connect() as connection:
+            current = await connection.run_sync(runner.current)
+    finally:
+        await database.close_db()
+    print(json.dumps({"current": current, "heads": runner.heads()}, sort_keys=True))
+
+
 async def initialize(upgrade=False):
     load_secret_files()
     for name in ("DATABASE_URL", "SECRET_KEY", "DEFAULT_TENANT_ID", "SYSTEM_ID"):
@@ -60,6 +76,9 @@ async def initialize(upgrade=False):
 @@FACTORY_INIT@@
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in ([], ["upgrade"]):
-        raise SystemExit("usage: python -m app.system_init [upgrade]")
-    asyncio.run(initialize(upgrade=sys.argv[1:] == ["upgrade"]))
+    if sys.argv[1:] not in ([], ["upgrade"], ["versions"]):
+        raise SystemExit("usage: python -m app.system_init [upgrade | versions]")
+    if sys.argv[1:] == ["versions"]:
+        asyncio.run(versions())
+    else:
+        asyncio.run(initialize(upgrade=sys.argv[1:] == ["upgrade"]))
