@@ -507,8 +507,12 @@ export function FormsPage() {
               <div style={{ fontWeight: 500, fontSize: 13 }}>{f.name}</div>
               <div style={{ fontSize: 11, color: "#6b7280" }}>{f.code}{f.schema_version ? ` v${f.schema_version}` : ""}</div>
             </div>
-            <button style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", fontSize: 14 }}
-              onClick={e => { e.stopPropagation(); deleteForm(f.code); }}>刪除</button>
+            {/* Only a draft can be deleted: a published form keeps its records in a table of its own, and a form that
+                ships with the system is not the screen's to remove (the route refuses both). */}
+            {f.published_version == null && !f.has_items && (
+              <button style={{ background: "none", border: "none", cursor: "pointer", color: "#ef4444", fontSize: 14 }}
+                onClick={e => { e.stopPropagation(); deleteForm(f.code); }}>刪除</button>
+            )}
           </div>
         ))}
       </div>

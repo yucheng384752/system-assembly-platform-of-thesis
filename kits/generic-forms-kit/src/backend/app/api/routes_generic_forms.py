@@ -630,8 +630,17 @@ async def delete_form(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete a form type and all its records."""
+    """Delete a form type that is still a draft, with its older-style records.
+
+    A form published into its own table is never deleted (decided 2026-11-18, option B of the handover list): its
+    records live in that table, and removing only the form would leave the table and its records behind with nothing
+    pointing at them. A form that ships with a Kit is the Kit's, not the screen's, and is refused too. Published is
+    told by form_tables, as the two older routes tell it."""
     station = await _get_station(code, tenant.id, db)
+    if station.has_items:
+        raise HTTPException(status_code=409, detail="這張表單由系統提供，不能刪除")
+    if await _has_form_table(station.id, db):
+        raise HTTPException(status_code=409, detail="這張表單已發布，紀錄都保存在系統中，不能刪除")
 
     # Delete records (no ORM cascade to GenericRecord)
     await db.execute(

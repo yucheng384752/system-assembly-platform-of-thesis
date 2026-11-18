@@ -439,6 +439,14 @@ class ScreenUploadTests(GroupTwoCase):
         self.assertNotIn("not text", logged.output[0])   # the kind of error and its message, not the file's content
         self.assertEqual(await self.stored(), (0, 0))
 
+    async def test_a_form_that_ships_with_a_kit_cannot_be_deleted(self):
+        # The form is the Kit's: removing it on the screen would leave its table and every unit's records behind.
+        await self.imported(self.bob, csv("K1,1,20261101,10,1"))
+        refused = await self.client.delete(f"/api/forms/{self.code}", headers=self.admin)
+        self.assertEqual((refused.status_code, refused.json()), (409, {"detail": "這張表單由系統提供，不能刪除"}))
+        self.assertEqual((await self.sql("select count(*) as n from stations where id = :s", s=self.p2))[0].n, 1)
+        self.assertEqual(await self.stored(), (1, 1))
+
     async def test_the_upload_page_learns_the_callers_own_scopes_and_no_other(self):
         # With several scopes the page asks which one; it must never be offered a scope of another unit.
         both = await self.headers(await self.role(self.line_a, self.line_b, grants=WORK))

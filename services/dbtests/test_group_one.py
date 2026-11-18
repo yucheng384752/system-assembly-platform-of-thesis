@@ -201,6 +201,25 @@ class GroupOneTests(HttpCase):
         await self.upload(self.alice, csv("A1,1,2026-11-01"))
         self.assertEqual(len(await self.records(self.alice)), 1)
 
+    async def test_a_draft_can_be_deleted_and_a_published_form_cannot(self):
+        # Why: a published form's records live in a table of its own. Deleting the form alone would leave that table
+        # and every unit's records in it with nothing pointing at them, so the delete is refused and nothing moves.
+        await self.save(FIELDS)
+        draft_code = "D" + secrets.token_hex(3)
+        self.assertEqual((await self.client.post("/api/forms", headers=self.admin, json={"code": draft_code, "name": "草稿"})).status_code, 201)
+        self.assertEqual((await self.client.delete(f"/api/forms/{draft_code}", headers=self.admin)).status_code, 204)
+        self.assertNotIn(draft_code, [row["code"] for row in (await self.client.get("/api/forms", headers=self.admin)).json()])
+        await self.publish_latest()
+        await self.upload(self.alice, csv("A1,1,2026-11-01"))
+        await self.upload(self.bob, csv("B1,2,2026-11-02"))
+        table = "form_" + uuid.UUID(self.form_id).hex[:12]
+        refused = await self.client.delete(f"/api/forms/{self.code}", headers=self.admin)
+        self.assertEqual((refused.status_code, refused.json()), (409, {"detail": "這張表單已發布，紀錄都保存在系統中，不能刪除"}))
+        self.assertEqual((await self.listed())["published_version"], 1)
+        self.assertEqual((await self.sql(f'select count(*) as n from "{table}"'))[0].n, 2)
+        self.assertEqual((await self.sql("select count(*) as n from form_tables where station_id = :s", s=self.form_id))[0].n, 1)
+        self.assertEqual([r["field_1"] for r in await self.records(self.alice)], ["A1"])
+
     async def test_the_old_routes_leave_a_published_form_alone(self):
         await self.published()
         await self.upload(self.alice, csv("A1,1,2026-11-01"))
