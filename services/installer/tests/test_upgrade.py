@@ -317,8 +317,8 @@ class SuccessfulUpgradeTests(UpgradeCase):
         self.assertLess(position('pg_dump'), position('app.system_init upgrade'))
         self.assertLess(position('app.system_init upgrade'), position(' up '))
         self.assertEqual(self.site.downtime, ['proxy', 'backend'], 'the database and the guard are not stopped')
-        self.assertEqual(json.loads((self.base / 'backup/1.0.0-to-1.1.0/database.dump').read_text()), self.before['database'])
-        self.assertEqual((self.base / 'backup/1.0.0-to-1.1.0').stat().st_mode & 0o777 if os.name != 'nt' else 0o700, 0o700)
+        self.assertEqual(json.loads((self.base / 'backup/1.0.0-to-1.1.0-1/database.dump').read_text()), self.before['database'])
+        self.assertEqual((self.base / 'backup/1.0.0-to-1.1.0-1').stat().st_mode & 0o777 if os.name != 'nt' else 0o700, 0o700)
 
     def test_a_site_that_changed_its_endpoint_permissions_keeps_them_and_is_told(self):
         self.site.volume['endpoint_permissions.json'] = '{"/api/x": "manager"}'
@@ -516,6 +516,24 @@ class FailureTests(UpgradeCase):
 
     def test_the_new_system_does_not_pass_its_health_check(self):
         self.fail_at('u-health', lambda args, directory: 'exec' in args and 'backend' in args and directory == self.new and 'selfcheck.json' not in ' '.join(args))
+
+    def test_after_an_upgrade_that_was_restored_the_next_attempt_succeeds_and_keeps_both_backups(self):
+        # Found on a real machine: the second attempt met the backup directory of the first and failed on it.
+        self.site.migration_breaks_after_writing = True
+        self.fail_at('u-migrate')
+        self.site.migration_breaks_after_writing = False
+        first = self.state['upgrade']['backupDir']
+        plan = self.plan()
+        self.assertNotEqual(plan['backupDir'], first)
+        self.assertEqual(self.upgrader(plan).run(self.root_2), 0)
+        self.assertEqual(self.state['current']['systemVersion'], '1.1.0')
+        self.assertTrue((Path(first) / 'database.dump').exists() and (Path(plan['backupDir']) / 'database.dump').exists())
+
+    def test_a_plan_made_before_another_attempt_ran_is_no_longer_the_plan(self):
+        stale = self.plan()
+        self.site.migration_breaks_after_writing = True
+        self.fail_at('u-migrate')
+        self.assertNotEqual(self.plan(), stale)
 
     def test_when_going_back_fails_too_the_site_is_left_as_it_is_and_the_backup_is_named(self):
         upgrader = self.upgrader()

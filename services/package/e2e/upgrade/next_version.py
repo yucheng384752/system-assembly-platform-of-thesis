@@ -70,6 +70,8 @@ def good(root):
     form = json.loads(form_path.read_text(encoding="utf-8"))
     form["itemFields"].append({"fieldKey": "upgrade_note", "sourceName": "upgrade_note", "label": "升級後新增的欄位", "type": "string"})
     form_path.write_text(json.dumps(form, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    # The Kit's own test pins the fields of the form it ships; the release gate refuses a package whose Kit tests fail.
+    replace_once(kit / "tests/test_form_links.py", '"slitting_result": "integer"}', '"slitting_result": "integer", "upgrade_note": "string"}')
 
 
 def bad_migration(root):

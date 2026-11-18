@@ -95,7 +95,9 @@ def make_upgrade_plan(verified, root, source, state, installed_plan, new_dir, li
                         'installDir': str(new), 'schemaVersions': manifest['schemaVersions']},
                  'source': source, 'license': license_info, 'trustDir': installed_plan['target']['trustDir'],
                  'names': names, 'images': manifest['images'],
-                 'backupDir': str(Path(backup_root) / ('%s-to-%s' % (now['systemVersion'], manifest['systemVersion']))),
+                 # One directory per attempt: the backup of an attempt that was restored stays where it is.
+                 'backupDir': str(Path(backup_root) / ('%s-to-%s-%d' % (now['systemVersion'], manifest['systemVersion'],
+                                                                        state.get('upgradeAttempts', 0) + 1))),
                  'steps': STEPS,
                  'limits': ['升級期間停止服務', '只新增，不改名、不刪除、不改型別', '成功後不提供一鍵退回；舊安裝目錄與備份保留，由工程師確認後移除']})
 
@@ -268,6 +270,7 @@ class Upgrader:
         record = {'status': 'running', 'from': self.plan['from']['systemVersion'], 'to': self.plan['to']['systemVersion'],
                   'planSha256': self.plan['planSha256'], 'backupDir': str(self.backup), 'steps': {}}
         self.state['upgrade'] = record
+        self.state['upgradeAttempts'] = self.state.get('upgradeAttempts', 0) + 1
         self.save()
         for step in STEPS:
             record['steps'][step] = {'status': 'started', 'startedAt': time.time()}
