@@ -100,6 +100,9 @@ On 2026-11-17 the same stack was brought up to the code that adds `GET /api/form
 (see below) and the script, now 87 lines, passed 87 of 87 twice in a row. The items are read through that route
 (sections 3, 4 and, before and after the restart, 5); the database query of section 3 is kept as the comparison.
 
+On 2026-11-18 the stack was brought up to commit dbf311b (the forms screen for a bundled form) in the same way;
+the entry declarations had not changed, so step 4 below was not needed. 87 of 87.
+
 ## Bringing a stack that is already there up to newer code
 
 `ship` refuses an existing `~/slice4`, and the product has no upgrade step (a known limit: a new installation
