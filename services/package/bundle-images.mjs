@@ -35,13 +35,16 @@ export function composeImages(compose) {
  * @param {string} dir assembled output of assembleSystem
  * The image is built first and every selected Kit's tests run inside it; nothing is pulled, saved or written to the manifest
  * unless all of them pass (D182).
- * @param {{systemVersion?: string, run?: Run, tests?: typeof runKitTests, kitsDir?: string}} [options] */
-export async function bundleImages(dir, { systemVersion, run = spawnSync, tests = runKitTests, kitsDir } = {}) {
+ * `upgradeFrom` is the system-manifest.json of the released package this one may upgrade (D213): exactly that package, the
+ * same system and Kits, an older version, and schema versions this package continues. Without it the package only installs.
+ * @param {{systemVersion?: string, upgradeFrom?: string, run?: Run, tests?: typeof runKitTests, kitsDir?: string}} [options] */
+export async function bundleImages(dir, { systemVersion, upgradeFrom, run = spawnSync, tests = runKitTests, kitsDir } = {}) {
   if (!systemVersion || !/^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$/.test(systemVersion)) throw new Error('必須提供合法的 systemVersion（例如 1.0.0）');
   const manifestFile = path.join(dir, 'system-manifest.json');
   const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
   if (manifest.format !== 'composer-system-assembly') throw new Error('不是系統組裝目錄');
   if (manifest.images || manifest.systemVersion) throw new Error('已含映像或 systemVersion；不覆寫，請用新的組裝目錄');
+  const from = upgradeFrom ? await upgradeOrigin(upgradeFrom, manifest, systemVersion) : undefined;
   const pulled = composeImages(await readFile(path.join(dir, 'deployment/docker-compose.yml'), 'utf8'));
   for (const service of ['postgres', 'proxy']) if (!pulled.has(service)) throw new Error(`Compose 缺少 ${service} 的 image`);
   for (const service of ['backend', 'init', 'guard']) if (pulled.has(service)) throw new Error(`${service} 應由 build 產生，不應指定 image`);
@@ -81,15 +84,42 @@ export async function bundleImages(dir, { systemVersion, run = spawnSync, tests 
   }
   const covered = images.flatMap(image => image.services).sort();
   if (JSON.stringify(covered) !== JSON.stringify([...SERVICES].sort())) throw new Error('映像未覆蓋全部 services');
-  const updated = { ...manifest, systemVersion, selftest, images,
+  const updated = { ...manifest, systemVersion, ...(from ? { upgradeFrom: from } : {}), selftest, images,
     files: [...manifest.files, ...added].sort((a, b) => compare(a.path, b.path)) };
   await writeFile(manifestFile, Buffer.from(JSON.stringify(updated, null, 2) + '\n'));
   return updated;
 }
 
+/** @param {string} version */
+const numbers = version => version.split('-')[0].split('.').map(Number);
+
+/** What the new package records about the one it upgrades; refuses a pair an upgrade could not handle.
+ * @param {string} file @param {any} manifest @param {string} systemVersion */
+async function upgradeOrigin(file, manifest, systemVersion) {
+  const bytes = await readFile(file);
+  const previous = JSON.parse(bytes.toString('utf8'));
+  if (previous.format !== 'composer-system-assembly' || !previous.systemVersion || !Array.isArray(previous.images)) throw new Error('升級起點不是已發行的系統清單（缺 systemVersion 或映像）');
+  if (previous.systemId !== manifest.systemId) throw new Error(`升級起點是另一個系統：${previous.systemId}`);
+  const [a, b] = [numbers(previous.systemVersion), numbers(systemVersion)];
+  if (!(a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] < b[2]))))) throw new Error(`新版本 ${systemVersion} 必須高於升級起點 ${previous.systemVersion}`);
+  /** @param {any} m */
+  const kits = m => (Array.isArray(m.kits) ? m.kits : []).map((/** @type {{kit: string}} */ k) => k.kit).sort();
+  if (JSON.stringify(kits(previous)) !== JSON.stringify(kits(manifest))) throw new Error('升級不支援增減 Kit：新舊清單的 Kit 不同');
+  const [before, after] = [previous.schemaVersions, manifest.schemaVersions];
+  if (!before || !after) throw new Error('升級起點或新系統包沒有資料庫結構版本，無法升級');
+  if (JSON.stringify(Object.keys(before).sort()) !== JSON.stringify(Object.keys(after).sort())) throw new Error('新舊系統包有結構版本的 Kit 不同');
+  for (const kit of Object.keys(before)) {
+    const [oldRevision, newRevision] = [before[kit], after[kit]];
+    const [oldName, oldNumber] = [oldRevision.slice(0, -5), Number(oldRevision.slice(-4))];
+    if (newRevision.slice(0, -5) !== oldName || Number(newRevision.slice(-4)) < oldNumber) throw new Error(`${kit} 的結構版本 ${newRevision} 不是 ${oldRevision} 的後續版本`);
+  }
+  return { systemVersion: previous.systemVersion, manifestSha256: createHash('sha256').update(bytes).digest('hex'), schemaVersions: before };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv.length !== 5 || process.argv[3] !== '--system-version') throw new Error('用法：node services/package/bundle-images.mjs <組裝目錄> --system-version <x.y.z>');
-    await bundleImages(path.resolve(process.argv[2]), { systemVersion: process.argv[4] });
+    const usage = '用法：node services/package/bundle-images.mjs <組裝目錄> --system-version <x.y.z> [--upgrade-from <已發行版本的 system-manifest.json>]';
+    if (![5, 7].includes(process.argv.length) || process.argv[3] !== '--system-version' || (process.argv.length === 7 && process.argv[5] !== '--upgrade-from')) throw new Error(usage);
+    await bundleImages(path.resolve(process.argv[2]), { systemVersion: process.argv[4], upgradeFrom: process.argv[6] && path.resolve(process.argv[6]) });
   } catch (error) { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; }
 }

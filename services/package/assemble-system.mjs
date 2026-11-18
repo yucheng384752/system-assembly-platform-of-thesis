@@ -141,15 +141,26 @@ export async function assembleSystem(output, { recipe: recipeFile, kits = path.j
   put('docs/installation-operations-manual.md', Buffer.from((await readFile(path.join(repository, 'docs/installation-operations-manual.md'), 'utf8')).replaceAll('\r\n', '\n')
     .replace(/<!-- MOD_RUNTIME -->\n([\s\S]*?)<!-- END_MOD_RUNTIME -->\n/g, plan.included.includes('mod-subscription-kit') ? '$1' : '')), 'operations-manual');
   for (const [name, data] of await frontendTree(kits, plan.included)) put(name, data, 'frontend-source');
-  put('database/migrations/plan.json', json({ status: 'not-provided', migrations: [], reason: '正式 migration 與執行流程待 WP3；不以 create_all 冒充 migration' }), 'migration-plan');
+  // Schema versions (D213): the newest revision each selected Kit carries. An installation is stamped at these; an
+  // upgrade runs up to them. Only additions are allowed in this stage, which the backend checks before running any.
+  /** @type {Record<string, string>} */
+  const schemaVersions = {};
+  for (const name of [...tree.keys()].sort(compare)) {
+    const match = /^backend\/app\/schema_migrations\/([a-z0-9_]+)\/([0-9]{4})_[^/]+\.py$/.exec(name);
+    if (!match) continue;
+    const kit = owners.get(name);
+    if (!kit || kit.replaceAll('-', '_') !== match[1]) throw new Error(`結構版本檔不屬於它所在目錄的 Kit：${name}`);
+    schemaVersions[kit] = `${match[1]}_${match[2]}`;
+  }
+  put('database/migrations/plan.json', json({ status: 'provided', mechanism: 'alembic', scope: 'additions-only', schemaVersions }), 'migration-plan');
   const manifest = {
     format: 'composer-system-assembly', schemaVersion: '1.0.0', installable: false,
     recipeVersion: recipe.recipeVersion, kitManifestVersion: suite.manifestVersion,
-    systemId: recipe.name, kits: versions,
+    systemId: recipe.name, kits: versions, schemaVersions,
     notIncluded: excluded,
     notSelected: all.included.filter(kit => !plan.included.includes(kit)),
     notProvided: ['frontend bundle (built at release by bundle-frontend.mjs)', 'TLS', 'machine API key authentication',
-      'hash-locked dependency file（建議 --require-hashes）', 'executable upgrade migrations',
+      'hash-locked dependency file（建議 --require-hashes）', 'upgrade migrations that rename, drop or retype',
       'authentication and authorization verification (WP3/WP5)',
       'manuals and merged delivery (WP4)', 'installation and field verification (WP5)', ...missingWorkflows],
     overrides: plan.overrides,

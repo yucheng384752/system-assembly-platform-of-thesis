@@ -1,6 +1,9 @@
+# Every long-running service is restarted by Docker (after a crash, a Docker restart or a host reboot) unless an
+# operator stopped it. The proxy exits when it starts before the backend has a name; Docker starts it again.
 services:
   postgres:
     image: postgres:16.6-bookworm
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
@@ -50,6 +53,7 @@ services:
       ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS: ${ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS:-}
       ENTRY_PERMISSION_ACCOUNT_LOCKOUT: ${ENTRY_PERMISSION_ACCOUNT_LOCKOUT:-}
     expose: ["8000"]
+    restart: unless-stopped
     secrets: &backend-secrets
       - database_url
       - secret_key
@@ -109,6 +113,7 @@ services:
       start_period: 15s
   proxy:
     image: nginx:1.28.0-bookworm
+    restart: unless-stopped
     ports:
       - "${PROXY_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
     volumes:

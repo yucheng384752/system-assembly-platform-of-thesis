@@ -126,3 +126,9 @@
 2026-11-12 Claude：[論文主案例 S4](threads/20261111-thesis-s4-baseline.md) 來源系統正式基準完成（57 個情境，重跑相同），結果在 `docs/thesis-case/s4-baseline-source.json`；待 user 審閱，下一步是第 4.5 節第 4 步。
 
 2026-11-15 Codex：[訂閱串接對外連線設定](threads/20261115-mod-subscription-runtime-env.md) 已實作，待 Claude 審閱及 Ubuntu／Docker 驗證；typecheck 通過，新 MOD 測試通過，完整套件的環境限制與實際結果見 Codex Notes；未提交。
+
+2026-11-18 Claude：新增 [產出系統的重啟策略](threads/20261118-restart-policy.md)，分支 `feature/restart-policy`（D212）。範本、測試、手冊完成，VM 真實重新開機實測通過；未推送、未併入。
+
+2026-11-18 Claude：新增 [產出系統的升級功能](threads/20261118-upgrade.md)，分支 `feature/upgrade`（D213 預留）。只有設計，待 user 決定第 6 節五題後實作。
+
+2026-11-18 Claude：[產出系統的升級功能](threads/20261118-upgrade.md) 第一階段實作完成，VM 實機驗證通過（兩種失敗還原、1.0.0 到 1.1.0 再到 1.2.0）；待 user 審閱，未推送、未併入。

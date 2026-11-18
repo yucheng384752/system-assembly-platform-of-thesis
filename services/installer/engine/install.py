@@ -1,4 +1,4 @@
-"""First-install executor and ownership-scoped rollback; no upgrade."""
+"""First-install executor and ownership-scoped rollback. Upgrades are in upgrade.py."""
 import json
 import os
 from pathlib import Path
@@ -15,7 +15,7 @@ STEPS = ['docker-ensure', 'trust-store', 'images-load', 'network-volumes', 'env-
          'db-init', 'migration', 'license-install', 'guard-up', 'compose-up', 'health-check']
 LIMITATIONS = ['硬體綁定由 guard 容器回報、後端比對（不符時警告、寬限 24 小時、封鎖時段才停止服務）；實體品牌機的指紋穩定性、guard 失效行為與緊急臨時授權流程尚待實機驗證，僅能防止搬移與複製，不能保證所有情況',
               '秘密值以 0400 檔案掛入容器，不在容器環境變數；root 與 docker 群組仍可讀取宿主上的檔案',
-              '升級遷移、前端、TLS 與實機驗證尚未提供']
+              '升級只支援只增不改且需停止服務（D213）；前端、TLS 與實機驗證尚未提供']
 BACKEND_UID = 10001  # the generated backend image runs as this user
 # Secret file name (under <install>/secrets, mounted at /run/secrets) -> input field.
 SECRET_FILES = {'postgres_password': 'POSTGRES_PASSWORD', 'database_url': 'DATABASE_URL', 'secret_key': 'SECRET_KEY',

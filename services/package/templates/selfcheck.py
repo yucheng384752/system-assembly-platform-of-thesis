@@ -176,12 +176,30 @@ def application_routes(app):
 
 # ---- database ---------------------------------------------------------------------------------------------------------------
 
-def database_findings(reachable, existing_tables, declared, tenant_present, owners):
-    """declared: {table name: module of the model}. Reports what the system cannot work without."""
+def database_findings(reachable, existing_tables, declared, tenant_present, owners, columns=None, versions=None):
+    """declared: {table name: module of the model}. Reports what the system cannot work without.
+
+    columns: {table: (column names the model declares, column names the database has)}, for tables that exist.
+    versions: (schema versions this package carries, schema versions the database is at), each {Kit: revision}.
+    Both are what tells a database that was not brought along with the code (an image replaced without an upgrade,
+    D213) from one that is merely new: the tables are all there, and the first request to touch a new column fails.
+    """
     if not reachable:
         return [finding(None, "database-unreachable", "資料庫連不上")]
     found = [finding(module_owner(declared[table], owners), "database-table-missing", f"資料表「{table}」不存在，尚未初始化或已被移除")
              for table in sorted(set(declared) - set(existing_tables))]
+    for table, (wanted, present) in sorted((columns or {}).items()):
+        for column in sorted(set(wanted) - set(present)):
+            found.append(finding(module_owner(declared.get(table, ""), owners), "database-column-missing",
+                                 f"資料表「{table}」缺少欄位「{column}」，資料庫沒有跟著程式升級"))
+    if versions is not None:
+        expected, current = versions
+        if "" in current:
+            found.append(finding(None, "database-schema-version", "資料庫的結構版本不屬於這個系統包：" + current[""]))
+        for kit in sorted((set(expected) | set(current)) - {""}):
+            if "" not in current and expected.get(kit) != current.get(kit):
+                found.append(finding(kit, "database-schema-version",
+                                     f"資料庫結構版本是「{current.get(kit) or '未標記'}」，這個系統包需要「{expected.get(kit) or '無'}」，請以安裝程式升級"))
     if not tenant_present:
         found.append(finding(None, "database-tenant-missing", "預設租戶不存在，尚未初始化"))
     return found
@@ -203,6 +221,31 @@ async def collect_database(database, Tenant, tenant_id):
     except (SQLAlchemyError, OSError):
         return False, set(), declared, False
     return True, tables, declared, tenant_present
+
+
+async def collect_schema(database):
+    """(columns, versions) for database_findings. A database that cannot be read gives (None, None): unreachable is
+    reported by collect_database. A version the package does not know is reported as such, never skipped."""
+    from sqlalchemy import inspect
+    from sqlalchemy.exc import SQLAlchemyError
+    from app.schema_migrations import runner
+
+    def read(connection):
+        inspector = inspect(connection)
+        existing = set(inspector.get_table_names())
+        columns = {name: ({column.name for column in table.columns}, {column["name"] for column in inspector.get_columns(name)})
+                   for name, table in database.Base.metadata.tables.items() if name in existing}
+        try:
+            current = runner.current(connection)
+        except runner.SchemaVersionError as error:
+            current = {"": str(error)}
+        return columns, (runner.heads(), current)
+
+    try:
+        async with database.engine.connect() as connection:
+            return await connection.run_sync(read)
+    except (SQLAlchemyError, OSError):
+        return None, None
 
 
 # ---- the whole check and its state ---------------------------------------------------------------------------------------------

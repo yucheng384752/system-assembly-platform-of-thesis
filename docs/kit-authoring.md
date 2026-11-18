@@ -140,3 +140,14 @@ docker run --rm --user 10001:10001 --tmpfs /tmp --env HOME=/tmp --env PYTHONPATH
 - [ ] 手冊片段（只寫實測過的內容）
 - [ ] `CHANGELOG.md`：流程描述每次修改都有一筆（`npm test` 檢查）
 - [ ] 沒有秘密值、真實資料；畫面是業務語言
+
+## 11. 資料表結構版本（D213）
+
+以共用的 `Base` 宣告資料表的 Kit，必須附上結構版本檔，否則裝得起來、升不上去。Kit 測試會擋下沒有版本檔的 Kit。
+
+- 位置：`kits/<kit-id>/src/backend/app/schema_migrations/<kit_id 底線寫法>/NNNN_<說明>.py`，Alembic 格式。每個 Kit 是一條分支，第一個檔的 `branch_labels` 是 Kit 的 id，`revision` 是 `<kit_id 底線寫法>_NNNN`；同一個 Kit 的先後用 `down_revision`，參照別的 Kit 的資料表時用 `depends_on`。
+- 不要手寫。改了模型之後，以組裝後的後端對一個空的 PostgreSQL 執行 `services/package/schema_revision.py`，它會先跑完既有的版本檔，再把模型多出來的部分寫成各 Kit 的下一個版本檔；讀過後提交。Kit 之間互相參照時，一個 Kit 一次可能得到不只一個檔。
+- 只能新增：新資料表、新欄位（可為空，或有 `server_default`）、新索引。改名、刪除、改型別、原生 SQL 都會被拒絕，工具不會寫出這種檔，系統也不會執行。
+- 全新安裝以模型建表後直接標記為最新版本；升級才逐版執行。資料庫測試 `services/dbtests/test_schema_versions.py` 保證兩條路得到相同的結構：改了模型卻沒有版本檔，這項測試會失敗。
+- 表單自己的資料表（發布時建立的 `form_*`）不屬於這裡，由發布服務管理。
+- 發行下一版時，`bundle-images.mjs` 加 `--upgrade-from <上一版已發行的 system-manifest.json>`，新包才能用來升級；映像內跑的 Kit 測試取自執行該指令的 repo，所以要在新版的原始碼上執行。

@@ -69,6 +69,16 @@ for (const size of [13, 7]) test(`${size} Kits: tree, manifest, T12, exclusions 
   assert.deepEqual(await assembleSystem(two, { recipe, run }), manifest);
   assert.equal(manifest.kits.length, size);
   assert.deepEqual(manifest.kits.map(k => k.kit), [...selected].sort());
+  // D213: the manifest names the newest schema revision of every selected Kit that carries revisions, read from the files
+  // that are in the package. An installation is stamped at these and the engine compares them on an upgrade.
+  const revisions = (await files(one)).map(n => /^backend\/app\/schema_migrations\/([a-z0-9_]+)\/([0-9]{4})_[^/]+\.py$/.exec(n)).filter(m => m !== null);
+  const newest = Object.fromEntries(revisions.map(m => m[1]).sort().map(module => [module.replaceAll('_', '-'),
+    module + '_' + revisions.filter(m => m[1] === module).map(m => m[2]).sort().at(-1)]));
+  assert.deepEqual(manifest.schemaVersions, newest);
+  assert.ok(manifest.schemaVersions['platform-core-kit'] && manifest.schemaVersions['entry-permission-kit']);
+  assert.ok(Object.keys(manifest.schemaVersions).every(kit => selected.includes(kit)));
+  assert.deepEqual(JSON.parse(await readFile(path.join(one, 'database/migrations/plan.json'), 'utf8')),
+    { status: 'provided', mechanism: 'alembic', scope: 'additions-only', schemaVersions: manifest.schemaVersions });
   for (const kit of manifest.kits) {
     assert.equal(kit.version, 'c4b2b7b-ui.1');
     assert.match(kit.sourceSha256, /^[a-f0-9]{64}$/);
@@ -77,7 +87,7 @@ for (const size of [13, 7]) test(`${size} Kits: tree, manifest, T12, exclusions 
   assert.ok(manifest.notIncluded.every(k => k.reason.length > 3));
   assert.equal(manifest.notSelected.length, 13 - size);
   assert.ok(!manifest.notProvided.some(s => /formal entry file|deployment and startup/.test(s)));
-  for (const item of ['TLS', 'machine API key authentication', 'executable upgrade migrations', 'frontend bundle (built at release by bundle-frontend.mjs)', 'hash-locked dependency file（建議 --require-hashes）']) assert.ok(manifest.notProvided.includes(item), item);
+  for (const item of ['TLS', 'machine API key authentication', 'upgrade migrations that rename, drop or retype', 'frontend bundle (built at release by bundle-frontend.mjs)', 'hash-locked dependency file（建議 --require-hashes）']) assert.ok(manifest.notProvided.includes(item), item);
   assert.equal(manifest.installable, false);
   for (const name of ['kits', 'config', 'database/migrations', 'permissions', 'aov', 'validation', 'backend', 'deployment']) assert.ok((await stat(path.join(one, name))).isDirectory());
   const names = await files(one);
@@ -284,6 +294,12 @@ async function checkDeployment(out, selected) {
   assert.ok(compose.includes('  proxy:\n') && compose.includes('    networks:\n      edge:\n        ipv4_address: ' + prefix + '.6\n'));
   // Other containers get .2 or .3 only, so none can take the proxy's address by starting first.
   assert.ok(compose.includes('        - subnet: ' + prefix + '.0/29\n          ip_range: ' + prefix + '.0/30\n'));
+  // After a host reboot Docker starts only the services that have a restart policy, in no particular order. Every
+  // long-running service has one, or the system stays down until an engineer starts it; the one-off init step has none.
+  const policy = new Map(compose.slice(compose.indexOf('\nservices:\n'), compose.indexOf('\nnetworks:\n')).split(/\n(?=  [a-z]+:\n)/).slice(1)
+    .map(block => [block.slice(2, block.indexOf(':')), block.match(/\n    restart: (.+)/)?.[1]]));
+  assert.deepEqual([...policy].sort(), [['backend', 'unless-stopped'], ['guard', 'unless-stopped'], ['init', '"no"'],
+    ['postgres', 'unless-stopped'], ['proxy', 'unless-stopped']]);
   assert.doesNotMatch(dockerfile, /forwarded-allow-ips|proxy-headers/);
   for (const line of (await read('deployment/.env.example')).split('\n').filter(s => s && !s.startsWith('#'))) assert.match(line, /^[A-Z_]+=$/);
   const requirements = (await read('deployment/backend/requirements.txt')).trim().split('\n');
@@ -353,7 +369,10 @@ test('factory-core-kit: its migration runs in the init step only when the kit is
   assert.ok(line.includes('prefix=""'));
   const requirements = /** @type {string} */ (on.get('deployment/backend/requirements.txt')).trim().split('\n');
   for (const pin of ['alembic==1.14.0', 'psycopg==3.2.3', 'psycopg-binary==3.2.3']) assert.ok(requirements.includes(pin), pin);
-  assert.ok(!(/** @type {string} */ (off.get('deployment/backend/requirements.txt'))).includes('alembic'));
+  // Every system carries Alembic since D213 (the Kits' schema versions); the factory's own driver still comes only with it.
+  const without = /** @type {string} */ (off.get('deployment/backend/requirements.txt')).trim().split('\n');
+  assert.ok(without.includes('alembic==1.14.0'));
+  assert.ok(!without.some(pin => pin.startsWith('psycopg==') || pin.startsWith('psycopg-binary==')));
   assert.equal(new Set(requirements).size, requirements.length);
 });
 

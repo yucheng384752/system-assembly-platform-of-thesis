@@ -42,7 +42,9 @@ async def run_selfcheck():
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     findings = selfcheck.static_findings(manifest, app, app.state.ep_directory)
     reachable, tables, declared, tenant_present = await selfcheck.collect_database(database, Tenant, TENANT_ID)
-    return findings + selfcheck.database_findings(reachable, tables, declared, tenant_present, selfcheck.owners_of(manifest))
+    columns, versions = await selfcheck.collect_schema(database) if reachable else (None, None)
+    return findings + selfcheck.database_findings(reachable, tables, declared, tenant_present, selfcheck.owners_of(manifest),
+                                                  columns=columns, versions=versions)
 
 
 SELFCHECK = selfcheck.SelfCheck(run_selfcheck)

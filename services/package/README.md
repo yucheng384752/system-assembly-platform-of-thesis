@@ -21,7 +21,7 @@ npm.cmd run typecheck
 | `permissions/endpoint_permissions.json` | platform-core 原始檔；非空時報告警告兩層權限取交集 |
 | `deployment/` | Compose、backend.Dockerfile、nginx.conf、無秘密值的 .env.example、部署 README、backend/requirements.txt |
 | `kits/`、`aov/`、`config/` | 原始契約／manifest、實際存在的 Kit workflow、Recipe |
-| `database/migrations/plan.json` | 未提供可執行升級遷移；首次 create_all 不冒充 migration |
+| `database/migrations/plan.json` | 各 Kit 的資料庫結構版本（D213）；首次安裝以 create_all 建表後標記為這些版本，升級逐版執行，只允許新增 |
 | `validation/report.json` | 驗證介面結果、optional imports、警告、排除掃描與未實測狀態 |
 | `system-manifest.json` | 檔案 role／sha256／bytes、Kit 版本與來源 digest、notIncluded／notSelected／notProvided |
 
