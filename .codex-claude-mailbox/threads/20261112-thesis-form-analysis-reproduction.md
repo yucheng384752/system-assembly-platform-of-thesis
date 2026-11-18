@@ -1242,3 +1242,44 @@ c1b9fe7 到 bd47a51 先前已審過三次，意見由 user 轉給協調者。本
 - `npm.cmd test` 在完整套件下的逾時不穩定。
 
 重啟策略已由協調者在 `feature/restart-policy`（D212）完成，不再列入。
+
+### 2026-11-18 account2 處理交接清單：審閱回覆、六項畫面問題、手冊（af67448..71f209e）
+
+協調者以跨工作階段訊息回覆審閱並派工，每完成一個提交即回報；以下為同樣內容。全部未推送。
+
+| 提交 | 內容 |
+|---|---|
+| af67448 | 上傳頁範圍測試逐一釘死代碼與內容；「別的單位的範圍」與「不存在的範圍」回應完全相同（現行程式已相同，未洩漏，只改測試） |
+| 16aa62e | 撞鍵與否改由共同資料入口的 `Conflict` 計數判斷，不比對文字；顯示文字集中為 `KEY_TAKEN` |
+| e700462 | 表單 Kit 畫面 12 處 emoji 換成文字（DESIGN.md）；其他 Kit 畫面沒有 emoji |
+| afc3029 | 第 2 項：表單畫面看得到的英文訊息改為業務用語；四個舊路由的 409 不再含路由名稱 |
+| cee073f | 第 1、3、4 項與讀檔失敗紀錄：已發布表單不顯示「允許重複匯入」；新路由 `GET /api/forms/{code}/upload-scopes`（`forms.upload-scopes.list`，入口 `forms.import`），持有多個範圍時上傳頁要先選範圍；編輯視窗欄名與紀錄表一致；CSV 讀不出時以 warning 記下例外類別與訊息 |
+| a583879 | 第 5 項（做法 B）：已發布（`form_tables` 有登記）與內附（`has_items`）的表單刪除回 409，資料表與紀錄不動；清單只對草稿顯示「刪除」 |
+| cef1d00 | 第 6 項（(a)(b)）：共同資料入口 `get_record(for_update=True)` 鎖住紀錄到交易結束，修改路由用它；值未變時回滾、不寫修正紀錄，回應多 `unchanged` |
+| 71f209e | 手冊第 7 節「沒有升級遷移」補三個後果。協調者在提交後撤回這項派工（`feature/upgrade` 會整段改寫），合併時由協調者處理 |
+
+設計上的選擇：
+
+- 範圍路由不用 `/api/form-records/scopes`：入口中介層要求所有符合的入口都允許，該路徑會被 `forms.read` 的
+  `/api/form-records/{station_id}` 樣式同時套到。
+- 上傳頁的範圍選單顯示範圍代碼：共同資料入口只給代碼，沒有名稱。
+- 原本沒有 logger 的 `routes_generic_forms.py` 新增 `logging.getLogger(__name__)`。
+
+測試（VM，PostgreSQL 16.6、Python 3.12.8，從空資料庫開始；資料庫容器改名 `a2-dbtests-pg` 加網路別名，避免與其他工作階段同名）：
+
+- 資料庫測試最後一次 109 項全過。a583879 那次有一項連線逾時，單獨重跑通過，與改動無關。
+- 變異檢查：
+  - 改掉 `KEY_TAKEN` 文字，仍回 409，只有比對文字的斷言失敗。
+  - 拿掉 `for_update=True`，並行修改的測試失敗，修改前的值為 `[(1, 3), (1, 2)]`。
+- 系統包測試 77 項全過。
+- 組裝後前端的 tsc 共 8 個錯誤，都在其他檔案；FormsPage、EditRecordModal 沒有錯誤。
+- platform-core-kit 測試在本機 105 項通過；`test_bundled_forms.py`、`test_constants.py` 需要 sqlalchemy、fastapi，本機沒有，未跑。
+
+未驗證：
+
+- 畫面都沒有以瀏覽器操作；第 4 項（編輯視窗欄名）沒有自動化測試。
+- 「改之前的程式改掉文字會變成 422」是依程式邏輯推得，沒有實際跑。
+
+npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整執行）：第一次 aov、localData、shell；第二次 shell；更早 ExampleLibrary 一次。
+
+交給 user 決定的事（由協調者列出）：上傳結果的 `imported` 在帶明細的表單是列數、其他表單是紀錄數。
