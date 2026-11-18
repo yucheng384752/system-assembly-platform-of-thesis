@@ -261,7 +261,7 @@ async def _mark_job_failed(job_id: uuid.UUID, error: Exception | str) -> None:
             return
         prev_status = job.status
         job.status = ImportJobStatus.FAILED
-        # A refusal that lists the rows it is about keeps its list (app.services.form_import.ImportRefused).
+        # A refusal that lists the rows it is about keeps its list (app.services.import_v2.ImportRefused).
         job.error_summary = getattr(error, "summary", None) or {"error": error_text}
         job.last_status_changed_at = datetime.now(timezone.utc)
         job.last_status_actor_kind = "system"

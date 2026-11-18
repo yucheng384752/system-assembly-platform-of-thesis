@@ -1,4 +1,4 @@
-"""import-pipeline-kit: how the rows of a file become the records of a published form (contract section 11, point 1).
+"""platform-core-kit: how the rows of a file become the records of a published form (contract section 11, point 1).
 
 Why it matters: a form with items stores one record per unique key and one item per row. Rows must not be merged by
 guessing: rows that disagree about the record they belong to, a row without its key and a value that does not fit its
@@ -6,7 +6,7 @@ field are refused, with the rows named, so a file is written whole or not at all
 """
 from decimal import Decimal
 
-from app.services.form_import import plan
+from app.form_data.rows import plan
 
 RECORD = [{"fieldKey": "lot_no_raw", "sourceName": "批號", "type": "string", "required": True},
           {"fieldKey": "winder_number", "sourceName": "收卷機", "type": "integer", "required": True}]

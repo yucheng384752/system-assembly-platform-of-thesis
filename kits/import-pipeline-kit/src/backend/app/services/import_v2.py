@@ -13,14 +13,22 @@ from sqlalchemy.orm import selectinload
 
 from app.form_data import entry
 from app.form_data.definition import Conflict, Rejected
+from app.form_data.rows import plan
 from app.models.core.schema_registry import SchemaVersion, TableRegistry
 from app.models.import_job import ImportFile, ImportJob, ImportJobStatus, StagingRow
 from app.services.audit_events import write_audit_event_best_effort
 from app.services.csv_field_mapper import CSVFieldMapper, csv_field_mapper
-from app.services.form_import import ImportRefused, plan
 from app.utils.normalization import normalize_lot_no
 
 logger = logging.getLogger(__name__)
+
+
+class ImportRefused(ValueError):
+    """The job cannot be written as given; nothing was written. `summary` goes to the job's error_summary."""
+
+    def __init__(self, message, rows):
+        super().__init__(message)
+        self.summary = {"error": message, "rows": rows}
 
 
 class ImportService:

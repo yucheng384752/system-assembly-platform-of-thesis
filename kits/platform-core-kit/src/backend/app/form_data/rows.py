@@ -1,21 +1,16 @@
-"""How the rows of an import job become the records of a published form (contract section 11, point 1; D209).
+"""How the rows of a file become the records of a published form (contract section 11, point 1; D209).
+
+One rule for every way a file comes in (the job import and the upload page of the forms screen), so it lives beside
+the common data entry and not in either of the Kits that call it.
 
 A form without items: one row, one record. A form with items: rows with the same unique key are one record, each row
 one item, in file order; the record's fields come from the first row of the group, and a group whose rows disagree on
 a record field is refused as a whole with its row numbers. Nothing is guessed: a row that cannot be read is an error,
-and any error refuses the whole job (all or nothing, D209 decision 7).
+and any error refuses the whole file (all or nothing, D209 decision 7).
 
 No database here. Columns the form does not define are kept as extras (of the item when the form has items).
 """
 from app.form_data.definition import FieldSpec, Rejected, coerce
-
-
-class ImportRefused(ValueError):
-    """The job cannot be written as given; nothing was written. `summary` goes to the job's error_summary."""
-
-    def __init__(self, message, rows):
-        super().__init__(message)
-        self.summary = {"error": message, "rows": rows}
 
 
 def _read(fields, row, errors):
@@ -39,7 +34,7 @@ def plan(record_fields, item_fields, unique, rows):
     """rows: [(row number, {column: text})] in file order.
 
     Returns (records, errors). records: [{"values", "extras", "items" or None, "rows": [row numbers]}] ready for the
-    common data entry. errors: {row number: [{"field", "message"}]}; when it is not empty the job must not be written.
+    common data entry. errors: {row number: [{"field", "message"}]}; when it is not empty nothing of the file may be written.
     """
     known = {field.get("sourceName") or field["fieldKey"] for field in [*record_fields, *(item_fields or [])]}
     records, groups, errors = [], {}, {}
