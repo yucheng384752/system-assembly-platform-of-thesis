@@ -208,7 +208,8 @@ export function FormsPage() {
   const [uploadScopes, setUploadScopes] = useState<string[] | null>(null);
   const [uploadScope, setUploadScope] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [uploadResult, setUploadResult] = useState<{ imported: number; skipped: number; errors: { row: number; errors: string[] }[] } | null>(null);
+  // imported_records / imported_items: what was written, in one sense for every form (records, and item rows under them).
+  const [uploadResult, setUploadResult] = useState<{ imported_records: number; imported_items: number; skipped: number; errors: { row: number; errors: string[] }[] } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropRef = useRef<HTMLDivElement>(null);
 
@@ -375,7 +376,7 @@ export function FormsPage() {
       const body = res.status === 409 || res.status === 422 ? await res.clone().json().catch(() => ({})) : {};
       const detail = (body as { detail?: { message?: string; errors?: { row: number; errors: string[] }[] } }).detail;
       if (detail && typeof detail === "object" && Array.isArray(detail.errors)) {
-        setUploadResult({ imported: 0, skipped: 0, errors: detail.errors });
+        setUploadResult({ imported_records: 0, imported_items: 0, skipped: 0, errors: detail.errors });
         setNotice({ kind: "error", text: detail.message ?? "上傳失敗" });
       } else {
         setNotice({ kind: "error", text: await failureText(res, "上傳失敗") });
@@ -718,7 +719,9 @@ export function FormsPage() {
                   <div style={{ background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 6, padding: 12 }}>
                     <div style={{ fontWeight: 600, marginBottom: 6 }}>上傳結果</div>
                     <div style={{ fontSize: 14, display: "flex", gap: 16 }}>
-                      <span style={{ color: "#16a34a" }}>{fixedDefinition ? "匯入列數" : "匯入"}：{uploadResult.imported}</span>
+                      <span style={{ color: "#16a34a" }}>{fixedDefinition
+                        ? `匯入：${uploadResult.imported_records} 筆紀錄、${uploadResult.imported_items} 列明細`
+                        : `匯入：${uploadResult.imported_records} 筆紀錄`}</span>
                       <span style={{ color: "#d97706" }}>跳過：{uploadResult.skipped}</span>
                       <span style={{ color: uploadResult.errors.length > 0 ? "#dc2626" : "#6b7280" }}>錯誤：{uploadResult.errors.length}</span>
                     </div>

@@ -115,7 +115,11 @@ class DataflowLinkRead(DataflowLinkIn):
 
 class UploadResult(BaseModel):
     total: int
+    # Kept as it always was for callers that read it: records for a form without items, rows for one with items.
     imported: int
+    # What was written, each in one sense whatever the form: records, and the item rows under them (0 without items).
+    imported_records: int
+    imported_items: int
     skipped: int
     errors: list[dict]
 
@@ -923,7 +927,7 @@ async def upload_csv(
 
     df = df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all")
     if df.empty:
-        return UploadResult(total=0, imported=0, skipped=0, errors=[])
+        return UploadResult(total=0, imported=0, imported_records=0, imported_items=0, skipped=0, errors=[])
 
     fields: list[dict] = schema.record_fields or []
 
@@ -995,7 +999,8 @@ async def upload_csv(
         request, tenant.id, "forms.upload", f"form={code} imported={imported} skipped={skipped} errors={len(errors)}",
         form_code=code, imported=imported, skipped=skipped, error_count=len(errors),
     )
-    return UploadResult(total=len(df), imported=imported, skipped=skipped, errors=errors[:10])
+    return UploadResult(total=len(df), imported=imported, imported_records=imported, imported_items=0,
+                        skipped=skipped, errors=errors[:10])
 
 
 async def _upload_published(station: Station, request: Request, file: UploadFile, allow_duplicate: bool,
@@ -1032,10 +1037,11 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     errors: list[dict] = []
     # Rows refused because their key is taken, counted from the entry's Conflict and never from the words shown.
     taken = 0
+    written_records, written_items = len(df), 0
     rows = [(number, {column: (None if pd.isna(value) else value) for column, value in row.items()})
             for number, row in enumerate(df.to_dict(orient="records"), start=1)]
     if schema.item_fields is not None:
-        errors, taken = await _insert_with_items(db, access, station, schema, rows, scope_code)
+        errors, taken, written_records, written_items = await _insert_with_items(db, access, station, schema, rows, scope_code)
     else:
         for number, clean in rows:
             values = {columns[column]: value for column, value in clean.items() if column in columns}
@@ -1060,19 +1066,21 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     await db.commit()
     await _record_activity(request, station.tenant_id, "forms.upload", f"form={station.code} imported={len(df)}",
                            form_code=station.code, imported=len(df), skipped=0, error_count=0)
-    return UploadResult(total=len(df), imported=len(df), skipped=0, errors=[])
+    return UploadResult(total=len(df), imported=len(df), imported_records=written_records, imported_items=written_items,
+                        skipped=0, errors=[])
 
 
 async def _insert_with_items(db: AsyncSession, access: Any, station: Station, schema: StationSchema,
-                             rows: list[tuple[int, dict]], scope_code: str | None) -> tuple[list[dict], int]:
+                             rows: list[tuple[int, dict]], scope_code: str | None) -> tuple[list[dict], int, int, int]:
     """The rows of a file into a form whose records carry items, grouped by the rule of app.form_data.rows (the one
     the job import uses). Returns the rows that cannot be written, as the upload answers them, and how many of them
-    were refused because their key is taken; the caller then writes nothing. Rows that cannot be read are answered
+    were refused because their key is taken, then the records and item rows the file makes; the caller writes nothing
+    when there is any error. Rows that cannot be read are answered
     before anything is tried, as the job import does."""
     records, unreadable = plan(schema.record_fields, schema.item_fields, list(schema.unique_key_fields or []), rows)
     if unreadable:
         return [{"row": number, "errors": [f"'{e['field']}' {e['message']}" if e["field"] else e["message"] for e in found]}
-                for number, found in sorted(unreadable.items())], 0
+                for number, found in sorted(unreadable.items())], 0, 0, 0
     errors: list[dict] = []
     taken = 0
     for record in records:
@@ -1086,7 +1094,8 @@ async def _insert_with_items(db: AsyncSession, access: Any, station: Station, sc
             errors += [{"row": number, "errors": [str(exc)]} for number in record["rows"]]
         except NotFound:
             raise HTTPException(status_code=404, detail=f"找不到表單 {station.code}") from None
-    return sorted(errors, key=lambda error: error["row"]), taken
+    return (sorted(errors, key=lambda error: error["row"]), taken, len(records),
+            sum(len(record["items"] or []) for record in records))
 
 
 @router.delete("/forms/{code}/records/{record_id}", status_code=status.HTTP_204_NO_CONTENT)

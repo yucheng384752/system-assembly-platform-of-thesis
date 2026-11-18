@@ -382,7 +382,11 @@ class ScreenUploadTests(GroupTwoCase):
         rows = ("L1,5,20261101,10.5,1.1,甲", "L2,5,20261101,9,1.0,", "L1,5,20261102,11,1.3,乙", "L1,6,20261101,8,0.9,")
         header = HEADER + ",inspector"   # a column the form does not define: kept with the item
         done = await self.upload(self.alice, csv(*rows, header=header))
-        self.assertEqual((done.status_code, done.json().get("imported"), done.json().get("errors")), (200, 4, []), done.text)
+        # Four rows make three records: imported keeps counting rows here, as callers have read it; the two new fields
+        # say what was written in one sense for every form.
+        self.assertEqual((done.status_code, done.json().get("errors")), (200, []), done.text)
+        self.assertEqual({key: done.json().get(key) for key in ("imported", "imported_records", "imported_items")},
+                         {"imported": 4, "imported_records": 3, "imported_items": 4})
         self.assertEqual(await self.keys(self.alice), [("L1", 5), ("L1", 6), ("L2", 5)])
         self.assertEqual((await self.stored(), await self.records_without_items()), ((3, 4), 0))
         mine = await self.shape(self.alice)

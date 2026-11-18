@@ -103,6 +103,8 @@ class GroupOneTests(HttpCase):
         a = await self.upload(self.alice, csv("A1,1,2026-11-01", "A2,2,2026-11-02"))
         b = await self.upload(self.bob, csv("B1,3,2026-11-03"))
         self.assertEqual((a.status_code, a.json()["imported"], b.status_code, b.json()["imported"]), (200, 2, 200, 1), (a.text, b.text))
+        # Without items a row is a record: the record count is imported, and no item rows.
+        self.assertEqual([(r.json()["imported_records"], r.json()["imported_items"]) for r in (a, b)], [(2, 0), (1, 0)])
         self.assertEqual([r["field_1"] for r in await self.records(self.alice)], ["A1", "A2"])
         self.assertEqual(await self.records(self.bob), [{"field_1": "B1", "field_2": 3, "field_3": "2026-11-03"}])
         self.assertEqual([r["field_1"] for r in await self.records(self.admin)], ["A1", "A2", "B1"])

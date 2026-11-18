@@ -1283,3 +1283,18 @@ c1b9fe7 到 bd47a51 先前已審過三次，意見由 user 轉給協調者。本
 npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整執行）：第一次 aov、localData、shell；第二次 shell；更早 ExampleLibrary 一次。
 
 交給 user 決定的事（由協調者列出）：上傳結果的 `imported` 在帶明細的表單是列數、其他表單是紀錄數。
+
+### 2026-11-18 上傳結果新增 imported_records 與 imported_items（協調者派工 A，user 同意照建議；不是新決議）
+
+- `POST /api/forms/{code}/upload` 的 `UploadResult` 保留 `imported`，語意不變：帶明細的已發布表單是列數，其他表單是紀錄數。
+- 新增 `imported_records`（寫入的紀錄數）與 `imported_items`（寫入的明細列數）：
+  - 沒有明細的表單：`imported_records` 等於 `imported`，`imported_items` 為 0。
+  - 帶明細的表單：`imported_records` 是合成後的紀錄數，`imported_items` 是列數。
+- 三個回傳點都已改：空檔案、舊式表單、已發布表單。`CommitResult`、匯入工作與活動紀錄都沒動。
+- 畫面改讀新欄位：帶明細時顯示「匯入：N 筆紀錄、M 列明細」，其他顯示「匯入：N 筆紀錄」，以純文字呈現。使用者手冊與開發者手冊各同步一句，這部分不在派工範圍內，回報時已說明。
+- 測試：
+  - 帶明細：4 列合成 3 筆紀錄，斷言 `imported` 4、`imported_records` 3、`imported_items` 4。
+  - 沒有明細：兩次上傳分別斷言 (2, 0) 與 (1, 0)。
+  - VM 資料庫測試 109 項通過；FormsPage 型別檢查沒有錯誤。
+- 變異檢查：把 `imported_records` 改回列數，測試失敗（回 4，應為 3）。
+- 未驗證：沒有用瀏覽器操作過。

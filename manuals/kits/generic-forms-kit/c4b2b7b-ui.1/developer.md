@@ -33,7 +33,7 @@ GET /api/forms 每張表單回傳最新版本（草稿或已發布）的 fields�
 
 PUT /api/forms/{code}/schema 只建立草稿（status 為 draft、is_active 為 false），不影響紀錄。POST /api/forms/{code}/publish 發布最新的草稿，是唯一建立或變更表單資料表的動作；之後的版本只能新增欄位，刪除欄位、改型別、更改唯一鍵或增減明細回 422。帶明細的表單（has_items）對 PUT schema 回 409：這條路由只能描述紀錄欄位，存下的草稿會沒有明細且永遠無法發布。
 
-FormsPage 呼叫 POST /api/forms/{code}/upload。表單已發布時走共同資料入口，整份全有或全無。帶明細的表單（item_fields 不為 null）以 platform-core-kit 的 app.form_data.rows.plan 把列分組成紀錄與明細，與 import-pipeline-kit 的工作式匯入是同一個函式（契約第 11 節第 1 題）：有任何一列讀不出來時不嘗試寫入、逐列回報；鍵已存在時該紀錄的每一列各回一筆。imported 是列數，不是紀錄筆數。後端另有 /forms/{code}/import/preview、/import/commit 與 /import-jobs/{job_id}；後者工作狀態為單一程序記憶體字典。關聯 API 禁止自連及同流程循環；任一端為已發布表單時 /api/dataflows/links 回 409，改用 /api/form-links。
+FormsPage 呼叫 POST /api/forms/{code}/upload。表單已發布時走共同資料入口，整份全有或全無。帶明細的表單（item_fields 不為 null）以 platform-core-kit 的 app.form_data.rows.plan 把列分組成紀錄與明細，與 import-pipeline-kit 的工作式匯入是同一個函式（契約第 11 節第 1 題）：有任何一列讀不出來時不嘗試寫入、逐列回報；鍵已存在時該紀錄的每一列各回一筆。imported 沿用舊語意（帶明細的表單是列數，其他表單是紀錄數）；另有 imported_records（寫入的紀錄數）與 imported_items（寫入的明細列數，沒有明細的表單為 0），畫面讀這兩個。後端另有 /forms/{code}/import/preview、/import/commit 與 /import-jobs/{job_id}；後者工作狀態為單一程序記憶體字典。關聯 API 禁止自連及同流程循環；任一端為已發布表單時 /api/dataflows/links 回 409，改用 /api/form-links。
 
 ## 輸入輸出
 
