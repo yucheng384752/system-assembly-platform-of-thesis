@@ -125,17 +125,28 @@ export function usePreviewBackend(recipe: Recipe, enabled = true, fetcher: Fetch
     void probeBackend(fetcher).then(online => { if (alive.current) setState(s => ({ ...s, status: online ? 'online' : 'offline', applied: false, capabilities: online ? s.capabilities : undefined })); });
   }, [enabled, probe, fetcher]);
 
+  // Writes go out one at a time: a newer Recipe waits for the write in flight, and only the newest waiting one is sent after it,
+  // so an older PUT can never land on the backend after a newer one. The state comes from the write that finished last, and
+  // only when that write is still the Recipe the screen wants.
+  const writes = useRef<{ busy: boolean; queued?: string; wanted?: string }>({ busy: false });
   useEffect(() => {
-    if (state.status !== 'online') return;
+    const w = writes.current;
+    if (state.status !== 'online') { w.wanted = undefined; return; }
+    w.wanted = key;
     setState(s => ({ ...s, applied: false }));
-    let current = true;
-    const timer = setTimeout(() => {
-      void applyRecipe(JSON.parse(key) as Recipe, fetcher).then(result => {
-        if (!current || !alive.current) return;
+    const send = (body: string) => {
+      w.busy = true;
+      void applyRecipe(JSON.parse(body) as Recipe, fetcher).then(result => {
+        w.busy = false;
+        const next = w.queued; w.queued = undefined;
+        if (!alive.current) return;
+        if (next !== undefined && next !== body && next === w.wanted) { send(next); return; }
+        if (w.wanted !== body) return; // a newer Recipe is still in its debounce window; its own write will set the state
         setState(s => result.ok ? { ...s, applied: true, capabilities: result.capabilities, recipeError: undefined } : { ...s, applied: false, capabilities: undefined, recipeError: result.message });
       });
-    }, PUSH_DEBOUNCE_MS);
-    return () => { current = false; clearTimeout(timer); };
+    };
+    const timer = setTimeout(() => { if (w.busy) w.queued = key; else send(key); }, PUSH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
   }, [state.status, key, fetcher]);
 
   const recheck = useCallback(() => setProbe(n => n + 1), []);

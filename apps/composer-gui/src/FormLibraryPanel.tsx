@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { UNITS } from '../../../libs/aov-core';
-import { draftFormsFromCsv } from '../../../libs/aov-integration/formCsvImport';
+import { draftFormsFromCsv, MAX_CSV_BYTES } from '../../../libs/aov-integration/formCsvImport';
 import { blankField, blankForm, editIssues, FIELD_TYPE_LABEL, fromDraft, fromFormDef, toFormDef, type EditField, type EditForm } from '../../../libs/aov-integration/formEdit';
 import { FORM_ID_PATTERN, type FormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { materialTypeId, type MaterialType } from '../../../libs/aov-integration/projectDetails';
@@ -25,8 +25,13 @@ export function FormLibraryPanel({ forms, materials, usedFormIds, onChange }: {
 
   async function upload(file: File | undefined) {
     if (!file) return;
-    const result = draftFormsFromCsv(await file.text());
     if (picker.current) picker.current.value = '';
+    // Checked on bytes before reading, so an oversized file is never loaded into memory.
+    if (file.size > MAX_CSV_BYTES) { setProblems([`${file.name}：檔案超過 2 MB，請拆成較小的檔案。`]); return; }
+    let text: string;
+    try { text = await file.text(); }
+    catch { setProblems([`${file.name}：檔案內容無法讀取，請確認檔案沒有被其他程式占用或移除後再試一次。`]); return; }
+    const result = draftFormsFromCsv(text);
     if (!result.ok) { setProblems(result.errors.map(e => `${file.name}：${e}`)); return; }
     setProblems([]);
     next(result.drafts.map(fromDraft));
@@ -34,7 +39,10 @@ export function FormLibraryPanel({ forms, materials, usedFormIds, onChange }: {
 
   const formIssues = editing ? editIssues(editing.form) : [];
   const duplicate = editing && !editing.existing && editing.form.id && forms.forms.some(f => f.id === editing.form.id);
-  const issues = [...formIssues, ...(duplicate ? [`表單識別碼「${editing!.form.id}」已經在表單庫裡。`] : [])];
+  // The library can change under an open editor (e.g. a settings file is loaded); saving would then replace nothing and drop the draft.
+  const gone = editing?.existing && !forms.forms.some(f => f.id === editing.form.id);
+  const issues = [...formIssues, ...(duplicate ? [`表單識別碼「${editing!.form.id}」已經在表單庫裡。`] : []),
+    ...(gone ? [`表單「${editing!.form.id}」已經不在表單庫裡，無法儲存修改；草稿仍保留在畫面上。`] : [])];
 
   function save() {
     if (!editing || issues.length) return;
@@ -48,11 +56,14 @@ export function FormLibraryPanel({ forms, materials, usedFormIds, onChange }: {
     <p>客戶提供的表單：上傳 CSV 或手動新增，再補上識別碼、單位與描述的對象。</p>
     {forms.forms.map(form => {
       const inUse = usedFormIds.has(form.id);
+      const beingEdited = Boolean(editing?.existing && editing.form.id === form.id);
+      const blocked = inUse ? `form-${form.id}-in-use` : beingEdited ? `form-${form.id}-editing` : undefined;
       return <fieldset key={form.id}><legend>{form.name}</legend>
         <p>{Object.keys(form.fields).length} 個欄位{inUse ? '，已有節點使用' : ''}</p>
         <button disabled={Boolean(editing)} onClick={() => setEditing({ existing: true, form: fromFormDef(form) })}>編輯表單</button>
-        <button disabled={inUse} aria-describedby={inUse ? `form-${form.id}-in-use` : undefined} onClick={() => onChange({ ...forms, forms: forms.forms.filter(f => f.id !== form.id) })}>移除表單</button>
+        <button disabled={Boolean(blocked)} aria-describedby={blocked} onClick={() => onChange({ ...forms, forms: forms.forms.filter(f => f.id !== form.id) })}>移除表單</button>
         {inUse && <p id={`form-${form.id}-in-use`}>已有節點使用，請先改掉節點的選擇再移除。</p>}
+        {!inUse && beingEdited && <p id={`form-${form.id}-editing`}>正在編輯這張表單，儲存或取消後才能移除。</p>}
       </fieldset>;
     })}
     {!editing && <div className="actions">

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { emptyFormLibrary, type FormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { emptyProjectDetails, type NodeBehavior, type ProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { NodeDetailsStep } from './NodeDetailsStep';
+import { FormLibraryPanel } from './FormLibraryPanel';
+import { MAX_CSV_BYTES } from '../../../libs/aov-integration/formCsvImport';
 import { emptyGraph, type AovGraphDocument, type GraphNode } from './workflowGraph';
 afterEach(cleanup);
 
@@ -107,4 +109,66 @@ test('被填單節點使用的表單不能移除；改掉需要的欄位後，�
   fireEvent.change(within(weight).getByLabelText('單位'), { target: { value: 'g' } });
   fireEvent.click(within(edit).getByRole('button', { name: '儲存表單' }));
   expect(within(screen.getByRole('status')).getByText(/單位是「g」，流程需要「kg」/)).toBeTruthy();
+});
+
+// Audit fixes: an upload or a library change must never silently drop the engineer's work.
+const panel = (library: FormLibrary, onChange: (next: FormLibrary) => void = () => {}) =>
+  <FormLibraryPanel forms={library} materials={base.materials} usedFormIds={new Set()} onChange={onChange} />;
+
+test('檔案讀取失敗時在警示區說明，不開編輯器、不丟例外', async () => {
+  render(panel(slipLibrary));
+  const broken = new File(['x'], '鎖住.csv');
+  Object.defineProperty(broken, 'text', { value: () => Promise.reject(new DOMException('locked', 'NotReadableError')) });
+  fireEvent.change(screen.getByLabelText('上傳客戶表單 CSV'), { target: { files: [broken] } });
+  expect((await screen.findByRole('alert')).textContent).toContain('鎖住.csv：檔案內容無法讀取');
+  expect(screen.queryByRole('group', { name: /^新增表單/ })).toBeNull();
+  expect(screen.getByRole('group', { name: '入庫單' })).toBeTruthy(); // the library is untouched
+});
+
+test('超過 2 MB 的檔案依位元組數擋下，不讀取內容', async () => {
+  render(panel(emptyFormLibrary));
+  const big = new File(['x'], '大.csv');
+  let read = false;
+  Object.defineProperty(big, 'size', { value: MAX_CSV_BYTES + 1 });
+  Object.defineProperty(big, 'text', { value: async () => { read = true; return slipCsv; } });
+  fireEvent.change(screen.getByLabelText('上傳客戶表單 CSV'), { target: { files: [big] } });
+  expect((await screen.findByRole('alert')).textContent).toContain('大.csv：檔案超過 2 MB');
+  expect(read).toBe(false);
+  expect(screen.queryByRole('group', { name: /^新增表單/ })).toBeNull();
+});
+
+test('剛好 2 MB 的檔案仍會讀取（上限與 CSV 解析共用同一個常數）', async () => {
+  render(panel(emptyFormLibrary));
+  const edge = csvFile('剛好.csv', slipCsv);
+  Object.defineProperty(edge, 'size', { value: MAX_CSV_BYTES });
+  fireEvent.change(screen.getByLabelText('上傳客戶表單 CSV'), { target: { files: [edge] } });
+  expect(await screen.findByRole('group', { name: /^新增表單/ })).toBeTruthy();
+});
+
+test('編輯中的表單不能移除，並以文字說明原因', () => {
+  const onChange = vi.fn();
+  render(panel(slipLibrary, onChange));
+  const card = screen.getByRole('group', { name: '入庫單' });
+  expect((within(card).getByRole('button', { name: '移除表單' }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(within(card).getByRole('button', { name: '編輯表單' }));
+  const remove = within(card).getByRole('button', { name: '移除表單' }) as HTMLButtonElement;
+  expect(remove.disabled).toBe(true);
+  expect(within(card).getByText('正在編輯這張表單，儲存或取消後才能移除。')).toBeTruthy();
+  fireEvent.click(remove);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test('編輯期間表單被外部換掉時，不能儲存且草稿保留', () => {
+  const onChange = vi.fn();
+  const { rerender } = render(panel(slipLibrary, onChange));
+  fireEvent.click(within(screen.getByRole('group', { name: '入庫單' })).getByRole('button', { name: '編輯表單' }));
+  const edit = () => screen.getByRole('group', { name: /^編輯表單/ });
+  fireEvent.change(within(edit()).getByLabelText('表單名稱'), { target: { value: '入庫單（修訂）' } });
+  rerender(panel(emptyFormLibrary, onChange)); // e.g. another form library file was loaded meanwhile
+  expect(within(edit()).getByRole('status').textContent).toContain('表單「slip」已經不在表單庫裡，無法儲存修改');
+  const save = within(edit()).getByRole('button', { name: '儲存表單' }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.click(save);
+  expect(onChange).not.toHaveBeenCalled();
+  expect((within(edit()).getByLabelText('表單名稱') as HTMLInputElement).value).toBe('入庫單（修訂）');
 });

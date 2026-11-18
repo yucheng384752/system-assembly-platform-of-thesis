@@ -105,3 +105,51 @@ test('輸出頁：沒有細項與表單庫時交付包不含這兩個檔案', as
   expect(paths).not.toContain('aov/project-details.json');
   expect(paths).not.toContain('aov/form-library.json');
 });
+
+// Audit fix: a file read that finishes late must not overwrite a newer load or touch a card that is gone.
+const slowFile = (name: string, text: string) => {
+  let finish = () => {};
+  const f = new File([text], name);
+  Object.defineProperty(f, 'text', { value: () => new Promise<string>(resolve => { finish = () => resolve(text); }) });
+  return { file: f, finish: () => finish() };
+};
+const otherLibrary: FormLibrary = { ...library, forms: [{ ...library.forms[0], id: 'other', name: '出貨單' }] };
+
+test('載入中停用該入口，讀完才恢復', async () => {
+  render(<Harness />);
+  const input = screen.getByLabelText('載入表單庫') as HTMLInputElement;
+  const slow = slowFile('forms.json', exportFormLibrary(library));
+  fireEvent.change(input, { target: { files: [slow.file] } });
+  expect(input.disabled).toBe(true);
+  expect((screen.getByLabelText('載入節點細項') as HTMLInputElement).disabled).toBe(false); // the other kind stays usable
+  expect(screen.getByRole('status').textContent).toBe('正在讀取表單庫…');
+  slow.finish();
+  await waitFor(() => expect(input.disabled).toBe(false));
+});
+
+test('同一類檔案只套用最新一次載入；較早的讀取晚到時丟棄', async () => {
+  const onForms = vi.fn();
+  render(<Harness onForms={onForms} />);
+  const input = screen.getByLabelText('載入表單庫');
+  const first = slowFile('first.json', exportFormLibrary(library));
+  const second = slowFile('second.json', exportFormLibrary(otherLibrary));
+  fireEvent.change(input, { target: { files: [first.file] } });
+  fireEvent.change(input, { target: { files: [second.file] } }); // fireEvent reaches the handler even though the entry is disabled
+  second.finish();
+  await waitFor(() => expect(onForms).toHaveBeenCalledWith(otherLibrary));
+  first.finish();
+  await new Promise(r => setTimeout(r, 20));
+  expect(onForms).toHaveBeenCalledTimes(1);
+  expect((input as HTMLInputElement).disabled).toBe(false);
+});
+
+test('卡片卸載後才讀完的檔案不會取代工作階段的內容', async () => {
+  const onForms = vi.fn();
+  const { unmount } = render(<Harness onForms={onForms} />);
+  const slow = slowFile('forms.json', exportFormLibrary(library));
+  fireEvent.change(screen.getByLabelText('載入表單庫'), { target: { files: [slow.file] } });
+  unmount();
+  slow.finish();
+  await new Promise(r => setTimeout(r, 20));
+  expect(onForms).not.toHaveBeenCalled();
+});

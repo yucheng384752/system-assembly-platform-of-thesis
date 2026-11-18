@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { applyRecipe, kitMode, probeBackend, type Capabilities, type Fetcher, type PreviewState } from './previewBackend';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { applyRecipe, kitMode, probeBackend, PUSH_DEBOUNCE_MS, usePreviewBackend, type Capabilities, type Fetcher, type PreviewState } from './previewBackend';
 import { createPreviewApi, describeError, PreviewError } from './live/previewApi';
 import { LiveGenericForms } from './live/LiveGenericForms';
 import { LiveUpload } from './live/LiveUpload';
@@ -125,7 +125,7 @@ describe('live screens', () => {
     const methods: string[] = [];
     const fetcher: Fetcher = (url, init) => {
       methods.push(init?.method ?? 'GET');
-      return url.includes('/trace/') ? json({ nodes: [{ key: 'k', station_name: '站一', record: { lot_no_raw: 'L1', data: {} }, depth: 0 }], edges: [] })
+      return url.includes('/trace/') ? json({ nodes: [{ key: 'k', station_code: 's', station_name: '站一', record: { id: 'r', lot_no_raw: 'L1', data: {}, created_at: null }, depth: 0 }], edges: [] })
         : json([{ station_code: 's', station_name: '站一', records: [{ id: 'r', lot_no_raw: 'L1', data: { v: '1' }, created_at: '' }] }]);
     };
     render(<LiveTrace api={createPreviewApi(fetcher)} />);
@@ -163,5 +163,102 @@ describe('KitPreview wiring', () => {
     mount(fetcher);
     expect((await screen.findByText(/缺少必要功能/, {}, { timeout: 3000 })).textContent).toContain('未套用');
     expect(screen.queryByText('真實預覽')).toBeNull();
+  });
+});
+
+// Audit fixes: a malformed body is an error, not an empty list or a zero (the screens would otherwise show "no data").
+describe('previewApi response shapes', () => {
+  const api = (body: unknown) => createPreviewApi(() => json(body));
+  const malformed = expect.objectContaining({ message: expect.stringContaining('預覽後端回應格式不正確') });
+  it.each([
+    ['form list is not a list', () => api({ forms: [] }).listForms()],
+    ['form without code', () => api([{ id: '1', name: 'x', fields: null }]).listForms()],
+    ['form fields is not a list', () => api([{ id: '1', code: 'c', name: 'x', fields: 'a,b' }]).listForms()],
+    ['records page without total', () => api({ records: [] }).listRecords('c')],
+    ['records is not a list', () => api({ total: 1, records: null }).listRecords('c')],
+    ['record data is not an object', () => api({ total: 1, records: [{ id: 'r', lot_no_raw: 'L', data: null, created_at: null }] }).listRecords('c')],
+    ['upload counts are text', () => api({ process_id: 'p', total_rows: '2', valid_rows: 0, invalid_rows: 2, sample_errors: [] }).upload(new File(['a'], 'u.csv'))],
+    ['upload without sample errors', () => api({ process_id: 'p', total_rows: 2, valid_rows: 0, invalid_rows: 2 }).upload(new File(['a'], 'u.csv'))],
+    ['status without status', () => api({ filename: 'u.csv', total_rows: null, valid_rows: null, invalid_rows: null }).uploadStatus('p')],
+    ['lot answer is an object', () => api({}).lot('L1')],
+    ['trace without edges', () => api({ nodes: [] }).trace('L1')],
+    ['trace node without depth', () => api({ nodes: [{ key: 'k', station_code: 's', station_name: '站', record: { id: 'r', lot_no_raw: 'L', data: {}, created_at: null } }], edges: [] }).trace('L1')],
+  ])('rejects when %s', async (_name, call) => {
+    await expect(call()).rejects.toBeInstanceOf(PreviewError);
+    await expect(call()).rejects.toEqual(malformed);
+  });
+  it('rejects a body that is not JSON', async () => {
+    await expect(createPreviewApi(() => Promise.resolve(new Response('<html>', { status: 200 }))).listForms()).rejects.toEqual(malformed);
+  });
+  it('accepts the nullable fields the contract allows', async () => {
+    expect(await api([{ id: '1', code: 'c', name: '表', fields: null }]).listForms()).toEqual([{ id: '1', code: 'c', name: '表', fieldCount: 0 }]);
+    expect(await api({ process_id: 'p', status: 'PENDING', filename: 'u.csv', total_rows: null, valid_rows: null, invalid_rows: null, created_at: null }).uploadStatus('p'))
+      .toEqual({ status: 'PENDING', filename: 'u.csv', totalRows: 0, validRows: 0, invalidRows: 0 });
+    expect((await api({ total: 1, records: [{ id: 'r', lot_no_raw: 'L', data: { n: 3 }, created_at: null }] }).listRecords('c')).records).toEqual([{ id: 'r', lotNo: 'L', data: { n: '3' }, createdAt: '' }]);
+  });
+  it('shows the format problem on the screen instead of an empty result', async () => {
+    render(<LiveTrace api={api({ unexpected: true })} />);
+    fireEvent.change(screen.getByLabelText('批號'), { target: { value: 'L1' } });
+    fireEvent.click(screen.getByRole('button', { name: '查詢批號' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('預覽後端回應格式不正確');
+    expect(screen.queryByText('查無此批號的資料。')).toBeNull();
+  });
+});
+
+type Deferred = { resolve: (r: Response) => void };
+const respond = (d: Deferred, body: unknown) => d.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+describe('LiveTrace request order', () => {
+  const lotBody = (lot: string) => [{ station_code: 's', station_name: `站-${lot}`, records: [{ id: lot, lot_no_raw: lot, data: {}, created_at: null }] }];
+  const traceBody = { nodes: [], edges: [] };
+  it('keeps the latest lookup when an older one answers later, and names the lot of the result', async () => {
+    const pending: Record<string, Deferred[]> = {};
+    const fetcher: Fetcher = url => {
+      const lot = decodeURIComponent(url.split('/').pop() ?? '');
+      return new Promise<Response>(resolve => { (pending[lot] ??= []).push({ resolve }); });
+    };
+    render(<LiveTrace api={createPreviewApi(fetcher)} />);
+    const ask = (lot: string) => { fireEvent.change(screen.getByLabelText('批號'), { target: { value: lot } }); fireEvent.click(screen.getByRole('button', { name: '查詢批號' })); };
+    ask('OLD'); ask('NEW');
+    await waitFor(() => expect(pending.NEW).toHaveLength(2));
+    respond(pending.NEW[0], lotBody('NEW')); respond(pending.NEW[1], traceBody);
+    expect(await screen.findByText('批號「NEW」的查詢結果')).toBeTruthy();
+    respond(pending.OLD[0], lotBody('OLD')); respond(pending.OLD[1], traceBody);
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByText('批號「NEW」的查詢結果')).toBeTruthy();
+    expect(screen.queryByText('站-OLD')).toBeNull();
+    expect(screen.getByText('站-NEW')).toBeTruthy();
+  });
+});
+
+describe('usePreviewBackend recipe writes', () => {
+  const recipe = (kit: string): Recipe => ({ recipeVersion: '1', name: 't', sourceManifest: 'm', database: { engine: 'postgresql' }, enabledKits: [kit], selectedSubfeatures: {}, selectedSubfeatureOptions: {}, uiOverrides: {} });
+  it('never overlaps writes, sends only the newest waiting Recipe, and takes the state from the last finished write', async () => {
+    const puts: { kit: string; reply: Deferred }[] = [];
+    let backendKits: string[] = [];
+    let inFlight = 0, maxInFlight = 0;
+    const fetcher: Fetcher = (url, init) => {
+      if (url.endsWith('/healthz')) return json({ status: 'ok', preview: true });
+      if (url.endsWith('/capabilities')) return json({ mode: 'recipe', enabledKits: backendKits, allowed: [], denied: [], unavailable: [], warnings: [] });
+      const kit = (JSON.parse(String(init?.body)) as Recipe).enabledKits[0];
+      inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+      return new Promise<Response>(resolve => { puts.push({ kit, reply: { resolve: r => { inFlight--; backendKits = [kit]; resolve(r); } } }); });
+    };
+    const { result, rerender } = renderHook(({ r }: { r: Recipe }) => usePreviewBackend(r, true, fetcher), { initialProps: { r: recipe('a-kit') } });
+    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 3000 });
+    rerender({ r: recipe('b-kit') });
+    await new Promise(r => setTimeout(r, PUSH_DEBOUNCE_MS + 100));
+    rerender({ r: recipe('c-kit') });
+    await new Promise(r => setTimeout(r, PUSH_DEBOUNCE_MS + 100));
+    expect(puts.map(p => p.kit)).toEqual(['a-kit']); // b and c wait for a instead of racing it
+    respond(puts[0].reply, { ok: true });
+    await waitFor(() => expect(puts).toHaveLength(2), { timeout: 3000 });
+    expect(puts[1].kit).toBe('c-kit'); // b was superseded while waiting and is never sent
+    expect(result.current.applied).toBe(false); // a finished, but the screen wants c
+    respond(puts[1].reply, { ok: true });
+    await waitFor(() => expect(result.current.applied).toBe(true), { timeout: 3000 });
+    expect(result.current.capabilities?.enabledKits).toEqual(['c-kit']);
+    expect(maxInFlight).toBe(1);
+    expect(puts).toHaveLength(2);
   });
 });
