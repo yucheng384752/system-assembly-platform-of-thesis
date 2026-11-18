@@ -91,6 +91,9 @@ def tree(directory):
             for path in sorted(directory.rglob('*')) if path.is_file()}
 
 
+SECRET_IN_OUTPUT = 'a-password-the-backend-printed'
+
+
 class Site(FakeRunner):
     """Docker of one machine, reduced to what an upgrade changes."""
 
@@ -104,6 +107,7 @@ class Site(FakeRunner):
         self.fail_when = None      # callable(args, directory) -> True to fail this command
         self.migration_breaks_after_writing = False
         self.downtime = []         # every moment a request would not be answered: the commands that stopped a service
+        self.backend_output = {}   # install directory -> what its backend container printed; gone once it is removed
 
     def fs(self, action, path, **kwargs):
         if self.fail_when and self.fail_when(['fs', action, str(path)], None):
@@ -162,7 +166,11 @@ class Site(FakeRunner):
             else:
                 self.volume[KEPT_ENTRY_POINTS] = self.volume['entry_points.json']
                 self.volume['entry_points.json'] = packaged['entry_points.json']
+        elif args[:2] == ['docker', 'compose'] and 'logs' in args:
+            out = self.backend_output.get(str(directory), b'')
         elif args[:2] == ['docker', 'compose'] and 'rm' in args:
+            if 'backend' in args[args.index('--force') + 1:]:
+                self.backend_output.pop(str(directory), None)  # as Docker does: the output goes with the container
             for service in args[args.index('--force') + 1:]:
                 if self.running.pop(service, None):
                     self.downtime.append(service)
@@ -519,6 +527,39 @@ class FailureTests(UpgradeCase):
 
     def test_the_new_system_does_not_pass_its_health_check(self):
         self.fail_at('u-health', lambda args, directory: 'exec' in args and 'backend' in args and directory == self.new and 'selfcheck.json' not in ' '.join(args))
+
+    def output_kept_after_failing_at(self, step, when):
+        # "docker failed" tells the engineer nothing, and the restore removes the container that could have told more.
+        printed = 'ModuleNotFoundError: No module named app.missing\npostgresql://app:' + SECRET_IN_OUTPUT + '@postgres/app\n'
+        self.site.backend_output[str(self.new)] = printed.encode()
+        self.fail_at(step, when)
+        kept = Path(self.state['upgrade']['backupDir']) / 'backend-output.log'
+        self.assertEqual(kept.read_text(encoding='utf-8'), printed, 'what the backend printed is still there after the restore')
+        self.assertEqual(kept.stat().st_mode & 0o777, 0o600, 'only root reads it: container output can contain credentials')
+        failed = [e['message'] for e in self.events if e['status'] == 'failed']
+        self.assertTrue(any(str(kept) in message for message in failed), 'the engineer is told where it is')
+        journal = (self.state_dir / 'events.jsonl').read_text(encoding='utf-8') + (self.state_dir / 'state.json').read_text(encoding='utf-8')
+        self.assertNotIn(SECRET_IN_OUTPUT, journal + json.dumps(self.events), 'none of the output reaches the journal or the screen')
+        self.assertNotIn('ModuleNotFoundError', journal)
+
+    def test_the_output_of_a_backend_that_does_not_start_is_kept_for_the_engineer_and_not_journalled(self):
+        self.output_kept_after_failing_at('u-start', lambda args, directory: 'up' in args and args[-1] == 'backend' and directory == self.new)
+
+    def test_the_output_of_a_backend_that_fails_its_health_check_is_kept_too(self):
+        self.output_kept_after_failing_at('u-health', lambda args, directory: 'exec' in args and 'backend' in args and directory == self.new and 'selfcheck.json' not in ' '.join(args))
+
+    def test_a_step_that_never_started_the_new_backend_keeps_no_output_file(self):
+        self.site.migration_breaks_after_writing = True
+        self.site.backend_output[str(self.new)] = b'left from somewhere else\n'
+        self.fail_at('u-migrate')
+        self.assertFalse((Path(self.state['upgrade']['backupDir']) / 'backend-output.log').exists())
+
+    def test_output_that_cannot_be_read_or_stored_does_not_stop_the_restore(self):
+        start = lambda args, directory: 'up' in args and args[-1] == 'backend' and directory == self.new
+        for broken in (lambda args, directory: 'logs' in args, lambda args, directory: args[:2] == ['fs', 'write'] and args[2].endswith('backend-output.log')):
+            with self.subTest():
+                self.site.backend_output[str(self.new)] = b'something\n'
+                self.fail_at('u-start', lambda args, directory: start(args, directory) or broken(args, directory))
 
     def test_after_an_upgrade_that_was_restored_the_next_attempt_succeeds_and_keeps_both_backups(self):
         # Found on a real machine: the second attempt met the backup directory of the first and failed on it.

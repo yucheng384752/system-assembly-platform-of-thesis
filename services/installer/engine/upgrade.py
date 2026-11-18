@@ -5,6 +5,7 @@ and after. The new package goes to a directory of its own; the old directory is 
 going back possible: restore the database backup, put the entry directory back, start from the old directory.
 
 Nothing here reads a secret value. The secret files and the environment file are copied by the privileged file helper.
+The output of a backend that did not start is passed on to a root-only file without being looked at or journalled.
 """
 import json
 import os
@@ -21,6 +22,7 @@ STEPS = ['u-images-load', 'u-stage', 'u-precheck', 'u-stop', 'u-backup', 'u-perm
 SERVICES_UP = ['postgres', 'guard', 'backend', 'proxy']  # the order an installation starts them in
 DUMP = '/tmp/composer-upgrade.dump'
 KEPT_ENTRY_POINTS = 'entry_points.json.before-upgrade'
+OUTPUT_LINES = '60'  # of the new backend's output, kept when it does not start
 INIT = ['--profile', 'init', 'run', '--rm', '-T', '--no-deps', '--pull', 'never', 'init', 'python', '-m', 'app.system_init']
 UP = ['up', '-d', '--wait', '--wait-timeout', '180', '--no-build', '--pull', 'never']
 HEALTH = ("import json, sys, time, urllib.request\n"
@@ -159,6 +161,24 @@ class Upgrader:
         except (Failure, ValueError, KeyError, TypeError, AttributeError, OSError):
             return ''
 
+    def keep_backend_output(self):
+        """The last lines the new backend printed, kept beside the database backup; the path, or None when there are none.
+
+        The restore removes the new containers and their output with them, so this runs first. Container output can
+        contain credentials: it goes to a file only root can read, never into the journal, and is not looked at here.
+        Whatever goes wrong here must not stop the restore.
+        """
+        try:
+            result = self.compose(self.new, ['logs', '--no-color', '--no-log-prefix', '--tail', OUTPUT_LINES, 'backend'], check=False)
+            text = (result.stdout + result.stderr).decode('utf-8', 'replace')
+            if result.returncode or not text.strip():
+                return None
+            path = self.backup / 'backend-output.log'
+            self.runner.fs('write', path, text=text, mode=0o600)
+            return path
+        except Exception:
+            return None
+
     def step(self, step, root):
         if step == 'u-images-load':
             listed = self.docker(['image', 'ls', '--all', '--no-trunc', '--quiet']).stdout.decode().splitlines()
@@ -285,6 +305,9 @@ class Upgrader:
                 record['steps'][step].update(status='failed', endedAt=time.time())
                 self.save()
                 message = str(error) if isinstance(error, Failure) else '執行或狀態寫入失敗'
+                kept = self.keep_backend_output() if step in ('u-start', 'u-health') else None
+                if kept:
+                    message += '；新版後端最後的輸出已存到 ' + str(kept) + '（只有 root 可讀，可能含秘密值，不要外傳）'
                 self.journal.event(step, 'failed', message + '；正在還原到升級前的版本', True)
                 try:
                     self.restore(step)

@@ -131,6 +131,8 @@ status: D126 為正式決議；2026-10-25 依 D129 至 D133、D136、D137 修訂
 | `u-start` | 依序啟動資料庫（強制以新目錄重建容器）、guard、後端、代理 | 停掉新容器後做完整還原 |
 | `u-health` | 與安裝相同的健康檢查 | 同上 |
 
+`u-start` 與 `u-health` 失敗時，還原之前先以 `docker compose logs --tail 60 backend` 取新版後端的輸出，經特權檔案操作寫到備份目錄的 `backend-output.log`（0600），並在失敗事件的訊息附上路徑；輸出內容不進 `events.jsonl`、`state.json` 或標準輸出（容器輸出可能含秘密值）。取不到、沒有輸出或寫入失敗時略過，不影響還原。
+
 完整還原的順序：停新容器、還原資料庫、放回入口宣告、以舊目錄依序啟動並做健康檢查、移除新目錄與本次載入的映像。還原成功時狀態為 `restored`，結束碼 13（原因是授權或計畫不符時 12）；還原失敗時狀態為 `restore-failed`，結束碼 14，不再自動重試，之後的升級計畫一律拒絕直到人工處理。成功時 `state.json` 的 `current` 記下新版本、新目錄與映像，`upgrades` 加一筆，下一次升級以它為起點。
 
 `state.json` 新增欄位：`current`、`upgrades`、`upgrade`（最近一次的步驟與狀態）、`upgradeAttempts`。既有的 `rollback` 不認得升級建立的目錄，不會移除它們。
