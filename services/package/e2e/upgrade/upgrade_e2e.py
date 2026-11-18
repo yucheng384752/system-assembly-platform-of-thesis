@@ -224,7 +224,7 @@ def new_things(expected):
         records = call("GET", "/api/form-records/%s?limit=5" % p2["id"], token)[1]["records"]
         items = call("GET", "/api/form-records/%s/%s/items" % (p2["id"], records[0]["id"]), token)[1]["items"]
         check("an old item reads the new field as empty", all(item["values"].get("upgrade_note") is None for item in items) and "upgrade_note" in items[0]["values"], items[:1])
-        status, up = call("POST", "/api/forms/UPGQC/upload", token, files={"file": ("more.csv", "批號,數量\nUPG-900,1\n".encode("utf-8"))})
+        status, up = call("POST", "/api/forms/UPGQC/upload", token, files={"file": ("more.csv", ("批號,數量\nUPG-N%s,1\n" % secrets.token_hex(3)).encode("utf-8"))})
         check("work goes on: a new record is uploaded", status == 200 and up.get("imported") == 1, (status, up))
 
 

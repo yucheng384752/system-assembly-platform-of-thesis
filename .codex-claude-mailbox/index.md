@@ -130,3 +130,5 @@
 2026-11-18 Claude：新增 [產出系統的重啟策略](threads/20261118-restart-policy.md)，分支 `feature/restart-policy`（D212）。範本、測試、手冊完成，VM 真實重新開機實測通過；未推送、未併入。
 
 2026-11-18 Claude：新增 [產出系統的升級功能](threads/20261118-upgrade.md)，分支 `feature/upgrade`（D213 預留）。只有設計，待 user 決定第 6 節五題後實作。
+
+2026-11-18 Claude：[產出系統的升級功能](threads/20261118-upgrade.md) 第一階段實作完成，VM 實機驗證通過（兩種失敗還原、1.0.0 到 1.1.0 再到 1.2.0）；待 user 審閱，未推送、未併入。
