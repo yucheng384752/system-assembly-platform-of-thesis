@@ -179,7 +179,10 @@ class Site(FakeRunner):
         result = super().run(args, privileged=privileged, data=data, check=check)
         if args[:2] == ['docker', 'compose'] and 'up' in args and result.returncode == 0:
             override = json.loads((directory / 'compose.override.yml').read_text())
-            self.running[args[-1]] = (str(directory), override['services'][args[-1]]['image'])
+            image = override['services'][args[-1]]['image']
+            # As Compose does: a running container whose image is the same is kept, with the mounts it was created with.
+            if '--force-recreate' in args or self.running.get(args[-1], (None, None))[1] != image:
+                self.running[args[-1]] = (str(directory), image)
         return result
 
 

@@ -26,6 +26,7 @@ ID = "upg"
 PORT = os.environ.get("UPG_PORT", "18090")
 BASE = "http://127.0.0.1:" + PORT
 ADMIN = U / "out/admin-now.json"
+REPUBLISHED = ("form_tables", "schema_versions", "station_schemas")
 failed = []
 
 
@@ -181,7 +182,16 @@ def same(a, b, restored):
     check("every record, item and link read through the API is the same", one["api"] == two["api"],
           [k for k in one["api"] if one["api"][k] != two["api"][k]])
     changed = sorted(t for t in one["rows"] if one["rows"][t] != two["rows"].get(t))
-    check("every row of every table that existed before is the same (%d tables)" % len(one["rows"]), not changed, changed)
+    if not restored:
+        # The next version adds a field to the form the Kit ships, so that form gets one more version: one more row in
+        # the two version tables, and its entry in form_tables now names the new version. Nothing else may differ.
+        grown = {t: (one["rows"][t][0], two["rows"][t][0]) for t in REPUBLISHED}
+        check("the shipped form got exactly one more version", grown == {"form_tables": (grown["form_tables"][0],) * 2,
+              "schema_versions": (grown["schema_versions"][0], grown["schema_versions"][0] + 1),
+              "station_schemas": (grown["station_schemas"][0], grown["station_schemas"][0] + 1)}, grown)
+        changed = [t for t in changed if t not in REPUBLISHED]
+    check("every row of every %stable that existed before is the same (%d tables)" % ("" if restored else "other ", len(one["rows"]) - (0 if restored else len(REPUBLISHED))),
+          not changed, changed)
     check("the data volumes are the same ones", one["volumes"] == two["volumes"], (one["volumes"], two["volumes"]))
     check("the license is valid and the hardware matches", two["license"].get("valid") is True and two["license"]["hardware"]["status"] == "match", two["license"])
     check("/healthz answers 200", two["healthz"][0] == 200, two["healthz"])

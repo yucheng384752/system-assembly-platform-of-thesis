@@ -140,7 +140,10 @@ class Upgrader:
 
     def start(self, directory):
         for service in SERVICES_UP:
-            self.compose(directory, UP + [service])
+            # Compose keeps a running database container whose image did not change, and that container reads its
+            # password file from the directory it was created from. It must belong to the directory that is in use,
+            # or removing the other directory later breaks the database the next time its container is created.
+            self.compose(directory, UP + (['--force-recreate'] if service == 'postgres' else []) + [service])
 
     def healthy(self, directory):
         self.compose(directory, ['exec', '-T', 'backend', 'python', '-c', HEALTH])
@@ -250,7 +253,7 @@ class Upgrader:
         if at('u-start'):
             self.compose(self.new, ['rm', '--stop', '--force', 'proxy', 'backend', 'guard'], check=False)
         if at('u-migrate'):
-            self.compose(self.old, UP + ['postgres'])
+            self.compose(self.old, UP + ['--force-recreate', 'postgres'])
             container = self.compose(self.old, ['ps', '-q', 'postgres']).stdout.decode().strip()
             self.docker(['cp', str(self.backup / 'database.dump'), container + ':' + DUMP])
             self.database(self.old, 'set -e; psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres '
