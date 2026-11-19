@@ -72,6 +72,14 @@ describe('客戶 CSV 轉成表單草稿', () => {
     expect(errors('x'.repeat(2 * 1024 * 1024 + 1))).toEqual(['檔案超過 2 MB，請拆成較小的檔案。']);
   });
 
+  it('2 MB 上限以 UTF-8 位元組計算：中文一字三位元組，字元數未達上限的檔案也要擋', () => {
+    // 約 0.7M 個中文字，字元數遠低於 2M，但存成檔案約 2.1 MB。
+    const chinese = '表單名稱,a\r\n' + '料'.repeat(Math.ceil((2 * 1024 * 1024) / 3) + 1) + ',1\r\n';
+    expect(chinese.length).toBeLessThan(2 * 1024 * 1024);
+    const r = draftFormsFromCsv(chinese);
+    expect(r.ok ? [] : r.errors).toEqual(['檔案超過 2 MB，請拆成較小的檔案。']);
+  });
+
   it('引號內的逗號、換行與雙引號被正確讀取，BOM 與 LF 結尾都可', () => {
     const [draft] = drafts('﻿表單名稱,"品名, 規格","備註""A"""\n入庫單,x,y\n');
     expect(draft.columns.map(c => c.header)).toEqual(['品名, 規格', '備註"A"']);

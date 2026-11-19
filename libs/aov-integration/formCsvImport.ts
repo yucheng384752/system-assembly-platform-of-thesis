@@ -59,7 +59,8 @@ function inferColumn(header: string, values: string[]): DraftColumn {
 }
 
 export function draftFormsFromCsv(raw: string): DraftResult {
-  if (raw.length > MAX_CSV_BYTES) return { ok: false, errors: ['檔案超過 2 MB，請拆成較小的檔案。'] };
+  // Count UTF-8 bytes, not string length: one Chinese character is three bytes in the file.
+  if (new TextEncoder().encode(raw).byteLength > MAX_CSV_BYTES) return { ok: false, errors: ['檔案超過 2 MB，請拆成較小的檔案。'] };
   const rows = parseRows(raw.replace(/^﻿/, ''));
   if (typeof rows === 'string') return { ok: false, errors: [rows] };
   if (rows.length < 1) return { ok: false, errors: ['檔案是空的。'] };
