@@ -42,3 +42,7 @@ user 於 2026-10-21 核准，自基線版逐檔原樣複製（內容未修改，
   - 來自 `generated/.../app/`：`api/routes_import.py`、`models/{p1_record,p2_record,p2_item_v2,p3_record,p3_item_v2,base_record}.py`、`services/production_date_extractor.py`。
   - 來自 `build/station-data-link-genericization/assembled-legacy/backend/app/`：`models/{record,p2_item,p3_item}.py`、`schemas/import_data.py`（`dist/generated-system` 版本相同）。
 - 仍補不齊：`station-admin-kit` 的 `routes_stations.py`（基線任何位置都不存在）；`entry-permission-kit` 無基線後端。兩者維持排除。
+
+## 外觀覆蓋層（不修改副本）
+
+基線 Kit 的 CSS 未遵循 DESIGN.md（寫死色碼、`outline: none`、無 reduced-motion、控制項低於 44px）。為保留論文對照用的原樣副本，不改這些檔案，改由 `services/frontend/base/src/styles/design-overlay.css` 在 `main.tsx` 最後載入，只補四項：3px 焦點框、prefers-reduced-motion、表格外控制項至少 44px、控制項邊框 4.02:1。色票、字型、陰影、漸層與版面仍是基線原貌，論文比較時列為「未遵循 DESIGN.md」的差異。

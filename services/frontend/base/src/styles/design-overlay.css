@@ -1,0 +1,30 @@
+/* Design overlay for the baseline Kit pages (DESIGN.md accessibility floor).
+   The Kit stylesheets are unmodified copies of the baseline (kits/BASELINE.md); this file is imported last in main.tsx
+   and only adds what DESIGN.md requires everywhere: a visible 3px focus ring, reduced motion, 44px controls and a
+   control border that meets 3:1. It does not restyle colours, fonts, shadows or layout. */
+:root {
+  --ds-focus: #174ea6;
+  --ds-control-border: #718096;
+}
+
+/* !important only on the focus ring: baseline rules such as `.query-search-input:focus { outline: none }` must not win. */
+:root :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--ds-focus) !important;
+  outline-offset: 2px !important;
+}
+
+/* Controls outside data tables (dense cell editors keep their own height). */
+:root :is(button, select, textarea, input:not([type=checkbox], [type=radio], [type=hidden], [type=file], [type=range])):not(table *) {
+  min-height: 44px;
+}
+:root :is(select, textarea, input:not([type=checkbox], [type=radio], [type=hidden], [type=file], [type=range], [type=submit], [type=button])):not(table *) {
+  border-color: var(--ds-control-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
