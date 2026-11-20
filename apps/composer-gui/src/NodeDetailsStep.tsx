@@ -60,7 +60,7 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
       <FormLibraryPanel forms={forms} materials={details.materials} usedFormIds={usedForms} onChange={onFormsChange} />
     </Column>
 
-    <Column id="node-settings" title="節點的物料流" scroll lead="只列出流程最上層的節點。目前可設定領料、入庫與出庫；其他節點尚未支援，會在右側標示。">
+    <Column id="node-settings" title="節點的物料流" scroll lead="只列出流程最上層的節點。每個節點可設定為領料、填單、入庫或出庫；未完成的設定會在右側「設定檢查」標示。">
       {!graph.factories.length && <p>請先在「流程畫布」建立工廠與生產邏輯。</p>}
       {graph.factories.map(factory => factory.logicGraphIds.map(graphId => graph.graphs.find(g => g.id === graphId)).map(logic => logic && <section key={logic.id} aria-label={`${factory.name.trim() || '（未命名工廠）'} / ${logic.name.trim() || '（未命名生產邏輯）'}`}>
         <h3>{factory.name.trim() || '（未命名工廠）'} / {logic.name.trim() || '（未命名生產邏輯）'}</h3>
