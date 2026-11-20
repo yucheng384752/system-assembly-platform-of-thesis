@@ -46,6 +46,37 @@
 - 改部署範本、安裝引擎、`system_init`、`selfcheck` 前先告知協調者。
 - 夜間排程須當成新元件提出，並先確認是否需要新依賴。候選：既有工作佇列加時間判斷（無新依賴），或主機排程觸發。
 
+## 5a. 未完成測試的處理（2026-11-20）
+
+### b 編輯視窗欄名的自動化測試（提交 d329381，rebase 到 0e1aa95 後為 a24ac6f）
+
+user 的決定（協調者轉達，原話）：「收下 d329381 並加旗標」。下一個提交在 `package.json` 的這支測試加上 `--experimental-strip-types`，不改 engines、不加相依；下方「Node 版本限制」所說的 22.13 至 22.17 會失敗，由這個旗標解除（依據是官方發行說明，沒有在這幾個版本上實測）。Node 20 沒有這個旗標，帶旗標會以「不認得的選項」結束，不在這次範圍內。
+
+加旗標並 rebase 到 0e1aa95 之後重跑（開發機 Node 24.15.0）：`npm.cmd test` 結束碼 0（vitest 1095 通過、1 略過；node 測試 14、38、10、16、11、4 全過）；`npm.cmd run typecheck` 結束碼 0；`node --test services/package/tests` 80/80；帶旗標執行這支測試 4/4，Node 24 沒有印出實驗性功能的警告（22.13 至 22.17 預期會印 ExperimentalWarning，未實測）。12 個 Kit（platform-core、entry-permission、station-data-link、upload-validation、import-pipeline、factory-core、analytics、mod-subscription、audit-edit、query-traceability、logs-ops、generic-forms）的組裝成功；組裝後前端 `tsc -p tsconfig.app.json` 只有 i18next 三個套件找不到的錯誤（repo 未安裝，與改動無關，其餘 0 個錯誤），`bundle-frontend` 建置成功。
+
+以下為 d329381 當時的紀錄：
+
+- user 原話：「3. 按照建議執行測試」。採我提的做法：把 `fieldsOf`、`columnTitle`、`normalizeField` 與編輯視窗欄位的計算搬到 `kits/generic-forms-kit/src/frontend/src/pages/formFields.ts`（無 JSX、無 import），測試 `kits/generic-forms-kit/tests/form-fields.test.mjs` 以 `node --test` 執行，`package.json` 的 test 串上這一支。動檔前沒有先給 user 看檔案清單；協調者轉達的版本是「對組裝後的前端樹跑 jsdom 行為測試、先給清單」，兩者衝突已報給 user。
+- 四個測試：畫面上改過名的欄位顯示目前名稱；Kit 內附表單顯示顯示名稱而非欄位鍵；新增欄位前寫入的紀錄只顯示它當時的欄位；未發布表單的紀錄顯示全部欄位。
+- 五處變異（視窗沿用舊標籤、內附表單顯示鍵、一律用標籤、舊紀錄不篩、忽略表單層的鍵標記）各讓至少一個測試失敗；還原後 4/4。
+- 行為沒變的確認：從 HEAD~1 取出原本四段程式與 formFields.ts 比對，差別只有 `export` 與 `fieldsOf` 參數型別（`FormType` 改為只含 `fields`、`unique_key_fields` 的 `FormFields`）；`editingFields` 的邏輯原樣搬進 `editWindowFields`，useMemo 相依不變。
+- 執行結果：`npm.cmd test` 結束碼 0（vitest 1095 通過、1 略過；其餘 node 測試 14、38、10、16、11、4 全過）；`node --test services/package/tests` 80/80；`npm.cmd run typecheck` 結束碼 0；以 vertical-slice 的 7 個 Kit 組裝後，前端 `tsc -p tsconfig.app.json` 只報 repo 未安裝的 i18next 三個套件找不到，改動的檔案無錯誤，`bundle-frontend` 建置成功。未做 12 個 Kit 的組裝。
+- **Node 版本限制**：測試直接 import `.ts`，靠 Node 的型別剝除。依 Node 官方 v22.18.0 發行說明，型別剝除自 22.18.0（及 23.6.0）起預設開啟；22.6 至 22.17 需加 `--experimental-strip-types`，Node 20 沒有此功能。所以在 repo 宣告可用、案例庫也可用的 22.13 至 22.17（以及 20.19 起的 20 版）上，這支測試會以不認得 `.ts` 副檔名失敗，`npm test` 結束碼非 0（它排在串接的最後，前面的測試仍會先跑完）。開發機是 24.15.0，不受影響。要支援這些版本，可把 `package.json` 的 engines 改成 >=22.18，或改用 jsdom 方案，由 user 決定。
+
+### c 以最新基底全新部署並跑檢查點四
+
+- 基底 1dea370，用 `services/package/e2e/vertical-slice` 的副本（放在 session 的暫存資料夾），只改專案名稱 `t8a`、資料夾 `~/t8a`、埠 18087、網段 `10.255.79`（`EDGE_NETWORK_PREFIX`）；repo 內的腳本未改，`slice4` 與 `s4-baseline` 沒有動。
+- 結果 90/92（run 622F）：第 1 至 5、7、8 節全過，第 6 節 3/5。兩個失敗都是腳本落後：系統回 409、沒有寫入，但腳本第 384、393 行要求訊息含 `/api/form-links`、`/api/v2/import`，而 d008213 已把訊息改成業務語言。協調者已派 account2 修腳本。
+- account2 的修正 2d26436 只套到部署用副本（比對 2d26436 版本，除換行外只差 slice4 改 t8a 的四處），對同一個 t8a 重跑：92/92（run 9009），各節 12、15、17、8、20、5、5、10，第 6 節五項全過。
+
+### d analytical-four-kit
+
+- 由 account2 完成（協調者驗收 86592af），本 session 停手。本機 Python 3.13 無法建置 asyncpg 0.29 的嘗試已放棄，暫存環境已刪除。
+
+### a 表單畫面的瀏覽器操作
+
+- 待 user 在 Chrome 對 t8a 登入（Claude 不在非本機開發主機上輸入密碼）。t8a 是在 d329381 之前（1dea370）組裝的，畫面程式是搬移前的版本。
+
 ## 6. 開工順序
 
 1. user 回答第 4 節後，改契約（欄位定義擴充、分級規則、`docs/executable-plan-contract.md` 的表單綁定方式）並寫 D214。
