@@ -381,7 +381,9 @@ def main(lan):
     # ── 6. the two older routes ─────────────────────────────────────────────────────────────────────────────────────
     section = "6"
     status, body = call("POST", "/api/dataflows/links", admin, body={"flow_code": "default", "from_station_code": code, "to_station_code": "P2"})
-    check("the older link route refuses a published form and names the new one", status == 409 and "/api/form-links" in str(body.get("detail")), (status, body))
+    told = str(body.get("detail"))
+    check("the older link route refuses a published form and sends the person to the administrator, in their words",
+          status == 409 and "已發布" in told and "請洽管理者" in told and "/api" not in told, (status, body))
     check("no older link was stored", psql("select count(*) from station_links where from_station_id = '%s' or to_station_id = '%s'" % (form_id, p2_id)) == [["0"]])
     name = "P2_%s_01.csv" % (2600000 + int(TAG, 16))
     before = psql("select count(*) from records")
@@ -389,8 +391,9 @@ def main(lan):
     job = psql("select process_id, status from upload_jobs where filename = '%s' order by created_at desc limit 1" % name)
     if check("a file named as a P2 file is taken in by the older upload route", len(job) == 1, job):
         status, body = call("POST", "/api/import", admin, body={"process_id": job[0][0]})
-        check("the older P1/P2/P3 import refuses it, because P2 is published, and names the job import",
-              status == 409 and "/api/v2/import" in str(body.get("detail")), (status, body, job))
+        told = str(body.get("detail"))
+        check("the older P1/P2/P3 import refuses it, because P2 is published, and names the upload page and the job import",
+              status == 409 and "已發布" in told and "「上傳資料」頁" in told and "匯入工作" in told and "/api" not in told, (status, body, job))
         check("the older record table was not written", psql("select count(*) from records") == before)
 
     # ── 7. the ten sign-in settings ─────────────────────────────────────────────────────────────────────────────────
