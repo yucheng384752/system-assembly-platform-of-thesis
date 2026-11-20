@@ -1,0 +1,70 @@
+// The fields of a form as the forms screen and its edit window use them. No JSX and no imports, so that the rules
+// below can be tested on their own (kits/generic-forms-kit/tests/form-fields.test.mjs).
+
+export type FieldType = "string" | "integer" | "decimal" | "date" | "datetime" | "boolean";
+
+export interface FieldDef {
+  name: string;
+  type: FieldType;
+  label: string;
+  required: boolean;
+  is_key: boolean;
+  sourceName: string; // CSV column header this field reads from; "" means same as `name`
+  // Given by the system when the field is first saved and kept by every later version (D209); absent for a new field.
+  fieldKey?: string;
+}
+
+// The part of a form these rules read.
+export interface FormFields {
+  fields: FieldDef[] | null;
+  unique_key_fields?: string[] | null;  // the field keys that together identify a record
+}
+
+export const EMPTY_FIELDS: FieldDef[] = [];
+
+// Station schemas seeded outside the manager UI (seed_stations / db-bootstrap-plan)
+// use a "bootstrap format" — fieldKey/sourceName/role instead of name/label/is_key,
+// and capitalized type names (e.g. "Decimal"). The schema editor below assumes every
+// field has a non-empty `name` string (used for validation, the input's value, and
+// the React key), so an un-normalized bootstrap field crashes the whole tab on render
+// (f.name is undefined -> f.name.trim() throws). Normalize once at the intake point
+// instead of special-casing every render call site.
+//
+// sourceName carries the actual CSV column header a field reads from (e.g. "批號" for
+// an English field named "lot_no"). It must round-trip through this editor as its own
+// value, not get folded into `label` — losing it here silently breaks every future
+// upload against that field until someone notices records are landing empty/rejected.
+//
+// A form that ships with a Kit does not mark its key fields one by one either: the form lists their field keys
+// (`keyFields`), so a field without `is_key` is a key when its field key is in that list.
+export function normalizeField(f: Partial<FieldDef> & { fieldKey?: string; sourceName?: string; role?: string }, keyFields: string[] = []): FieldDef {
+  const name = f.name ?? f.fieldKey ?? "";
+  return {
+    name,
+    type: (String(f.type ?? "string").toLowerCase() as FieldType),
+    label: f.label ?? f.sourceName ?? name ?? f.fieldKey ?? "",
+    required: f.required ?? false,
+    is_key: f.is_key ?? (f.role === "lot" || (f.fieldKey !== undefined && keyFields.includes(f.fieldKey))),
+    sourceName: f.sourceName && f.sourceName !== name ? f.sourceName : "",
+    ...(f.fieldKey ? { fieldKey: f.fieldKey } : {}),
+  };
+}
+
+// The record fields of a form as the screen uses them: every field has a name, a label and its key mark.
+export function fieldsOf(form: FormFields): FieldDef[] {
+  return (form.fields ?? EMPTY_FIELDS).map(f => normalizeField(f, form.unique_key_fields ?? []));
+}
+
+// What heads a column of records. A field named on this screen keeps the name its author gave it; a field of a form
+// that ships with a Kit has no such name (fieldsOf falls back to its key), so it shows its display name instead.
+export function columnTitle(f: FieldDef): string {
+  return f.fieldKey !== undefined && f.name === f.fieldKey ? (f.label || f.name) : f.name;
+}
+
+// The fields the edit window shows for one record. A published form's record carries its values by field key, so only
+// the fields it has a value for are shown; an older record keeps the fields it was written with. Each field is headed
+// as the table of records heads it: its current name, not the label kept from an earlier save.
+export function editWindowFields(form: FormFields, values: Record<string, unknown> | undefined): FieldDef[] {
+  const shown = values ? fieldsOf(form).filter(f => f.fieldKey && f.fieldKey in values) : fieldsOf(form);
+  return shown.map(f => ({ ...f, label: columnTitle(f) }));
+}

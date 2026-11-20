@@ -2,19 +2,9 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react"
 import { getApiKeyValue, getApiKeyHeaderName } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
 import { EditRecordModal } from "../components/EditRecordModal";
+import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, normalizeField, type FieldDef, type FieldType } from "./formFields";
 
-export type FieldType = "string" | "integer" | "decimal" | "date" | "datetime" | "boolean";
-
-export interface FieldDef {
-  name: string;
-  type: FieldType;
-  label: string;
-  required: boolean;
-  is_key: boolean;
-  sourceName: string; // CSV column header this field reads from; "" means same as `name`
-  // Given by the system when the field is first saved and kept by every later version (D209); absent for a new field.
-  fieldKey?: string;
-}
+export type { FieldDef, FieldType };
 
 interface FormType {
   id: string;
@@ -59,46 +49,6 @@ async function failureText(res: Response, fallback: string): Promise<string> {
   if (res.status === 403) return "您的角色沒有這項操作的權限，請洽管理者。";
   const body = await res.json().catch(() => ({}));
   return typeof body.detail === "string" && body.detail ? body.detail : `${fallback}（${res.status}）`;
-}
-const EMPTY_FIELDS: FieldDef[] = [];
-
-// Station schemas seeded outside the manager UI (seed_stations / db-bootstrap-plan)
-// use a "bootstrap format" — fieldKey/sourceName/role instead of name/label/is_key,
-// and capitalized type names (e.g. "Decimal"). The schema editor below assumes every
-// field has a non-empty `name` string (used for validation, the input's value, and
-// the React key), so an un-normalized bootstrap field crashes the whole tab on render
-// (f.name is undefined -> f.name.trim() throws). Normalize once at the intake point
-// instead of special-casing every render call site.
-//
-// sourceName carries the actual CSV column header a field reads from (e.g. "批號" for
-// an English field named "lot_no"). It must round-trip through this editor as its own
-// value, not get folded into `label` — losing it here silently breaks every future
-// upload against that field until someone notices records are landing empty/rejected.
-//
-// A form that ships with a Kit does not mark its key fields one by one either: the form lists their field keys
-// (`keyFields`), so a field without `is_key` is a key when its field key is in that list.
-function normalizeField(f: Partial<FieldDef> & { fieldKey?: string; sourceName?: string; role?: string }, keyFields: string[] = []): FieldDef {
-  const name = f.name ?? f.fieldKey ?? "";
-  return {
-    name,
-    type: (String(f.type ?? "string").toLowerCase() as FieldType),
-    label: f.label ?? f.sourceName ?? name ?? f.fieldKey ?? "",
-    required: f.required ?? false,
-    is_key: f.is_key ?? (f.role === "lot" || (f.fieldKey !== undefined && keyFields.includes(f.fieldKey))),
-    sourceName: f.sourceName && f.sourceName !== name ? f.sourceName : "",
-    ...(f.fieldKey ? { fieldKey: f.fieldKey } : {}),
-  };
-}
-
-// The record fields of a form as the screen uses them: every field has a name, a label and its key mark.
-function fieldsOf(form: FormType): FieldDef[] {
-  return (form.fields ?? EMPTY_FIELDS).map(f => normalizeField(f, form.unique_key_fields ?? []));
-}
-
-// What heads a column of records. A field named on this screen keeps the name its author gave it; a field of a form
-// that ships with a Kit has no such name (fieldsOf falls back to its key), so it shows its display name instead.
-function columnTitle(f: FieldDef): string {
-  return f.fieldKey !== undefined && f.name === f.fieldKey ? (f.label || f.name) : f.name;
 }
 
 function apiHeaders(extra: Record<string, string> = {}): HeadersInit {
@@ -461,10 +411,7 @@ export function FormsPage() {
   // whenever it is handed a new list of fields.
   const editingFields = useMemo(() => {
     if (!selected || !editingRecord) return EMPTY_FIELDS;
-    const values = editingRecord.values;
-    const shown = values ? fieldsOf(selected).filter(f => f.fieldKey && f.fieldKey in values) : fieldsOf(selected);
-    // The window heads each field as the table above does: its current name, not the label kept from an earlier save.
-    return shown.map(f => ({ ...f, label: columnTitle(f) }));
+    return editWindowFields(selected, editingRecord.values);
   }, [selected, editingRecord]);
   const published = selected?.published_version != null;
   // The definition of a form with items comes with the system; this screen can only show it (the route refuses a save).
