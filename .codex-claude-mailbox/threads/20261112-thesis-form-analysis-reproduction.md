@@ -1350,3 +1350,29 @@ npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整�
 | 8897686 | 0ade5fe | A：imported_records、imported_items |
 | 0e93f87 | cc7fca8 | 合併 feature/upgrade（父提交 0ade5fe、679f100） |
 | fd8fc41 | c899f33 | 併入後重跑紀錄 |
+
+### 2026-11-20 analytical-four-kit 測試（協調者派工；user 核准只在測試環境安裝 sentence_transformers）
+
+以 1dea370 為準，在本機（Windows 11，沒有用 VM）執行。repo 內的 requirements、lock 檔與設定都沒動，這次沒有程式變更。
+
+環境：
+- 建在 repo 外的暫存資料夾 `E:\Users\yucheng\.claude\jobs\b124311d\tmp\a4-venv`。沒有用專案的 `.venv`，也沒有用 Analytical-Four 專案的 `.venv`。
+- 基底是 Python 3.13.15，因為本機沒有 3.12；釘選檔是照 Linux 上的 Python 3.12 寫的。
+- 安裝照三份檔案的釘選版本：`services/preview/requirements.txt`、Kit 的 `requirements.txt` 與 `requirements-test.txt`。torch 用 CPU 版（2.14.1+cpu）。
+- 實際版本：fastapi 0.136.3、sentence-transformers 5.6.0、numpy 2.1.3、pandas 2.2.3。
+- 與釘選的唯一偏差：asyncpg 0.29.0 沒有 Windows／Python 3.13 的預先編譯版本，現場編譯需要 Visual C++ 編譯工具，所以第一次安裝失敗。改在暫存資料夾裡的 preview requirements 副本把它換成 0.30.0，與先前 integ-venv2 用的版本相同。這些測試不連資料庫。
+
+指令與結果：
+
+| 次 | 指令 | 結果 |
+|---|---|---|
+| 1 | `a4-venv\Scripts\python -B -m pytest -p no:cacheprovider -q -rs kits/analytical-four-kit/tests` | 179 通過、1 略過、0 失敗 |
+| 2 | 同上，加上 `A4_BACKEND=<sys-a4>\backend`（以 `services/package/assemble-system.mjs` 從 1dea370 組裝，recipe 包含全部 Kit，沒有用預覽樹） | 185 通過、0 略過、0 失敗 |
+
+- 第 1 次略過的原因：`test_imported_records_routes.py`（6 項）需要合併後的後端（`app.api.deps` 與其他 Kit 的紀錄模型）。第 2 次以組裝後的後端執行，這 6 項都通過。
+- 資料只用測試內建的合成資料（`seed_demo`）。`services/frontend/base` 沒有留下 node_modules，工作樹乾淨。
+
+未驗證：
+- 測試沒有載入 SentenceTransformer，e5 模型的嵌入與 RAG 路徑沒有被執行。本機的模型快取是先前就有的，這次沒有下載。
+- 沒有在 Linux／Python 3.12、也沒有在建好的後端映像裡執行，與發布閘門的環境不同。
+- asyncpg 用的是 0.30.0，不是釘選的 0.29.0。
