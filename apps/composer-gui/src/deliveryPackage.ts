@@ -1,6 +1,6 @@
 import type { Catalog } from '../../../libs/ui-runtime/recipe';
 import { importRecipe } from '../../../libs/ui-runtime/recipe';
-import { parseSite } from '../../../libs/ui-runtime/site';
+import { isSensitiveKey, parseSite } from '../../../libs/ui-runtime/site';
 import { resolveKit } from '../../../libs/ui-runtime/resolve';
 import type { Recipe } from '../../../libs/ui-runtime/types';
 import { validateSchema } from '../../../libs/ui-runtime/schema';
@@ -50,12 +50,10 @@ export function deliveryManualStatus(recipe: Pick<Recipe, 'enabledKits'>, catalo
     : `手冊齊全：包含一般使用者、維護人員及開發人員三份手冊。${hasDraft ? '含草稿內容，尚未經審閱。' : '內容已審閱。'}`;
   return { issues, description };
 }
-// Key names that would mean connection settings or credentials leaked into an exported file (A15).
-const SENSITIVE_KEY = /password|passwd|secret|token|credential|connection|dsn|api[_-]?key|private[_-]?key|licensee|deploymentconfig/i;
 export function sensitiveKeys(value: unknown, at = '$'): string[] {
   if (Array.isArray(value)) return value.flatMap((item, i) => sensitiveKeys(item, `${at}[${i}]`));
   if (!value || typeof value !== 'object') return [];
-  return Object.entries(value).flatMap(([key, item]) => [...(SENSITIVE_KEY.test(key) ? [`${at}.${key}`] : []), ...sensitiveKeys(item, `${at}.${key}`)]);
+  return Object.entries(value).flatMap(([key, item]) => [...(isSensitiveKey(key) ? [`${at}.${key}`] : []), ...sensitiveKeys(item, `${at}.${key}`)]);
 }
 
 // Node settings and the form library ride in the package as their own files, only when there is something in them.

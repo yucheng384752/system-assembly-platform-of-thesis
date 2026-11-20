@@ -27,8 +27,10 @@ export function checkSiteLimit(limit: SiteLimit | undefined, value: Value, locat
   }
 }
 
-// Same sensitive-key policy as deliveryPackage, with exactly one reference-only exception (D59).
-const sensitiveKey = /password|passwd|secret|token|credential|connection|dsn|api[_-]?key|private[_-]?key|licensee|deploymentconfig/i;
+// Key names that would mean connection settings or credentials leaked (A15); shared with deliveryPackage.
+const SENSITIVE_KEY = /password|passwd|secret|token|credential|connection|dsn|api[_-]?key|private[_-]?key|licensee|deploymentconfig/i;
+export const isSensitiveKey = (key: string): boolean => SENSITIVE_KEY.test(key);
+// The site file allows exactly one reference-only exception (D59).
 function checkSecrets(value: unknown, at = '$'): void {
   if (typeof value === 'string' && ((value.includes('://') && value.includes('@'))
     || /BEGIN (?:[A-Z]+ )*PRIVATE KEY|BEGIN CERTIFICATE|Bearer\s+|(?:password|pwd|token|api[_-]?key)\s*=/i.test(value))) {
@@ -37,7 +39,7 @@ function checkSecrets(value: unknown, at = '$'): void {
   if (Array.isArray(value)) value.forEach((item, index) => checkSecrets(item, `${at}[${index}]`));
   else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) {
     const path = `${at}.${key}`;
-    if (sensitiveKey.test(key) && !/^\$\.dataSources\[\d+\]\.secretRef$/.test(path)) throw new Error(`${path} 為禁止的秘密值欄位。`);
+    if (isSensitiveKey(key) && !/^\$\.dataSources\[\d+\]\.secretRef$/.test(path)) throw new Error(`${path} 為禁止的秘密值欄位。`);
     checkSecrets(item, path);
   }
 }
