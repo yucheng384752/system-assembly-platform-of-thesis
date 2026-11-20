@@ -1323,3 +1323,30 @@ npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整�
   - slice4 跑的是先前部署的版本，不含本分支與 feature/upgrade 合併後的程式。
   - 表單畫面沒有用瀏覽器操作過。
   - analytical-four-kit 的測試沒有跑。
+
+### 2026-11-20 提交編號對照（拿掉 Claude 署名後的新編號）
+
+- 原因：user 於 2026-11-20 決定改寫帶 `Co-Authored-By` 署名的提交。改寫只拿掉訊息中的署名行，程式內容、作者與時間都不變。由協調者執行。
+- 改寫後的驗證（account2）：
+  - HEAD c899f33 的 tree 與原本的 fd8fc41 相同。
+  - `12b72b2..HEAD` 的 co-authored 數量是 0。
+- 舊提交保留在 `refs/backup/pre-attribution-rewrite/` 下，不要刪除。
+- 合併提交的第二個父提交 679f100（feature/upgrade）沒有變動。
+- feature/form-tiered-edit 已同步移到 01981fd。
+- 本 thread 前文引用的是舊編號，沒有逐一改，請以下表對照。
+
+| 舊 | 新 | 內容 |
+|---|---|---|
+| 7e18652 | 05cb98b | 審閱協調者接手期間的提交 |
+| af67448 | 878c84b | 上傳頁範圍測試 |
+| 16aa62e | 8bfc031 | 撞鍵改由 Conflict 判斷 |
+| e700462 | 2710ead | 表單畫面 emoji 換成文字 |
+| afc3029 | d008213 | 第 2 項：業務用語訊息 |
+| cee073f | 9c9e7f6 | 第 1、3、4 項與讀檔失敗紀錄 |
+| a583879 | ea03e79 | 第 5 項：已發布表單不能刪除 |
+| cef1d00 | e6a8165 | 第 6 項：修改時鎖住紀錄 |
+| 71f209e | aa803ac | 手冊第 7 節（合併時由 feature/upgrade 取代） |
+| e69e2f7 | 01981fd | 交接清單完成紀錄 |
+| 8897686 | 0ade5fe | A：imported_records、imported_items |
+| 0e93f87 | cc7fca8 | 合併 feature/upgrade（父提交 0ade5fe、679f100） |
+| fd8fc41 | c899f33 | 併入後重跑紀錄 |
