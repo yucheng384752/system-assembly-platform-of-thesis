@@ -132,3 +132,5 @@
 2026-11-18 Claude：新增 [產出系統的升級功能](threads/20261118-upgrade.md)，分支 `feature/upgrade`（D213 預留）。只有設計，待 user 決定第 6 節五題後實作。
 
 2026-11-18 Claude：[產出系統的升級功能](threads/20261118-upgrade.md) 第一階段實作完成，VM 實機驗證通過（兩種失敗還原、1.0.0 到 1.1.0 再到 1.2.0）；待 user 審閱，未推送、未併入。
+
+2026-11-20 Claude：新增 [表單分級修改](threads/20261120-form-tiered-edit.md)，分支 `feature/form-tiered-edit`（D214 預留）。只有現況與分級草案，列為待開發，待 user 回答第 4 節四題。

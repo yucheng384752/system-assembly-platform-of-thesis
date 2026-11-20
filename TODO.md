@@ -18,7 +18,8 @@ Issue：
 10. AoV 設定主要的workflow，功能選配根據AoV的node推薦對應kit
 11. 關連鎖、阻擋填寫功能的kit 實做討論
 12. 前端樣式在composer輸出成安裝包前，用畫布的方式修改元件位置功能討論
-13.
+13. 表單分級修改（待開發，D214 預留）：安裝後由 client 依風險分級修改表單，可停機項目只在夜間自動執行；詳見 .codex-claude-mailbox/threads/20261120-form-tiered-edit.md
+14.
 
 Result：
 (2026-10-20 整理。「現況」出自 docs/decision-log.md；「建議」尚未成為決議，核定後才寫入決議紀錄。)
