@@ -5,7 +5,7 @@
 ## 1. 開始之前
 
 - 新 Kit 屬於新功能：開專屬分支（`feature/<name>`），不在 `main` 上開發；在 `docs/decision-log.md` 記下為什麼需要這個 Kit，以及它相對於既有 Kit 的邊界。
-- Kit 的識別字是小寫英數字與連字號、以 `-kit` 結尾（例如 `inspection-kit`）。發布閘門只接受這個格式。
+- Kit 的識別字是小寫英數字與連字號、以 `-kit` 結尾（例如 `inspection-kit`）。發布閘門只接受這個格式，`kit.schema.json`、契約與 manifest 的 schema 也用同一條規則（D217）。
 - 先確認是否真的需要新 Kit：能放進既有 Kit 的功能不要另開。
 
 ## 2. 目錄結構
@@ -26,7 +26,11 @@ manuals/kits/<kit-id>/<版本>/{user,mis,developer}.md   手冊片段
 
 後端檔案路徑決定它合併後的位置：`src/backend/app/api/routes_x.py` 會成為 `app.api.routes_x`。兩個 Kit 不可提供同名檔案。
 
+`manifest.json` 的格式見 `schemas/kit-install-manifest.schema.json`（`npm test` 檢查，D217）：`kit`、`displayName`、`installOrder`（整數）、`requires`、`runtimeEnv`、`scripts.windows`（`.ps1`）、`scripts.linux`（`.sh`）都必填，腳本檔必須存在。`runtimeEnv` 只寫大寫的變數名稱，不寫值。
+
 ## 3. 契約 `kit.contract.json`
+
+格式見 `schemas/kit-contract.schema.json`（`npm test` 檢查，D217）：不允許未知欄位，`kit`、`provides.api`、`consumes.api`、`consumes.db` 必填（沒有就寫空陣列），入口的 `routes` 與 `defaultRoles` 不可為空。schema 只檢查格式；下表的「強制方式」是另外由現場自檢檢查的一致性。
 
 | 欄位 | 內容 | 強制方式 |
 |---|---|---|

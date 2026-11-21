@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.form-system-kit-composer/schemas/kit-install-manifest.schema.json",
+  "title": "Kit Install Manifest (kits/<kit-id>/manifest.json)",
+  "$comment": "D217. Not the suite manifest (kit.schema.json). runtimeEnv holds variable names only, never values, so a secret cannot be written here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kit", "displayName", "installOrder", "requires", "runtimeEnv", "scripts"],
+  "properties": {
+    "kit": { "type": "string", "pattern": "^[a-z][a-z0-9-]*-kit$" },
+    "displayName": { "type": "string", "minLength": 1 },
+    "installOrder": { "type": "integer", "minimum": 0 },
+    "requires": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } },
+    "runtimeEnv": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" } },
+    "scripts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["windows", "linux"],
+      "properties": {
+        "windows": { "type": "string", "pattern": "^[A-Za-z0-9_-]+[.]ps1$" },
+        "linux": { "type": "string", "pattern": "^[A-Za-z0-9_-]+[.]sh$" }
+      }
+    }
+  }
+}
