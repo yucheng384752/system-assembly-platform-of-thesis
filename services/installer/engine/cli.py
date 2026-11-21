@@ -11,7 +11,7 @@ from detect import detect, fingerprint, current_sources
 from license import checked_license, issue_license
 from install import Installer, LIMITATIONS, STEPS, deployment_names, make_plan, private_input
 from package import verify
-from upgrade import Upgrader, make_upgrade_plan
+from upgrade import Upgrader, installed, make_upgrade_plan
 
 
 class Arguments(argparse.ArgumentParser):
@@ -40,7 +40,7 @@ def parser():
     result = Arguments(description='WP3b 首次安裝引擎')
     result.add_argument('command', choices=['detect', 'verify', 'plan', 'apply', 'status', 'cancel', 'rollback',
                                             'issue-license', 'fingerprint', 'license-install', 'guard-up', 'wizard',
-                                            'upgrade-plan', 'upgrade'])
+                                            'upgrade-plan', 'upgrade', 'upgrade-resolve'])
     result.add_argument('--json', action='store_true')
     for name in ('archive', 'signature', 'key', 'confirm-key-prefix', 'plan', 'plan-sha256', 'state-dir',
                  'install-dir', 'trust-dir', 'input-file', 'rollback-plan', 'checkpoint', 'upgrade-plan',
@@ -152,6 +152,28 @@ def upgrade_command(args, runner, emit, directory):
                             license_path=args.license, sys_root=args.sys_root).run(tmp)
 
 
+def resolve_command(args, runner, emit, directory):
+    """upgrade-resolve: an engineer repaired the site by hand after exit code 14 and says so (D215)."""
+    if not args.plan:
+        raise Failure(10, '需要 --plan（安裝時確認的計畫檔）')
+    with Lock(args.lock_file, args.command):
+        try:
+            state = read_json(directory / 'state.json')
+        except (OSError, ValueError):
+            raise Failure(10, '找不到安裝狀態') from None
+        installed_plan = read_json(args.plan)
+        if installed_plan.get('format') != 'composer-install-plan' or installed_plan['package']['systemId'] != args.system_id:
+            raise Failure(12, '安裝計畫格式或 system-id 不符')
+        if state.get('status') != 'ok' or state.get('planSha256') != installed_plan.get('planSha256'):
+            raise Failure(12, '安裝計畫與安裝狀態不符')
+        now = installed(state, installed_plan)
+        # The same helpers as an upgrade, pointed at the installed version only.
+        site = {'package': {'systemId': args.system_id}, 'installId': state['installId'], 'images': now['images'],
+                'from': {'installDir': now['installDir']}, 'to': {'installDir': now['installDir']},
+                'backupDir': state.get('upgrade', {}).get('backupDir', str(directory.parent / 'upgrade-backup'))}
+        return Upgrader(runner, Journal(directory, emit), site, state).resolve()
+
+
 def run(args, runner, emit, stream):
     if args.command in ('license-install', 'guard-up'):
         raise Failure(10, 'license-install 僅由 apply 執行；guard 尚未提供，待 WP3e')
@@ -244,6 +266,8 @@ def run(args, runner, emit, stream):
         return 0
     if args.command in ('upgrade-plan', 'upgrade'):
         return upgrade_command(args, runner, emit, directory)
+    if args.command == 'upgrade-resolve':
+        return resolve_command(args, runner, emit, directory)
     if not args.plan:
         raise Failure(10, '需要 --plan')
     plan = read_json(args.plan)
