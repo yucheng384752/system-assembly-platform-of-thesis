@@ -134,10 +134,62 @@ sh install.sh upgrade --system-id <系統名稱> --license <新授權> --plan <�
 - 產生計畫不會改動任何東西。不能做的升級在這一步就被拒絕並說明原因。
 - 執行時先載入映像、準備新目錄、核對資料庫的結構版本與磁碟空間，**全部通過才停止服務**。實測（測試機、七個功能模組、約八十筆資料）整個升級 31 至 58 秒，其中停止服務約 40 秒；資料量大時備份與遷移會更久，請排在可停機的時段。
 - 新版放在新的安裝目錄（預設 `/opt/<系統名稱>-<新版本>`），資料卷、帳號、秘密檔與設定沿用；環境檔只有授權目錄與清單兩個路徑會改。
-- **任何一步失敗都會自動回到升級前的版本**：還原資料庫備份、放回入口宣告、以舊目錄啟動，並移除新目錄。結束碼 12 或 13 表示已還原；14 表示還原本身失敗，現場保留，訊息會指出備份位置，需人工處理，處理前不能再次升級。
+- **任何一步失敗都會自動回到升級前的版本**：還原資料庫備份、放回入口宣告、以舊目錄啟動，並移除新目錄。結束碼 12 或 13 表示已還原；14 表示還原本身失敗，現場保留，訊息會指出備份位置，需人工處理，處理前不能再次升級；處理步驟見 5.2 節。還原備份時先還原到另一個資料庫，整份成功才換掉原資料庫，所以備份讀不出來時原資料庫不會被刪除（D215）。
 - 管理員在畫面上改過的端點權限檔（`endpoint_permissions.json`）升級時不動；它與新版預設內容不同時，升級過程會出現一則警告，請工程師比對。
 - 升級前的資料庫備份在 `/var/lib/<系統名稱>/upgrade-backup/<舊版>-to-<新版>-<次數>/database.dump`（權限 0700，僅 root 可讀）。確認新版正常後，舊安裝目錄與備份可以移除；升級後資料庫容器已改用新目錄，移除舊目錄不影響服務（已實測）。
 - 新版後端起不來或沒有通過健康檢查時，引擎在還原之前把新版後端最後 60 行輸出存到同一個備份目錄的 `backend-output.log`（權限 0600，僅 root 可讀），失敗訊息會寫出這個路徑。以 `sudo cat` 查看原因。這份輸出可能含有秘密值：引擎不讀取、不寫進事件紀錄也不顯示在畫面上，請不要貼到工單或對外傳送。新版後端沒有任何輸出時不會有這個檔案。
+
+### 5.2 升級以結束碼 14 結束之後（D215）
+
+結束碼 14 表示升級失敗，而且自動還原也沒有做完。引擎停在當下，不重試，也不啟動服務。這時的現場：
+
+- 後端與代理沒有在執行，服務是停止的；資料庫容器通常還在執行。
+- 舊安裝目錄沒有被改過；新安裝目錄留在原地。
+- 升級前的資料庫備份在失敗訊息指出的目錄。
+- 資料庫的內容要看失敗在哪裡。還原備份失敗時（備份讀不出來、資料卷空間不足），資料庫仍是失敗的升級留下的內容，引擎沒有刪除它；另外可能留有一個名為 `composer_upgrade_restore` 的資料庫，是沒有還原完的半成品。其他原因（例如舊版啟動不了）時，資料庫已經是備份的內容。
+- 再次 `upgrade-plan` 會被拒絕（「上一次升級沒有完成也沒有還原，需先人工處理」）。
+
+**不要因為資料表都在就啟動服務**：資料表齊全不代表資料完整。處理步驟：
+
+1. 以 `sh install.sh status --system-id <系統名稱>` 看最後幾則事件，確認失敗在哪一步，並記下 `installId`（下面稱安裝代號）。
+2. 還原資料庫。備份檔若已損壞，改用現場自己的定期備份。做法與引擎相同：先還原到另一個資料庫，整份成功才換掉原資料庫；中途失敗時原資料庫不受影響，可以換一份備份再做。
+
+   ```sh
+   P=$(sudo docker ps --format '{{.Names}}' | grep '<系統名稱>-.*postgres')
+   sudo docker cp <完好的備份檔> "$P":/tmp/manual.dump
+   sudo docker exec "$P" sh -c 'set -e
+     psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS composer_upgrade_restore WITH (FORCE)" -c "CREATE DATABASE composer_upgrade_restore OWNER \"$POSTGRES_USER\""
+     pg_restore -U "$POSTGRES_USER" -d composer_upgrade_restore --exit-on-error /tmp/manual.dump
+     psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE \"$POSTGRES_DB\" WITH (FORCE)" -c "ALTER DATABASE composer_upgrade_restore RENAME TO \"$POSTGRES_DB\""
+     rm -f /tmp/manual.dump'
+   ```
+
+3. 放回升級前的入口宣告（失敗的升級走到 `u-permissions` 之後才需要；檔案不存在時這一行不做任何事）：
+
+   ```sh
+   V=$(sudo docker volume ls --format '{{.Name}}' | grep '<系統名稱>-.*_permissions')
+   sudo docker run --rm --network none -v "$V":/target --entrypoint sh "$(sudo docker inspect --format '{{.Image}}' "$P")" -c \
+     'test ! -e /target/entry_points.json.before-upgrade || cp -p /target/entry_points.json.before-upgrade /target/entry_points.json'
+   ```
+
+4. 以已安裝版本的目錄啟動，每次一個服務：
+
+   ```sh
+   D=<已安裝版本的安裝目錄>          # 例如 /opt/<系統名稱>-<舊版本>
+   for s in postgres guard backend proxy; do
+     sudo docker compose -p <系統名稱>-<安裝代號> --project-directory $D/deployment --env-file $D/.env \
+       -f $D/deployment/docker-compose.yml -f $D/compose.override.yml up -d --wait --no-build --pull never $s
+   done
+   ```
+
+5. 登入系統，抽查資料是否完整（筆數、最近的紀錄）。**這一步只有人能做，引擎檢查不了。**
+6. 告知引擎已處理完成：
+
+   ```sh
+   sh install.sh upgrade-resolve --system-id <系統名稱> --plan <安裝時的 plan.json>
+   ```
+
+   引擎會檢查：四個服務都以已安裝版本的映像執行、通過健康檢查、資料庫的結構版本是已安裝版本的、入口宣告是升級前的內容。任何一項不符就拒絕並說明是哪一項，不改動任何東西；修正後再執行一次。全部符合時，引擎移除失敗的升級留下的新安裝目錄與映像，之後可以再次 `upgrade-plan`。備份目錄保留。
 
 ## 6. 還原與失敗處理
 

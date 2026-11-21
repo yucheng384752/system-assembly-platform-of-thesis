@@ -28,7 +28,7 @@ import cli
 import fsops
 from install import Installer, make_plan
 from package import verify
-from upgrade import KEPT_ENTRY_POINTS, STEPS, Upgrader, installed, make_upgrade_plan
+from upgrade import KEPT_ENTRY_POINTS, SCRATCH, STEPS, Upgrader, installed, make_upgrade_plan
 from test_engine import FakeRunner, fake_license, tar_bytes
 
 TEMPLATES = Path(os.environ.get('INSTALLER_PACKAGE_TEMPLATES', str(Path(__file__).resolve().parents[2] / 'package/templates')))
@@ -108,6 +108,9 @@ class Site(FakeRunner):
         self.migration_breaks_after_writing = False
         self.downtime = []         # every moment a request would not be answered: the commands that stopped a service
         self.backend_output = {}   # install directory -> what its backend container printed; gone once it is removed
+        self.scratch = None        # the database a backup is restored into before it replaces the real one
+        self.backup_unreadable = False
+        self.data_room = 1 << 40   # bytes free where the database keeps its data
 
     def fs(self, action, path, **kwargs):
         if self.fail_when and self.fail_when(['fs', action, str(path)], None):
@@ -144,12 +147,28 @@ class Site(FakeRunner):
             script = args[-1]
             if 'pg_database_size' in script:
                 out = b'1000\n'
+            elif 'df -Pk' in script:
+                out = b'/dev/sda1 9 1 %d 1%% /var/lib/postgresql/data\n' % (self.data_room // 1024)  # the line `tail -n 1` leaves
             elif 'pg_dump' in script:
                 self.in_container = copy.deepcopy(self.database)
-            elif 'pg_restore' in script:
-                self.database = copy.deepcopy(self.in_container)
+            else:
+                # As PostgreSQL does, in the order of the line: a dropped database is gone whether or not the restore
+                # that follows it works.
+                if 'DROP DATABASE \\"$POSTGRES_DB' in script:
+                    self.database = {'versions': {}, 'rows': []}
+                if 'pg_restore' in script:
+                    if self.backup_unreadable:
+                        code = 1
+                    elif SCRATCH in script.split('pg_restore')[1]:
+                        self.scratch = copy.deepcopy(self.in_container)
+                    else:
+                        self.database = copy.deepcopy(self.in_container)
+                if 'RENAME TO' in script and not code:
+                    self.database, self.scratch = self.scratch, None
         elif args[:2] == ['docker', 'compose'] and 'ps' in args:
-            out = b'database-container\n' if 'postgres' in self.running else b''
+            out = (b'database-container\n' if args[-1] == 'postgres' else args[-1].encode() + b'-container\n') if args[-1] in self.running else b''
+        elif args[:2] == ['docker', 'inspect']:
+            out = self.running[{'database-container': 'postgres'}.get(args[-1], args[-1][:-len('-container')])][1].encode() + b'\n'
         elif args[:2] == ['docker', 'cp']:
             if args[2].startswith('database-container:'):
                 Path(args[3]).write_text(json.dumps(self.in_container))
@@ -160,6 +179,8 @@ class Site(FakeRunner):
             packaged = self.packaged_permissions.get(image, {})
             if script.startswith('cmp '):
                 code = 0 if packaged.get('endpoint_permissions.json') == self.volume.get('endpoint_permissions.json') else 1
+            elif script.startswith('test ') and ' cmp ' in script:
+                code = 0 if self.volume.get(KEPT_ENTRY_POINTS, self.volume['entry_points.json']) == self.volume['entry_points.json'] else 1
             elif script.startswith('test '):
                 if KEPT_ENTRY_POINTS in self.volume:
                     self.volume['entry_points.json'] = self.volume[KEPT_ENTRY_POINTS]
@@ -488,6 +509,14 @@ class FailureTests(UpgradeCase):
         self.assert_back_on_the_installed_version()
         self.assertTrue(any('磁碟空間不足' in e['message'] for e in self.events))
 
+    def test_too_little_room_to_go_back_is_found_before_the_service_stops(self):
+        # Going back restores the backup beside the database that is there; without room for both it could not.
+        self.site.data_room = 1000
+        self.assertEqual(self.upgrader().run(self.root_2), 13)
+        self.assertEqual(self.site.downtime, [])
+        self.assert_back_on_the_installed_version()
+        self.assertTrue(any('不足以在失敗時還原' in e['message'] for e in self.events))
+
     def test_stopping_fails(self):
         self.fail_at('u-stop', lambda args, directory: 'rm' in args and '--stop' in args and directory == self.old and 'guard' not in args)
 
@@ -593,6 +622,18 @@ class FailureTests(UpgradeCase):
         self.refused(10, self.plan, '需先人工處理')
 
 
+    def test_a_backup_that_cannot_be_restored_does_not_cost_the_database_that_is_there(self):
+        # Found on a real machine (2026-11-20): the database was dropped first, the backup turned out to be cut short,
+        # and what was left had every table and part of the data. Now the data of the site is whatever the failed
+        # upgrade left, complete, and nothing is dropped before a whole restore has worked.
+        self.site.migration_breaks_after_writing = True
+        self.site.backup_unreadable = True
+        self.assertEqual(self.upgrader().run(self.root_2), 14)
+        self.assertEqual(self.state['upgrade']['status'], 'restore-failed')
+        self.assertEqual(self.site.database, {'versions': SCHEMA_2, 'rows': ['a record of the customer', 'written by the upgrade']})
+        self.assertNotIn('backend', self.site.running, 'the service is not started on data nobody has looked at')
+
+
 class CommandLineTests(UpgradeCase):
     def call(self, *arguments):
         output = io.StringIO()
@@ -643,6 +684,86 @@ class CommandLineTests(UpgradeCase):
         code, output = self.call('upgrade-plan', *self.source_arguments(self.source_2), *self.common)
         self.assertEqual(code, 10)
         self.assertIn('找不到安裝狀態', output[-1]['message'])
+
+
+class RepairedByHandTests(UpgradeCase):
+    """After exit code 14 an engineer repairs the site; the engine has to be told, and has to check what it can (D215).
+
+    Why it matters: without this the only way to upgrade again was to edit the state file by hand, and an engine that
+    simply believed 'it is fixed' would plan the next upgrade on a site that runs the wrong version or half a schema.
+    """
+    call = CommandLineTests.call
+
+    def setUp(self):
+        super().setUp()
+        self.installed_plan_file = self.base / 'installed-plan.json'
+        write_json(self.installed_plan_file, self.installed_plan)
+        self.site.migration_breaks_after_writing = True
+        self.site.backup_unreadable = True
+        self.assertEqual(self.upgrader().run(self.root_2), 14)
+        self.site.migration_breaks_after_writing = self.site.backup_unreadable = False
+        self.assertTrue(self.new.exists())
+
+    def repair(self):
+        """What the manual tells the engineer to do: the database from the backup, the entry declaration, the old version started."""
+        self.site.database = copy.deepcopy(self.before['database'])
+        self.site.volume['entry_points.json'] = self.site.volume[KEPT_ENTRY_POINTS]
+        self.site.running = dict(self.before['running'])
+
+    def resolve(self):
+        code, output = self.call('upgrade-resolve', '--plan', str(self.installed_plan_file))
+        self.state = read_json(self.state_dir / 'state.json')
+        return code, output[-1]['message']
+
+    def refused(self, part):
+        code, message = self.resolve()
+        self.assertEqual(code, 10, message)
+        self.assertIn(part, message)
+        self.assertEqual(self.state['upgrade']['status'], 'restore-failed')
+        self.assertTrue(self.new.exists(), 'a refusal removes nothing')
+
+    def test_a_repaired_site_can_be_upgraded_again(self):
+        self.repair()
+        code, message = self.resolve()
+        self.assertEqual(code, 0, message)
+        self.assertIn('資料是否完整由工程師確認', message)
+        self.assertEqual(self.state['upgrade']['status'], 'restored-by-hand')
+        self.assertFalse(self.new.exists(), 'what the failed attempt staged is removed, as a restore would have')
+        self.assertEqual(self.site.database, self.before['database'])
+        self.assertEqual(self.site.running, self.before['running'])
+        self.assertEqual(tree(self.old), self.before['old'])
+        self.assertEqual(self.upgrader().run(self.root_2), 0)
+        self.assertEqual(self.state['current']['systemVersion'], '1.1.0')
+
+    def test_saying_it_is_repaired_is_not_enough_while_the_service_is_down(self):
+        self.refused('沒有以已安裝版本的映像執行')
+
+    def test_a_site_that_runs_the_new_backend_is_not_repaired(self):
+        self.repair()
+        self.site.running['backend'] = (str(self.new), self.image_2)
+        self.refused('backend')
+
+    def test_a_database_left_at_the_schema_of_the_new_version_is_not_repaired(self):
+        self.repair()
+        self.site.database['versions'] = dict(SCHEMA_2)
+        self.refused('結構版本')
+
+    def test_an_entry_declaration_of_the_new_version_is_not_repaired(self):
+        self.repair()
+        self.site.volume['entry_points.json'] = 'entries of 1.1.0'
+        self.refused('入口宣告')
+
+    def test_a_system_that_does_not_answer_is_not_repaired(self):
+        self.repair()
+        self.site.fail_when = lambda args, directory: 'exec' in args and 'backend' in args
+        self.refused('沒有以已安裝的版本正常執行')
+
+    def test_there_is_nothing_to_resolve_after_an_upgrade_that_restored_itself(self):
+        self.repair()
+        self.assertEqual(self.resolve()[0], 0)
+        code, message = self.resolve()
+        self.assertEqual(code, 10)
+        self.assertIn('沒有等待人工處理的升級', message)
 
 
 class PrivilegedFileOperationTests(unittest.TestCase):
