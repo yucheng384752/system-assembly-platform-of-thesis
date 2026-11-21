@@ -10,7 +10,7 @@ import operator
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 
 from .definition import Conflict, NotFound, Rejected, coerce
@@ -20,6 +20,9 @@ COMPARISONS = {"eq": operator.eq, "ne": operator.ne, "lt": operator.lt, "le": op
 OPERATORS = (*COMPARISONS, "contains", "in", "is_null")
 SORTABLE_FIXED = ("created_at", "updated_at")
 MAX_PAGE = 500
+BATCH = 1000  # records per key lookup and per multi-row insert of insert_records
+TAKEN = "鍵已存在，無法寫入"
+RACE = "寫入時另有資料同時寫入了相同的鍵，這一批都沒有寫入"
 
 
 @dataclass(frozen=True)
@@ -162,11 +165,10 @@ async def get_record(db, access, station_id, record_id, *, for_update=False, cac
     return _row(mapping, row)
 
 
-async def insert_record(db, access, station_id, values, *, scope_code=None, extras=None, items=None, cache=CACHE):
-    """A new record of the form's current version. items: [{"values": {...}, "extras": {...}}, ...] in row order."""
-    mapping = await cache.mapping(db, access.tenant_id, station_id)
-    scope = new_scope(access, scope_code)
-    record = {"id": uuid.uuid4(), "tenant_id": access.tenant_id, "scope_code": scope,
+def _new_rows(mapping, tenant_id, scope, values, extras, items):
+    """The row of a new record and the rows of its items, checked against the form; Rejected when anything does not
+    fit. Shared by insert_record and insert_records, so one record is judged the same way by both."""
+    record = {"id": uuid.uuid4(), "tenant_id": tenant_id, "scope_code": scope,
               "schema_version_id": mapping.schema_version_id, "extras": _extras(extras),
               **_values(mapping.record_fields, mapping.column, values, "紀錄")}
     rows = []
@@ -180,10 +182,18 @@ async def insert_record(db, access, station_id, values, *, scope_code=None, extr
                 raise Rejected(f"第 {number} 筆明細須為只含 values 與 extras 的物件")
             # Tenant and scope are the record's own: an item never belongs anywhere else (contract 3.2). Every item
             # names every column, because the rows are written in one statement.
-            rows.append({"id": uuid.uuid4(), "record_id": record["id"], "row_no": number, "tenant_id": access.tenant_id,
+            rows.append({"id": uuid.uuid4(), "record_id": record["id"], "row_no": number, "tenant_id": tenant_id,
                          "scope_code": scope, "extras": _extras(item.get("extras")),
                          **{mapping.item_column(key).name: None for key in mapping.item_fields},
                          **_values(mapping.item_fields, mapping.item_column, item.get("values", {}), f"第 {number} 筆明細")})
+    return record, rows
+
+
+async def insert_record(db, access, station_id, values, *, scope_code=None, extras=None, items=None, cache=CACHE):
+    """A new record of the form's current version. items: [{"values": {...}, "extras": {...}}, ...] in row order."""
+    mapping = await cache.mapping(db, access.tenant_id, station_id)
+    scope = new_scope(access, scope_code)
+    record, rows = _new_rows(mapping, access.tenant_id, scope, values, extras, items)
     try:
         async with db.begin_nested():
             await db.execute(insert(mapping.record).values(record))
@@ -191,8 +201,75 @@ async def insert_record(db, access, station_id, values, *, scope_code=None, extr
                 await db.execute(insert(mapping.items), rows)
     except IntegrityError:
         # The same words whether the key sits in the caller's scope or in another (D209 decision 7).
-        raise Conflict("鍵已存在，無法寫入") from None
+        raise Conflict(TAKEN) from None
     return await get_record(db, Access(access.tenant_id, frozenset({scope})), station_id, record["id"], cache=cache)
+
+
+def _key(mapping, record):
+    """The record's unique key as the unique index compares it, or None when the index does not hold the record to
+    one: the form has no unique key, or a part of it is empty (PostgreSQL does not hold such rows, contract 7.2)."""
+    if not mapping.unique:
+        return None
+    key = tuple(record.get(mapping.column(name).name) for name in mapping.unique)
+    return None if any(part is None for part in key) else key
+
+
+async def insert_records(db, access, station_id, records, *, scope_code=None, cache=CACHE):
+    """Many new records of the form's current version, all or nothing (D209 decision 7, D216).
+
+    records: [{"values": {...}, "extras": {...} or None, "items": [...] or None}, ...] in the order of the file.
+    Each record is judged as insert_record would judge it if the records were written one after another in one
+    transaction: a value that does not fit is Rejected, and a key held by an earlier record of the same call or by a
+    record already stored (in any scope of the tenant, as the unique index holds it) is a Conflict.
+
+    Returns {} when every record was written, or {index: Rejected or Conflict} for the records that cannot be, in
+    which case nothing is written. The keys are looked up once per BATCH records and the rows are written in
+    multi-row statements, with no read-back, so the time does not grow with the size of the table (D216).
+    Raises Conflict when, between that lookup and the write, another writer stored one of the keys: nothing of this
+    call is written then, and which record lost the race is not known.
+    """
+    mapping = await cache.mapping(db, access.tenant_id, station_id)
+    try:
+        scope = new_scope(access, scope_code)
+    except Rejected as refused:
+        return {index: refused for index in range(len(records))}
+    problems, built, keys = {}, [], {}
+    for index, given in enumerate(records):
+        try:
+            record, rows = _new_rows(mapping, access.tenant_id, scope, given.get("values"), given.get("extras"), given.get("items"))
+        except Rejected as refused:
+            problems[index] = refused
+            continue
+        key = _key(mapping, record)
+        if key is not None:
+            if key in keys:
+                problems[index] = Conflict(TAKEN)
+                continue
+            keys[key] = index
+        built.append((record, rows))
+    if keys:
+        columns = [mapping.column(name) for name in mapping.unique]
+        wanted = list(keys)
+        for start in range(0, len(wanted), BATCH):
+            part = wanted[start:start + BATCH]
+            held = columns[0].in_([key[0] for key in part]) if len(columns) == 1 else tuple_(*columns).in_(part)
+            for row in await db.execute(select(*columns).where(mapping.record.c.tenant_id == access.tenant_id, held)):
+                problems[keys[tuple(row)]] = Conflict(TAKEN)
+    if problems:
+        return dict(sorted(problems.items()))
+    # Every row names every column, because each batch is written in one statement.
+    empty = {mapping.column(key).name: None for key in mapping.record_fields}
+    try:
+        async with db.begin_nested():
+            for start in range(0, len(built), BATCH):
+                part = built[start:start + BATCH]
+                await db.execute(insert(mapping.record), [{**empty, **record} for record, _ in part])
+                items = [row for _, rows in part for row in rows]
+                if items:
+                    await db.execute(insert(mapping.items), items)
+    except IntegrityError:
+        raise Conflict(RACE) from None
+    return {}
 
 
 async def update_record(db, access, station_id, record_id, changes, *, cache=CACHE):

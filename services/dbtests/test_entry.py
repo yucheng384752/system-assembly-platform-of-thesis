@@ -3,6 +3,7 @@
 Why it matters: this is the only path by which any Kit reads or writes form records, so the rule "your tenant and
 your scopes, nothing else" is decided here once. A mistake here shows one unit another unit's records.
 """
+import asyncio
 import datetime
 import uuid
 from decimal import Decimal
@@ -245,3 +246,104 @@ class EntryTests(DbCase):
                 entry.Access(*arguments)
         with self.assertRaises(TypeError):
             entry.Access(self.tenant_id)  # scopes cannot be left out
+
+
+class BatchTests(DbCase):
+    """insert_records, the batch write an upload uses (D216). Why: a file is written whole or not at all and every row
+    that cannot be written is named (D209 decision 7), so a person who corrects a file and sends it again never stores
+    part of it twice; and it must judge each record exactly as insert_record would, on the real unique index."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.form_id = await self.form(FIELDS, unique=["lot"])
+
+    async def batch(self, access, records, form_id=None, **options):
+        return await self.do(entry.insert_records, access, form_id or self.form_id, records, **options)
+
+    async def lots(self):
+        return sorted(row["values"]["lot"] for row in await self.do(entry.list_records, self.access(all_scopes=True), self.form_id))
+
+    async def test_a_refused_batch_names_every_record_and_writes_none_of_them(self):
+        await self.do(entry.insert_record, self.access("line-b"), self.form_id, {"lot": "HELD"})
+        found = await self.batch(self.access("line-a"), [
+            {"values": {"lot": "G1"}}, {"values": {"lot": "G2", "qty": "many"}}, {"values": {"lot": "G1"}},
+            {"values": {"lot": "HELD"}}, {"values": {"lot": "G3"}}])
+        # 1: a value that does not fit; 2: a key the first record of the batch holds; 3: a key another unit holds,
+        # refused in the same words as any taken key (D209 decision 7).
+        self.assertEqual({index: type(problem) for index, problem in found.items()}, {1: Rejected, 2: Conflict, 3: Conflict})
+        self.assertEqual(str(found[2]), str(found[3]))
+        self.assertNotIn("line-b", str(found[3]))
+        self.assertEqual(await self.lots(), ["HELD"])  # G1 and G3 were fine, and are not written either
+
+    async def test_a_good_batch_is_stored_as_insert_record_would_store_it(self):
+        found = await self.batch(self.access("line-a"), [
+            {"values": {"lot": "W1", "qty": "12", "weight": "1.50", "at": "2026-11-16 08:00:00"}, "extras": {"色": "紅"}},
+            {"values": {"lot": "W2"}}, {"values": {"qty": "3"}}, {"values": {"qty": "4"}}])
+        self.assertEqual(found, {})
+        # The two records without a key are not held to it, as with insert_record.
+        self.assertEqual(await self.do(entry.count_records, self.access("line-a"), self.form_id), 4)
+        rows = {row["values"]["lot"]: row for row in await self.do(entry.list_records, self.access("line-a"), self.form_id)}
+        self.assertEqual(rows["W1"]["values"], {"lot": "W1", "qty": 12, "weight": Decimal("1.50"), "made": None,
+                                               "at": datetime.datetime(2026, 11, 16, 8, 0, tzinfo=datetime.timezone.utc), "ok": None})
+        self.assertEqual((rows["W1"]["extras"], rows["W1"]["scope_code"]), ({"色": "紅"}, "line-a"))
+
+    async def test_a_key_is_looked_up_as_the_column_stores_it(self):
+        # The unique index compares stored values: "07" is the integer 7 that is already there.
+        form_id = await self.form([F("n", "integer"), F("note")], unique=["n"])
+        await self.do(entry.insert_record, self.access("a"), form_id, {"n": 7})
+        found = await self.batch(self.access("a"), [{"values": {"n": "8"}}, {"values": {"n": "07"}}], form_id=form_id)
+        self.assertEqual(list(found), [1])
+        self.assertIsInstance(found[1], Conflict)
+
+    async def test_more_records_than_one_batch_are_checked_and_written_across_batches(self):
+        await self.do(entry.insert_record, self.access("a"), self.form_id, {"lot": "B2400"})
+        many = [{"values": {"lot": "B%04d" % n}} for n in range(2500)]
+        found = await self.batch(self.access("a"), many)
+        self.assertEqual(list(found), [2400])  # found in the third lookup
+        self.assertEqual(await self.do(entry.count_records, self.access("a"), self.form_id), 1)
+        del many[2400]
+        self.assertEqual(await self.batch(self.access("a"), many), {})
+        self.assertEqual(await self.do(entry.count_records, self.access("a"), self.form_id), 2500)
+
+    async def test_records_with_items_are_written_together_and_a_refused_one_takes_its_items_with_it(self):
+        form_id = await self.form([F("lot")], items=[F("roll"), F("width", "decimal")], unique=["lot"])
+        await self.do(entry.insert_record, self.access("a"), form_id, {"lot": "I0"}, items=[{"values": {"roll": "R0"}}])
+        found = await self.batch(self.access("a"), [
+            {"values": {"lot": "I1"}, "items": [{"values": {"roll": "R1"}}]},
+            {"values": {"lot": "I0"}, "items": [{"values": {"roll": "R9"}}]}], form_id=form_id)
+        self.assertEqual(list(found), [1])
+        item_table = table_names(form_id)[1]
+        self.assertEqual([row.count for row in await self.sql(f'select count(*) from "{item_table}"')], [1])
+        found = await self.batch(self.access("a"), [
+            {"values": {"lot": "I1"}, "items": [{"values": {"roll": "R1", "width": "10.5"}}, {"values": {"roll": "R2"}}]},
+            {"values": {"lot": "I2"}, "items": [{"values": {}}]}], form_id=form_id)
+        self.assertEqual(found, {})
+        records = {row["values"]["lot"]: row for row in await self.do(entry.list_records, self.access("a"), form_id)}
+        items = await self.do(entry.list_items, self.access("a"), form_id, records["I1"]["id"])
+        self.assertEqual([(item["row_no"], item["values"]) for item in items],
+                         [(1, {"roll": "R1", "width": Decimal("10.5")}), (2, {"roll": "R2", "width": None})])
+        self.assertEqual(len(await self.do(entry.list_items, self.access("a"), form_id, records["I2"]["id"])), 1)
+
+    async def test_a_key_stored_by_another_writer_during_the_write_refuses_the_whole_batch(self):
+        # Two uploads at once with one key in common. The other writer has stored it but not committed, so the lookup
+        # cannot see it; the write then waits on the unique index and fails when the other commits. Nothing of this
+        # batch may stay behind: the person is told to look and send the file again, and must not get half of it.
+        async with self.Session() as other:
+            await entry.insert_record(other, self.access("line-a"), self.form_id, {"lot": "RACE"}, cache=self.cache)
+
+            async def upload():
+                async with self.Session() as db:
+                    return await entry.insert_records(db, self.access("line-b"), self.form_id,
+                                                      [{"values": {"lot": "FREE"}}, {"values": {"lot": "RACE"}}], cache=TableCache())
+            racing = asyncio.create_task(upload())
+            for _ in range(100):
+                waiting = await self.sql("select count(*) as n from pg_stat_activity where wait_event_type = 'Lock'")
+                if waiting[0].n:
+                    break
+                await asyncio.sleep(0.1)
+            self.assertTrue(waiting[0].n, "the second writer never waited on the key")
+            await other.commit()
+        with self.assertRaises(Conflict) as lost:
+            await racing
+        self.assertEqual(str(lost.exception), entry.RACE)
+        self.assertEqual(await self.lots(), ["RACE"])
