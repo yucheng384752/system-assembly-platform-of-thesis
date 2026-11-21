@@ -1422,3 +1422,41 @@ npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整�
 - 沒有重跑：
   - 資料庫測試、npm 測試、各 Kit 測試：這次沒有後端或前端程式變更。
   - 升級的六項實機檢查本身：檢查與紀錄由協調者在 VM 上完成。
+
+### 2026-11-22 併入 fix/form-upload-batch（5cccec9，D216）、測試與經 nginx 的上傳量測
+
+- 依協調者派工併入；user 於 2026-11-22 同意這個修法。
+- 合併提交 f0769e2，父提交 e56aa8a 與 5cccec9，沒有衝突。
+  - `git diff e56aa8a HEAD` 與 `git diff e56aa8a 5cccec9` 完全相同。
+  - `12b72b2..HEAD` 的 co-authored 數量是 0。
+- 併入前讀過程式差異，與本分支先前的改動沒有衝突：
+  - 撞鍵仍以 `Conflict` 型別判斷。
+  - `KEY_TAKEN` 與 `imported_records` 都還在。
+  - 資料範圍不能用時，仍是每一列各回一筆錯誤。
+
+| 測試 | 結果 |
+|---|---|
+| 資料庫測試全套（VM，PostgreSQL 16.6，空資料庫） | 132 通過，0 失敗 |
+| 各 Kit 測試（以合併後組裝的後端為模組路徑，本機 integ-venv2） | 12 個 Kit 全過：platform-core 138、entry-permission 74、station-data-link 53、upload-validation 47、import-pipeline 32、generic-forms 5、audit-edit 24、analytics 29、factory-core 31、logs-ops 15、mod-subscription 27、query-traceability 24。analytical-four 這次沒跑 |
+| 系統包測試逐檔 | 80 通過 |
+| 垂直切片檢查（VM 全新部署 a2slice，埠 18088，網段 10.255.78，合併後的程式） | 92/92 通過（run F7A3） |
+
+- 全新部署的方式：把 `services/package/e2e/vertical-slice` 複製到 repo 外，把 slice4 換成 a2slice，repo 路徑改成絕對路徑，`make_input.py` 加上 `EDGE_NETWORK_PREFIX`。repo 內的腳本沒動。
+- 量測：經 nginx（127.0.0.1:18088），上傳頁 `POST /api/forms/{code}/upload`，畫面建立並發布的三欄表單，合成批號，帳號持有一個範圍。
+
+| 量測 | 第 1 次 | 第 2 次 | 第 3 次 | 對照 | 兩次上傳之間先 ANALYZE |
+|---|---|---|---|---|---|
+| 空表 2 萬筆 | 0.88 s | 1.05 s | 0.96 s | 1.11 s | 0.83 s |
+| 已有 2 萬筆時再 1 萬筆 | 4.05 s | 3.91 s | 4.13 s | 3.97 s | 0.50 s |
+
+- 發現：第二次上傳穩定慢了約 8 倍；在兩次上傳之間對該表執行 ANALYZE 之後降到 0.50 秒，與 8a 在本機量到的 0.5 秒一致。
+  - 推論：大量寫入後，統計資料還沒更新，查鍵（每 1000 筆一次的 IN 查詢）選了較差的計畫。
+  - 這只會發生在大量寫入之後、自動更新統計之前。
+  - 沒有用 EXPLAIN 確認計畫，也沒有改程式。要不要處理交給協調者與 user。
+- 收尾：
+  - a2slice 已整套移除（down -v、刪除本地映像、刪除 `~/a2slice`），slice4 四個容器仍健康。
+  - VM 可用空間從部署前的 3842M 變成 2911M。我建的映像、容器、資料卷、網路都已不在，建置快取是 0，差距的來源沒有查明。依先前交代沒有做 prune。
+- 未驗證：
+  - analytical-four-kit 這次沒有重跑（它不使用上傳路徑）。
+  - npm 測試沒有跑，因為沒有前端變更。
+  - 上傳頁沒有用瀏覽器操作。
