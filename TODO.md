@@ -19,7 +19,8 @@ Issue：
 11. 關連鎖、阻擋填寫功能的kit 實做討論
 12. 前端樣式在composer輸出成安裝包前，用畫布的方式修改元件位置功能討論
 13. 表單分級修改（待開發，D214 預留）：安裝後由 client 依風險分級修改表單，可停機項目只在夜間自動執行；詳見 .codex-claude-mailbox/threads/20261120-form-tiered-edit.md。已知缺口一併處理：舊版本紀錄的編輯視窗會列出後來才加的欄位（紀錄 API 一律帶出目前所有欄位鍵、未有的值為 null），要以紀錄的 schema_version_id 對應該版本的欄位定義才能解（同 thread 第 7 節）
-14.
+14. 表單上傳隨表內筆數變慢、逾時後伺服器仍寫完（待修，generic-forms-kit 與 platform-core 的共同資料入口）：原因是每列寫完立刻讀回，讀回查詢在統計值過期時掃過整個範圍；建議改為整批寫入。原因、證據、修法與檔案清單見 .codex-claude-mailbox/threads/20261120-form-tiered-edit.md 第 8 節，待 user 決定
+15.
 
 Result：
 (2026-10-20 整理。「現況」出自 docs/decision-log.md；「建議」尚未成為決議，核定後才寫入決議紀錄。)
