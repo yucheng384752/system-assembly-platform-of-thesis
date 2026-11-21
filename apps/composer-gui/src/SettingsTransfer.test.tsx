@@ -78,6 +78,15 @@ const download = async () => {
   fireEvent.click(button);
 };
 
+// D217: features nobody picked are in every package; the summary says why, in business names.
+test('輸出頁：沒有直接選的必要與相依功能，各自說明為什麼一定要帶', () => {
+  render(outputPage());
+  const group = screen.getByRole('region', { name: '選配摘要' }).querySelector('[aria-labelledby="sum-others"]')!;
+  expect(group.textContent).toContain('系統基本功能（必要功能）');
+  expect(group.textContent).toContain('通用表單（「檔案上傳與驗證」需要）');
+  expect(group.textContent).not.toMatch(/-kit/);
+});
+
 test('輸出頁：有節點細項與表單庫時打包進交付包，並出現在「進階」的個別檔案區', async () => {
   render(outputPage({ details, forms: library }));
   fireEvent.click(screen.getByRole('button', { name: '進階：個別檔案與載入設定' }));

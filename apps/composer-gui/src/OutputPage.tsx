@@ -2,7 +2,7 @@ import { emptyProduction, productionErrors } from '../../../libs/ui-runtime/prod
 import { productionBindings } from './ProductionPage';
 import { useEffect, useMemo, useState } from 'react';
 import type { Recipe } from '../../../libs/ui-runtime/types';
-import { flows } from './catalog';
+import { flows, includedBecause } from './catalog';
 import { catalog } from './previewCatalog';
 import { RecipeTransfer } from './RecipeTransfer';
 import { exportRecipe } from '../../../libs/ui-runtime/recipe';
@@ -31,6 +31,11 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
   const groups = flows.filter(f => selectedFlows.includes(f.id)).map(f => ({ id: f.id, title: f.name, kits: f.kits.filter(id => recipe.enabledKits.includes(id)) }));
   // Required features and dependencies that no selected flow names directly.
   const others = recipe.enabledKits.filter(id => !groups.some(g => g.kits.includes(id)));
+  // Each of them says why it is there: required, or which selected feature needs it (D217).
+  const reason = (id: string) => {
+    const why = includedBecause(catalog.kits, recipe.enabledKits, id);
+    return why.required ? '必要功能' : why.neededBy.length ? `${why.neededBy.map(k => `「${name(k)}」`).join('、')}需要` : '系統基本功能';
+  };
   // The downloaded text is the checksum input, so both files always describe the same Workflow (A22).
   const exported = useMemo(() => { try { return { text: exportAovGraph(workflow), error: '' }; } catch (failure) { return { text: '', error: failure instanceof Error ? failure.message : '流程規格無法輸出。' }; } }, [workflow]);
   const [digest, setDigest] = useState({ text: '', sha256: '' });
@@ -72,7 +77,7 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
     <Column scroll id="summary" title="選配摘要" lead={`已選擇 ${recipe.enabledKits.length} 項功能，依業務流程列出。`}>
       {[...groups, ...(others.length ? [{ id: 'others', title: '必要與相依功能', kits: others }] : [])].map(group => <section key={group.id} className="flow-card" aria-labelledby={`sum-${group.id}`}>
         <div className="flow-title"><h3 id={`sum-${group.id}`} className="actions"><Icon name="check" />{group.title}</h3><span className="badge badge-selected">已選擇</span></div>
-        <p className="muted">包含的功能</p><ul>{group.kits.map(id => <li key={id}>{name(id)}</li>)}</ul>
+        <p className="muted">包含的功能</p><ul>{group.kits.map(id => <li key={id}>{name(id)}{group.id === 'others' && <small className="muted">（{reason(id)}）</small>}</li>)}</ul>
       </section>)}
       <p className="column-foot"><Icon name="info" />必要功能一併保留，已包含於系統設定檔中。</p>
       <KitWorkflowSummary recipe={recipe} kits={catalog.kits} />

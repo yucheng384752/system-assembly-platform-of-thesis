@@ -53,3 +53,15 @@ test('the feature step has no dependent-features block, and each derived feature
   // The manual feature catalogue stays under advanced.
   expect(screen.getByText('進階：功能目錄與搜尋')).toBeTruthy();
 });
+
+// D217: the confirmation says what the added feature brings and uses before the person confirms.
+test('adding a feature by hand explains what comes along and what it uses', () => {
+  render(<App />); openFlow();
+  fireEvent.click(screen.getByRole('button', { name: /03 功能選配/ }));
+  fireEvent.click(screen.getByText('進階：功能目錄與搜尋'));
+  fireEvent.click(screen.getByRole('checkbox', { name: '選配功能：運作日誌' }));
+  const confirm = screen.getByRole('group', { name: '確認加入功能' });
+  expect(confirm.textContent).toContain('不需要另外加入其他功能。');
+  expect(confirm.textContent).toMatch(/「運作日誌」會用到已選的「系統基本功能」/);
+  expect(confirm.textContent).not.toMatch(/-kit/);
+});

@@ -2,7 +2,7 @@ import { WorkflowSimulation } from './WorkflowSimulation';
 import type { SimulationSession } from './simulation';
 import { useState } from 'react';
 import type { Recipe } from '../../../libs/ui-runtime/types';
-import { flows, selectKits } from './catalog';
+import { addingKit, flows, selectKits } from './catalog';
 import { catalog } from './previewCatalog';
 import { KitPreview } from './KitPreview';
 import { Column } from './Column';
@@ -60,7 +60,15 @@ export function FlowPage({ recipe, onChange, requested, manual, onSelect, sessio
         <input type="checkbox" aria-label={`選配功能：${kit.displayName}`} checked={recipe.enabledKits.includes(kit.id)} disabled={fixed.includes(kit.id) || (!manual.includes(kit.id) && recipe.enabledKits.includes(kit.id))}
           onChange={e => e.target.checked ? setPendingKit(kit.id) : onSelect(requested, manual.filter(id => id !== kit.id))} />{kit.displayName}
       </label>)}
-      {pendingKit && <div className="kit-confirm" role="group" aria-label="確認加入功能"><p>是否加入「{kitName(pendingKit)}」？</p><button aria-label="確認加入" onClick={() => { onSelect(requested, [...new Set([...manual, pendingKit])]); setPendingKit(''); }}>✓ 加入</button><button aria-label="取消加入" onClick={() => setPendingKit('')}>× 取消</button></div>}
+      {pendingKit && <div className="kit-confirm" role="group" aria-label="確認加入功能"><p>是否加入「{kitName(pendingKit)}」？</p>{(() => {
+        // Say what comes along before the person confirms, so nothing appears in the summary unexplained (D217).
+        const { alongWith, uses } = addingKit(catalog.kits, pendingKit, { requested, manual, derived: ids, enabledKits: recipe.enabledKits });
+        const names = (list: string[]) => list.map(id => `「${kitName(id)}」`).join('、');
+        return <>
+          <p>{alongWith.length ? `會一併加入${names(alongWith)}，因為「${kitName(pendingKit)}」需要它們才能運作。` : '不需要另外加入其他功能。'}</p>
+          {uses.length > 0 && <p className="muted">「{kitName(pendingKit)}」會用到已選的{names(uses)}。</p>}
+        </>;
+      })()}<button aria-label="確認加入" onClick={() => { onSelect(requested, [...new Set([...manual, pendingKit])]); setPendingKit(''); }}>✓ 加入</button><button aria-label="取消加入" onClick={() => setPendingKit('')}>× 取消</button></div>}
       <p>必要或相依功能不能直接取消；請先取消需要它的流程或功能。</p>
     </details>
     </Column>

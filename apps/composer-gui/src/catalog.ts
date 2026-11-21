@@ -55,4 +55,15 @@ export function selectKits(kits: Kit[], requestedFlows: string[], manual: string
   const enabledKits = expand(kits, roots, k => k.dependencies);
   return { enabledKits, selectedFlows };
 }
+/** Why a Kit is selected without being chosen: it is required, or these selected Kits depend on it (D217). */
+export function includedBecause(items: Kit[], enabledKits: string[], id: string): { required: boolean; neededBy: string[] } {
+  return { required: !!items.find(k => k.id === id)?.required,
+    neededBy: items.filter(k => k.id !== id && enabledKits.includes(k.id) && k.dependencies.includes(id)).map(k => k.id) };
+}
+/** Before a Kit is added by hand: which Kits come along, and which already selected Kits it uses (D217). */
+export function addingKit(items: Kit[], id: string, selection: { requested: string[]; manual: string[]; derived: string[]; enabledKits: string[] }, availableFlows: Flow[] = flows) {
+  const after = selectKits(items, selection.requested, [...new Set([...selection.manual, id])], availableFlows, selection.derived).enabledKits;
+  return { alongWith: after.filter(k => k !== id && !selection.enabledKits.includes(k)),
+    uses: (items.find(k => k.id === id)?.dependencies ?? []).filter(k => selection.enabledKits.includes(k)) };
+}
 export const kits = loadKits(rawManifest);

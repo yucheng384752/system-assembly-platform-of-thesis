@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import raw from '../../../kits/form-analysis.kit-manifest.json?raw';
-import { flows, kits, loadKits, parseManifest, selectKits } from './catalog';
+import { addingKit, flows, includedBecause, kits, loadKits, parseManifest, selectKits } from './catalog';
 import { emptyGraph, suggestActions } from './workflowGraph';
 
 test('real manifest accepts BOM, validates schema and applies D03 without mutating baseline', () => {
@@ -36,6 +36,20 @@ test('missing references, duplicate IDs and cycles fail with paths', () => {
   expect(() => selectKits(kits, ['analytics'], [], flows.map(f => f.id === 'query-trace' ? { ...f, requiresFlows: ['analytics'] } : f))).toThrow('相依循環');
   const invalid = JSON.parse(raw.replace(/^\uFEFF/, '')); invalid.kits[0].dependencies = ['missing-kit'];
   expect(() => loadKits(JSON.stringify(invalid))).toThrow('missing-kit');
+});
+// D217: adding a feature by hand must not make other features appear in the summary unexplained.
+test('adding a Kit by hand says which Kits come along and which selected Kits it uses', () => {
+  const base = { ...kits[0], required: false, dependencies: [] as string[] };
+  const items = [{ ...base, id: 'core' }, { ...base, id: 'report', dependencies: ['charts', 'core'] }, { ...base, id: 'charts', dependencies: ['core'] }];
+  const selection = { requested: [], manual: ['core'], derived: [], enabledKits: ['core'] };
+  expect(addingKit(items, 'report', selection, [])).toEqual({ alongWith: ['charts'], uses: ['core'] });
+  expect(addingKit(items, 'charts', selection, [])).toEqual({ alongWith: [], uses: ['core'] });
+});
+test('a Kit nobody chose says why it is there: required, or the selected Kits that need it', () => {
+  const enabled = selectKits(kits, []).enabledKits;
+  expect(includedBecause(kits, enabled, 'platform-core-kit').required).toBe(true);
+  // generic-forms is in every package because the upload page needs it, not because anyone picked it.
+  expect(includedBecause(kits, enabled, 'generic-forms-kit')).toEqual({ required: false, neededBy: ['upload-validation-kit'] });
 });
 test('suggestions follow a fixed rule: only confirmed form relations suggest query-trace', () => {
   // Forms alone do not imply tracing; the suggestion is a program rule, not a model guess (spec 4.2 step 4).
