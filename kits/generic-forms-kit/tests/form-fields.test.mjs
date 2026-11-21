@@ -37,9 +37,20 @@ test('a field of a form that ships with a Kit is headed by its display name, nev
   assert.ok(shown[0].is_key, 'the key of a bundled form is marked by the form, not by the field');
 });
 
-test('a record written before a field was added shows only the fields it was written with (D209)', () => {
-  // The record has no value for k3: it was written by an earlier version. The window must not offer to fill a field
-  // the record never had, which would write a value under a version that did not define it.
+test('known gap (D214): a record written before a field was added is still shown that field', () => {
+  // k3 was added after this record was written. The records route returns every key of the current definition for
+  // every record, with null for a field the record never had (seen on a deployed system: a version-1 record of a form
+  // at version 3 came back with both later fields as null, and its edit window listed them). The window therefore
+  // offers to fill k3. This test pins that current behaviour; it is not the intended one ("an older record keeps the
+  // definition it was written with"), which needs the record's schema_version_id and is left to D214. When D214 is
+  // done this test must change to expect ['批號', '膜厚'].
+  const shown = editWindowFields(designed, { k1: 'L1', k2: 1.2, k3: null });
+  assert.deepEqual(titles(shown), ['批號', '膜厚', '備註']);
+});
+
+test('a key the record does not carry at all is not shown', () => {
+  // What the filter does do: a field whose key is absent from the record's values is left out. The records route does
+  // not return that shape today (see the test above); this keeps the filter from being dropped unnoticed.
   const shown = editWindowFields(designed, { k1: 'L1', k2: 1.2 });
   assert.deepEqual(titles(shown), ['批號', '膜厚']);
 });

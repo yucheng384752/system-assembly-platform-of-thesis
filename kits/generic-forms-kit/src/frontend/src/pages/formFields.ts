@@ -61,9 +61,12 @@ export function columnTitle(f: FieldDef): string {
   return f.fieldKey !== undefined && f.name === f.fieldKey ? (f.label || f.name) : f.name;
 }
 
-// The fields the edit window shows for one record. A published form's record carries its values by field key, so only
-// the fields it has a value for are shown; an older record keeps the fields it was written with. Each field is headed
-// as the table of records heads it: its current name, not the label kept from an earlier save.
+// The fields the edit window shows for one record, each headed as the table of records heads it: its current name, not
+// the label kept from an earlier save. A published form's record carries its values by field key, and only the keys it
+// has are shown. Known gap (D214): /api/form-records/{form_id} returns every key of the current definition for every
+// record, with null for a field added after the record was written, so a record of an older version is still shown
+// the later fields. Showing it the fields of its own version needs the record's schema_version_id and that version's
+// definition; this filter cannot do it.
 export function editWindowFields(form: FormFields, values: Record<string, unknown> | undefined): FieldDef[] {
   const shown = values ? fieldsOf(form).filter(f => f.fieldKey && f.fieldKey in values) : fieldsOf(form);
   return shown.map(f => ({ ...f, label: columnTitle(f) }));

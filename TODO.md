@@ -18,7 +18,7 @@ Issue：
 10. AoV 設定主要的workflow，功能選配根據AoV的node推薦對應kit
 11. 關連鎖、阻擋填寫功能的kit 實做討論
 12. 前端樣式在composer輸出成安裝包前，用畫布的方式修改元件位置功能討論
-13. 表單分級修改（待開發，D214 預留）：安裝後由 client 依風險分級修改表單，可停機項目只在夜間自動執行；詳見 .codex-claude-mailbox/threads/20261120-form-tiered-edit.md
+13. 表單分級修改（待開發，D214 預留）：安裝後由 client 依風險分級修改表單，可停機項目只在夜間自動執行；詳見 .codex-claude-mailbox/threads/20261120-form-tiered-edit.md。已知缺口一併處理：舊版本紀錄的編輯視窗會列出後來才加的欄位（紀錄 API 一律帶出目前所有欄位鍵、未有的值為 null），要以紀錄的 schema_version_id 對應該版本的欄位定義才能解（同 thread 第 7 節）
 14.
 
 Result：

@@ -82,3 +82,10 @@ user 的決定（協調者轉達，原話）：「收下 d329381 並加旗標」
 1. user 回答第 4 節後，改契約（欄位定義擴充、分級規則、`docs/executable-plan-contract.md` 的表單綁定方式）並寫 D214。
 2. 實作第一、二級（不動資料表結構）。
 3. 若核定第三級，提出排程元件設計，經協調後實作。
+
+## 7. 已知缺口：舊版本紀錄的編輯視窗列出後來加的欄位（併入 D214，2026-11-21 user 決定）
+
+- 瀏覽器實測（協調者，t8a，1dea370 的畫面程式）：QC622F 在版本 3 時，版本 1 的紀錄打開編輯視窗，列出了後來才加的 note、verdict 兩個欄位，可以填。
+- 原因：`kits/platform-core-kit/src/backend/app/form_data/entry.py` 的 `_row` 以目前發布版本的 `record_fields` 組 `values`，每筆紀錄都帶齊目前所有欄位鍵，紀錄當時沒有的欄位值是 null。前端 `editWindowFields`（`formFields.ts`）以「fieldKey in values」過濾，對這個形狀不會篩掉任何欄位。1dea370 就是如此，不是搬移造成的。
+- 現在不改行為：測試改成 API 實際回的形狀，寫明「會列出」是現況、不是目標；另加一項確認「values 裡沒有的鍵不顯示」，以免過濾被拿掉而沒人發現。
+- 解法方向（D214 再定）：每筆紀錄已帶 `schema_version_id`，畫面或後端以它取得該版本的欄位定義，只顯示與修改那一版有的欄位；可選後端不回該版本沒有的鍵，或前端依版本定義過濾。D214 完成後，`form-fields.test.mjs` 的「known gap」那一項要改成預期不列出。
