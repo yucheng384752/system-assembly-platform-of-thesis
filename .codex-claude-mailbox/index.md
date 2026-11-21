@@ -132,3 +132,5 @@
 2026-11-18 Claude：新增 [產出系統的升級功能](threads/20261118-upgrade.md)，分支 `feature/upgrade`（D213 預留）。只有設計，待 user 決定第 6 節五題後實作。
 
 2026-11-18 Claude：[產出系統的升級功能](threads/20261118-upgrade.md) 第一階段實作完成，VM 實機驗證通過（兩種失敗還原、1.0.0 到 1.1.0 再到 1.2.0）；待 user 審閱，未推送、未併入。
+
+2026-11-22 Claude：新增 [表單上傳改為整批寫入](threads/20261122-form-upload-batch.md)，分支 `fix/form-upload-batch`（D216）。實作與測試完成，待協調者驗收，未推送、未併入。
