@@ -34,7 +34,10 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
   // Each of them says why it is there: required, or which selected feature needs it (D217).
   const reason = (id: string) => {
     const why = includedBecause(catalog.kits, recipe.enabledKits, id);
-    return why.required ? '必要功能' : why.neededBy.length ? `${why.neededBy.map(k => `「${name(k)}」`).join('、')}需要` : '系統基本功能';
+    // More than two names make the line longer than the feature it explains; give the count instead.
+    if (why.required) return '必要功能';
+    if (why.neededBy.length > 2) return `${why.neededBy.length} 項已選功能需要`;
+    return why.neededBy.length ? `${why.neededBy.map(k => `「${name(k)}」`).join('、')}需要` : '系統基本功能';
   };
   // The downloaded text is the checksum input, so both files always describe the same Workflow (A22).
   const exported = useMemo(() => { try { return { text: exportAovGraph(workflow), error: '' }; } catch (failure) { return { text: '', error: failure instanceof Error ? failure.message : '流程規格無法輸出。' }; } }, [workflow]);

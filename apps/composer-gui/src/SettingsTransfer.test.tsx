@@ -84,6 +84,8 @@ test('輸出頁：沒有直接選的必要與相依功能，各自說明為什�
   const group = screen.getByRole('region', { name: '選配摘要' }).querySelector('[aria-labelledby="sum-others"]')!;
   expect(group.textContent).toContain('系統基本功能（必要功能）');
   expect(group.textContent).toContain('通用表單（「檔案上傳與驗證」需要）');
+  // Entry permission is needed by every selected feature; a list of five names would bury the reason.
+  expect(group.textContent).toContain('入口與使用權限（5 項已選功能需要）');
   expect(group.textContent).not.toMatch(/-kit/);
 });
 
