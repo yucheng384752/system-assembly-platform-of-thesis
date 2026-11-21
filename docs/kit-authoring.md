@@ -26,7 +26,7 @@ manuals/kits/<kit-id>/<版本>/{user,mis,developer}.md   手冊片段
 
 後端檔案路徑決定它合併後的位置：`src/backend/app/api/routes_x.py` 會成為 `app.api.routes_x`。兩個 Kit 不可提供同名檔案。
 
-`manifest.json` 的格式見 `schemas/kit-install-manifest.schema.json`（`npm test` 檢查，D217）：`kit`、`displayName`、`installOrder`（整數）、`requires`、`runtimeEnv`、`scripts.windows`（`.ps1`）、`scripts.linux`（`.sh`）都必填，腳本檔必須存在。`runtimeEnv` 只寫大寫的變數名稱，不寫值。
+`manifest.json` 的格式見 `schemas/kit-install-manifest.schema.json`（`npm test` 檢查，D217）：`kit`、`displayName`、`requires`、`runtimeEnv`、`scripts.windows`（`.ps1`）、`scripts.linux`（`.sh`）都必填，腳本檔必須存在；沒有 `installOrder`（見第 3 節規則 7）。`runtimeEnv` 只寫大寫的變數名稱，不寫值。
 
 ## 3. 契約 `kit.contract.json`
 
@@ -47,6 +47,8 @@ manuals/kits/<kit-id>/<版本>/{user,mis,developer}.md   手冊片段
 3. 路徑參數用 `{名稱}`，名稱可以和程式裡不同，比對時不看名稱。
 4. 需要的能力若由必要 Kit 提供（例如平台的 `db.tenants.read`），也要在提供者的契約裡列出，否則現場自檢會報缺少相依。
 5. 被依賴的 Kit 要放進相依：`config/kits/overlay.json` 的 `extraDependencies` 補契約沒寫出的相依（D163）；組裝與 Composer 目錄都讀這份。
+6. **相依要涵蓋程式實際用到的 Kit（D217）。** 程式在檔案開頭匯入別的 Kit 的模組，或資料表的外鍵指向別的 Kit 的資料表，那個 Kit 必須是相依，或已在 Composer 一定會帶入的功能裡（目前是平台基礎、入口權限、通用表單、稽核修正、站點資料連結、檔案上傳驗證、匯入流程這 7 個）。只在缺少時才用到的匯入，要包在 `try` 裡並回報功能未安裝（例如回 501），才算有防護。`node services/package/kit-check.mjs <kit-id>` 會檢查這件事（`npm test` 也會跑），失敗時指名哪個 Kit 用到哪個 Kit 的哪個程式或資料表。不要宣告互相依賴：Composer 的目錄遇到相依循環會拒絕載入；兩個 Kit 互相用到時，讓它們都屬於一定會帶入的功能。
+7. 不需要也不能寫安裝順序。系統包是整包安裝：所有 Python 套件合併成一份依賴檔，建映像時一次裝完；所有 Kit 的程式在啟動前合併完成。會讓安裝失敗的是缺少 Kit，不是順序。
 
 ## 4. 登錄
 
@@ -138,6 +140,7 @@ docker run --rm --user 10001:10001 --tmpfs /tmp --env HOME=/tmp --env PYTHONPATH
 - [ ] `kit.contract.json`：每條路由有入口或在 `adminRoutes`；提供與需要的能力一致
 - [ ] `manifest.json`、`workflow.aov.json`、安裝腳本
 - [ ] `config/kits/overlay.json` 與 `config/registry/<kit-id>.json`
+- [ ] `node services/package/kit-check.mjs <kit-id>` 通過：格式正確、相依涵蓋程式實際用到的 Kit
 - [ ] `tests/` 至少一個測試，通過，並做過變異檢查
 - [ ] 組出含這個 Kit 的系統包（含發布閘門與測試證明）
 - [ ] 在測試機安裝並實際操作，記錄結果

@@ -1,7 +1,7 @@
 // D217: kit.contract.json and manifest.json had no schema. A typo in the contract was only found when the
-// assembled system refused to start on site; manifest.json was never checked at all. These tests catch both
-// in the repository, and keep the Kit id rule in kit.schema.json equal to the release gate's rule.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+// assembled system refused to start on site; manifest.json was never checked at all. These tests show what the schemas
+// reject and why. Every Kit in the repository is checked against them by services/package/kit-check.mjs.
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { schemas } from '../../../libs/ui-runtime/schema';
@@ -11,29 +11,7 @@ const kitsDir = path.join(repository, 'kits');
 const readJson = (file: string) => JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''));
 const errorsOf = (kind: keyof typeof schemas, value: unknown) => (schemas[kind](value) ? [] : schemas[kind].errors ?? []);
 
-const kitFolders = readdirSync(kitsDir, { withFileTypes: true })
-  .filter(e => e.isDirectory() && existsSync(path.join(kitsDir, e.name, 'kit.contract.json'))).map(e => e.name).sort();
-
-describe('every Kit in the repository', () => {
-  it('has Kits to check, so the loops below cannot pass by finding nothing', () => {
-    expect(kitFolders.length).toBeGreaterThanOrEqual(13);
-    expect(kitFolders).toContain('platform-core-kit');
-  });
-
-  it.each(kitFolders)('%s: kit.contract.json matches the schema and names its own folder', kit => {
-    const contract = readJson(path.join(kitsDir, kit, 'kit.contract.json'));
-    expect(errorsOf('kitContract', contract)).toEqual([]);
-    // The self-check refuses a contract that names another Kit; finding it here is cheaper than on site.
-    expect(contract.kit).toBe(kit);
-  });
-
-  it.each(kitFolders)('%s: manifest.json matches the schema, names its own folder and points to scripts that exist', kit => {
-    const manifest = readJson(path.join(kitsDir, kit, 'manifest.json'));
-    expect(errorsOf('kitInstallManifest', manifest)).toEqual([]);
-    expect(manifest.kit).toBe(kit);
-    for (const script of Object.values(manifest.scripts as Record<string, string>)) expect(existsSync(path.join(kitsDir, kit, script)), script).toBe(true);
-  });
-
+describe('Kit ids in the catalog', () => {
   it('the suite manifest and the Kits added by the overlay follow the same id rule as the release gate', () => {
     const suite = readJson(path.join(kitsDir, 'form-analysis.kit-manifest.json'));
     const overlay = readJson(path.join(repository, 'config/kits/overlay.json'));
@@ -88,7 +66,7 @@ describe('kit.contract.json schema', () => {
   });
 });
 
-const manifest = { kit: 'inspection-kit', displayName: '檢驗紀錄', installOrder: 45, requires: ['python'], runtimeEnv: ['INSPECTION_LIMIT'], scripts: { windows: 'install.ps1', linux: 'install.sh' } };
+const manifest = { kit: 'inspection-kit', displayName: '檢驗紀錄', requires: ['python'], runtimeEnv: ['INSPECTION_LIMIT'], scripts: { windows: 'install.ps1', linux: 'install.sh' } };
 type Manifest = typeof manifest & Record<string, unknown>;
 const manifestWith = (mutate: (m: Manifest) => void) => { const m = structuredClone(manifest) as Manifest; mutate(m); return schemas.kitInstallManifest(m); };
 
@@ -107,9 +85,11 @@ describe('manifest.json schema', () => {
     expect(manifestWith(m => { m.scripts.linux = '../other-kit/install.sh'; })).toBe(false);
   });
 
-  it('rejects a missing or non-numeric install order and a Kit id without the suffix', () => {
-    expect(manifestWith(m => { delete (m as Partial<Manifest>).installOrder; })).toBe(false);
-    expect(manifestWith(m => { (m as Record<string, unknown>).installOrder = '45'; })).toBe(false);
+  it('rejects a hand-written install order, because a package is installed whole and the old numbers contradicted the dependencies', () => {
+    expect(manifestWith(m => { (m as Record<string, unknown>).installOrder = 45; })).toBe(false);
+  });
+
+  it('rejects a Kit id without the suffix', () => {
     expect(manifestWith(m => { m.kit = 'inspection'; })).toBe(false);
   });
 });

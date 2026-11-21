@@ -1,7 +1,6 @@
 {
   "kit": "factory-core-kit",
   "displayName": "工廠執行核心",
-  "installOrder": 90,
   "requires": [
     "python"
   ],

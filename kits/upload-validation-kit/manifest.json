@@ -1,7 +1,6 @@
 ﻿{
     "kit":  "upload-validation-kit",
     "displayName":  "檔案上傳與驗證",
-    "installOrder":  40,
     "requires":  [
                      "python"
                  ],

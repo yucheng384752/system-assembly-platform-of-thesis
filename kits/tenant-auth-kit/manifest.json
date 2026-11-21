@@ -1,7 +1,6 @@
 ﻿{
     "kit":  "tenant-auth-kit",
     "displayName":  "租戶與登入權限",
-    "installOrder":  20,
     "requires":  [
                      "python"
                  ],

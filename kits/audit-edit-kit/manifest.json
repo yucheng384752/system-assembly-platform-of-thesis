@@ -1,7 +1,6 @@
 ﻿{
     "kit":  "audit-edit-kit",
     "displayName":  "稽核與資料修正",
-    "installOrder":  85,
     "requires":  [
                      "python"
                  ],

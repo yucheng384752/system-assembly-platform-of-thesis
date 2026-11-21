@@ -1,7 +1,6 @@
 ﻿{
     "kit":  "query-traceability-kit",
     "displayName":  "查詢與追溯",
-    "installOrder":  60,
     "requires":  [
                      "python"
                  ],
