@@ -92,6 +92,8 @@ user 的決定（協調者轉達，原話）：「收下 d329381 並加旗標」
 
 ## 8. 待修：表單上傳隨表內筆數變慢、逾時後伺服器仍寫完（generic-forms-kit，2026-11-21 user 決定先查原因、不修）
 
+（2026-11-22 補記：已依下面的建議修法實作為 D216，分支 `fix/form-upload-batch` 的 5cccec9，已併入 `feature/thesis-form-analysis-reproduction`，本分支在合併 4e38810 時一併帶入；修法與測試見 `threads/20261122-form-upload-batch.md`。本節保留原始調查。）
+
 現象（協調者在 VM 實測，七個 Kit）：空表上傳 2 萬筆約 41 秒；表內已有 2 萬筆時再上傳 1 萬筆超過 37 秒；用戶端 30 秒逾時後伺服器仍把整份寫完，使用者重傳被「鍵已存在」整份拒絕。資料庫直接寫 19.9 萬筆只要 1.3 秒。
 
 ### 原因（讀程式）
@@ -131,3 +133,16 @@ user 的決定（協調者轉達，原話）：「收下 d329381 並加旗標」
 會動到的檔案：`kits/platform-core-kit/src/backend/app/form_data/entry.py`（新增整批寫入）、`kits/generic-forms-kit/src/backend/app/api/routes_generic_forms.py`（`_upload_published`、`_insert_with_items` 改用整批）、視決定 `kits/import-pipeline-kit/src/backend/app/services/import_v2.py`；測試 `services/dbtests/test_entry.py`、`test_group_one.py`、`test_group_two.py`（整份拒絕、列號、檔案內重複鍵、明細），以及兩個 Kit 的單元測試。不動資料表結構，不需要結構版本檔。
 
 未驗證：VM 上的數字沒有在本機以 HTTP 路由重量（本機量的是共同資料入口這一層，不含 pandas 讀檔與 HTTP）；工作式匯入未量測；整批寫入的方案只量了寫入速度，錯誤列號與並行搶寫的行為尚未實作與測試。
+
+## 9. 畫面問題三項（併入 D214，2026-11-22 記錄，未修）
+
+來源：協調者 2026-11-22 在 Chrome 經 ssh 轉埠操作 a2slice（4e38810 的畫面）所見。三項都不是 D216 造成的（D216 只改寫入方式，沒有改訊息文字與畫面）。user 決定「都照建議」：現在只記錄，與 D214 一起處理，不改程式。
+
+1. 上傳被拒的訊息出現內部名稱：「欄位 field_2 的值不符合型別 integer」。應顯示欄位的顯示名稱（與紀錄清單的欄位標題一致）與業務語言的型別（例如「整數」）。
+   - 訊息產生處（讀程式）：`kits/platform-core-kit/src/backend/app/form_data/definition.py` 第 126 行 `f"欄位 {spec.key} 的值不符合型別 {spec.type}"`，`spec` 是 `FieldSpec(key, type)`，沒有顯示名稱可用；`kits/platform-core-kit/src/backend/app/form_data/rows.py` 第 25 行另有一句 `值不符合型別 {field['type']}`。這兩句是共同資料入口的訊息，單筆寫入、修改紀錄、整批上傳都會用到，要改的話是在入口帶入顯示名稱，或由路由把欄位鍵換成顯示名稱。
+2. 紀錄清單的欄位標題是英文欄位名，而且每次順序不固定。
+   - 標題來自 `kits/generic-forms-kit/src/frontend/src/pages/formFields.ts` 的 `columnTitle`：在這個畫面命名的欄位顯示作者給的名稱，Kit 內附的表單顯示 label；欄位順序依 `fieldsOf(selected)`，即後端回的 `fields`（`routes_generic_forms.py` 第 166 行 `schema.record_fields`）。英文名稱與順序不固定的原因都還沒查，可能在欄位定義存放或回傳時沒有保留順序，D214 開工時先確認。
+3. 表單清單沒有搜尋。
+   - `FormsPage.tsx` 的表單清單只有逐項列出，沒有搜尋或篩選。表單多時找不到；要加的話是純前端過濾（名稱、代碼），不需改 API。
+
+未驗證：以上位置與原因只讀程式，沒有在瀏覽器或測試中重現；第 2 項的原因未查。
