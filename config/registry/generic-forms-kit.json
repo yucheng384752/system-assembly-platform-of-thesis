@@ -175,6 +175,18 @@
         "mService": "forms-publish"
       },
       "verified": true
+    },
+    {
+      "id": "forms.publish-check",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/forms/{code}/publish-check",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "generic-forms-kit",
+        "mService": "forms-publish-check"
+      },
+      "verified": true
     }
   ],
   "consumes": [
@@ -466,7 +478,7 @@
     {
       "id": "forms-publish",
       "name": "發布表單版本",
-      "responsibility": "把最新的草稿發布為表單的目前版本；第一次發布建立資料表，之後只能新增可空欄位",
+      "responsibility": "把最新的草稿發布為表單的目前版本；第一次發布建立資料表，之後只能新增可空欄位；畫面上的修改依級別發布，第二級要確認影響檢查",
       "provides": [
         "forms.publish"
       ],
@@ -485,7 +497,31 @@
       "functions": [
         "forms-publish"
       ],
-      "failure": "404 表單不存在；409 沒有草稿或正被另一個發布使用；422 定義不合規或改了已發布的欄位"
+      "failure": "404 表單不存在；409 沒有草稿、正被另一個發布使用、影響檢查未確認或已改變、停用的欄位仍被關聯引用；422 定義不合規或需要工程師處理的修改"
+    },
+    {
+      "id": "forms-publish-check",
+      "name": "檢查發布的影響",
+      "responsibility": "列出發布最新草稿時每一項修改的級別、不再符合的舊紀錄筆數與會失效的關聯；只讀",
+      "provides": [
+        "forms.publish-check"
+      ],
+      "inputs": [
+        {
+          "name": "code",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "check",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "forms-publish-check"
+      ],
+      "failure": "404 表單不存在；409 沒有草稿；422 定義不合規"
     }
   ],
   "functions": [
@@ -884,7 +920,7 @@
         }
       ],
       "failures": [
-        "404 表單不存在；409 沒有草稿或正被另一個發布使用；422 定義不合規或改了已發布的欄位"
+        "404 表單不存在；409 沒有草稿、正被另一個發布使用、影響檢查未確認或已改變、停用的欄位仍被關聯引用；422 定義不合規或需要工程師處理的修改"
       ],
       "sideEffects": [
         "建立或擴充表單的資料表",
@@ -893,6 +929,30 @@
       "source": {
         "path": "kits/generic-forms-kit/src/backend/app/api/routes_generic_forms.py",
         "symbol": "publish_form"
+      }
+    },
+    {
+      "id": "forms-publish-check",
+      "primitive": "forms-publish-check",
+      "input": [
+        {
+          "name": "code",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "check",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "404 表單不存在；409 沒有草稿；422 定義不合規"
+      ],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/generic-forms-kit/src/backend/app/api/routes_generic_forms.py",
+        "symbol": "check_publish"
       }
     }
   ]

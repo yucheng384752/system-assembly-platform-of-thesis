@@ -378,3 +378,59 @@ class GroupOneTests(HttpCase):
         refused = await self.upload(self.alice, csv("R3,5,2026-11-01", header="批號,件數,日期"))
         self.assertEqual((refused.status_code, refused.json()["detail"]), (422,
             "檔案缺少必填欄位：批次（這個欄位的匯入欄名已由「批號」改為「批次」，檔案中還是舊欄名）"), refused.text)
+
+    # The screen changes the published form by tier (D214, contract 13.4, 13.5), through the real routes.
+
+    def screen_fields(self, **changes):
+        """FIELDS as the screen sends them back after the first save: with their keys, and these changes by name."""
+        return [{**field, "fieldKey": "field_%d" % number, **changes.get(field["name"], {})}
+                for number, field in enumerate(FIELDS, start=1)]
+
+    async def test_the_screen_saves_limits_options_and_a_switch_and_refuses_what_cannot_be_held(self):
+        await self.published()
+        saved = await self.save(self.screen_fields(qty={"min": "1", "max": ""}, lot={"label": "批號"}))
+        self.assertEqual(saved.status_code, 200, saved.text)
+        qty = next(field for field in saved.json()["fields"] if field["name"] == "qty")
+        self.assertEqual((qty.get("min"), "max" in qty, qty.get("disabled")), ("1", False, None))  # an empty box is no limit
+        for wrong, said in (({"qty": {"min": 0.1}}, "「qty」的下限須以文字寫成十進位數字"),
+                            ({"made": {"min": "1"}}, "「made」不是數字欄位"),
+                            ({"lot": {"disabled": True}}, "識別鍵，不能停用")):
+            refused = await self.save(self.screen_fields(**wrong))
+            with self.subTest(wrong=wrong):
+                self.assertEqual(refused.status_code, 422, refused.text)
+                self.assertIn(said, refused.json()["detail"])
+
+    async def test_a_tightening_change_is_checked_confirmed_and_published_with_the_counts_of_that_moment(self):
+        await self.published()
+        await self.upload(self.alice, csv("T1,5,2026-11-01", "T2,50,2026-11-01"))
+        self.assertEqual((await self.save(self.screen_fields(qty={"max": "10"}))).status_code, 200)
+        checked = await self.client.get(f"/api/forms/{self.code}/publish-check", headers=self.admin)
+        self.assertEqual(checked.status_code, 200, checked.text)
+        check = checked.json()
+        self.assertEqual((check["tier"], [(c["kind"], c["records"], c["text"]) for c in check["changes"]]),
+                         (2, [("max_tighten", 1, "「qty」降低上限：（無） → 10")]))
+        held = await self.publish_latest()
+        self.assertEqual(held.status_code, 409, held.text)
+        self.assertEqual(held.json()["detail"]["check"]["fingerprint"], check["fingerprint"])
+        await self.upload(self.alice, csv("T3,60,2026-11-01"))   # still written: the draft is not published yet
+        with mock.patch.object(routes_generic_forms, "_record_activity", new=mock.AsyncMock()) as recorded:
+            done = await self.client.post(f"/api/forms/{self.code}/publish", headers=self.admin, json={"confirm": check["fingerprint"]})
+        self.assertEqual(done.status_code, 200, done.text)
+        self.assertEqual(done.json()["check"]["changes"][0]["records"], 2)
+        self.assertEqual(recorded.await_args.kwargs["tier"], 2)
+        self.assertEqual(recorded.await_args.kwargs["changes"], [{"field": "field_2", "kind": "max_tighten", "tier": 2, "records": 2}])
+        refused = await self.upload(self.alice, csv("T4,11,2026-11-01"))
+        self.assertEqual(refused.status_code, 422, refused.text)
+        self.assertIn("「qty」的值不能大於 10", str(refused.json()["detail"]))
+
+    async def test_a_change_of_the_table_is_refused_as_an_engineer_s_and_checking_is_the_designers_to_do(self):
+        await self.published()
+        self.assertEqual((await self.save(self.screen_fields(qty={"type": "decimal"}))).status_code, 200)
+        refused = await self.publish_latest()
+        self.assertEqual(refused.status_code, 422, refused.text)
+        self.assertIn("需要工程師處理", refused.json()["detail"])
+        self.assertIn("「qty」改型別：integer → decimal", refused.json()["detail"])
+        # Looking at the impact is part of designing a form (the entry that saves and publishes), not of entering records.
+        designer = await self.headers(await self.role(self.line_a, grants=("forms.design",)))
+        self.assertEqual((await self.client.get(f"/api/forms/{self.code}/publish-check", headers=designer)).status_code, 200)
+        self.assertEqual((await self.client.get(f"/api/forms/{self.code}/publish-check", headers=self.alice)).status_code, 403)

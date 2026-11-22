@@ -26,7 +26,7 @@ from app.services.audit_events import write_audit_event_best_effort
 from app.form_data import entry
 from app.form_data.access import NoAccess, request_access
 from app.form_data.definition import Conflict, NotFound, Rejected, read_definition
-from app.form_data.publish import Busy, publish
+from app.form_data.publish import Busy, Held, check as publish_check, publish
 from app.form_data.rows import active, former_names, plan, renamed, stored_only
 
 router = APIRouter(tags=["Generic Forms"])
@@ -63,6 +63,12 @@ class FieldDef(BaseModel):
         alias="sourceName",
         description="CSV column header this field reads from, if different from `name`. Falls back to `name` when unset.",
     )
+    # What a client may change on a published form (D214, contract 13.2). Limits are decimal text ("0.1"); they are
+    # taken as given and checked by the definition, so a wrong one is told in the person's words, not the parser's.
+    min: Any = None
+    max: Any = None
+    options: Any = None
+    disabled: bool = False
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -96,10 +102,17 @@ class StationRead(BaseModel):
     unique_key_fields: list[str] | None = None
 
 
+class PublishIn(BaseModel):
+    # The fingerprint of the impact check the person looked at (D214, contract 13.5). Needed for a second-tier change.
+    confirm: str | None = None
+
+
 class PublishResult(BaseModel):
     form_id: str
     version: int
     added_fields: list[str]
+    # The impact check as it stood when the version was published, with the counts of that moment (contract 13.5).
+    check: dict | None = None
 
 
 class DataflowLinkIn(BaseModel):
@@ -699,7 +712,11 @@ async def set_schema(
     # One field format (contract 7.1): fieldKey, sourceName (the column of an import file), label. name and is_key stay
     # for the screen and the readers that have not moved to the new model yet.
     field_dicts = [{"fieldKey": key, "name": f.name, "label": f.label or f.name, "type": f.type, "required": f.required,
-                    "is_key": f.is_key, "sourceName": f.source_name or f.name} for key, f in zip(keys, body.fields)]
+                    "is_key": f.is_key, "sourceName": f.source_name or f.name,
+                    # Only what was set, so a definition without limits reads as it always did; an empty box is no limit.
+                    **{name: value for name, value in (("min", f.min), ("max", f.max), ("options", f.options))
+                       if value is not None and value != ""},
+                    **({"disabled": True} if f.disabled else {})} for key, f in zip(keys, body.fields)]
     try:
         read_definition(field_dicts, None, key_fields)
     except Rejected as exc:
@@ -732,30 +749,62 @@ async def set_schema(
     return _to_station_read(station, schema, await _published_version(station.id, db))
 
 
-@router.post("/forms/{code}/publish", response_model=PublishResult)
-async def publish_form(
-    code: str,
-    request: Request,
-    tenant: Tenant = Depends(get_current_tenant),
-    db: AsyncSession = Depends(get_db),
-):
-    """Publish the latest draft: the only action that creates or alters the form's table (D209, contract 3.3)."""
+async def _draft_of(code: str, tenant: Tenant, db: AsyncSession) -> tuple[Station, StationSchema]:
     station = await _get_station(code, tenant.id, db)
     draft = await _latest_schema(station.id, db)
     if draft is None or draft.status != "draft":
         raise HTTPException(status_code=409, detail="沒有尚未發布的版本")
-    version = draft.version
+    return station, draft
+
+
+@router.get("/forms/{code}/publish-check")
+async def check_publish(
+    code: str,
+    tenant: Tenant = Depends(get_current_tenant),
+    db: AsyncSession = Depends(get_db),
+):
+    """What publishing the latest draft would do, by tier, with the older records that would no longer fit and the
+    links that would stop working (D214, contract 13.5). Reads only; the fingerprint is what a publish confirms."""
+    station, draft = await _draft_of(code, tenant, db)
     try:
-        result = await publish(db, tenant_id=tenant.id, schema_id=draft.id)
+        return await publish_check(db, tenant_id=tenant.id, schema_id=draft.id)
     except Rejected as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    except NotFound:
+        raise HTTPException(status_code=404, detail=f"找不到表單 {code}") from None
+
+
+@router.post("/forms/{code}/publish", response_model=PublishResult)
+async def publish_form(
+    code: str,
+    request: Request,
+    body: PublishIn | None = None,
+    tenant: Tenant = Depends(get_current_tenant),
+    db: AsyncSession = Depends(get_db),
+):
+    """Publish the latest draft: the only action that creates or alters the form's table (D209, contract 3.3), by tier
+    (D214, contract 13.4): a second-tier change needs the fingerprint of its impact check in `confirm`."""
+    station, draft = await _draft_of(code, tenant, db)
+    version = draft.version
+    try:
+        result = await publish(db, tenant_id=tenant.id, schema_id=draft.id, tiered=True,
+                               confirm=body.confirm if body is not None else None)
+    except Rejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except Held as exc:
+        # The screen shows the check it is given here, so the person sees what holds the publish as it stands now.
+        raise HTTPException(status_code=409, detail={"message": str(exc), "check": exc.check}) from None
     except Busy as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except NotFound:
         raise HTTPException(status_code=404, detail=f"找不到表單 {code}") from None
+    check = result["check"]
+    impact = ({"tier": check["tier"], "changes": [{"field": c["field"], "kind": c["kind"], "tier": c["tier"],
+                                                   "records": c["records"]} for c in check["changes"]]}
+              if check is not None else {})
     await _record_activity(request, tenant.id, "forms.publish", f"form={code} version={version}",
-                           form_code=code, version=version, added=result["added"])
-    return PublishResult(form_id=str(station.id), version=version, added_fields=result["added"])
+                           form_code=code, version=version, added=result["added"], **impact)
+    return PublishResult(form_id=str(station.id), version=version, added_fields=result["added"], check=check)
 
 
 async def _list_domain_records(
