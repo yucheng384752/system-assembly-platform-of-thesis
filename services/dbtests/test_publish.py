@@ -26,7 +26,8 @@ class PublishTests(DbCase):
         result = await self.publish(schema_id)
         table = "form_" + station_id.hex[:12]
         self.assertEqual(result, {"station_id": station_id, "record_table": table, "item_table": None,
-                                  "added": ["lot", "qty", "weight", "made", "at", "ok"], "stamp": 1})
+                                  "added": ["lot", "qty", "weight", "made", "at", "ok"], "stamp": 1,
+                                  "check": None})  # not a tiered publish: no impact check (D214)
         self.assertEqual(await self.columns(table), {
             "id": ("uuid", "NO"), "tenant_id": ("uuid", "NO"), "scope_code": ("text", "YES"),
             "schema_version_id": ("uuid", "NO"), "extras": ("jsonb", "NO"),

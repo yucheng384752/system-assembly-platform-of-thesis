@@ -354,7 +354,38 @@ async def list_upload_jobs(
     return {"total": total, "page": page, "page_size": page_size, "items": items}
 
 
+async def form_link_fields_in_use(db: AsyncSession, tenant_id: Any, station_id: Any, keys: Any, **_: Any) -> list[dict[str, Any]]:
+    """The links of station-data-link-kit whose rules compare one of these record fields of the form (D214, contract
+    13.5): [{"flow_code", "from_code", "to_code", "field", "sort_order"}]. A system without that Kit has no links, and
+    its model is imported here, not at the top of the module, so platform-core never depends on that Kit."""
+    try:
+        from app.models.form_link import FormLink
+    except ModuleNotFoundError as exc:
+        if exc.name != "app.models.form_link":
+            raise
+        return []
+    from app.models.station import Station
+
+    wanted = set(keys)
+    links = (await db.execute(select(FormLink).where(
+        FormLink.tenant_id == tenant_id,
+        (FormLink.from_station_id == station_id) | (FormLink.to_station_id == station_id)))).scalars().all()
+    if not links:
+        return []
+    ids = {link.from_station_id for link in links} | {link.to_station_id for link in links}
+    codes = dict((await db.execute(select(Station.id, Station.code).where(Station.id.in_(ids)))).all())
+    found = []
+    for link in links:
+        for rule in link.rules or []:
+            for side, owner in (("from", link.from_station_id), ("to", link.to_station_id)):
+                if owner == station_id and rule.get(side) in wanted:
+                    found.append({"flow_code": link.flow_code, "from_code": codes.get(link.from_station_id),
+                                  "to_code": codes.get(link.to_station_id), "field": rule[side], "sort_order": link.sort_order})
+    return sorted(found, key=lambda one: (one["flow_code"], one["from_code"] or "", one["to_code"] or "", one["sort_order"], one["field"]))
+
+
 DB_CAPABILITIES = {
+    "db.form-links.fields-in-use": form_link_fields_in_use,
     "db.forms.list": list_forms,
     "db.tables.resolve": resolve_table,
     "db.records.search": search_records,

@@ -102,6 +102,31 @@ def classify(published, draft):
     return changes
 
 
+_SAID = {
+    "items": "增加或移除明細", "unique": "更改識別鍵", "remove": "刪除欄位", "type": "改型別", "order": "調整欄位順序",
+    "add": "新增選填欄位", "add_required": "新增必填欄位", "label": "改顯示名稱", "source_name": "改匯入欄名",
+    "require": "改為必填", "optional": "改為選填", "min_tighten": "提高下限", "min_loosen": "降低或取消下限",
+    "max_tighten": "降低上限", "max_loosen": "提高或取消上限", "options_add": "新增選項", "options_remove": "移除選項",
+    "options_restrict": "限定為選項清單", "options_drop": "取消選項清單", "disable": "停用欄位", "enable": "恢復停用的欄位",
+}
+
+
+def describe(change, names):
+    """The change in the words of the person changing the form. names: field key -> display name (draft first)."""
+    said = _SAID[change.kind]
+    if change.key is None:
+        return said
+    def shown(value):
+        return "（無）" if value is None else "、".join(value) if isinstance(value, list) else str(value)
+    if change.kind.startswith(("min_", "max_")) or change.kind in ("label", "source_name", "type"):
+        detail = f"：{shown(change.before)} → {shown(change.after)}"
+    elif change.before is not None or change.after is not None:
+        detail = f"：{shown(change.after if change.after is not None else change.before)}"
+    else:
+        detail = ""
+    return f"「{names.get(change.key, change.key)}」{said}{detail}"
+
+
 def tier_of(changes):
     """The tier of the publish as a whole: the highest of its changes (an engineer's change refuses all of it)."""
     tiers = {change.tier for change in changes}

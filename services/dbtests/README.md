@@ -53,6 +53,12 @@ throwaway container. All data is synthetic.
   publish is held to the new version in every process; limits are compared exactly (0.1 is 0.1); a change is held
   only in the fields it changes; a required field cannot be emptied; records written before stay as they were.
 
+- `test_tiered_publish.py`: publishing a client's change by tier (D214, contract 13.4, 13.5). First-tier changes
+  go ahead; second-tier ones wait for the confirmation of their impact check and count, exactly, the older records
+  that no longer fit; records written after the check do not undo the confirmation, a change made after it is not
+  published on its strength; a change of the table itself is refused; switching off a field a link compares, at
+  either end of the link, is held.
+
 - `test_group_one.py`: a form designed and published on the screen, uploaded by two units, edited with a history
   entry, and a later version that adds a field.
 - `test_group_two.py`: the P2 form a Kit ships with. The installation step publishes it and can be run again; the

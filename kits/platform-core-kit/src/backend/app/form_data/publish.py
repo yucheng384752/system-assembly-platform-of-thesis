@@ -7,19 +7,89 @@ reported instead of waited out.
 import hashlib
 import json
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import DBAPIError
 
 from .definition import NotFound, Rejected, column_name, read_definition, table_names
 from .tables import SQL_TYPES, build, new_columns
+from .tiers import ENGINEER, classify, conditions, describe, fingerprint, tier_of
 
 LOCK_TIMEOUT_MS = 5000
 LOCK_NOT_AVAILABLE = "55P03"
+ENGINEER_NEEDED = "這次的修改會改變資料表本身，需要工程師處理，無法在畫面上發布："
 
 
 class Busy(RuntimeError):
     """Another publish or a long-running statement holds the form; nothing was changed. Try again."""
+
+
+class Held(RuntimeError):
+    """A tiered publish that cannot go ahead as asked (contract 13.5); nothing was changed. `check` is the impact check
+    as it stands now. blocked: a reference would stop working; otherwise the check was not confirmed, or has changed
+    since it was confirmed, and must be looked at again."""
+
+    def __init__(self, message, check):
+        super().__init__(message)
+        self.check = check
+
+
+async def _assess(db, tenant_id, station_id, draft, published, form):
+    """The impact check of publishing draft over published (contract 13.4, 13.5). Read only.
+
+    Counts are of the tenant's records in every scope, as numbers only, all in one pass over the table."""
+    from app.core.db_capabilities import DB_CAPABILITIES
+
+    changes = classify(published, draft)
+    specs = {spec.key: spec for spec in read_definition(draft.record_fields, draft.item_fields, draft.unique_key_fields).record}
+    names = {**{field["fieldKey"]: field.get("label") or field.get("name") or field["fieldKey"] for field in published.record_fields},
+             **{key: spec.name for key, spec in specs.items()}}
+    switched_off = sorted(change.key for change in changes if change.kind == "disable")
+    blocked = await DB_CAPABILITIES["db.form-links.fields-in-use"](
+        db=db, tenant_id=tenant_id, station_id=station_id, keys=switched_off) if switched_off else []
+    counts = {}
+    if any(change.tier == 2 for change in changes):
+        record, _ = build(form.record_table, form.item_table, form.columns)
+        counted = conditions(changes, specs, lambda key: record.c[column_name(key)])
+        every = [index for index, change in enumerate(changes) if change.kind == "add_required"]
+        columns = [func.count().filter(condition).label(f"c{index}") for index, condition in counted.items()]
+        row = (await db.execute(select(func.count().label("n"), *columns).select_from(record)
+                                .where(record.c.tenant_id == tenant_id))).one()
+        counts = {index: getattr(row, f"c{index}") for index in counted} | {index: row.n for index in every}
+    return {
+        "tier": "blocked" if blocked else tier_of(changes),
+        "changes": [{"field": change.key, "kind": change.kind, "tier": change.tier, "before": change.before,
+                     "after": change.after, "text": describe(change, names), "records": counts.get(index)}
+                    for index, change in enumerate(changes)],
+        "blocked": [{**reference, "text": f"流程「{reference['flow_code']}」中 {reference['from_code']} 與 {reference['to_code']} "
+                                          f"之間的關聯比對「{names.get(reference['field'], reference['field'])}」，"
+                                          f"停用後新紀錄不會再相連"} for reference in blocked],
+        "fingerprint": fingerprint(changes, blocked),
+    }
+
+
+async def _versions(db, schema_id, tenant_id):
+    """(station_id, the draft, the published version or None, the form table or None) for an impact check."""
+    from app.models.core.form_table import FormTable
+    from app.models.station import Station, StationSchema
+
+    draft = (await db.execute(select(StationSchema).join(Station, Station.id == StationSchema.station_id)
+                              .where(StationSchema.id == schema_id, Station.tenant_id == tenant_id))).scalar_one_or_none()
+    if draft is None:
+        raise NotFound("找不到表單版本")
+    published = (await db.execute(select(StationSchema).where(StationSchema.station_id == draft.station_id,
+                                                              StationSchema.status == "published"))).scalar_one_or_none()
+    form = (await db.execute(select(FormTable).where(FormTable.station_id == draft.station_id))).scalar_one_or_none()
+    return draft.station_id, draft, published, form
+
+
+async def check(db, *, tenant_id, schema_id):
+    """The impact check of publishing this draft, without publishing it (contract 13.5). A first publish has no tier
+    to speak of: {"tier": 1, "changes": [], ...}. Raises NotFound, or Rejected when the draft is not a definition."""
+    station_id, draft, published, form = await _versions(db, schema_id, tenant_id)
+    if published is None or form is None:
+        return {"tier": 1, "changes": [], "blocked": [], "fingerprint": fingerprint([], [])}
+    return await _assess(db, tenant_id, station_id, draft, published, form)
 
 
 def lock_key(station_id):
@@ -83,11 +153,17 @@ async def _register_for_import(db, station_id, schema, first):
         version.schema_hash, version.schema_json = digest, schema_json
 
 
-async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS):
+async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS, tiered=False, confirm=None):
     """Make a draft version the form's current version, creating or extending its table.
 
-    Returns {"station_id", "record_table", "item_table", "added", "stamp"}. Raises NotFound, Rejected or Busy; after
-    any of them the database is exactly as it was.
+    tiered: a client's change on the screen (D214, contract 13.4): a change an engineer must make is refused, a link a
+    switched-off field would break holds the publish, and a second-tier change goes ahead only when confirm is the
+    fingerprint of the impact check as it stands while the form is locked. A form a Kit ships with is published by
+    the installation untiered, under D209 alone.
+
+    Returns {"station_id", "record_table", "item_table", "added", "stamp", "check"} (check: the impact check at the
+    moment of publishing, or None). Raises NotFound, Rejected, Held or Busy; after any of them the database is exactly
+    as it was.
     """
     from app.models.core.form_table import FormTable
     from app.models.station import Station, StationSchema
@@ -108,6 +184,18 @@ async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS):
         definition = read_definition(schema.record_fields, schema.item_fields, schema.unique_key_fields)
         form = (await db.execute(select(FormTable).where(FormTable.station_id == station_id)
                                  .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+        assessed = None
+        if tiered and form is not None:
+            published = (await db.execute(select(StationSchema).where(
+                StationSchema.station_id == station_id, StationSchema.status == "published"))).scalar_one()
+            assessed = await _assess(db, tenant_id, station_id, schema, published, form)
+            engineer = [change["text"] for change in assessed["changes"] if change["tier"] == ENGINEER]
+            if engineer:
+                raise Rejected(ENGINEER_NEEDED + "；".join(engineer))
+            if assessed["blocked"]:
+                raise Held("停用的欄位仍被關聯引用，這次沒有發布", assessed)
+            if (assessed["tier"] == 2 or confirm is not None) and confirm != assessed["fingerprint"]:
+                raise Held("影響檢查尚未確認，或確認之後內容已改變，請重新檢查後再發布", assessed)
         await _register_for_import(db, station_id, schema, form is None)
         connection = await db.connection()
         if form is None:
@@ -148,7 +236,7 @@ async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS):
         schema.is_active = True
         await db.flush()
         result = {"station_id": station_id, "record_table": form.record_table, "item_table": form.item_table,
-                  "added": added, "stamp": form.version}
+                  "added": added, "stamp": form.version, "check": assessed}
         await db.commit()
         return result
     except DBAPIError as error:

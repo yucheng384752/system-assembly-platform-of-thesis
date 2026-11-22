@@ -117,3 +117,13 @@ def test_the_impact_check_counts_what_no_longer_fits_the_draft():
     specs = {spec.key: spec for spec in read_definition(raised.record_fields, None, raised.unique_key_fields).record}
     found = {changes[index].kind: sql(condition) for index, condition in conditions(changes, specs, lambda key: table.c["f_" + key]).items()}
     assert found == {"min_tighten": "form_x.f_qty < 1.1", "disable": "form_x.f_grade IS NOT NULL"}
+
+
+def test_each_change_is_described_in_the_words_of_the_person_changing_the_form():
+    from app.form_data.tiers import describe
+    names = {"qty": "數量", "grade": "等級"}
+    said = [describe(change, names) for change in classify(version(*BASE), version(
+        BASE[0], {**BASE[1], "min": "2", "max": None, "label": "數量"}, {**BASE[2], "options": ["A", "C"], "disabled": True}))]
+    assert said == ["「數量」改顯示名稱：qty → 數量", "「數量」提高下限：1 → 2", "「數量」提高或取消上限：10 → （無）",
+                    "「等級」新增選項：C", "「等級」移除選項：B", "「等級」停用欄位"]
+    assert describe(Change(None, "unique", ENGINEER, ["lot"], ["grade"]), names) == "更改識別鍵"
