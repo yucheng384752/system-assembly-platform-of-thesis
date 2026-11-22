@@ -1554,3 +1554,27 @@ npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整�
 - `docs/installation-operations-manual.md` 第 7 節新增「上傳的容量與時間」，共四條，每條寫限制與現場做法，數字取整，開頭寫明量測條件。
 - 手冊不寫未確認的原因，也不放 TODO。
 - 待辦與上面的未驗證兩項寫在 `TODO.md` 檔尾，每項對應手冊的一條。
+
+### 2026-11-22 analytical-four-kit 補上對 query-traceability-kit 的相依（協調者派工；D217 試合併的 Kit 檢查發現）
+
+- 問題：協調者把 4e38810 與 feature/kit-metadata-schema（91f1858，D217）試合併後執行 `services/package/kit-check.mjs`，結束碼 1。
+  - 原因：analytical-four-kit 的 `routes_analytics_records.py` 匯入 `app.api.routes_traceability`（第 852 行、第 1176 行），但 query-traceability-kit 不在它宣告的相依裡。
+- 選擇加相依，不改成有防護的匯入。理由：
+  - 第 1176 行是客訴分析（`/complaint-analysis`），它先對每個產品編號呼叫 `trace_by_product_id`，找出 P3、P2、P1，再做分析，追溯是第一步。
+  - 少了追溯，每個產品都會成為 `trace_error`，客訴分析無法運作。改成有防護的匯入只會讓系統組得出來，功能卻失效。
+  - 第 852 行是資料庫查不到追溯批號時的補查。
+- 循環檢查：query-traceability-kit 的相依閉包是 platform-core-kit、station-data-link-kit、tenant-auth-kit（已由 entry-permission-kit 取代），不含 analytical-four-kit，所以不會形成循環。
+- 修改：45bb2af，`config/kits/overlay.json` 的 `extraDependencies` 加上 `"analytical-four-kit": ["query-traceability-kit"]`。這是 kit-authoring.md 第 3 節第 5 點（D163）的做法；Composer 目錄與預覽組裝都在執行時讀它，沒有需要重新產生的檔案。D217 沒有併入本分支。
+- 驗證：
+
+| 項目 | 結果 |
+|---|---|
+| 試合併 45bb2af 與 91f1858（`git merge-tree --write-tree`、`git archive` 到暫存資料夾、node_modules 用目錄連結），執行 kit-check | 結束碼 0，13 個 Kit 通過 |
+| 同樣方式試合併修正前的 4e38810 與 91f1858 | 結束碼 1，重現原錯誤 |
+| 試合併的衝突 | 只有 `docs/decision-log.md`（兩邊各加決議列），不影響 kit-check |
+| analytical-four-kit 測試（a4-venv，Python 3.13） | 只用 Kit 本身：179 通過、1 略過；以 45bb2af 組裝的後端：185 通過 |
+| Composer 目錄測試 `catalog.test.ts` | 5 通過 |
+| 系統包測試逐檔 | 80 通過 |
+| `npm.cmd test` | 跑 2 次都是 exit 1：第 1 次 2 項失敗（localData、shell），第 2 次 5 項失敗（aov、localData、shell） |
+
+- `npm.cmd test` 的失敗全部是「Test timed out in 5000ms」，沒有斷言錯誤。這三個檔單獨執行都通過（localData 與 shell 10 項、aov 4 項）。這次只改了 overlay.json 的一行，這是先前記錄過的畫面測試逾時不穩定，不是本修正造成的。
