@@ -2,8 +2,8 @@
 
 日期：2026-11-20
 分支：`feature/form-tiered-edit`（基底 `feature/thesis-form-analysis-reproduction` c899f33），工作樹 `C:\Users\gslab\Desktop\composer-refactor-tiered-wt`
-決議編號：D214 預留（協調者確認，2026-11-18）；尚未寫入 decision-log
-狀態：待開發。user 於 2026-11-20 指示先記錄、列為待開發，先完成未完成的測試。
+決議編號：D214（協調者確認，2026-11-18）；2026-11-22 寫入 decision-log
+狀態：2026-11-22 開工，只做第一、二級。第 1 步（契約與決議）完成，待協調者審閱第 10 節後進第 2 步。（較早：user 於 2026-11-20 指示先記錄、列為待開發，先完成未完成的測試。）
 
 ## 1. 目標與 user 已定的方向
 
@@ -32,6 +32,8 @@
 衝突：第三級推翻 D209 §3.3「改欄位鍵、改型別、刪欄位一律拒絕」。做第三級需新決議修正 D209；不做則第三級項目全部歸第四級。
 
 ## 4. 待 user 回答
+
+（2026-11-22：第 1 題答「只做第一、二級」；第 3 題因此不用回答；第 2、4 題未回答，暫用協調者的預設，見第 10 節。）
 
 1. 第一版做到第三級，或只做第一、二級？
 2. 上下限、選項以外，客戶還會改哪些欄位限制（小數位數、單位、預設值、格式等）？
@@ -146,3 +148,52 @@ user 的決定（協調者轉達，原話）：「收下 d329381 並加旗標」
    - `FormsPage.tsx` 的表單清單只有逐項列出，沒有搜尋或篩選。表單多時找不到；要加的話是純前端過濾（名稱、代碼），不需改 API。
 
 未驗證：以上位置與原因只讀程式，沒有在瀏覽器或測試中重現；第 2 項的原因未查。
+
+## 10. 開工：第一、二級的契約與實作計畫（2026-11-22）
+
+### 10.1 決定與預設
+
+- user 於 2026-11-22 決定第一版只做第一、二級（協調者轉達）。第三級不做，後果照第 3 節：D209 第 3.3 節不推翻，第三級項目全部歸「需要工程師處理」；不需要排程元件，第 4 節第 3 題不用回答。
+- 第 2、4 題 user 沒有回答，用協調者的預設，已寫進 D214 並標「協調者的預設、待 user 確認」：限制只加數值上下限與選項清單；執行者沿用能發布表單的那個權限。
+- 讀程式確認權限是單一的：存草稿 `PUT /api/forms/{code}/schema` 與發布 `POST /api/forms/{code}/publish` 都在 `kits/generic-forms-kit/kit.contract.json` 的入口 `forms.design`（admin、manager）；`kits/platform-core-kit/src/backend/app/config/endpoint_permissions.json` 是 `{}`，沒有第二層。
+- 契約：`docs/form-table-data-contract.md` 第 13 節。決議：`docs/decision-log.md` D214。
+- `docs/executable-plan-contract.md` 不需要改：計畫的表單登錄（第 12 項 (o)）是以內容雜湊指名的另一份定義，與通用表單的對應仍未決；計畫的 guard 求值的是 artifact 屬性，不引用通用表單的欄位。
+
+### 10.2 讀程式時發現、需要協調者知道的事
+
+1. **guard 與運算式**：產出系統裡目前沒有會引用通用表單欄位的 guard 或運算式。會保存欄位引用的只有 `station-data-link-kit` 的 `form_links.rules`。所以第二級影響檢查的「引用」只涵蓋關聯；契約寫明之後若有 guard 引用欄位，須加進這項檢查。分析（`analytics-kit`）的欄位是每次查詢時帶的參數，不保存，不算引用。
+2. **限制放在共同資料入口，會讓入口多出拒絕**（第 5 節「共同資料入口的既有行為沿用」）：既有的鎖列、`unchanged`、409 都不動；新增的是值不符上下限或選項、寫入停用欄位、修改時把必填改成空值這三種拒絕。原因：上傳（`routes_generic_forms.py`）、工作式匯入（`import_v2.py` 經 `insert_record`）、修改紀錄（`audit-edit-kit` 的 `routes_edit.py` 經 `update_record`）只有入口是共同的，放在路由要寫三份。其中「修改時檢查必填」是現況沒有的，若不要可拿掉，不影響其他部分。
+3. **關聯的檢查跨 Kit**：`form_links` 屬於 `station-data-link-kit`，`generic-forms-kit` 與平台核心都不依賴它。做法是 `station-data-link-kit` 以既有的 `DB_CAPABILITIES` 註冊一項「哪些關聯引用這張表單的這些欄位」，發布服務查得到就用、查不到（未選用該 Kit）就當沒有關聯。不新增 Kit 相依。
+4. 不需要新的資料表或欄位：屬性存在 `station_schemas.record_fields`（JSON）裡；影響檢查的結果寫進既有的操作紀錄與稽核事件。所以沒有結構版本檔。
+
+### 10.3 實作計畫（第 2 步，待協調者看過）
+
+Data-First 的順序，每項一個提交：
+
+1. **定義**（`platform-core-kit/.../form_data/definition.py`）：`read_definition` 驗證四個屬性（13.2）；`FieldSpec` 加 `label`、`min`、`max`、`options`、`disabled`（皆有預設，既有呼叫不變）；新增 `check_value(spec, value)`，訊息用顯示名稱。
+2. **分級**（新檔 `form_data/tiers.py`，純函式、不連資料庫）：`classify(published, draft)` 回每一項改變與級別；`impact(...)` 組影響檢查的查詢（筆數），結果有穩定的識別值（正規化後的雜湊）。
+3. **入口**（`tables.py`、`entry.py`）：對照表多帶目前發布版本的欄位屬性（快取已在讀目前版本的 id，改為一併讀 `record_fields`；發布會加版本戳記，快取照舊重建）；`insert_record`、`insert_records`、`update_record` 依 13.3 檢查。
+4. **讀檔**（`rows.py`、`routes_generic_forms.py` 的 `_map_row` 與 `_upload_published`）：停用欄位不讀、不檢查必填，檔案中的該欄進 `extras`。
+5. **發布**（`publish.py`）：發布前分級；需要工程師處理的拒絕訊息改寫；第二級需要確認識別值，與重算結果不同回 409；被關聯引用的停用回 409 並列出關聯。
+6. **關聯的引用查詢**（`station-data-link-kit`）：註冊 `db.form-links.fields-in-use`。
+7. **路由**（`routes_generic_forms.py`）：`FieldDef` 加四個屬性，`set_schema` 存入；新增 `GET /api/forms/{code}/publish-check`（放在入口 `forms.design`）；發布路由接受確認識別值；操作紀錄與稽核帶影響結果。`kit.contract.json`、`config/registry/generic-forms-kit.json` 各加一項能力。
+8. **畫面**（`FormsPage.tsx`，抽出 `PublishCheck` 元件與 `formFields.ts` 的純函式）：欄位編輯加上下限、選項、停用；發布前顯示分級與影響、要求確認；被擋下時說明原因。
+
+第 3 步（第 7 節的缺口）與第 4 步（第 9 節三項）在第 2 步之後，各自一個或數個提交。
+
+### 10.4 預計修改的檔案
+
+- 平台核心：`kits/platform-core-kit/src/backend/app/form_data/definition.py`、`tables.py`、`entry.py`、`rows.py`、`publish.py`，新增 `tiers.py`。
+- 通用表單：`kits/generic-forms-kit/src/backend/app/api/routes_generic_forms.py`、`kit.contract.json`、`config/registry/generic-forms-kit.json`、`src/frontend/src/pages/FormsPage.tsx`、`formFields.ts`，新增一個畫面元件。
+- 關聯：`kits/station-data-link-kit/src/backend/app/services/form_links.py`（或同 Kit 的能力註冊處）。
+- 工作式匯入：`kits/import-pipeline-kit/src/backend/app/services/import_v2.py` 只在它自己的必填判斷會把停用欄位當必填時才改（讀程式後確認）。
+- 測試：`kits/platform-core-kit/tests/` 新增分級、定義、入口限制的單元測試；`services/dbtests/` 新增真的 PostgreSQL 上的影響筆數、關聯擋下、確認識別值過時、各入口的限制；`kits/generic-forms-kit/tests/` 畫面純函式的測試；HTTP 測試放 `services/dbtests/test_group_one.py` 或新檔。
+- 不動：部署範本、安裝引擎、`system_init`、`selfcheck`、`form_*` 資料表的既有欄位；不加新相依。
+
+### 10.5 測試與變異檢查
+
+每個提交附：該層的單元測試、`services/dbtests` 全套（Docker 上的 PostgreSQL 16.6）、`npm.cmd test` 與 `npm.cmd run typecheck`；分級、限制檢查、影響筆數、確認識別值、關聯擋下各做變異檢查。沒跑的會寫明。只用合成資料。
+
+### 10.6 第 1 步的驗證
+
+這一步只改文件（契約第 13 節、D214、本節、第 4 節的狀態），沒有程式，沒有測試要跑。
