@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from sqlalchemy import BigInteger, Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, MetaData, Numeric, Table, Text, func, select, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
-from .definition import FieldSpec, NotFound, column_name
+from .definition import FieldSpec, NotFound, column_name, read_definition
 
 SQL_TYPES = {"string": Text, "integer": BigInteger, "decimal": Numeric, "date": Date,
              "datetime": lambda: DateTime(timezone=True), "boolean": Boolean}
@@ -66,10 +66,13 @@ class FormMapping:
     stamp: int
     record: Table
     items: Table | None
-    record_fields: dict  # fieldKey -> FieldSpec, every field the table has ever had
+    # fieldKey -> FieldSpec, every field the table has ever had, with the label, limits, options and switch of the
+    # published version (contract 13.3): a write is held to the version it is written under.
+    record_fields: dict
     item_fields: dict | None
     unique: tuple
     schema_version_id: object  # the published version; new records carry it
+    required: frozenset = frozenset()  # the record fields the published version requires
 
     def column(self, key):
         return self.record.c[column_name(key)]
@@ -98,19 +101,27 @@ class TableCache:
         built = self._built.get(station_id)
         if built is not None and built.stamp == row.version:
             return built
-        current = await db.scalar(select(StationSchema.id).where(
-            StationSchema.station_id == station_id, StationSchema.status == "published"))
+        # Read with the stamp above: a publish raises the stamp, so the limits of a new version are never served from
+        # what was built for the one before.
+        current = (await db.execute(select(StationSchema.id, StationSchema.record_fields, StationSchema.item_fields,
+                                           StationSchema.unique_key_fields).where(
+            StationSchema.station_id == station_id, StationSchema.status == "published"))).one_or_none()
         if current is None:
             raise NotFound("找不到表單")
         record, items = build(row.record_table, row.item_table, row.columns)
+        definition = read_definition(current.record_fields, current.item_fields, current.unique_key_fields)
+        published = {"record": {spec.key: spec for spec in definition.record},
+                     "items": {spec.key: spec for spec in definition.items or ()}}
 
         def specs(part):
-            return {key: FieldSpec(key, spec["type"]) for key, spec in row.columns[part].items()}
+            # A field the table has and the version does not name keeps its bare type (D209 never drops a column).
+            return {key: published[part].get(key) or FieldSpec(key, spec["type"]) for key, spec in row.columns[part].items()}
 
         built = FormMapping(station_id=station_id, stamp=row.version, record=record, items=items,
                             record_fields=specs("record"),
                             item_fields=specs("items") if row.columns["items"] is not None else None,
-                            unique=tuple(row.columns["unique"]), schema_version_id=current)
+                            unique=tuple(row.columns["unique"]), schema_version_id=current.id,
+                            required=frozenset(field["fieldKey"] for field in current.record_fields if field.get("required")))
         self._built[station_id] = built
         return built
 
