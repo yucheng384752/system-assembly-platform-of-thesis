@@ -1,7 +1,6 @@
 {
   "kit": "analytical-four-kit",
   "displayName": "製造數據分析",
-  "installOrder": 100,
   "requires": [
     "python"
   ],

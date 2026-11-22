@@ -1,0 +1,80 @@
+// D217: the package is installed whole, so install order cannot break it; a missing Kit can. These tests make sure every
+// selection Composer can produce assembles, and that the check notices when that stops being true.
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { catalogData, checkAssembly, checkMetadata, composerMinimum, selectableKits } from '../kit-check.mjs';
+import { explainTreeFailure, missingKits } from '../assemble-system.mjs';
+import { repository } from '../../preview/assemble.mjs';
+
+const kits = selectableKits();
+
+test('there are Kits to check, so the checks below cannot pass by finding nothing', () => {
+  assert.ok(kits.length >= 12, `found ${kits.length}`);
+  assert.ok(kits.includes('platform-core-kit') && !kits.includes('tenant-auth-kit'));
+});
+
+for (const kit of kits) {
+  test(`${kit}: contract and manifest are well formed, name their folder, and the install scripts exist`, () => {
+    assert.deepEqual(checkMetadata(kit), []);
+  });
+  test(`${kit}: selected with its dependencies and what Composer always adds, it assembles`, async () => {
+    assert.deepEqual(await checkAssembly(kit), []);
+  });
+}
+
+test('the Composer minimum holds the Kits whose code every other Kit relies on', () => {
+  // platform-core's records point at generic-forms' station tables, and the import Kits import each other,
+  // so these seven are needed by every package; if one drops out of the minimum, the per-Kit checks above must catch it.
+  const minimum = composerMinimum(catalogData());
+  for (const kit of ['platform-core-kit', 'entry-permission-kit', 'generic-forms-kit', 'audit-edit-kit', 'station-data-link-kit', 'upload-validation-kit', 'import-pipeline-kit']) {
+    assert.ok(minimum.includes(kit), kit);
+  }
+});
+
+test('if the data import flow stopped being required, the check names the Kit that would then be missing', async () => {
+  const data = catalogData();
+  const optional = { ...data, flows: data.flows.map(f => (f.id === 'data-import' ? { ...f, required: false } : f)) };
+  const problems = await checkAssembly('upload-validation-kit', { data: optional });
+  assert.ok(problems.some(p => p.includes('upload-validation-kit 用到 import-pipeline-kit')), problems.join('\n'));
+  assert.ok(problems.every(p => p.includes('extraDependencies')), 'the author is told where to declare the dependency');
+});
+
+test('a Kit whose contract names another folder is reported with the Kit and the file', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'kit-check-meta-'));
+  try {
+    cpSync(path.join(repository, 'kits/logs-ops-kit'), path.join(dir, 'logs-ops-kit'), { recursive: true });
+    const file = path.join(dir, 'logs-ops-kit/kit.contract.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"logs-ops-kit"', '"logs-kit"'));
+    rmSync(path.join(dir, 'logs-ops-kit/install.sh'));
+    const problems = checkMetadata('logs-ops-kit', dir).join('\n');
+    assert.match(problems, /logs-ops-kit\/kit\.contract\.json：kit 欄位是「logs-kit」/);
+    assert.match(problems, /安裝腳本 install\.sh 不存在/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const sources = new Map([
+  ['app/api/routes_query.py', { kit: 'query-kit', data: Buffer.from('from app.models.station import Station\n') }],
+  ['app/models/station.py', { kit: 'forms-kit', data: Buffer.from('class Station:\n    __tablename__ = "stations"\n') }],
+  ['app/models/record.py', { kit: 'core-kit', data: Buffer.from('x = ForeignKey("stations.id")\n') }],
+]);
+const failure = 'Python 預覽驗證失敗：Traceback\nValueError: app.api.routes_query:1: missing app.models.station\n'
+  + 'app.models.record:1: foreign key to missing table stations\napp.models.record:2: missing app.models.nothing';
+
+test('a checker failure is read as Kits: who uses it, who provides it, and where', () => {
+  assert.deepEqual(missingKits(failure, sources), [
+    { from: 'query-kit', provider: 'forms-kit', what: '程式 app.models.station', at: 'app.api.routes_query 第 1 行' },
+    { from: 'core-kit', provider: 'forms-kit', what: '資料表 stations', at: 'app.models.record 第 1 行' },
+    { from: 'core-kit', what: '程式 app.models.nothing', at: 'app.models.record 第 2 行' },
+  ]);
+});
+
+test('the assembler message tells the package builder which Kit to add, and keeps the original checker output', () => {
+  const text = explainTreeFailure(failure, sources);
+  assert.ok(text.startsWith(failure));
+  assert.match(text, /query-kit 用到 forms-kit 的程式 app\.models\.station（app\.api\.routes_query 第 1 行），請在 Recipe 一併選入 forms-kit/);
+  assert.match(text, /core-kit 用到的程式 app\.models\.nothing沒有任何 Kit 提供/);
+  assert.equal(explainTreeFailure('其他錯誤', sources), '其他錯誤');
+});

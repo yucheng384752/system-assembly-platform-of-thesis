@@ -1,7 +1,6 @@
 {
   "kit": "entry-permission-kit",
   "displayName": "入口與使用權限",
-  "installOrder": 15,
   "requires": [
     "python"
   ],

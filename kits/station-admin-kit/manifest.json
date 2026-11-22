@@ -1,7 +1,6 @@
 ﻿{
     "kit":  "station-admin-kit",
     "displayName":  "站點與規則管理",
-    "installOrder":  80,
     "requires":  [
                      "python"
                  ],

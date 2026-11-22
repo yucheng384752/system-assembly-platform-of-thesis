@@ -1,7 +1,6 @@
 ﻿{
     "kit":  "mod-subscription-kit",
     "displayName":  "MOD 訂閱串接",
-    "installOrder":  95,
     "requires":  [
                      "python"
                  ],

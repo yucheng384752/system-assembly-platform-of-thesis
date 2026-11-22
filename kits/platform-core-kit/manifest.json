@@ -1,7 +1,6 @@
 ﻿{
     "kit":  "platform-core-kit",
     "displayName":  "平台核心",
-    "installOrder":  10,
     "requires":  [
                      "python"
                  ],

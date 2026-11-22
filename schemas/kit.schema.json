@@ -55,7 +55,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z0-9-]+$"
+            "pattern": "^[a-z][a-z0-9-]*-kit$",
+            "$comment": "D217: same rule as the release gate and kit-tests-required.test.mjs; the baseline allowed any ^[a-z0-9-]+$."
           },
           "displayName": {
             "type": "string"
