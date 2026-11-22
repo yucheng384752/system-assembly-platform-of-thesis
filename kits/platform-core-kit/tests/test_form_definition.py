@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.form_data.definition import FieldSpec, Rejected, coerce, column_name, read_definition, table_names
+from app.form_data.definition import FieldSpec, Rejected, check_value, coerce, column_name, read_definition, table_names
 
 
 def field(key, kind="string"):
@@ -103,3 +103,91 @@ def test_no_value_and_blank_text_are_both_empty_except_for_text(kind):
 def test_a_value_that_does_not_fit_its_type_is_refused_and_names_the_field(kind, given):
     with pytest.raises(Rejected, match="amount"):
         coerce(FieldSpec("amount", kind), given)
+
+
+# Limits, options and switching a field off (contract 13.2, D214). They are what a client may change on a published
+# form without an engineer, so a definition that would let a wrong limit through must be refused when it is saved,
+# and a value outside the limits must be refused the same way on every way in.
+
+
+
+def limited(kind="decimal", **attributes):
+    return {"fieldKey": "qty", "type": kind, "label": "數量", **attributes}
+
+
+def test_limits_are_read_as_exact_decimals():
+    (spec,) = read_definition([limited(min="0.1", max="0.3")], None, []).record
+    assert (spec.minimum, spec.maximum) == (Decimal("0.1"), Decimal("0.3"))
+    (whole,) = read_definition([limited("integer", min=1, max="100")], None, []).record
+    assert (whole.minimum, whole.maximum) == (1, 100)
+    (open_end,) = read_definition([limited(max="5")], None, []).record
+    assert (open_end.minimum, open_end.maximum) == (None, Decimal("5"))
+
+
+@pytest.mark.parametrize("attributes, kind", [
+    ({"min": 0.1}, "decimal"),            # a JSON number with a fraction may already have lost digits
+    ({"min": True}, "decimal"),
+    ({"min": "abc"}, "decimal"),
+    ({"max": "NaN"}, "decimal"),
+    ({"max": "Infinity"}, "decimal"),
+    ({"min": "1.5"}, "integer"),          # a whole-number field cannot have a fractional limit
+    ({"min": "3", "max": "2"}, "integer"),
+    ({"min": "1"}, "string"),             # limits only on numbers
+    ({"max": "1"}, "date"),
+    ({"options": ["A"]}, "integer"),      # options only on text
+    ({"options": []}, "string"),
+    ({"options": ["A", "A"]}, "string"),
+    ({"options": ["A", " "]}, "string"),
+    ({"options": "A"}, "string"),
+    ({"options": ["o%d" % n for n in range(201)]}, "string"),
+    ({"disabled": "yes"}, "string"),
+])
+def test_a_limit_option_or_switch_that_cannot_be_held_is_refused_when_the_definition_is_read(attributes, kind):
+    with pytest.raises(Rejected, match="數量"):
+        read_definition([limited(kind, **attributes)], None, [])
+
+
+def test_a_key_field_cannot_be_switched_off():
+    # Records are told apart by their key: a key nobody may write would make every new record look the same.
+    with pytest.raises(Rejected, match="識別鍵"):
+        read_definition([{"fieldKey": "lot", "type": "string", "label": "批號", "disabled": True}], None, ["lot"])
+    assert read_definition([{"fieldKey": "lot", "type": "string", "disabled": True}, field("x")], None, ["x"]).record[0].disabled
+
+
+def test_a_label_names_the_field_but_does_not_make_it_another_field():
+    # Changing the label is the commonest change and must never look like a change of the field to the publish.
+    with_label = read_definition([{"fieldKey": "qty", "type": "integer", "label": "數量"}], None, []).record[0]
+    assert with_label == FieldSpec("qty", "integer") and with_label.name == "數量"
+    assert FieldSpec("qty", "integer").name == "qty"
+
+
+@pytest.mark.parametrize("value, fits", [
+    (Decimal("0.1"), True), (Decimal("0.3"), True), (Decimal("0.2"), True),
+    (Decimal("0.09999999999999999"), False), (Decimal("0.30000000000000004"), False), (None, True),
+    # Closer to the limits than a float can tell apart: as floats both are exactly 0.1 and 0.3.
+    (Decimal("0.0999999999999999999999"), False), (Decimal("0.3000000000000000000001"), False),
+])
+def test_a_value_is_checked_against_the_limits_exactly(value, fits):
+    # 0.1 + 0.2 is 0.30000000000000004 in floating point; a check that went through floats would let it pass.
+    (spec,) = read_definition([limited(min="0.1", max="0.3")], None, []).record
+    stored = coerce(spec, None if value is None else str(value))
+    if fits:
+        check_value(spec, stored)
+    else:
+        with pytest.raises(Rejected, match="「數量」的值須介於 0.1 到 0.3"):
+            check_value(spec, stored)
+
+
+def test_one_sided_limits_and_options_say_what_is_allowed_in_the_field_s_own_name():
+    (low,) = read_definition([limited("integer", min="1")], None, []).record
+    with pytest.raises(Rejected, match="「數量」的值不能小於 1"):
+        check_value(low, 0)
+    check_value(low, 1)
+    (high,) = read_definition([limited("integer", max="9")], None, []).record
+    with pytest.raises(Rejected, match="「數量」的值不能大於 9"):
+        check_value(high, 10)
+    (choice,) = read_definition([{"fieldKey": "grade", "type": "string", "label": "等級", "options": ["A", "B"]}], None, []).record
+    check_value(choice, "B")
+    with pytest.raises(Rejected, match="「等級」的值須為下列之一：A、B"):
+        check_value(choice, "C")
+    check_value(choice, None)  # an empty value is the required rule's business, not the options'
