@@ -13,7 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from app.form_data import entry
 from app.form_data.definition import Conflict, Rejected
-from app.form_data.rows import plan
+from app.form_data.rows import former_names, plan, stored_only
 from app.models.core.schema_registry import SchemaVersion, TableRegistry
 from app.models.import_job import ImportFile, ImportJob, ImportJobStatus, StagingRow
 from app.services.audit_events import write_audit_event_best_effort
@@ -71,8 +71,27 @@ class ImportService:
         several = len({row.file_id for row, _ in found}) > 1
         staged = {(f"{filename}:{row.row_index}" if several else row.row_index): row for row, filename in found}
         records, errors = plan(schema.record_fields, schema.item_fields, list(schema.unique_key_fields or []),
-                               [(label, row.parsed_json) for label, row in staged.items() if isinstance(row.parsed_json, dict)])
+                               [(label, row.parsed_json) for label, row in staged.items() if isinstance(row.parsed_json, dict)],
+                               await self._former_names(schema))
         return records, errors, staged
+
+    async def _former_names(self, schema: Any) -> dict[str, list[str]]:
+        """The import column names the form's fields had in its other versions (contract 13.4, D214)."""
+        from app.models.station import StationSchema
+
+        earlier = (await self.db.execute(select(StationSchema.record_fields).where(
+            StationSchema.station_id == schema.station_id, StationSchema.id != schema.id)
+            .order_by(StationSchema.version.desc()))).scalars()
+        return former_names(schema.record_fields, list(earlier))
+
+    async def _stored_only(self, job: ImportJob, schema: Any) -> list[dict[str, Any]]:
+        """The job's columns kept only as extras because the form was changed (contract 13.3, 13.4): never silent."""
+        columns: list[str] = []
+        for parsed in (await self.db.execute(select(StagingRow.parsed_json).where(StagingRow.job_id == job.id))).scalars():
+            for column in parsed if isinstance(parsed, dict) else ():
+                if column not in columns:
+                    columns.append(column)
+        return stored_only(schema.record_fields, schema.item_fields, await self._former_names(schema), columns)
 
     async def _commit_published(self, job: ImportJob, station: Any, schema: Any) -> None:
         """Write the job into the published form, within the scope recorded on the job. All or nothing: any row that
@@ -98,6 +117,10 @@ class ImportService:
                 refused.append({"rows": record["rows"], "message": str(error)})
         if refused:
             raise ImportRefused(f"{len(refused)} 筆紀錄無法匯入，整個工作都沒有寫入", refused)
+        kept_only = await self._stored_only(job, schema)
+        if kept_only:
+            # error_summary is the job's one place for what its result has to say; a written job says only this.
+            job.error_summary = {"stored_only": kept_only}
 
     def _schema_fields(self, schema: SchemaVersion) -> list[dict[str, Any]]:
         schema_json = schema.schema_json or {}

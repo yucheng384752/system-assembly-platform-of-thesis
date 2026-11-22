@@ -334,3 +334,47 @@ class GroupOneTests(HttpCase):
         _, tenant_id, action, describe = recorded.await_args.args
         self.assertEqual((tenant_id, action, describe), (self.tenant_id, "forms.upload", f"form={self.code} imported=2"))
         self.assertEqual(recorded.await_args.kwargs, {"form_code": self.code, "imported": 2, "skipped": 0, "error_count": 0})
+
+    # A client changes the published form (D214, contract 13.3, 13.4). Files made before the change keep arriving:
+    # nothing of them may vanish without a word, and a missing column must say why it is missing.
+
+    async def changed(self, change):
+        """Publish the next version of the form, with change(fields) applied to the current definition."""
+        fields = [dict(field) for field in (await self.listed())["fields"]]
+        change({field["name"]: field for field in fields})
+        _, schema_id = await self.draft(fields, unique=[f["fieldKey"] for f in fields if f.get("is_key")],
+                                        station_id=uuid.UUID(self.form_id))
+        await self.publish(schema_id)
+
+    async def extras(self):
+        table = "form_" + uuid.UUID(self.form_id).hex[:12]
+        return [row.extras for row in await self.sql(f'select extras from "{table}" order by f_field_1')]
+
+    async def test_the_column_of_a_field_switched_off_is_kept_and_the_answer_says_so(self):
+        await self.published()
+        await self.changed(lambda fields: fields["qty"].update(disabled=True))
+        done = await self.upload(self.alice, csv("D1,3,2026-11-01"))
+        self.assertEqual(done.status_code, 200, done.text)
+        self.assertEqual(done.json()["stored_only"], [{"column": "數量", "message": "「qty」已停用，這一欄只保存、不能查詢"}])
+        self.assertEqual([(r["field_1"], r["field_2"]) for r in await self.records(self.alice)], [("D1", None)])
+        self.assertEqual(await self.extras(), [{"數量": "3"}])
+        # A file without the column says nothing more.
+        plain = await self.upload(self.alice, csv("D2,,2026-11-01", header="批號,其他,日期"))
+        self.assertEqual((plain.status_code, plain.json()["stored_only"]), (200, []), plain.text)
+
+    async def test_a_renamed_column_under_its_old_name_is_listed_or_refused_with_the_reason(self):
+        await self.published()
+        await self.changed(lambda fields: fields["qty"].update(sourceName="件數"))
+        done = await self.upload(self.alice, csv("R1,3,2026-11-01"))
+        self.assertEqual(done.status_code, 200, done.text)
+        self.assertEqual(done.json()["stored_only"], [
+            {"column": "數量", "message": "這一欄是「qty」以前的匯入欄名，現在的欄名是「件數」；這一欄只保存、不能查詢"}])
+        self.assertEqual(await self.extras(), [{"數量": "3"}])
+        # The new name is read into the field.
+        await self.upload(self.alice, csv("R2,4,2026-11-01", header="批號,件數,日期"))
+        self.assertEqual([(r["field_1"], r["field_2"]) for r in await self.records(self.alice)], [("R1", None), ("R2", 4)])
+        # A required column under its old name refuses the file and says it was renamed.
+        await self.changed(lambda fields: fields["lot"].update(sourceName="批次"))
+        refused = await self.upload(self.alice, csv("R3,5,2026-11-01", header="批號,件數,日期"))
+        self.assertEqual((refused.status_code, refused.json()["detail"]), (422,
+            "檔案缺少必填欄位：批次（這個欄位的匯入欄名已由「批號」改為「批次」，檔案中還是舊欄名）"), refused.text)

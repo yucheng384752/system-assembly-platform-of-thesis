@@ -49,6 +49,10 @@ throwaway container. All data is synthetic.
   looks exactly like a missing one; the scope of a new record; value types; unique keys; items; paging, sorting and
   filters; a process noticing a publish made by another.
 
+- `test_form_limits.py`: limits, options and fields switched off (D214, contract 13.3). The next write after a
+  publish is held to the new version in every process; limits are compared exactly (0.1 is 0.1); a change is held
+  only in the fields it changes; a required field cannot be emptied; records written before stay as they were.
+
 - `test_group_one.py`: a form designed and published on the screen, uploaded by two units, edited with a history
   entry, and a later version that adds a field.
 - `test_group_two.py`: the P2 form a Kit ships with. The installation step publishes it and can be run again; the

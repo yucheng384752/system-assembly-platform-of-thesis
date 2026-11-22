@@ -280,6 +280,39 @@ class JobImportTests(GroupTwoCase):
         self.assertEqual((done["status"], len(done["error_summary"]["rows"])), ("FAILED", 5), done)
         self.assertEqual(await self.stored(), (0, 0))   # not even the one good row, G4
 
+    # The Kit's form changed under files made before (D214, contract 13.3, 13.4): never silent about a column.
+
+    async def test_a_job_with_the_column_of_a_field_switched_off_is_written_and_lists_the_column(self):
+        thickness = next(field for field in self.definition["itemFields"] if field["fieldKey"] == "thickness1")
+        thickness["disabled"] = True
+        self.assertEqual(await self.install(), [self.code])
+        done = await self.imported(self.alice, csv("S1,5,20261101,10.5,1.1"))
+        self.assertEqual(done["status"], "COMPLETED", done)
+        self.assertEqual(done["error_summary"], {"stored_only": [
+            {"column": "thickness1", "message": f"「{thickness['label']}」已停用，這一欄只保存、不能查詢"}]})
+        (record,) = await self.p2_records(self.alice)
+        (item,) = await self.do(entry.list_items, self.access(self.line_a), self.p2, uuid.UUID(record["id"]), cache=entry.CACHE)
+        self.assertEqual((item["values"]["thickness1"], item["extras"]), (None, {"thickness1": "1.1"}))
+
+    async def test_a_required_column_under_its_former_name_refuses_the_job_and_says_it_was_renamed(self):
+        winder = next(field for field in self.definition["recordFields"] if field["fieldKey"] == "winder_number")
+        winder["sourceName"] = "winder"
+        self.assertEqual(await self.install(), [self.code])
+        hint = "（這個欄位的匯入欄名已由「winder_number」改為「winder」，檔案中還是舊欄名）"
+        started = await self.start(self.alice, csv("W1,5,20261101,10.5,1.1"))
+        job = await self.job(self.alice, started.json()["id"])
+        errors = (await self.client.get(f"/api/v2/import/jobs/{job['id']}/errors", headers=self.alice)).json()
+        self.assertTrue(errors and all(hint in json.dumps(row["errors_json"], ensure_ascii=False) for row in errors), errors)
+        committed = await self.client.post(f"/api/v2/import/jobs/{job['id']}/commit", headers=self.alice)
+        self.assertEqual(committed.status_code, 200, committed.text)
+        done = await self.job(self.alice, job["id"])
+        self.assertEqual(done["status"], "FAILED", done)
+        self.assertIn(hint, json.dumps(done["error_summary"], ensure_ascii=False))
+        self.assertEqual(await self.stored(), (0, 0))
+        # Under the new name the same row is written.
+        renamed = await self.imported(self.alice, csv("W1,5,20261101,10.5,1.1", header=HEADER.replace("winder_number", "winder")))
+        self.assertEqual((renamed["status"], await self.keys(self.alice)), ("COMPLETED", [("W1", 5)]), renamed)
+
     async def test_the_scope_of_a_job_is_the_callers_and_must_be_clear(self):
         both = await self.headers(await self.role(self.line_a, self.line_b, grants=WORK))
         none = await self.headers(await self.role(grants=WORK))

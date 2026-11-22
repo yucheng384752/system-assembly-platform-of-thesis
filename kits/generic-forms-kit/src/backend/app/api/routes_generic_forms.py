@@ -27,7 +27,7 @@ from app.form_data import entry
 from app.form_data.access import NoAccess, request_access
 from app.form_data.definition import Conflict, NotFound, Rejected, read_definition
 from app.form_data.publish import Busy, publish
-from app.form_data.rows import plan
+from app.form_data.rows import active, former_names, plan, renamed, stored_only
 
 router = APIRouter(tags=["Generic Forms"])
 logger = logging.getLogger(__name__)
@@ -124,6 +124,9 @@ class UploadResult(BaseModel):
     imported_items: int
     skipped: int
     errors: list[dict]
+    # Columns of the file kept only as extras because the form was changed: a field switched off, or a field's former
+    # import column name (D214, contract 13.3 and 13.4). [{"column", "message"}]; empty for every other upload.
+    stored_only: list[dict] = []
 
 
 class PreviewResult(BaseModel):
@@ -1027,11 +1030,17 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     df = df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all")
     schema = (await db.execute(select(StationSchema).where(StationSchema.station_id == station.id,
                                                            StationSchema.status == "published"))).scalar_one()
-    fields = schema.record_fields
+    # A field switched off is not read (contract 13.3); its column, and the former name of a renamed field's column,
+    # are kept in extras and listed in the answer, never dropped without a word (13.4).
+    fields = active(schema.record_fields)
+    former = former_names(schema.record_fields, await _earlier_fields(station.id, schema, db))
     columns = {field["sourceName"]: field["fieldKey"] for field in fields}
-    absent = sorted(f["sourceName"] for f in fields if f.get("required") and f["sourceName"] not in df.columns)
+    absent = [f for f in fields if f.get("required") and f["sourceName"] not in df.columns]
     if absent:
-        raise HTTPException(status_code=422, detail=f"檔案缺少必填欄位：{'、'.join(absent)}")
+        present = set(df.columns)
+        raise HTTPException(status_code=422, detail="檔案缺少必填欄位：" + "、".join(
+            f["sourceName"] + renamed(f, former, present) for f in sorted(absent, key=lambda f: f["sourceName"])))
+    kept_only = stored_only(schema.record_fields, schema.item_fields, former, df.columns)
     try:
         access = await request_access(request, db)
     except NoAccess as exc:
@@ -1044,7 +1053,8 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
             for number, row in enumerate(df.to_dict(orient="records"), start=1)]
     try:
         if schema.item_fields is not None:
-            errors, taken, written_records, written_items = await _insert_with_items(db, access, station, schema, rows, scope_code)
+            errors, taken, written_records, written_items = await _insert_with_items(db, access, station, schema, rows,
+                                                                                     scope_code, former)
         else:
             candidates: list[tuple[int, dict]] = []
             for number, clean in rows:
@@ -1078,17 +1088,25 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     await _record_activity(request, station.tenant_id, "forms.upload", f"form={station.code} imported={len(df)}",
                            form_code=station.code, imported=len(df), skipped=0, error_count=0)
     return UploadResult(total=len(df), imported=len(df), imported_records=written_records, imported_items=written_items,
-                        skipped=0, errors=[])
+                        skipped=0, errors=[], stored_only=kept_only)
+
+
+async def _earlier_fields(station_id: uuid.UUID, current: StationSchema, db: AsyncSession) -> list[list[dict]]:
+    """The record fields of the form's other versions, newest first: where a renamed column's former name is found."""
+    return list((await db.execute(select(StationSchema.record_fields).where(
+        StationSchema.station_id == station_id, StationSchema.id != current.id)
+        .order_by(StationSchema.version.desc()))).scalars())
 
 
 async def _insert_with_items(db: AsyncSession, access: Any, station: Station, schema: StationSchema,
-                             rows: list[tuple[int, dict]], scope_code: str | None) -> tuple[list[dict], int, int, int]:
+                             rows: list[tuple[int, dict]], scope_code: str | None,
+                             former: dict | None = None) -> tuple[list[dict], int, int, int]:
     """The rows of a file into a form whose records carry items, grouped by the rule of app.form_data.rows (the one
     the job import uses). Returns the rows that cannot be written, as the upload answers them, and how many of them
     were refused because their key is taken, then the records and item rows the file makes; the caller writes nothing
     when there is any error. Rows that cannot be read are answered
     before anything is tried, as the job import does."""
-    records, unreadable = plan(schema.record_fields, schema.item_fields, list(schema.unique_key_fields or []), rows)
+    records, unreadable = plan(schema.record_fields, schema.item_fields, list(schema.unique_key_fields or []), rows, former)
     if unreadable:
         return [{"row": number, "errors": [f"'{e['field']}' {e['message']}" if e["field"] else e["message"] for e in found]}
                 for number, found in sorted(unreadable.items())], 0, 0, 0

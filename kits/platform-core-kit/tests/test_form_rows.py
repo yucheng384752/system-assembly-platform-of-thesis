@@ -6,7 +6,7 @@ field are refused, with the rows named, so a file is written whole or not at all
 """
 from decimal import Decimal
 
-from app.form_data.rows import plan
+from app.form_data.rows import former_names, plan, stored_only
 
 RECORD = [{"fieldKey": "lot_no_raw", "sourceName": "批號", "type": "string", "required": True},
           {"fieldKey": "winder_number", "sourceName": "收卷機", "type": "integer", "required": True}]
@@ -70,3 +70,44 @@ def test_columns_the_form_does_not_define_are_kept_as_extras_of_the_item_and_emp
 def test_a_form_with_items_but_no_unique_key_keeps_every_row_as_its_own_record():
     records, errors = plan(RECORD, ITEMS, [], [(1, row("L1", "5", "1")), (2, row("L1", "5", "2"))])
     assert errors == {} and [len(r["items"]) for r in records] == [1, 1]
+
+
+# A published form changed by a client (contract 13.3, 13.4; D214). Files made before the change keep coming in:
+# their columns must still go somewhere, and the person must be told when a column now goes nowhere a query can see.
+
+PLAIN = [{"fieldKey": "lot", "sourceName": "批號", "label": "批號", "type": "string", "required": True},
+         {"fieldKey": "note", "sourceName": "備註", "label": "備註", "type": "string", "required": True, "disabled": True},
+         {"fieldKey": "qty", "sourceName": "數量", "label": "數量", "type": "integer", "required": True}]
+EARLIER = [[{**PLAIN[0]}, {**PLAIN[1], "disabled": False}, {**PLAIN[2], "sourceName": "QTY"}],
+           [{**PLAIN[0]}, {**PLAIN[1], "disabled": False}, {**PLAIN[2], "sourceName": "qty_old"}]]
+
+
+def test_a_field_switched_off_is_not_read_and_its_column_is_kept_in_extras():
+    records, errors = plan(PLAIN, None, ["lot"], [(1, {"批號": "L1", "備註": "old note", "數量": "3"}), (2, {"批號": "L2", "數量": "4"})])
+    # Required or not, a field switched off asks nothing of a file and gets no value.
+    assert errors == {}
+    assert [(r["values"], r["extras"]) for r in records] == [
+        ({"lot": "L1", "qty": 3}, {"備註": "old note"}), ({"lot": "L2", "qty": 4}, {})]
+
+
+def test_former_column_names_are_the_field_s_own_from_older_versions_newest_first():
+    assert former_names(PLAIN, EARLIER) == {"qty": ["QTY", "qty_old"]}
+    # A name another field reads now is that field's, not a former name.
+    taken = [[{**PLAIN[2], "sourceName": "批號"}]]
+    assert former_names(PLAIN, taken) == {}
+
+
+def test_the_columns_kept_only_as_extras_are_listed_with_the_reason():
+    listed = stored_only(PLAIN, None, former_names(PLAIN, EARLIER), ["批號", "QTY", "備註", "其他"])
+    assert listed == [
+        {"column": "QTY", "message": "這一欄是「數量」以前的匯入欄名，現在的欄名是「數量」；這一欄只保存、不能查詢"},
+        {"column": "備註", "message": "「備註」已停用，這一欄只保存、不能查詢"}]
+    # A column the form never knew is kept as before and not listed: only what the change made silent is.
+    assert stored_only(PLAIN, None, {}, ["批號", "數量", "其他"]) == []
+
+
+def test_a_required_column_missing_because_it_was_renamed_says_so():
+    _, errors = plan(PLAIN, None, ["lot"], [(1, {"批號": "L1", "QTY": "3"})], former_names(PLAIN, EARLIER))
+    assert errors == {1: [{"field": "數量", "message": "必填欄位沒有值（這個欄位的匯入欄名已由「QTY」改為「數量」，檔案中還是舊欄名）"}]}
+    _, plain_errors = plan(PLAIN, None, ["lot"], [(1, {"批號": "L1"})], former_names(PLAIN, EARLIER))
+    assert plain_errors == {1: [{"field": "數量", "message": "必填欄位沒有值"}]}
