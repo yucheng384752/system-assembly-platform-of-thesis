@@ -12,6 +12,7 @@ import uuid
 from unittest import mock
 
 from app.api import deps, routes_edit, routes_generic_forms
+from app.form_data import entry
 from app.models.core.edit_reason import EditReason
 from app.models.core.tenant import Tenant
 
@@ -285,3 +286,51 @@ class GroupOneTests(HttpCase):
         self.assertEqual(same_name.status_code, 422, same_name.text)
         uppercase_type = await self.save([{**FIELDS[0], "type": "json"}])
         self.assertEqual(uppercase_type.status_code, 422, uppercase_type.text)
+
+    async def test_sending_the_same_file_again_stores_nothing_twice(self):
+        # Why: a person who did not see the answer (a timeout, a closed tab) sends the file again. The file is either
+        # all in already or not at all, so the second time must be refused whole, naming every row, and store nothing.
+        await self.published()
+        first = await self.upload(self.alice, csv("A1,1,2026-11-01", "A2,2,2026-11-02"))
+        self.assertEqual(first.status_code, 200, first.text)
+        again = await self.upload(self.alice, csv("A1,1,2026-11-01", "A2,2,2026-11-02"))
+        self.assertEqual((again.status_code, [e["row"] for e in again.json()["detail"]["errors"]]), (409, [1, 2]))
+        self.assertEqual([r["field_1"] for r in await self.records(self.alice)], ["A1", "A2"])
+
+    async def test_two_uploads_at_once_with_a_key_in_common_leave_no_half_file(self):
+        # Why: the upload checks its keys and then writes; another upload can store one of them in between. The rows
+        # cannot be named then (D216), but the person must be told in their words that nothing was written.
+        await self.published()
+        access = entry.Access(self.tenant_id, frozenset({self.line_a}))
+        async with self.Session() as other:
+            await entry.insert_record(other, access, uuid.UUID(self.form_id), {"field_1": "C2"})
+            racing = asyncio.create_task(self.upload(self.bob, csv("C1,1,2026-11-01", "C2,2,2026-11-02", "C3,3,2026-11-03")))
+            for _ in range(100):
+                waiting = await self.sql("select count(*) as n from pg_stat_activity where wait_event_type = 'Lock'")
+                if waiting[0].n:
+                    break
+                await asyncio.sleep(0.1)
+            self.assertTrue(waiting[0].n, "the upload never waited on the key")
+            await other.commit()
+        lost = await racing
+        self.assertEqual(lost.status_code, 409, lost.text)
+        told = lost.json()["detail"]
+        self.assertIsInstance(told, str)  # shown as it is by the upload page
+        self.assertIn("整個檔案都沒有寫入", told)
+        self.assertFalse(any(word in told for word in ("/api", "form_", "insert", "Integrity")), told)
+        self.assertEqual(await self.records(self.bob), [])
+        self.assertEqual([r["field_1"] for r in await self.records(self.admin)], ["C2"])
+
+    async def test_an_upload_is_recorded_once_and_only_when_it_is_written(self):
+        # Why: the operations log and the audit events tell an auditor what was imported. The batch write (D216) must
+        # leave what is recorded for an upload exactly as it was: one entry per stored file, none for a refused one.
+        await self.published()
+        with mock.patch.object(routes_generic_forms, "_record_activity", new=mock.AsyncMock()) as recorded:
+            done = await self.upload(self.alice, csv("A1,1,2026-11-01", "A2,2,2026-11-02"))
+            self.assertEqual(done.status_code, 200, done.text)
+            refused = await self.upload(self.alice, csv("A3,1,2026-11-01", "A1,2,2026-11-02"))
+            self.assertEqual(refused.status_code, 409, refused.text)
+        self.assertEqual(recorded.await_count, 1)
+        _, tenant_id, action, describe = recorded.await_args.args
+        self.assertEqual((tenant_id, action, describe), (self.tenant_id, "forms.upload", f"form={self.code} imported=2"))
+        self.assertEqual(recorded.await_args.kwargs, {"form_code": self.code, "imported": 2, "skipped": 0, "error_count": 0})

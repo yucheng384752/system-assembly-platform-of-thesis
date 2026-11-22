@@ -21,6 +21,8 @@ STEPS = ['u-images-load', 'u-stage', 'u-precheck', 'u-stop', 'u-backup', 'u-perm
          'u-license', 'u-start', 'u-health']
 SERVICES_UP = ['postgres', 'guard', 'backend', 'proxy']  # the order an installation starts them in
 DUMP = '/tmp/composer-upgrade.dump'
+SCRATCH = 'composer_upgrade_restore'  # the backup is restored into this database first
+PSQL = 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres '
 KEPT_ENTRY_POINTS = 'entry_points.json.before-upgrade'
 OUTPUT_LINES = '60'  # of the new backend's output, kept when it does not start
 INIT = ['--profile', 'init', 'run', '--rm', '-T', '--no-deps', '--pull', 'never', 'init', 'python', '-m', 'app.system_init']
@@ -54,7 +56,7 @@ def make_upgrade_plan(verified, root, source, state, installed_plan, new_dir, li
         raise Failure(10, '沒有狀態為完成的安裝；升級只能用在已安裝且未還原的系統')
     if state.get('planSha256') != installed_plan.get('planSha256') or plan_hash(installed_plan) != state.get('planSha256'):
         raise Failure(12, '安裝計畫與安裝狀態不符')
-    if state.get('upgrade', {}).get('status') not in (None, 'ok', 'restored'):
+    if state.get('upgrade', {}).get('status') not in (None, 'ok', 'restored', 'restored-by-hand'):
         raise Failure(10, '上一次升級沒有完成也沒有還原，需先人工處理')
     if not license_info:
         raise Failure(11, '需要新版的授權；每次升級都要重新簽發')
@@ -225,6 +227,13 @@ class Upgrader:
                 raise Failure(13, '無法讀取資料庫大小') from None
             if self.free_bytes(self.backup.parent if self.backup.parent.exists() else self.journal.directory) < 2 * size + (64 << 20):
                 raise Failure(10, '磁碟空間不足以備份資料庫')
+            # Going back restores the backup beside the database that is there, so the data volume needs room for both.
+            try:
+                room = 1024 * int(self.database(self.old, 'df -Pk "$PGDATA" | tail -n 1').stdout.decode().split()[3])
+            except (ValueError, IndexError):
+                raise Failure(13, '無法讀取資料庫資料卷的可用空間') from None
+            if room < size + (64 << 20):
+                raise Failure(10, '資料庫資料卷的可用空間不足以在失敗時還原')
         elif step == 'u-stop':
             self.compose(self.old, ['rm', '--stop', '--force', 'proxy', 'backend'])
         elif step == 'u-backup':
@@ -276,9 +285,14 @@ class Upgrader:
             self.compose(self.old, UP + ['--force-recreate', 'postgres'])
             container = self.compose(self.old, ['ps', '-q', 'postgres']).stdout.decode().strip()
             self.docker(['cp', str(self.backup / 'database.dump'), container + ':' + DUMP])
-            self.database(self.old, 'set -e; psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres '
-                                    '-c "DROP DATABASE \\"$POSTGRES_DB\\" WITH (FORCE)" -c "CREATE DATABASE \\"$POSTGRES_DB\\" OWNER \\"$POSTGRES_USER\\""; '
-                                    'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error ' + DUMP + '; rm -f ' + DUMP)
+            # The backup is restored into a database of its own, and the database that is there is dropped only once
+            # that worked to the end. A backup that cannot be read (seen on a real machine: a file cut short still
+            # lists and creates every table) then costs nothing: the site keeps what it had and stops with code 14.
+            self.database(self.old, 'set -e; test "$POSTGRES_DB" != ' + SCRATCH + '; ' + PSQL +
+                          '-c "DROP DATABASE IF EXISTS ' + SCRATCH + ' WITH (FORCE)" -c "CREATE DATABASE ' + SCRATCH + ' OWNER \\"$POSTGRES_USER\\""; '
+                          'pg_restore -U "$POSTGRES_USER" -d ' + SCRATCH + ' --exit-on-error ' + DUMP)
+            self.database(self.old, 'set -e; ' + PSQL + '-c "DROP DATABASE \\"$POSTGRES_DB\\" WITH (FORCE)" '
+                          '-c "ALTER DATABASE ' + SCRATCH + ' RENAME TO \\"$POSTGRES_DB\\""; rm -f ' + DUMP)
         if at('u-permissions'):
             self.permissions('test ! -e /target/%s || cp -p /target/%s /target/entry_points.json' % (KEPT_ENTRY_POINTS, KEPT_ENTRY_POINTS))
         if at('u-stop'):
@@ -288,6 +302,47 @@ class Upgrader:
             self.runner.fs('remove', self.new)
         for image in self.state['upgrade']['steps'].get('u-images-load', {}).get('loaded', []):
             self.docker(['image', 'rm', image], check=False)  # refused by Docker while a container uses it
+
+    def resolve(self):
+        """After exit code 14 and a repair by hand: lets upgrades be planned again once the site is on the installed version.
+
+        Checked: every service runs from the installed image, the system passes the health check of an installation,
+        the database is at the schema versions of the installed image, the entry declaration is the one from before
+        the attempt. Not checked, because it cannot be: that the data is complete. That is the engineer's to confirm.
+        """
+        record = self.state.get('upgrade', {})
+        if record.get('status') != 'restore-failed':
+            raise Failure(10, '沒有等待人工處理的升級')
+        try:
+            for image in self.plan['images']:
+                for service in set(image['services']) & set(SERVICES_UP):
+                    container = self.compose(self.old, ['ps', '-q', service]).stdout.decode().strip()
+                    if not container or '\n' in container or self.docker(
+                            ['inspect', '--format', '{{.Image}}', container]).stdout.decode().strip() != image['id']:
+                        raise Failure(10, '服務 %s 沒有以已安裝版本的映像執行' % service)
+            self.healthy(self.old)
+            found = json.loads(self.compose(self.old, INIT + ['versions']).stdout.decode('utf-8').strip().splitlines()[-1])
+            if not found['current'] or found['current'] != found['heads']:
+                raise Failure(10, '資料庫的結構版本不是已安裝版本的（資料庫：%s）' % json.dumps(found['current'], sort_keys=True))
+            if 'u-permissions' in record['steps'] and self.permissions(
+                    'test ! -e /target/%s || cmp -s /target/%s /target/entry_points.json' % (KEPT_ENTRY_POINTS, KEPT_ENTRY_POINTS), check=False).returncode:
+                raise Failure(10, '入口宣告不是升級前的內容；請把權限資料卷內的 %s 複製回 entry_points.json' % KEPT_ENTRY_POINTS)
+        except Failure as failure:
+            if failure.code == 10:
+                raise
+            raise Failure(10, '系統沒有以已安裝的版本正常執行；請先依手冊處理完成') from None
+        except (ValueError, KeyError, IndexError, TypeError):
+            raise Failure(10, '無法讀取資料庫目前的結構版本') from None
+        # What a restore removes last: the directory this attempt made and the images it loaded.
+        created = record['steps'].get('u-stage', {}).get('created')
+        if created and Path(created) != self.old and Path(created).exists():
+            self.runner.fs('remove', created)
+        for image in record['steps'].get('u-images-load', {}).get('loaded', []):
+            self.docker(['image', 'rm', image], check=False)
+        record.update(status='restored-by-hand', resolvedAt=time.time())
+        self.save()
+        self.journal.event('u-resolve', 'ok', '已確認系統以 ' + record['from'] + ' 正常執行；可以再次產生升級計畫。資料是否完整由工程師確認，備份保留在 ' + record['backupDir'])
+        return 0
 
     def run(self, root):
         record = {'status': 'running', 'from': self.plan['from']['systemVersion'], 'to': self.plan['to']['systemVersion'],

@@ -35,6 +35,8 @@ logger = logging.getLogger(__name__)
 # What a row refused for a taken key says on the upload page. Only shown: whether a file was refused for taken keys
 # alone is counted from the entry's Conflict, so changing these words changes nothing else.
 KEY_TAKEN = "鍵已存在，無法匯入"
+# The whole file refused because another upload took one of its keys while it was being written (D216).
+RACE_TAKEN = "上傳時另有資料同時寫入了相同的鍵，整個檔案都沒有寫入。請重新整理紀錄清單，確認後再上傳。"
 UNREADABLE = "無法讀取這個檔案，請確認是以 UTF-8 儲存的 CSV 檔"
 
 
@@ -1040,25 +1042,34 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     written_records, written_items = len(df), 0
     rows = [(number, {column: (None if pd.isna(value) else value) for column, value in row.items()})
             for number, row in enumerate(df.to_dict(orient="records"), start=1)]
-    if schema.item_fields is not None:
-        errors, taken, written_records, written_items = await _insert_with_items(db, access, station, schema, rows, scope_code)
-    else:
-        for number, clean in rows:
-            values = {columns[column]: value for column, value in clean.items() if column in columns}
-            required = [f["sourceName"] for f in fields if f.get("required") and values.get(f["fieldKey"]) is None]
-            if required:
-                errors.append({"row": number, "errors": [f"'{name}' 為必填欄位" for name in required]})
-                continue
-            extras = {column: value for column, value in clean.items() if column not in columns and value is not None}
-            try:
-                await entry.insert_record(db, access, station.id, values, scope_code=scope_code, extras=extras)
-            except Conflict:
-                errors.append({"row": number, "errors": [KEY_TAKEN]})
-                taken += 1
-            except Rejected as exc:
-                errors.append({"row": number, "errors": [str(exc)]})
-            except NotFound:
-                raise HTTPException(status_code=404, detail=f"找不到表單 {station.code}") from None
+    try:
+        if schema.item_fields is not None:
+            errors, taken, written_records, written_items = await _insert_with_items(db, access, station, schema, rows, scope_code)
+        else:
+            candidates: list[tuple[int, dict]] = []
+            for number, clean in rows:
+                values = {columns[column]: value for column, value in clean.items() if column in columns}
+                required = [f["sourceName"] for f in fields if f.get("required") and values.get(f["fieldKey"]) is None]
+                if required:
+                    errors.append({"row": number, "errors": [f"'{name}' 為必填欄位" for name in required]})
+                    continue
+                extras = {column: value for column, value in clean.items() if column not in columns and value is not None}
+                candidates.append((number, {"values": values, "extras": extras, "items": None}))
+            # The whole file in one call (D216): every row is still judged and named, and a refused file writes nothing.
+            problems = await entry.insert_records(db, access, station.id, [record for _, record in candidates],
+                                                  scope_code=scope_code)
+            for index, problem in problems.items():
+                taken += isinstance(problem, Conflict)
+                errors.append({"row": candidates[index][0],
+                               "errors": [KEY_TAKEN if isinstance(problem, Conflict) else str(problem)]})
+            errors.sort(key=lambda error: error["row"])
+    except NotFound:
+        raise HTTPException(status_code=404, detail=f"找不到表單 {station.code}") from None
+    except Conflict:
+        # Another upload stored one of these keys between the check and the write. The rows cannot be named, but the
+        # person must know nothing was written, so that sending the file again cannot leave it half in (D216).
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=RACE_TAKEN) from None
     if errors:
         await db.rollback()
         raise HTTPException(status_code=409 if taken == len(errors) else 422,
@@ -1083,17 +1094,14 @@ async def _insert_with_items(db: AsyncSession, access: Any, station: Station, sc
                 for number, found in sorted(unreadable.items())], 0, 0, 0
     errors: list[dict] = []
     taken = 0
-    for record in records:
-        try:
-            await entry.insert_record(db, access, station.id, record["values"], scope_code=scope_code,
-                                      extras=record["extras"], items=record["items"])
-        except Conflict:
-            errors += [{"row": number, "errors": [KEY_TAKEN]} for number in record["rows"]]
-            taken += len(record["rows"])
-        except Rejected as exc:
-            errors += [{"row": number, "errors": [str(exc)]} for number in record["rows"]]
-        except NotFound:
-            raise HTTPException(status_code=404, detail=f"找不到表單 {station.code}") from None
+    problems = await entry.insert_records(db, access, station.id, records, scope_code=scope_code)
+    for index, problem in problems.items():
+        numbers = records[index]["rows"]
+        if isinstance(problem, Conflict):
+            errors += [{"row": number, "errors": [KEY_TAKEN]} for number in numbers]
+            taken += len(numbers)
+        else:
+            errors += [{"row": number, "errors": [str(problem)]} for number in numbers]
     return (sorted(errors, key=lambda error: error["row"]), taken, len(records),
             sum(len(record["items"] or []) for record in records))
 

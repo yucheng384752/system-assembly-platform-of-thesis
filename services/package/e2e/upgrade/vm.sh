@@ -6,6 +6,7 @@
 #        vm.sh install <name>
 #        vm.sh upgrade <name>            (prints "EXIT <code>" last)
 #        vm.sh plan-only <name>          (upgrade-plan only; prints "EXIT <code>")
+#        vm.sh resolve                   (upgrade-resolve after a repair by hand; prints "EXIT <code>")
 #        vm.sh compose <args...>         (against the installed version, as root)
 set -eu
 U=$HOME/upg
@@ -90,6 +91,13 @@ for line in open(sys.argv[1], encoding="utf-8"):
 PY
   echo "EXIT $code"
   ;;
+resolve)
+  set +e
+  out=$($E upgrade-resolve --system-id $ID --plan $U/out/installed-plan.json --json)
+  code=$?
+  echo "$out" | tail -1 | cut -c1-400
+  echo "EXIT $code"
+  ;;
 compose)
   shift
   dir=$(sudo python3 -c "import json;s=json.load(open('$state/state.json'));print((s.get('current') or {}).get('installDir') or json.load(open('$U/out/installed-plan.json'))['target']['installDir'])")
@@ -97,7 +105,7 @@ compose)
   sudo docker compose -p $project --project-directory $dir/deployment --env-file $dir/.env -f $dir/deployment/docker-compose.yml -f $dir/compose.override.yml "$@"
   ;;
 *)
-  echo "usage: vm.sh bundle|pack|install|upgrade|plan-only|compose ..." >&2
+  echo "usage: vm.sh bundle|pack|install|upgrade|plan-only|resolve|compose ..." >&2
   exit 2
   ;;
 esac
