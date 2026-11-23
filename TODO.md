@@ -20,7 +20,7 @@ Issue：
 12. 前端樣式在composer輸出成安裝包前，用畫布的方式修改元件位置功能討論
 13. 表單分級修改（待開發，D214 預留）：安裝後由 client 依風險分級修改表單，可停機項目只在夜間自動執行；詳見 .codex-claude-mailbox/threads/20261120-form-tiered-edit.md。已知缺口一併處理：舊版本紀錄的編輯視窗會列出後來才加的欄位（紀錄 API 一律帶出目前所有欄位鍵、未有的值為 null），要以紀錄的 schema_version_id 對應該版本的欄位定義才能解（同 thread 第 7 節）。另有三項畫面問題一併處理（同 thread 第 9 節，2026-11-22 記錄、未修）：上傳被拒的訊息顯示欄位鍵與英文型別（例如「欄位 field_2 的值不符合型別 integer」），應改為欄位的顯示名稱與業務語言的型別；紀錄清單的欄位標題是英文欄位名、每次順序不固定；表單清單沒有搜尋
 14. 表單上傳隨表內筆數變慢、逾時後伺服器仍寫完（已修，D216，分支 fix/form-upload-batch 的 5cccec9，已併入 feature/thesis-form-analysis-reproduction）：原因是每列寫完立刻讀回，讀回查詢在統計值過期時掃過整個範圍；改為整批寫入。原因與證據見 .codex-claude-mailbox/threads/20261120-form-tiered-edit.md 第 8 節，修法與測試見 threads/20261122-form-upload-batch.md。工作式匯入 import_v2.py 仍逐列寫入，見下方「產出系統上傳的已知限制」第 4 項
-15. 有未發布草稿時，表單畫面的上傳頁欄位對應、紀錄清單表頭與編輯視窗顯示的是草稿的欄位，伺服器卻照已發布版本檢查（待修，generic-forms-kit；D209 起就有，D214 未改）：表單清單的 fields 是最新版本含草稿；建議另外回傳已發布版本的欄位給這三處用。見 .codex-claude-mailbox/threads/20261120-form-tiered-edit.md 第 12 節「驗收完成與待辦」
+15. 有未發布草稿時，表單畫面的上傳頁欄位對應、紀錄清單表頭與編輯視窗顯示的是草稿的欄位，伺服器卻照已發布版本檢查（已修，D218，2026-11-23，待協調者驗收；D209 起就有，D214 未改）：表單清單的 fields 是最新版本含草稿；建議另外回傳已發布版本的欄位給這三處用。見 .codex-claude-mailbox/threads/20261120-form-tiered-edit.md 第 12 節「驗收完成與待辦」
 16.
 
 Result：
