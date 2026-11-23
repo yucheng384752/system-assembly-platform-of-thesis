@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import delete, func, insert, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 
-from .definition import Conflict, NotFound, Rejected, coerce
+from .definition import Conflict, NotFound, Rejected, check_value, coerce
 from .tables import CACHE
 
 COMPARISONS = {"eq": operator.eq, "ne": operator.ne, "lt": operator.lt, "le": operator.le, "gt": operator.gt, "ge": operator.ge}
@@ -56,13 +56,26 @@ def _row(mapping, row):
             "extras": row.extras}
 
 
-def _values(specs, column, given, what):
+def _values(specs, column, given, what, *, required=frozenset(), changing=False):
+    """The given values as their columns store them, held to the published version (contract 13.3): its limits and
+    options, and a field switched off takes no value. A change (changing) may not touch a field switched off at all,
+    and may not empty a required field; a new record's required fields are checked by each way in, as before."""
     if not isinstance(given, dict):
         raise Rejected(f"{what}須為以欄位鍵為鍵的物件")
     unknown = sorted(set(given) - set(specs))
     if unknown:
         raise Rejected(f"{what}含有表單定義以外的欄位：{'、'.join(map(str, unknown))}")
-    return {column(key).name: coerce(specs[key], value) for key, value in given.items()}
+    stored = {}
+    for key, value in given.items():
+        spec = specs[key]
+        coerced = coerce(spec, value)
+        if spec.disabled and (changing or coerced is not None):
+            raise Rejected(f"「{spec.name}」已停用，不能寫入或修改")
+        if changing and coerced is None and key in required:
+            raise Rejected(f"「{spec.name}」是必填欄位，不能改成空值")
+        check_value(spec, coerced)
+        stored[column(key).name] = coerced
+    return stored
 
 
 def _extras(extras):
@@ -277,7 +290,7 @@ async def update_record(db, access, station_id, record_id, changes, *, cache=CAC
     mapping = await cache.mapping(db, access.tenant_id, station_id)
     if isinstance(changes, dict) and "scope_code" in changes:
         raise Rejected("資料範圍不能在這裡變更")
-    new = _values(mapping.record_fields, mapping.column, changes, "修改內容")
+    new = _values(mapping.record_fields, mapping.column, changes, "修改內容", required=mapping.required, changing=True)
     if not new:
         raise Rejected("沒有要修改的欄位")
     try:

@@ -11,6 +11,8 @@ import secrets
 import uuid
 from unittest import mock
 
+from sqlalchemy import text
+
 from app.api import deps, routes_edit, routes_generic_forms
 from app.form_data import entry
 from app.models.core.edit_reason import EditReason
@@ -334,3 +336,187 @@ class GroupOneTests(HttpCase):
         _, tenant_id, action, describe = recorded.await_args.args
         self.assertEqual((tenant_id, action, describe), (self.tenant_id, "forms.upload", f"form={self.code} imported=2"))
         self.assertEqual(recorded.await_args.kwargs, {"form_code": self.code, "imported": 2, "skipped": 0, "error_count": 0})
+
+    # A client changes the published form (D214, contract 13.3, 13.4). Files made before the change keep arriving:
+    # nothing of them may vanish without a word, and a missing column must say why it is missing.
+
+    async def changed(self, change):
+        """Publish the next version of the form, with change(fields) applied to the current definition."""
+        fields = [dict(field) for field in (await self.listed())["fields"]]
+        change({field["name"]: field for field in fields})
+        _, schema_id = await self.draft(fields, unique=[f["fieldKey"] for f in fields if f.get("is_key")],
+                                        station_id=uuid.UUID(self.form_id))
+        await self.publish(schema_id)
+
+    async def extras(self):
+        table = "form_" + uuid.UUID(self.form_id).hex[:12]
+        return [row.extras for row in await self.sql(f'select extras from "{table}" order by f_field_1')]
+
+    async def test_the_column_of_a_field_switched_off_is_kept_and_the_answer_says_so(self):
+        await self.published()
+        await self.changed(lambda fields: fields["qty"].update(disabled=True))
+        done = await self.upload(self.alice, csv("D1,3,2026-11-01"))
+        self.assertEqual(done.status_code, 200, done.text)
+        self.assertEqual(done.json()["stored_only"], [{"column": "數量", "message": "「qty」已停用，這一欄只保存、不能查詢"}])
+        self.assertEqual([(r["field_1"], r["field_2"]) for r in await self.records(self.alice)], [("D1", None)])
+        self.assertEqual(await self.extras(), [{"數量": "3"}])
+        # A file without the column says nothing more.
+        plain = await self.upload(self.alice, csv("D2,,2026-11-01", header="批號,其他,日期"))
+        self.assertEqual((plain.status_code, plain.json()["stored_only"]), (200, []), plain.text)
+
+    async def test_a_renamed_column_under_its_old_name_is_listed_or_refused_with_the_reason(self):
+        await self.published()
+        await self.changed(lambda fields: fields["qty"].update(sourceName="件數"))
+        done = await self.upload(self.alice, csv("R1,3,2026-11-01"))
+        self.assertEqual(done.status_code, 200, done.text)
+        self.assertEqual(done.json()["stored_only"], [
+            {"column": "數量", "message": "這一欄是「qty」以前的匯入欄名，現在的欄名是「件數」；這一欄只保存、不能查詢"}])
+        self.assertEqual(await self.extras(), [{"數量": "3"}])
+        # The new name is read into the field.
+        await self.upload(self.alice, csv("R2,4,2026-11-01", header="批號,件數,日期"))
+        self.assertEqual([(r["field_1"], r["field_2"]) for r in await self.records(self.alice)], [("R1", None), ("R2", 4)])
+        # A required column under its old name refuses the file and says it was renamed.
+        await self.changed(lambda fields: fields["lot"].update(sourceName="批次"))
+        refused = await self.upload(self.alice, csv("R3,5,2026-11-01", header="批號,件數,日期"))
+        self.assertEqual((refused.status_code, refused.json()["detail"]), (422,
+            "檔案缺少必填欄位：批次（這個欄位的匯入欄名已由「批號」改為「批次」，檔案中還是舊欄名）"), refused.text)
+
+    # The screen changes the published form by tier (D214, contract 13.4, 13.5), through the real routes.
+
+    def screen_fields(self, **changes):
+        """FIELDS as the screen sends them back after the first save: with their keys, and these changes by name."""
+        return [{**field, "fieldKey": "field_%d" % number, **changes.get(field["name"], {})}
+                for number, field in enumerate(FIELDS, start=1)]
+
+    async def test_the_screen_saves_limits_options_and_a_switch_and_refuses_what_cannot_be_held(self):
+        await self.published()
+        saved = await self.save(self.screen_fields(qty={"min": "1", "max": ""}, lot={"label": "批號"}))
+        self.assertEqual(saved.status_code, 200, saved.text)
+        qty = next(field for field in saved.json()["fields"] if field["name"] == "qty")
+        self.assertEqual((qty.get("min"), "max" in qty, qty.get("disabled")), ("1", False, None))  # an empty box is no limit
+        for wrong, said in (({"qty": {"min": 0.1}}, "「qty」的下限須以文字寫成十進位數字"),
+                            ({"made": {"min": "1"}}, "「made」不是數字欄位"),
+                            ({"lot": {"disabled": True}}, "識別鍵，不能停用")):
+            refused = await self.save(self.screen_fields(**wrong))
+            with self.subTest(wrong=wrong):
+                self.assertEqual(refused.status_code, 422, refused.text)
+                self.assertIn(said, refused.json()["detail"])
+
+    async def test_a_tightening_change_is_checked_confirmed_and_published_with_the_counts_of_that_moment(self):
+        await self.published()
+        await self.upload(self.alice, csv("T1,5,2026-11-01", "T2,50,2026-11-01"))
+        self.assertEqual((await self.save(self.screen_fields(qty={"max": "10"}))).status_code, 200)
+        checked = await self.client.get(f"/api/forms/{self.code}/publish-check", headers=self.admin)
+        self.assertEqual(checked.status_code, 200, checked.text)
+        check = checked.json()
+        self.assertEqual((check["tier"], [(c["kind"], c["records"], c["text"]) for c in check["changes"]]),
+                         (2, [("max_tighten", 1, "「qty」降低上限：（無） → 10")]))
+        held = await self.publish_latest()
+        self.assertEqual(held.status_code, 409, held.text)
+        self.assertEqual(held.json()["detail"]["check"]["fingerprint"], check["fingerprint"])
+        await self.upload(self.alice, csv("T3,60,2026-11-01"))   # still written: the draft is not published yet
+        with mock.patch.object(routes_generic_forms, "_record_activity", new=mock.AsyncMock()) as recorded:
+            done = await self.client.post(f"/api/forms/{self.code}/publish", headers=self.admin, json={"confirm": check["fingerprint"]})
+        self.assertEqual(done.status_code, 200, done.text)
+        self.assertEqual(done.json()["check"]["changes"][0]["records"], 2)
+        self.assertEqual(recorded.await_args.kwargs["tier"], 2)
+        self.assertEqual(recorded.await_args.kwargs["changes"], [{"field": "field_2", "kind": "max_tighten", "tier": 2, "records": 2}])
+        refused = await self.upload(self.alice, csv("T4,11,2026-11-01"))
+        self.assertEqual(refused.status_code, 422, refused.text)
+        self.assertIn("「qty」的值不能大於 10", str(refused.json()["detail"]))
+
+    async def test_a_change_of_the_table_is_refused_as_an_engineer_s_and_checking_is_the_designers_to_do(self):
+        await self.published()
+        self.assertEqual((await self.save(self.screen_fields(qty={"type": "decimal"}))).status_code, 200)
+        refused = await self.publish_latest()
+        self.assertEqual(refused.status_code, 422, refused.text)
+        self.assertIn("需要工程師處理", refused.json()["detail"])
+        self.assertIn("「qty」改型別：整數 → 小數", refused.json()["detail"])
+        self.assertNotIn("integer", refused.json()["detail"])
+        # Looking at the impact is part of designing a form (the entry that saves and publishes), not of entering records.
+        designer = await self.headers(await self.role(self.line_a, grants=("forms.design",)))
+        self.assertEqual((await self.client.get(f"/api/forms/{self.code}/publish-check", headers=designer)).status_code, 200)
+        self.assertEqual((await self.client.get(f"/api/forms/{self.code}/publish-check", headers=self.alice)).status_code, 403)
+
+    async def test_the_form_names_the_fields_of_each_version_its_records_were_written_under(self):
+        # An older record keeps the definition it was written with (D214, thread section 7): the screen needs, for the
+        # version a record carries, the fields that version had, since the record itself comes back with every field.
+        first = await self.published()
+        await self.upload(self.alice, csv("V1,1,2026-11-01"))
+        self.assertEqual((await self.save([*self.screen_fields(), {"name": "note", "type": "string"}])).status_code, 200)
+        self.assertEqual((await self.publish_latest()).status_code, 200)
+        listed = await self.listed()
+        versions = {key: sorted(fields) for key, fields in listed["version_fields"].items()}
+        (record,) = (await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice)).json()["records"]
+        self.assertEqual(versions[record["schema_version_id"]], ["field_1", "field_2", "field_3"])
+        self.assertIn("field_4", record["values"])   # still every field of the current definition, as before
+        self.assertEqual(sorted(len(fields) for fields in versions.values()), [3, 4])
+        self.assertEqual(first["version_fields"], {})   # saved before the first publish: no version records can carry yet
+        # A draft is no version records can carry.
+        await self.save(self.screen_fields())
+        self.assertEqual(len((await self.listed())["version_fields"]), 2)
+
+    async def test_a_draft_is_never_what_the_upload_page_and_the_records_are_shown_with(self):
+        # Seen on a deployed system (thread section 12): a draft turned 數量 into text, the upload page said text, the
+        # server checked the published integer. The list names the version records go to apart from the latest (D218).
+        saved = await self.save(FIELDS)
+        self.assertIsNone(saved.json()["in_use"])          # drafts only: nothing can be uploaded, so no fields to map
+        self.assertIsNone((await self.listed())["in_use"])
+        await self.publish_latest()
+        draft = self.screen_fields(qty={"label": "數量（草稿）", "disabled": True})
+        saved = await self.save([*draft, {"name": "note", "type": "string"}])
+        listed = await self.listed()
+        self.assertEqual(listed["status"], "draft")
+        in_use = {field["fieldKey"]: field for field in listed["in_use"]["fields"]}
+        self.assertEqual(sorted(in_use), ["field_1", "field_2", "field_3"])                 # not the draft's new field
+        self.assertEqual((in_use["field_2"]["label"], in_use["field_2"].get("disabled")), ("qty", None))
+        self.assertEqual(listed["in_use"]["unique_key_fields"], ["field_1"])
+        self.assertEqual(len(listed["fields"]), 4)                                           # the editor still edits the draft
+        self.assertEqual(saved.json()["in_use"], listed["in_use"])  # the save's answer replaces the form on the screen
+        # And it is the version the server checks: the draft switched qty off, the upload still writes it.
+        self.assertEqual((await self.upload(self.alice, csv("D1,5,2026-11-01"))).status_code, 200)
+        self.assertEqual((await self.records(self.alice))[0]["field_2"], 5)
+
+    async def test_a_form_still_on_the_older_records_is_shown_with_the_version_its_upload_reads(self):
+        # Seeded by another Kit (query-traceability-kit): active the old way, no table of its own, status left draft.
+        # The older upload reads that active version, so the screen must show it, not "never published".
+        await self.save(FIELDS)
+        async with self.engine.begin() as connection:
+            await connection.execute(text("update station_schemas set is_active = true where station_id = :id"),
+                                     {"id": uuid.UUID(self.form_id)})
+        await self.save([*self.screen_fields(), {"name": "note", "type": "string"}])
+        listed = await self.listed()
+        self.assertEqual((listed["published_version"], listed["schema_version"]), (None, 2))
+        self.assertEqual([field["name"] for field in listed["in_use"]["fields"]], ["lot", "qty", "made"])
+
+    async def test_records_written_together_are_listed_in_one_order_by_key_and_paged_without_repeats(self):
+        # One upload is one transaction, so its records share created_at (seen on a deployed system: "同一秒寫入的紀錄
+        # 順序不固定"). The screen sorts them by the key after the time; whatever the order, a page must never repeat a
+        # record of another page or skip one (D214, thread section 9).
+        await self.published()
+        lots = ["K%02d" % n for n in (7, 3, 11, 1, 9, 5, 2)]
+        self.assertEqual((await self.upload(self.alice, csv(*(f"{lot},1,2026-11-01" for lot in lots)))).status_code, 200)
+
+        async def page(offset):
+            got = await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice,
+                                        params={"sort": "-created_at,field_1", "limit": 3, "offset": offset})
+            self.assertEqual(got.status_code, 200, got.text)
+            return [row["values"]["field_1"] for row in got.json()["records"]]
+        first = [lot for offset in (0, 3, 6) for lot in await page(offset)]
+        self.assertEqual(first, sorted(lots))
+        self.assertEqual([lot for offset in (0, 3, 6) for lot in await page(offset)], first)
+
+    async def test_the_display_name_set_on_the_screen_names_the_field_in_what_an_upload_is_told(self):
+        # One display name everywhere a person reads (D214, thread section 9): set on the editing screen, a first-tier
+        # change, and used by the message about a value that does not fit, with the type in business words.
+        await self.published()
+        self.assertEqual((await self.save(self.screen_fields(qty={"label": "數量"}))).status_code, 200)
+        check = (await self.client.get(f"/api/forms/{self.code}/publish-check", headers=self.admin)).json()
+        self.assertEqual([(c["kind"], c["tier"], c["text"]) for c in check["changes"]], [("label", 1, "「數量」改顯示名稱：qty → 數量")])
+        self.assertEqual((await self.publish_latest()).status_code, 200)
+        refused = await self.upload(self.alice, csv("M1,three,2026-11-01"))
+        self.assertEqual(refused.status_code, 422, refused.text)
+        told = str(refused.json()["detail"])
+        self.assertIn("「數量」的值「three」不是整數", told)
+        self.assertNotIn("field_2", told)
+        self.assertNotIn("integer", told)
