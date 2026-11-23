@@ -127,3 +127,33 @@ def test_each_change_is_described_in_the_words_of_the_person_changing_the_form()
     assert said == ["「數量」改顯示名稱：qty → 數量", "「數量」提高下限：1 → 2", "「數量」提高或取消上限：10 → （無）",
                     "「等級」新增選項：C", "「等級」移除選項：B", "「等級」停用欄位"]
     assert describe(Change(None, "unique", ENGINEER, ["lot"], ["grade"]), names) == "更改識別鍵"
+
+
+# The links a switched-off field would break, in a system without station-data-link-kit (D214, contract 13.5).
+# Such a system cannot be assembled with the forms screen today (generic-forms-kit, audit-edit-kit and
+# import-pipeline-kit depend on that Kit), so the model is made unavailable here instead.
+
+def test_without_the_links_kit_there_are_no_links_to_hold_a_publish(monkeypatch):
+    import asyncio
+    import sys
+    import uuid
+
+    from app.core.db_capabilities import DB_CAPABILITIES
+    monkeypatch.setitem(sys.modules, "app.models.form_link", None)   # import of it fails as when the Kit is not there
+    asked = DB_CAPABILITIES["db.form-links.fields-in-use"](db=None, tenant_id=uuid.uuid4(), station_id=uuid.uuid4(), keys=["note"])
+    assert asyncio.run(asked) == []   # and the database was never asked: db is None
+
+
+def test_another_missing_module_is_not_taken_for_a_missing_kit(monkeypatch):
+    # Only that one model missing means "no links"; anything else broken must be seen, not read as "nothing blocks".
+    import asyncio
+    import sys
+    import uuid
+
+    import pytest
+    from app.core.db_capabilities import DB_CAPABILITIES
+    # The links model is there, but something it imports is not: that is a broken system, not one without links.
+    monkeypatch.delitem(sys.modules, "app.models.form_link", raising=False)
+    monkeypatch.setitem(sys.modules, "app.core.database", None)
+    with pytest.raises(ModuleNotFoundError, match="app.core.database"):
+        asyncio.run(DB_CAPABILITIES["db.form-links.fields-in-use"](db=None, tenant_id=uuid.uuid4(), station_id=uuid.uuid4(), keys=["note"]))
