@@ -208,3 +208,37 @@ Data-First 的順序，每項一個提交：
 4. 改匯入欄名的後果（讀程式確認的現況）：必填欄位上傳頁整份 422「檔案缺少必填欄位：新欄名」、工作式匯入每列「必填欄位沒有值」，都改為加說明「匯入欄名已由舊改為新」；選填欄位舊欄名那一欄現況靜默存入 `extras`，改為照第 2 點列出。依檔頭找表單在改名後是否仍找得到，實作時以測試確認。
 
 第 2 步的額外要求：入口與快取的提交要測試「發布新版本後下一次寫入用新限制」並做變異檢查；影響筆數查詢在 35 萬筆的表上量時間記在這裡；`generic-forms-kit` 與 `platform-core-kit` 不在檔案開頭匯入 `station-data-link-kit` 的模組（main 的 `services/package/kit-check.mjs`，切片分支還沒有）。
+
+## 11. 第 2 步：第一、二級的實作（2026-11-22 至 23）
+
+環境：Windows 開發機的 Docker Desktop，`postgres:16.6-bookworm` 與 `python:3.12.8-slim-bookworm`，以 vertical-slice 的 7 個 Kit 組裝後端（`services/package/e2e/vertical-slice/recipe.json`）。資料庫測試每次用新的資料庫：同一個資料庫跑第二次，會因表單代碼在整個部署唯一而有 3 項失敗，與改動無關。改動前的基準：Kit 單元測試（platform-core）138、資料庫測試 132。只用合成資料。
+
+| 提交 | 內容 | 測試 | 變異 |
+|---|---|---|---|
+| 099e88d | 欄位定義：`min`、`max`（十進位字串轉 `Decimal`，JSON 浮點數拒絕）、`options`、`disabled`；`check_value`，訊息用顯示名稱 | Kit 166；資料庫 132 | 10 項全抓到（第一輪漏「下限以浮點數比較」，補上浮點分不出的邊界值後抓到） |
+| f5e7e52 | 分級純函式 `tiers.py`：`classify`、`tier_of`、`fingerprint`（不含筆數）、`conditions` | Kit 189 | 17 項全抓到 |
+| 372203d | 入口與快取：快取依版本戳記一併讀目前發布版本的定義；新增與修改都檢查限制；停用欄位不能寫入或修改；修改時必填不能改成空值；`services/dbtests/test_form_limits.py` | 資料庫 138 | 8 項全抓到，含「快取不依版本戳記重建」 |
+| c07d49c | 讀檔：停用欄位不讀、該欄進 `extras`；上傳回應的 `stored_only` 與匯入工作的 `error_summary.stored_only` 列出停用的欄與改名前的舊欄名；缺必填欄時說明欄名已改 | Kit 225（含 import-pipeline 32）；資料庫 142 | 12 項全抓到（另有一項證明工作式匯入驗證步驟的英文分支只用在未發布的表單，原本加在那裡的程式已拿掉） |
+| 9d25d12 | 發布閘門與關聯查詢：`publish(tiered=True, confirm=...)`、`check`；需要工程師處理的拒絕；停用被關聯引用（兩端都算）的欄位擋下；第二級要確認識別值；`db.form-links.fields-in-use` | Kit 226；資料庫 150 | 10 項全抓到 |
+| 3ee43c8 | 路由：存草稿接受四個屬性（空白的上下限視為沒有）；`GET /api/forms/{code}/publish-check`（入口 `forms.design`）；發布接受 `confirm`、被擋下回 409 並帶目前的檢查；操作紀錄帶級別與筆數；契約與登錄檔各加一項 | 資料庫 153；`npm.cmd test` 結束碼 0（vitest 1095 通過、1 略過）；typecheck 0 | 9 項全抓到（第一輪漏「檢查路由不在入口」，補上只有 `forms.design` 的角色後抓到） |
+| 7c549e2 | 畫面：欄位編輯加上下限、選項、停用；發布前顯示分級與影響並要求確認；上傳結果列出只保存的欄；`formFields.ts` 讓四個屬性來回不遺失（原本會在重新儲存時被丟掉，等於放寬）；`publishCheck.ts`、`PublishCheckPanel.tsx` | node 測試 11 項（`form-changes.test.mjs` 6、`form-fields.test.mjs` 5）；`npm.cmd test` 0；組裝後前端 `tsc -p tsconfig.app.json` 只有 repo 未安裝的 i18next 三個套件找不到 | 12 項全抓到 |
+
+計畫的第 5、6 項合成一個提交（9d25d12）：關聯查詢照既有做法放在平台核心的 `app/core/db_capabilities.py`，在函式內才匯入 `station-data-link-kit` 的模型（找不到就當作沒有關聯），不是由 `station-data-link-kit` 自己註冊。平台核心與 `generic-forms-kit` 都沒有在檔案開頭匯入 `station-data-link-kit` 的模組。這項能力沒有宣告在任何 Kit 契約，所以 `/api/kit/call` 叫不到，只供發布服務使用。
+
+### 影響筆數的量測（35 萬筆）
+
+做法：同上的環境，一張五欄表單以 SQL `generate_series` 寫入 350,000 筆合成紀錄（2.5 秒），草稿同時含六項第二級修改（兩個欄位改必填、下限 0.5、上限 90、移除一個選項、停用一個欄位），以 `publishing.check` 量五次。筆數在一次掃表內以 `count(*) FILTER (WHERE ...)` 算出。腳本在 session 暫存資料夾，未進 repo。2026-11-23。
+
+| 狀態 | 五次（秒） |
+|---|---|
+| 寫入後未分析（統計值是空表） | 0.26、0.07、0.07、0.07、0.07 |
+| `ANALYZE` 之後 | 0.04、0.04、0.04、0.04、0.04 |
+| 帶確認的分級發布（含重算一次） | 0.05 |
+
+筆數與合成資料的預期相符（低於下限 1,750、高於上限 34,650、移除選項 116,667、停用欄位有值 175,000、改必填而為空 350,000 與 0）。量測時其他專案的容器 CPU 使用率都在 2% 以下。不到 1 秒，不需要回報。
+
+### 未驗證與未做
+
+- 畫面沒有在瀏覽器操作：只有純函式的 node 測試與型別檢查，元件本身（`PublishCheckPanel`、欄位編輯的輸入框）沒有渲染測試。
+- 沒有選用 `station-data-link-kit` 的系統（關聯查詢回空清單那條路）：測試用的 7 個 Kit 含這個 Kit，沒有測到。
+- 沒有在 VM 上以整套系統（nginx、容器）跑。
