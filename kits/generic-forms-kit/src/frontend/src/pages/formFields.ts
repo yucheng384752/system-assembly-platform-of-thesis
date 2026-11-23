@@ -12,6 +12,12 @@ export interface FieldDef {
   sourceName: string; // CSV column header this field reads from; "" means same as `name`
   // Given by the system when the field is first saved and kept by every later version (D209); absent for a new field.
   fieldKey?: string;
+  // What a client may change on a published form (D214, contract 13.2). Limits are decimal text ("0.1"), never numbers,
+  // so no digit is lost on the way; "" or absent means no limit. Options only on text, limits only on numbers.
+  min?: string;
+  max?: string;
+  options?: string[];
+  disabled?: boolean;
 }
 
 // The part of a form these rules read.
@@ -37,7 +43,12 @@ export const EMPTY_FIELDS: FieldDef[] = [];
 //
 // A form that ships with a Kit does not mark its key fields one by one either: the form lists their field keys
 // (`keyFields`), so a field without `is_key` is a key when its field key is in that list.
-export function normalizeField(f: Partial<FieldDef> & { fieldKey?: string; sourceName?: string; role?: string }, keyFields: string[] = []): FieldDef {
+//
+// The limits, options and switch of a field must round-trip the same way: a field saved again from this screen without
+// them would loosen the published form without anybody having asked for it (D214).
+type StoredField = Omit<Partial<FieldDef>, "min" | "max"> & { fieldKey?: string; sourceName?: string; role?: string; min?: string | number | null; max?: string | number | null };
+
+export function normalizeField(f: StoredField, keyFields: string[] = []): FieldDef {
   const name = f.name ?? f.fieldKey ?? "";
   return {
     name,
@@ -47,6 +58,33 @@ export function normalizeField(f: Partial<FieldDef> & { fieldKey?: string; sourc
     is_key: f.is_key ?? (f.role === "lot" || (f.fieldKey !== undefined && keyFields.includes(f.fieldKey))),
     sourceName: f.sourceName && f.sourceName !== name ? f.sourceName : "",
     ...(f.fieldKey ? { fieldKey: f.fieldKey } : {}),
+    ...(f.min != null && f.min !== "" ? { min: String(f.min) } : {}),
+    ...(f.max != null && f.max !== "" ? { max: String(f.max) } : {}),
+    ...(Array.isArray(f.options) && f.options.length > 0 ? { options: [...f.options] } : {}),
+    ...(f.disabled ? { disabled: true } : {}),
+  };
+}
+
+// The options of a text field as the person types them, one per line or separated by commas or 、. Empty means none.
+export function parseOptions(text: string): string[] | undefined {
+  const options = text.split(/[\n,，、]/).map(one => one.trim()).filter(one => one !== "");
+  return options.length > 0 ? options : undefined;
+}
+
+export function optionsText(f: FieldDef): string {
+  return (f.options ?? []).join("、");
+}
+
+// A field as the save route takes it: limits only on numbers and options only on text, so changing a field's type on
+// the screen does not leave a limit behind that the definition would refuse.
+export function forSaving(f: FieldDef): FieldDef {
+  const numeric = f.type === "integer" || f.type === "decimal";
+  const { min, max, options, ...rest } = f;
+  return {
+    ...rest,
+    ...(numeric && min ? { min } : {}),
+    ...(numeric && max ? { max } : {}),
+    ...(f.type === "string" && options && options.length > 0 ? { options } : {}),
   };
 }
 

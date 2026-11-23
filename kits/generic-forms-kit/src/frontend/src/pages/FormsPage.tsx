@@ -2,7 +2,9 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react"
 import { getApiKeyValue, getApiKeyHeaderName } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
 import { EditRecordModal } from "../components/EditRecordModal";
-import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, normalizeField, type FieldDef, type FieldType } from "./formFields";
+import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, normalizeField, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
+import { PublishCheckPanel } from "./PublishCheckPanel";
+import { heldCheck, type PublishCheckResult } from "./publishCheck";
 
 export type { FieldDef, FieldType };
 
@@ -159,7 +161,8 @@ export function FormsPage() {
   const [uploadScope, setUploadScope] = useState("");
   const [uploading, setUploading] = useState(false);
   // imported_records / imported_items: what was written, in one sense for every form (records, and item rows under them).
-  const [uploadResult, setUploadResult] = useState<{ imported_records: number; imported_items: number; skipped: number; errors: { row: number; errors: string[] }[] } | null>(null);
+  // stored_only: columns of the file kept only, not read into a field, because the form was changed (D214).
+  const [uploadResult, setUploadResult] = useState<{ imported_records: number; imported_items: number; skipped: number; errors: { row: number; errors: string[] }[]; stored_only?: { column: string; message: string }[] } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropRef = useRef<HTMLDivElement>(null);
 
@@ -170,6 +173,8 @@ export function FormsPage() {
   const [editingRecord, setEditingRecord] = useState<RecordRow | null>(null);
   const [shownItems, setShownItems] = useState<{ recordId: string; rows: ItemRow[] } | null>(null);
   const [publishing, setPublishing] = useState(false);
+  // The impact check of the draft while the person decides whether to publish it (D214); null when none is open.
+  const [pendingCheck, setPendingCheck] = useState<PublishCheckResult | null>(null);
   const PAGE_SIZE = 50;
 
   async function loadForms() {
@@ -208,6 +213,7 @@ export function FormsPage() {
     setPage(1);
     setTotal(0);
     setShownItems(null);
+    setPendingCheck(null);
   }
 
   async function createForm() {
@@ -264,7 +270,7 @@ export function FormsPage() {
       const res = await fetch(`/api/forms/${selected.code}/schema`, {
         method: "PUT",
         headers: apiHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ fields: editFields, reason_id: schemaReasonId }),
+        body: JSON.stringify({ fields: editFields.map(forSaving), reason_id: schemaReasonId }),
       });
       if (res.ok) {
         const updated: FormType = await res.json();
@@ -272,6 +278,7 @@ export function FormsPage() {
         setSelected(updated);
         setEditFields(fieldsOf(updated));
         setSchemaReasonId("");
+        setPendingCheck(null);
         setNotice({ kind: "ok", text: `欄位定義已儲存為草稿（版本 ${updated.schema_version ?? "-"}），發布後才會套用到紀錄。` });
       } else {
         setSchemaErrors([await failureText(res, "儲存失敗")]);
@@ -282,12 +289,42 @@ export function FormsPage() {
   }
 
   // Publishing is the only step that changes where records are stored; until then a saved definition is a draft (D209).
+  // A change to a published form is checked first (D214): one that only loosens is published at once; one that
+  // tightens is shown with the older records that no longer fit and published only once the person confirms it.
   async function publishForm() {
     if (!selected) return;
     setPublishing(true);
     try {
-      const res = await fetch(`/api/forms/${selected.code}/publish`, { method: "POST", headers: apiHeaders() });
-      if (!res.ok) { setNotice({ kind: "error", text: await failureText(res, "發布失敗") }); return; }
+      const res = await fetch(`/api/forms/${selected.code}/publish-check`, { headers: apiHeaders() });
+      if (!res.ok) { setNotice({ kind: "error", text: await failureText(res, "檢查發布的影響失敗") }); return; }
+      const check: PublishCheckResult = await res.json();
+      if (check.tier !== 1) { setPendingCheck(check); return; }
+    } finally {
+      setPublishing(false);
+    }
+    await sendPublish(null);
+  }
+
+  async function sendPublish(confirm: string | null) {
+    if (!selected) return;
+    setPublishing(true);
+    try {
+      const res = await fetch(`/api/forms/${selected.code}/publish`, {
+        method: "POST", headers: apiHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ confirm }),
+      });
+      if (!res.ok) {
+        const body = res.status === 409 ? await res.clone().json().catch(() => ({})) : {};
+        const held = heldCheck((body as { detail?: unknown }).detail);
+        if (held) {
+          // What holds it now, not what was confirmed: the draft, the form or a link changed in between.
+          setPendingCheck(held);
+          setNotice({ kind: "error", text: ((body as { detail: { message?: string } }).detail.message) ?? "請重新確認後再發布" });
+          return;
+        }
+        setNotice({ kind: "error", text: await failureText(res, "發布失敗") });
+        return;
+      }
+      setPendingCheck(null);
       const done: { version: number } = await res.json();
       const res2 = await fetch("/api/forms", { headers: apiHeaders() });
       if (res2.ok) {
@@ -305,6 +342,9 @@ export function FormsPage() {
   function updateField(idx: number, key: keyof FieldDef, value: unknown) {
     setEditFields(prev => prev.map((f, i) => i === idx ? { ...f, [key]: value } : f));
   }
+
+  // Limits only make sense on numbers and options on text; the inputs for the other types are not shown.
+  function isNumber(f: FieldDef) { return f.type === "integer" || f.type === "decimal"; }
 
   function addField() {
     setEditFields(prev => [...prev, { name: "", type: "string", label: "", required: false, is_key: false, sourceName: "" }]);
@@ -515,6 +555,9 @@ export function FormsPage() {
                       <th style={cell}>型別</th>
                       <th style={{ ...cell, textAlign: "center" }}>必填 *</th>
                       <th style={{ ...cell, textAlign: "center" }}>識別鍵</th>
+                      <th style={cell}>下限 ／ 上限 <span style={{ color: "#6b7280", fontWeight: 400, fontSize: 11 }}>(數字欄位)</span></th>
+                      <th style={cell}>選項 <span style={{ color: "#6b7280", fontWeight: 400, fontSize: 11 }}>(文字欄位，以、分隔)</span></th>
+                      <th style={{ ...cell, textAlign: "center" }}>停用</th>
                       <th style={cell}></th>
                     </tr>
                   </thead>
@@ -548,13 +591,35 @@ export function FormsPage() {
                             <input type="checkbox" checked={f.is_key} onChange={e => updateField(i, "is_key", e.target.checked)} />
                           </td>
                           <td style={cell}>
+                            {isNumber(f) && (
+                              <div style={{ display: "flex", gap: 4 }}>
+                                <input aria-label={`${f.name} 下限`} value={f.min ?? ""} inputMode="decimal" onChange={e => updateField(i, "min", e.target.value)}
+                                  style={{ width: 70, padding: "3px 6px", border: "1px solid #d1d5db", borderRadius: 4 }} placeholder="不限" />
+                                <input aria-label={`${f.name} 上限`} value={f.max ?? ""} inputMode="decimal" onChange={e => updateField(i, "max", e.target.value)}
+                                  style={{ width: 70, padding: "3px 6px", border: "1px solid #d1d5db", borderRadius: 4 }} placeholder="不限" />
+                              </div>
+                            )}
+                          </td>
+                          <td style={cell}>
+                            {f.type === "string" && (
+                              <input aria-label={`${f.name} 選項`} defaultValue={optionsText(f)} key={`${i}-${optionsText(f)}`}
+                                onBlur={e => updateField(i, "options", parseOptions(e.target.value))}
+                                style={{ width: "100%", padding: "3px 6px", border: "1px solid #d1d5db", borderRadius: 4 }} placeholder="不限" />
+                            )}
+                          </td>
+                          <td style={{ ...cell, textAlign: "center" }}>
+                            {/* A key field is how records are told apart, so it cannot be switched off. */}
+                            <input type="checkbox" aria-label={`${f.name} 停用`} checked={Boolean(f.disabled)} disabled={f.is_key}
+                              onChange={e => updateField(i, "disabled", e.target.checked)} />
+                          </td>
+                          <td style={cell}>
                             <button style={btn("#ef4444")} onClick={() => setEditFields(prev => prev.filter((_, j) => j !== i))}>移除</button>
                           </td>
                         </tr>
                       );
                     })}
                     {editFields.length === 0 && (
-                      <tr><td colSpan={6} style={{ ...cell, textAlign: "center", color: "#9ca3af" }}>尚未定義欄位，請點擊「新增欄位」</td></tr>
+                      <tr><td colSpan={9} style={{ ...cell, textAlign: "center", color: "#9ca3af" }}>尚未定義欄位，請點擊「新增欄位」</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -578,6 +643,10 @@ export function FormsPage() {
                   </span>
                   <span style={{ fontSize: 12, color: "#6b7280" }}>* 必填欄位在 CSV 上傳時若缺少值將報錯；識別鍵用於去重</span>
                 </div>
+                {pendingCheck && (
+                  <PublishCheckPanel check={pendingCheck} busy={publishing}
+                    onConfirm={() => sendPublish(pendingCheck.fingerprint)} onCancel={() => setPendingCheck(null)} />
+                )}
                 {!loadingReasons && editReasons.length === 0 && (
                   <div style={{ fontSize: 12, color: "#d97706" }}>
                     {reasonLoadFailed
@@ -678,6 +747,15 @@ export function FormsPage() {
                           <li key={e.row}>第 {e.row} 列：{e.errors.join("、")}</li>
                         ))}
                       </ul>
+                    )}
+                    {/* Written, but these columns went into no field: the person must not have to find that out later. */}
+                    {(uploadResult.stored_only ?? []).length > 0 && (
+                      <div style={{ marginTop: 8, fontSize: 12, color: "#92400e" }}>
+                        <div>下列欄位只保存、沒有寫進表單欄位，查詢時看不到：</div>
+                        <ul style={{ margin: "4px 0 0" }}>
+                          {(uploadResult.stored_only ?? []).map(one => <li key={one.column}>{one.column}：{one.message}</li>)}
+                        </ul>
+                      </div>
                     )}
                   </div>
                 )}
