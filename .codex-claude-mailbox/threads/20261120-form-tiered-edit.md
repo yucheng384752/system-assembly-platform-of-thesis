@@ -305,3 +305,36 @@ user 於 2026-11-23 回「都照建議」，同意三項原為協調者預設的
 已寫入 `docs/decision-log.md` 的 D214 與契約第 13 節。
 
 更正：上次回報 VM 上 `s4-baseline` 三個容器「現在在跑」不對。2026-11-23 實際查到（`docker ps -a --filter name=s4-baseline`）：`s4-baseline-backend-1`、`s4-baseline-db-1`、`s4-baseline-fakepdf-1` 都是 `Exited (255) 7 days ago`。
+
+### D218：有草稿時畫面讀哪一個版本
+
+user 於 2026-11-23 同意修第 12 節最後的待辦，決議編號 D218（協調者給號）。契約第 14 節。
+
+**讀「最新版本」與定義的地方，逐一判斷（2026-11-23 讀程式）。** 伺服器端不經表單清單，各自查 `station_schemas`：
+
+| 位置 | 讀哪一個 | 判斷 |
+|---|---|---|
+| `routes_generic_forms.list_forms`、`set_schema` 的回應（`fields`、`item_fields`、`unique_key_fields`、`schema_version`、`status`） | 最新（含草稿） | 給欄位編輯，不變；另加 `in_use` |
+| `routes_generic_forms._draft_of`（影響檢查、發布） | 最新的草稿 | 正確，要比對的就是草稿 |
+| `routes_generic_forms._upload_published`、`_earlier_fields` | 發布；較早的各版 | 正確（較早的各版只用來找以前的匯入欄名） |
+| `routes_generic_forms.upload_csv`（舊表）、`list_records`、`_version_fields` | `is_active`；發布與退役 | 正確 |
+| `platform-core` `TableCache.mapping`（`tables.py`）、`publish.py`、`bundled.py` | 發布 | 正確；內附表單的草稿在同一個交易裡發布或整個復原，不會留下 |
+| `platform-core` `db_capabilities.py`、`audit-edit-kit` `routes_edit.py`、`import_v2._get_active_station_schema_for_station` | `is_active` | 正確：發布時只有發布的版本 `is_active`（`publish.py` 第 233 至 236 行） |
+| `import_v2.published_form`、`_former_names` | 發布；全部版本 | 正確（同上，全部版本只用來找以前的匯入欄名） |
+| `station-data-link-kit` `form_links.record_fields` | 經 `TableCache`，發布 | 正確 |
+
+畫面端讀 `GET /api/forms` 的地方：
+
+| 位置 | 改讀 | 說明 |
+|---|---|---|
+| `FormsPage` 欄位編輯（`selectForm`、儲存後的 `setEditFields`） | 最新 | 不變 |
+| `FormsPage` 內附表單的唯讀定義（欄位定義分頁） | 最新 | 不變，與欄位編輯同一頁 |
+| `FormsPage` 上傳頁：欄位對應、明細欄名、必填說明、「開始上傳」是否可按 | `in_use` | 改 |
+| `FormsPage` 紀錄清單：表頭、各欄的值（`loadRecords` 以欄位名稱取值）、明細欄名、排序用的識別鍵（`recordsSort`） | `in_use` | 改；排序鍵若取草稿改過的識別鍵，伺服器會收到不存在於發布版本的鍵 |
+| `FormsPage` 編輯視窗（`editWindowFields`） | `in_use` | 改 |
+| `FormsPage` 左側清單的「v版本」、欄位定義頁的「版本 N 為草稿」 | 最新 | 不變：說的就是草稿 |
+| `generic-forms-kit` `DataflowPage`、`analytics-kit` `AnalyticsPage` | 只用代號與名稱 | 不受影響 |
+
+**拿不準、沒有改的：** `services/frontend/base/src/pages/UploadPage.tsx`（基礎外殼的上傳頁）以 `schema_version !== null` 決定列出哪些表單，所以只有草稿的表單也會列出；選了它上傳會被伺服器以「這張表單尚未發布，還不能上傳資料」拒絕。這一頁不顯示欄位，不在「草稿欄位」的問題裡，但「只有草稿的表單不應出現可上傳的欄位」的精神可能也涵蓋它；它在基礎外殼、不在 generic-forms-kit，要不要改成看 `in_use`，請協調者決定。
+
+**一個判斷（依程式，不是猜）：** 紀錄仍在舊 `generic_records`、沒有自己的表的表單（`query-traceability-kit` 種入，`is_active` 為真、`status` 仍是 draft），`published_version` 是 `null`，但舊的上傳路由照它的啟用版本收資料。`in_use` 照上傳路由的選法（`upload_csv`）取版本，所以這類表單的上傳頁照常顯示欄位，不會被當成「從沒發布」。
