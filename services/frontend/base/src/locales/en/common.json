@@ -1216,7 +1216,7 @@
   "uploadImport": {
     "title": "File upload",
     "intro": "Choose a form and a CSV file. The file is checked first; nothing is written until you confirm.",
-    "noForms": "No form has fields defined yet. Create a form and its fields under Generic Forms first.",
+    "noForms": "No form can take uploads yet. Define a form's fields under Generic Forms and publish it first; then it appears here.",
     "form": "Form",
     "choose": "Choose a form",
     "file": "CSV file",
