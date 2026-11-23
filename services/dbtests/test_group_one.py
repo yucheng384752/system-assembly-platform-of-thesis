@@ -11,6 +11,8 @@ import secrets
 import uuid
 from unittest import mock
 
+from sqlalchemy import text
+
 from app.api import deps, routes_edit, routes_generic_forms
 from app.form_data import entry
 from app.models.core.edit_reason import EditReason
@@ -453,6 +455,39 @@ class GroupOneTests(HttpCase):
         # A draft is no version records can carry.
         await self.save(self.screen_fields())
         self.assertEqual(len((await self.listed())["version_fields"]), 2)
+
+    async def test_a_draft_is_never_what_the_upload_page_and_the_records_are_shown_with(self):
+        # Seen on a deployed system (thread section 12): a draft turned 數量 into text, the upload page said text, the
+        # server checked the published integer. The list names the version records go to apart from the latest (D218).
+        saved = await self.save(FIELDS)
+        self.assertIsNone(saved.json()["in_use"])          # drafts only: nothing can be uploaded, so no fields to map
+        self.assertIsNone((await self.listed())["in_use"])
+        await self.publish_latest()
+        draft = self.screen_fields(qty={"label": "數量（草稿）", "disabled": True})
+        saved = await self.save([*draft, {"name": "note", "type": "string"}])
+        listed = await self.listed()
+        self.assertEqual(listed["status"], "draft")
+        in_use = {field["fieldKey"]: field for field in listed["in_use"]["fields"]}
+        self.assertEqual(sorted(in_use), ["field_1", "field_2", "field_3"])                 # not the draft's new field
+        self.assertEqual((in_use["field_2"]["label"], in_use["field_2"].get("disabled")), ("qty", None))
+        self.assertEqual(listed["in_use"]["unique_key_fields"], ["field_1"])
+        self.assertEqual(len(listed["fields"]), 4)                                           # the editor still edits the draft
+        self.assertEqual(saved.json()["in_use"], listed["in_use"])  # the save's answer replaces the form on the screen
+        # And it is the version the server checks: the draft switched qty off, the upload still writes it.
+        self.assertEqual((await self.upload(self.alice, csv("D1,5,2026-11-01"))).status_code, 200)
+        self.assertEqual((await self.records(self.alice))[0]["field_2"], 5)
+
+    async def test_a_form_still_on_the_older_records_is_shown_with_the_version_its_upload_reads(self):
+        # Seeded by another Kit (query-traceability-kit): active the old way, no table of its own, status left draft.
+        # The older upload reads that active version, so the screen must show it, not "never published".
+        await self.save(FIELDS)
+        async with self.engine.begin() as connection:
+            await connection.execute(text("update station_schemas set is_active = true where station_id = :id"),
+                                     {"id": uuid.UUID(self.form_id)})
+        await self.save([*self.screen_fields(), {"name": "note", "type": "string"}])
+        listed = await self.listed()
+        self.assertEqual((listed["published_version"], listed["schema_version"]), (None, 2))
+        self.assertEqual([field["name"] for field in listed["in_use"]["fields"]], ["lot", "qty", "made"])
 
     async def test_records_written_together_are_listed_in_one_order_by_key_and_paged_without_repeats(self):
         # One upload is one transaction, so its records share created_at (seen on a deployed system: "同一秒寫入的紀錄

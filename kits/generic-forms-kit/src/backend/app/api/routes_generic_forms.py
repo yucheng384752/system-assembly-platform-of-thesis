@@ -84,6 +84,12 @@ class SchemaIn(BaseModel):
     reason_id: uuid.UUID
 
 
+class InUse(BaseModel):
+    fields: list[dict]
+    item_fields: list[dict] | None = None
+    unique_key_fields: list[str] | None = None
+
+
 class StationRead(BaseModel):
     id: str
     code: str
@@ -104,6 +110,10 @@ class StationRead(BaseModel):
     # retired). A record carries the id of its version; the edit window shows it the fields of that version only, since
     # an older record keeps the definition it was written with (D214, thread section 7).
     version_fields: dict[str, list[str]] | None = None
+    # The version records are written to and an upload is checked against, for the upload page, the record list and
+    # the edit window; `fields` above is the latest version, a draft included, for the editing screen only. None when
+    # there is no such version: a form with drafts only cannot take records (D218, contract 14).
+    in_use: InUse | None = None
 
 
 class PublishIn(BaseModel):
@@ -177,7 +187,8 @@ class JobStatus(BaseModel):
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 def _to_station_read(station: Station, schema: StationSchema | None, published_version: int | None = None,
-                     version_fields: dict[str, list[str]] | None = None) -> StationRead:
+                     version_fields: dict[str, list[str]] | None = None,
+                     in_use: StationSchema | None = None) -> StationRead:
     return StationRead(
         id=str(station.id),
         code=station.code,
@@ -191,6 +202,8 @@ def _to_station_read(station: Station, schema: StationSchema | None, published_v
         item_fields=schema.item_fields if schema else None,
         unique_key_fields=schema.unique_key_fields if schema else None,
         version_fields=version_fields,
+        in_use=InUse(fields=in_use.record_fields or [], item_fields=in_use.item_fields,
+                     unique_key_fields=in_use.unique_key_fields) if in_use else None,
     )
 
 
@@ -434,6 +447,15 @@ async def _published_version(station_id: uuid.UUID, db: AsyncSession) -> int | N
                                                                StationSchema.status == "published"))
 
 
+async def _in_use_schema(station: Station, db: AsyncSession) -> StationSchema | None:
+    """The version records are written to, chosen as the upload chooses it (upload_csv): the published version of a
+    form with its own table, otherwise the active version the older routes read. None for a form with drafts only."""
+    if await _has_form_table(station.id, db):
+        return (await db.execute(select(StationSchema).where(StationSchema.station_id == station.id,
+                                                             StationSchema.status == "published"))).scalar_one_or_none()
+    return await _active_schema(station.id, db)
+
+
 async def _has_form_table(station_id: uuid.UUID, db: AsyncSession) -> bool:
     from app.models.core.form_table import FormTable
     return await db.scalar(select(FormTable.station_id).where(FormTable.station_id == station_id)) is not None
@@ -619,9 +641,10 @@ async def list_forms(
 
     result = []
     for st in stations:
-        # The latest version, draft or not, is what the design screen edits; records go to the published one.
+        # The latest version, draft or not, is what the design screen edits; records go to the one in use.
         schema = await _latest_schema(st.id, db)
-        result.append(_to_station_read(st, schema, await _published_version(st.id, db), await _version_fields(st.id, db)))
+        result.append(_to_station_read(st, schema, await _published_version(st.id, db), await _version_fields(st.id, db),
+                                       await _in_use_schema(st, db)))
     return result
 
 
@@ -760,7 +783,10 @@ async def set_schema(
         request, tenant.id, "forms.schema.save", f"form={code} version={schema.version}",
         form_code=code, version=schema.version, reason=reason["label"],
     )
-    return _to_station_read(station, schema, await _published_version(station.id, db), await _version_fields(station.id, db))
+    # The screen replaces the form with this answer, so it carries the version in use as the list does: a draft saved
+    # here must not show on the upload page (D218).
+    return _to_station_read(station, schema, await _published_version(station.id, db), await _version_fields(station.id, db),
+                            await _in_use_schema(station, db))
 
 
 async def _draft_of(code: str, tenant: Tenant, db: AsyncSession) -> tuple[Station, StationSchema]:
