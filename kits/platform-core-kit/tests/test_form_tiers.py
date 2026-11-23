@@ -148,14 +148,21 @@ def test_without_the_links_kit_there_are_no_links_to_hold_a_publish(monkeypatch)
 
 def test_another_missing_module_is_not_taken_for_a_missing_kit(monkeypatch):
     # Only that one model missing means "no links"; anything else broken must be seen, not read as "nothing blocks".
+    # The links model is there but something it needs is not: the import is made to fail that way here, so the test
+    # holds with platform-core-kit alone as well as in an assembled backend.
     import asyncio
-    import sys
+    import builtins
     import uuid
 
     import pytest
     from app.core.db_capabilities import DB_CAPABILITIES
-    # The links model is there, but something it imports is not: that is a broken system, not one without links.
-    monkeypatch.delitem(sys.modules, "app.models.form_link", raising=False)
-    monkeypatch.setitem(sys.modules, "app.core.database", None)
-    with pytest.raises(ModuleNotFoundError, match="app.core.database"):
+
+    real_import = builtins.__import__
+
+    def broken(name, *args, **kwargs):
+        if name == "app.models.form_link":
+            raise ModuleNotFoundError("No module named 'a_dependency_of_the_links_model'", name="a_dependency_of_the_links_model")
+        return real_import(name, *args, **kwargs)
+    monkeypatch.setattr(builtins, "__import__", broken)
+    with pytest.raises(ModuleNotFoundError, match="a_dependency_of_the_links_model"):
         asyncio.run(DB_CAPABILITIES["db.form-links.fields-in-use"](db=None, tenant_id=uuid.uuid4(), station_id=uuid.uuid4(), keys=["note"]))
