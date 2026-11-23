@@ -379,4 +379,5 @@ user 於 2026-11-18 確認（「四項都照建議」）。
 - 清單上原有的 `fields`、`schema_version`、`status`、`item_fields`、`unique_key_fields` 不變，仍是最新的版本（含草稿），給欄位編輯畫面用。
 - 畫面：上傳頁的欄位對應與必填說明、紀錄清單的表頭與欄、紀錄的編輯視窗、明細的欄名，一律讀 `in_use`；欄位編輯畫面與內附表單的唯讀定義讀最新版本。
 - `in_use` 為 `null` 時：上傳頁不列任何欄位對應，顯示「這張表單尚未發布，還不能上傳資料」，「開始上傳」不能按（伺服器同樣拒絕，訊息見上傳路由）；紀錄清單沒有欄位欄。
+- 基礎外殼的檔案上傳頁（`services/frontend/base/src/pages/UploadPage.tsx`，隨 `upload-validation-kit` 納入）：表單選單只列 `in_use` 不為 `null` 的表單，取代原本的 `schema_version !== null`（那會把只有草稿的表單也列出，選了上傳才被伺服器拒絕）。user 於 2026-11-23 同意（協調者轉達）。一張可上傳的表單都沒有時，顯示該頁原有的空狀態（`uploadImport.noForms`），文字改說明表單要先定義欄位並發布才能上傳。這份清單只由 `generic-forms-kit` 的 `GET /api/forms` 供應（預覽後端組裝的也是同一支路由），回應一定帶 `in_use` 欄位。
 - 不改：伺服器端各 Kit 讀定義的地方都已讀發布或啟用中的版本（清單見 thread 第 13 節），本節只改表單清單的回應與畫面。
