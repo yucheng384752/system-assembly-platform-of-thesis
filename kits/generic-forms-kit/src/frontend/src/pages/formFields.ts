@@ -24,6 +24,8 @@ export interface FieldDef {
 export interface FormFields {
   fields: FieldDef[] | null;
   unique_key_fields?: string[] | null;  // the field keys that together identify a record
+  // The record field keys of each version records were written under, by version id (D214).
+  version_fields?: Record<string, string[]> | null;
 }
 
 export const EMPTY_FIELDS: FieldDef[] = [];
@@ -100,12 +102,15 @@ export function columnTitle(f: FieldDef): string {
 }
 
 // The fields the edit window shows for one record, each headed as the table of records heads it: its current name, not
-// the label kept from an earlier save. A published form's record carries its values by field key, and only the keys it
-// has are shown. Known gap (D214): /api/form-records/{form_id} returns every key of the current definition for every
-// record, with null for a field added after the record was written, so a record of an older version is still shown
-// the later fields. Showing it the fields of its own version needs the record's schema_version_id and that version's
-// definition; this filter cannot do it.
-export function editWindowFields(form: FormFields, values: Record<string, unknown> | undefined): FieldDef[] {
-  const shown = values ? fieldsOf(form).filter(f => f.fieldKey && f.fieldKey in values) : fieldsOf(form);
+// the label kept from an earlier save. An older record keeps the definition it was written with (D214): a record of a
+// published form names its version, and only the fields of that version are shown, so a field added later is not
+// offered to fill in. The records route returns every key of the current definition for every record (null where the
+// record never had the field), so the keys of the values cannot tell this; the version can. A field switched off is
+// not shown either: it cannot be changed (contract 13.3). Without a known version (a form not yet published, or a form
+// list from before D214), the keys of the values decide, as before.
+export function editWindowFields(form: FormFields, values: Record<string, unknown> | undefined, versionId?: string | null): FieldDef[] {
+  const keys = versionId ? form.version_fields?.[versionId] : undefined;
+  const shown = fieldsOf(form).filter(f => !f.disabled).filter(f =>
+    keys ? f.fieldKey !== undefined && keys.includes(f.fieldKey) : values ? f.fieldKey !== undefined && f.fieldKey in values : true);
   return shown.map(f => ({ ...f, label: columnTitle(f) }));
 }

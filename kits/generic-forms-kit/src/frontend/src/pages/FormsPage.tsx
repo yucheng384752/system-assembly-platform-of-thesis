@@ -20,6 +20,7 @@ interface FormType {
   has_items?: boolean;                  // a record of this form carries items (several rows of the file under one record)
   item_fields?: FieldDef[] | null;      // the definition of an item, in the format of `fields`; null when there are none
   unique_key_fields?: string[] | null;  // the field keys that together identify a record
+  version_fields?: Record<string, string[]> | null;  // the record field keys of each version, by version id (D214)
 }
 
 interface ItemRow {
@@ -35,6 +36,7 @@ export interface RecordRow {
   created_at: string;
   values?: Record<string, unknown>;   // a published form's record, by field key
   scope_code?: string | null;
+  schema_version_id?: string | null;  // the version the record was written under (a published form's record)
 }
 
 type SubTab = "schema" | "upload" | "records";
@@ -383,10 +385,11 @@ export function FormsPage() {
       const res = await fetch(`/api/form-records/${selected.id}?limit=${PAGE_SIZE}&offset=${(p - 1) * PAGE_SIZE}&sort=-created_at`,
         { headers: apiHeaders() });
       if (!res.ok) { setNotice({ kind: "error", text: await failureText(res, "讀取紀錄失敗") }); return; }
-      const data: { total: number; records: { id: string; created_at: string; scope_code: string | null; values: Record<string, unknown> }[] } = await res.json();
+      const data: { total: number; records: { id: string; created_at: string; scope_code: string | null; schema_version_id: string | null; values: Record<string, unknown> }[] } = await res.json();
       const fields = fieldsOf(selected);
       setRecords(data.records.map(r => ({
         id: r.id, lot_no_raw: r.scope_code ?? "", created_at: r.created_at, values: r.values, scope_code: r.scope_code,
+        schema_version_id: r.schema_version_id,
         // A form that ships with a Kit names its fields by key only; fieldsOf gives each a column name.
         data: Object.fromEntries(fields.filter(f => f.fieldKey).map(f => [f.name, r.values[f.fieldKey as string]])),
       })));
@@ -451,7 +454,7 @@ export function FormsPage() {
   // whenever it is handed a new list of fields.
   const editingFields = useMemo(() => {
     if (!selected || !editingRecord) return EMPTY_FIELDS;
-    return editWindowFields(selected, editingRecord.values);
+    return editWindowFields(selected, editingRecord.values, editingRecord.schema_version_id);
   }, [selected, editingRecord]);
   const published = selected?.published_version != null;
   // The definition of a form with items comes with the system; this screen can only show it (the route refuses a save).

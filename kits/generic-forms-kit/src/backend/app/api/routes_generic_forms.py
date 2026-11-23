@@ -100,6 +100,10 @@ class StationRead(BaseModel):
     # screen has no other way to name the columns of an item or to mark the key fields of a form a Kit ships with.
     item_fields: list[dict] | None = None
     unique_key_fields: list[str] | None = None
+    # {version id: the record field keys of that version}, for every version records were written under (published or
+    # retired). A record carries the id of its version; the edit window shows it the fields of that version only, since
+    # an older record keeps the definition it was written with (D214, thread section 7).
+    version_fields: dict[str, list[str]] | None = None
 
 
 class PublishIn(BaseModel):
@@ -172,7 +176,8 @@ class JobStatus(BaseModel):
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
-def _to_station_read(station: Station, schema: StationSchema | None, published_version: int | None = None) -> StationRead:
+def _to_station_read(station: Station, schema: StationSchema | None, published_version: int | None = None,
+                     version_fields: dict[str, list[str]] | None = None) -> StationRead:
     return StationRead(
         id=str(station.id),
         code=station.code,
@@ -185,7 +190,16 @@ def _to_station_read(station: Station, schema: StationSchema | None, published_v
         has_items=bool(station.has_items),
         item_fields=schema.item_fields if schema else None,
         unique_key_fields=schema.unique_key_fields if schema else None,
+        version_fields=version_fields,
     )
+
+
+async def _version_fields(station_id: uuid.UUID, db: AsyncSession) -> dict[str, list[str]]:
+    """The record field keys of each version that is or was published: the versions a record can carry."""
+    rows = (await db.execute(select(StationSchema.id, StationSchema.record_fields).where(
+        StationSchema.station_id == station_id, StationSchema.status.in_(("published", "retired"))))).all()
+    return {str(row.id): [field["fieldKey"] for field in row.record_fields or [] if isinstance(field, dict) and field.get("fieldKey")]
+            for row in rows}
 
 
 _TYPE_LABELS = {
@@ -607,7 +621,7 @@ async def list_forms(
     for st in stations:
         # The latest version, draft or not, is what the design screen edits; records go to the published one.
         schema = await _latest_schema(st.id, db)
-        result.append(_to_station_read(st, schema, await _published_version(st.id, db)))
+        result.append(_to_station_read(st, schema, await _published_version(st.id, db), await _version_fields(st.id, db)))
     return result
 
 
@@ -746,7 +760,7 @@ async def set_schema(
         request, tenant.id, "forms.schema.save", f"form={code} version={schema.version}",
         form_code=code, version=schema.version, reason=reason["label"],
     )
-    return _to_station_read(station, schema, await _published_version(station.id, db))
+    return _to_station_read(station, schema, await _published_version(station.id, db), await _version_fields(station.id, db))
 
 
 async def _draft_of(code: str, tenant: Tenant, db: AsyncSession) -> tuple[Station, StationSchema]:

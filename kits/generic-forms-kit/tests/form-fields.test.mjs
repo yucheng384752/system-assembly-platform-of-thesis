@@ -37,20 +37,34 @@ test('a field of a form that ships with a Kit is headed by its display name, nev
   assert.ok(shown[0].is_key, 'the key of a bundled form is marked by the form, not by the field');
 });
 
-test('known gap (D214): a record written before a field was added is still shown that field', () => {
-  // k3 was added after this record was written. The records route returns every key of the current definition for
-  // every record, with null for a field the record never had (seen on a deployed system: a version-1 record of a form
-  // at version 3 came back with both later fields as null, and its edit window listed them). The window therefore
-  // offers to fill k3. This test pins that current behaviour; it is not the intended one ("an older record keeps the
-  // definition it was written with"), which needs the record's schema_version_id and is left to D214. When D214 is
-  // done this test must change to expect ['批號', '膜厚'].
-  const shown = editWindowFields(designed, { k1: 'L1', k2: 1.2, k3: null });
-  assert.deepEqual(titles(shown), ['批號', '膜厚', '備註']);
+// The same form with the versions its records were written under: k3 was added in the second version.
+const versioned = { ...designed, version_fields: { v1: ['k1', 'k2'], v2: ['k1', 'k2', 'k3'] } };
+
+test('a record written before a field was added is not shown that field (D214)', () => {
+  // The records route returns every key of the current definition for every record, with null for a field the record
+  // never had (seen on a deployed system: a version-1 record of a form at version 3 came back with both later fields as
+  // null, and its edit window listed them). An older record keeps the definition it was written with, so the window
+  // shows the fields of the record's own version and does not offer to fill k3.
+  const values = { k1: 'L1', k2: 1.2, k3: null };
+  assert.deepEqual(titles(editWindowFields(versioned, values, 'v1')), ['批號', '膜厚']);
+  assert.deepEqual(titles(editWindowFields(versioned, values, 'v2')), ['批號', '膜厚', '備註']);
+});
+
+test('without a known version the window falls back to the keys of the values', () => {
+  // A form list from before D214 has no versions, and a version it does not know names nothing to go by.
+  assert.deepEqual(titles(editWindowFields(designed, { k1: 'L1', k2: 1.2, k3: null }, 'v1')), ['批號', '膜厚', '備註']);
+  assert.deepEqual(titles(editWindowFields(versioned, { k1: 'L1', k2: 1.2, k3: null }, 'v9')), ['批號', '膜厚', '備註']);
+});
+
+test('a field switched off is not offered in the edit window, whatever the version', () => {
+  // It cannot be changed (contract 13.3): the data entry would refuse the change anyway.
+  const off = { ...versioned, fields: versioned.fields.map(f => (f.fieldKey === 'k2' ? { ...f, disabled: true } : f)) };
+  assert.deepEqual(titles(editWindowFields(off, { k1: 'L1', k2: 1.2, k3: null }, 'v2')), ['批號', '備註']);
 });
 
 test('a key the record does not carry at all is not shown', () => {
-  // What the filter does do: a field whose key is absent from the record's values is left out. The records route does
-  // not return that shape today (see the test above); this keeps the filter from being dropped unnoticed.
+  // Without a version, a field whose key is absent from the record's values is left out. The records route does not
+  // return that shape today; this keeps the fallback from being dropped unnoticed.
   const shown = editWindowFields(designed, { k1: 'L1', k2: 1.2 });
   assert.deepEqual(titles(shown), ['批號', '膜厚']);
 });

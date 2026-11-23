@@ -434,3 +434,21 @@ class GroupOneTests(HttpCase):
         designer = await self.headers(await self.role(self.line_a, grants=("forms.design",)))
         self.assertEqual((await self.client.get(f"/api/forms/{self.code}/publish-check", headers=designer)).status_code, 200)
         self.assertEqual((await self.client.get(f"/api/forms/{self.code}/publish-check", headers=self.alice)).status_code, 403)
+
+    async def test_the_form_names_the_fields_of_each_version_its_records_were_written_under(self):
+        # An older record keeps the definition it was written with (D214, thread section 7): the screen needs, for the
+        # version a record carries, the fields that version had, since the record itself comes back with every field.
+        first = await self.published()
+        await self.upload(self.alice, csv("V1,1,2026-11-01"))
+        self.assertEqual((await self.save([*self.screen_fields(), {"name": "note", "type": "string"}])).status_code, 200)
+        self.assertEqual((await self.publish_latest()).status_code, 200)
+        listed = await self.listed()
+        versions = {key: sorted(fields) for key, fields in listed["version_fields"].items()}
+        (record,) = (await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice)).json()["records"]
+        self.assertEqual(versions[record["schema_version_id"]], ["field_1", "field_2", "field_3"])
+        self.assertIn("field_4", record["values"])   # still every field of the current definition, as before
+        self.assertEqual(sorted(len(fields) for fields in versions.values()), [3, 4])
+        self.assertEqual(first["version_fields"], {})   # saved before the first publish: no version records can carry yet
+        # A draft is no version records can carry.
+        await self.save(self.screen_fields())
+        self.assertEqual(len((await self.listed())["version_fields"]), 2)
