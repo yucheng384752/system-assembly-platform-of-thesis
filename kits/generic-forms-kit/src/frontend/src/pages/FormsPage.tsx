@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react"
 import { getApiKeyValue, getApiKeyHeaderName } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
 import { EditRecordModal } from "../components/EditRecordModal";
-import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, matchingForms, normalizeField, readColumns, recordsSort, renamed, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
+import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, inUse, matchingForms, normalizeField, readColumns, recordsSort, renamed, optionsText, parseOptions, type FieldDef, type FieldType, type FormFields } from "./formFields";
 import { PublishCheckPanel } from "./PublishCheckPanel";
 import { heldCheck, type PublishCheckResult } from "./publishCheck";
 
@@ -21,6 +21,7 @@ interface FormType {
   item_fields?: FieldDef[] | null;      // the definition of an item, in the format of `fields`; null when there are none
   unique_key_fields?: string[] | null;  // the field keys that together identify a record
   version_fields?: Record<string, string[]> | null;  // the record field keys of each version, by version id (D214)
+  in_use?: FormFields["in_use"];        // the version records are written to (D218); the fields above are the latest
 }
 
 interface ItemRow {
@@ -387,11 +388,11 @@ export function FormsPage() {
     if (!selected) return;
     if (selected.published_version != null) {
       // A published form's records come from its own table, limited to the caller's data scopes (D209).
-      const res = await fetch(`/api/form-records/${selected.id}?limit=${PAGE_SIZE}&offset=${(p - 1) * PAGE_SIZE}&sort=${encodeURIComponent(recordsSort(selected))}`,
+      const res = await fetch(`/api/form-records/${selected.id}?limit=${PAGE_SIZE}&offset=${(p - 1) * PAGE_SIZE}&sort=${encodeURIComponent(recordsSort(inUse(selected)))}`,
         { headers: apiHeaders() });
       if (!res.ok) { setNotice({ kind: "error", text: await failureText(res, "讀取紀錄失敗") }); return; }
       const data: { total: number; records: { id: string; created_at: string; scope_code: string | null; schema_version_id: string | null; values: Record<string, unknown> }[] } = await res.json();
-      const fields = fieldsOf(selected);
+      const fields = fieldsOf(inUse(selected));
       setRecords(data.records.map(r => ({
         id: r.id, lot_no_raw: r.scope_code ?? "", created_at: r.created_at, values: r.values, scope_code: r.scope_code,
         schema_version_id: r.schema_version_id,
@@ -452,19 +453,21 @@ export function FormsPage() {
     if (f) setUploadFile(f);
   }
 
-  const recordFields = selected ? fieldsOf(selected) : EMPTY_FIELDS;
+  // The upload page, the record list and the edit window show the version in use, never a draft (D218); only the
+  // field editor reads the latest version.
+  const recordFields = selected ? fieldsOf(inUse(selected)) : EMPTY_FIELDS;
   const columns = recordFields.map(f => f.name);
   // The edit window reads and shows a record by the same field names as the table above, so that a form whose fields
   // have a key but no name (one that ships with a Kit) shows its current values. Memoized: the window starts over
   // whenever it is handed a new list of fields.
   const editingFields = useMemo(() => {
     if (!selected || !editingRecord) return EMPTY_FIELDS;
-    return editWindowFields(selected, editingRecord.values, editingRecord.schema_version_id);
+    return editWindowFields(inUse(selected), editingRecord.values, editingRecord.schema_version_id);
   }, [selected, editingRecord]);
   const published = selected?.published_version != null;
   // The definition of a form with items comes with the system; this screen can only show it (the route refuses a save).
   const fixedDefinition = Boolean(selected?.has_items);
-  const itemFields = (selected?.item_fields ?? EMPTY_FIELDS).map(f => normalizeField(f));
+  const itemFields = (selected?.in_use?.item_fields ?? EMPTY_FIELDS).map(f => normalizeField(f));
   const itemLabels = new Map(itemFields.map(f => [f.fieldKey ?? f.name, f.label || f.name]));
 
   return (
@@ -550,7 +553,7 @@ export function FormsPage() {
                   {selected.published_version != null ? `目前使用版本 ${selected.published_version}。` : "尚未發布。"}
                 </div>
                 <ReadOnlyFields title="紀錄欄位" fields={fieldsOf(selected)} showKey />
-                <ReadOnlyFields title="明細欄位（每筆紀錄可有多筆明細）" fields={itemFields} />
+                <ReadOnlyFields title="明細欄位（每筆紀錄可有多筆明細）" fields={(selected.item_fields ?? EMPTY_FIELDS).map(f => normalizeField(f))} />
               </div>
             )}
             {subTab === "schema" && !fixedDefinition && (
@@ -685,9 +688,12 @@ export function FormsPage() {
             {/* Upload tab */}
             {subTab === "upload" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {(!selected.fields || selected.fields.length === 0) ? (
+                {recordFields.length === 0 ? (
                   <div style={{ background: "#fffbeb", border: "1px solid #fbbf24", borderRadius: 6, padding: "10px 14px", fontSize: 13, color: "#92400e" }}>
-                    尚未定義欄位。請先至「欄位定義」分頁建立欄位再上傳 CSV。
+                    {/* A saved draft is not something records can go to: say so rather than "no fields" (D218). */}
+                    {selected.in_use == null
+                      ? "這張表單尚未發布，還不能上傳資料。請先在「欄位定義」頁儲存欄位定義，再按「發布」。"
+                      : "尚未定義欄位。請先至「欄位定義」分頁建立欄位再上傳 CSV。"}
                   </div>
                 ) : (
                   <div>
@@ -708,7 +714,7 @@ export function FormsPage() {
                         <ImportColumns fields={readColumns(itemFields)} />
                       </>
                     )}
-                    {selected.fields.some(f => f.required) && (
+                    {recordFields.some(f => f.required) && (
                       <div style={{ marginTop: 6, fontSize: 12, color: "#dc2626" }}>
                         <span style={{ color: "#dc2626" }}>*</span> 標示欄位為必填，CSV 中對應欄若為空值將計為錯誤
                       </div>
@@ -751,7 +757,7 @@ export function FormsPage() {
                 )}
 
                 <button style={btn()} onClick={uploadCsv}
-                  disabled={!uploadFile || uploading || !selected.fields || selected.fields.length === 0
+                  disabled={!uploadFile || uploading || recordFields.length === 0
                     || (published && (uploadScopes === null || uploadScopes.length === 0 || (uploadScopes.length > 1 && !uploadScope)))}>
                   {uploading ? "上傳中…" : "開始上傳"}
                 </button>

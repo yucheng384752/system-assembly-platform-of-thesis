@@ -26,9 +26,20 @@ export interface FormFields {
   unique_key_fields?: string[] | null;  // the field keys that together identify a record
   // The record field keys of each version records were written under, by version id (D214).
   version_fields?: Record<string, string[]> | null;
+  // The version records are written to and an upload is checked against; `fields` above is the latest, a draft
+  // included, for the editing screen only. null for a form with drafts only (D218, contract 14).
+  in_use?: { fields: FieldDef[]; item_fields?: FieldDef[] | null; unique_key_fields?: string[] | null } | null;
 }
 
 export const EMPTY_FIELDS: FieldDef[] = [];
+
+// The form as the upload page, the record list and the edit window must see it: the version in use, never a draft
+// that is not published yet (a draft turned a number into text, and the upload page said text while the server
+// checked the number; thread section 12). A form with drafts only has no fields here, so nothing can be mapped.
+export function inUse(form: FormFields): FormFields {
+  return { fields: form.in_use?.fields ?? null, unique_key_fields: form.in_use?.unique_key_fields ?? null,
+    version_fields: form.version_fields, in_use: form.in_use };
+}
 
 // Station schemas seeded outside the manager UI (seed_stations / db-bootstrap-plan)
 // use a "bootstrap format" — fieldKey/sourceName/role instead of name/label/is_key,
