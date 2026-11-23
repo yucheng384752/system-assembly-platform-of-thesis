@@ -86,3 +86,10 @@ test('records written together are listed by their key fields, after the newest 
   assert.equal(recordsSort({ fields: [], unique_key_fields: ['lot_no_raw', 'winder_number'] }), '-created_at,lot_no_raw,winder_number');
   assert.equal(recordsSort({ fields: published.fields.map(f => ({ ...f, is_key: false })) }), '-created_at');
 });
+
+test('the upload page does not list the column of a field switched off', async () => {
+  // Seen on the deployed system: after grade was switched off and published, the upload page still listed it as a
+  // column to fill in, though an upload no longer reads it (contract 13.2).
+  const { readColumns } = await import('../src/frontend/src/pages/formFields.ts');
+  assert.deepEqual(readColumns(fieldsOf(published)).map(f => f.fieldKey), ['field_1', 'field_2', 'field_3']);
+});

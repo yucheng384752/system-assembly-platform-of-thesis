@@ -41,7 +41,19 @@ test('renaming a field on the screen carries a display name that was the same as
   const thickness = { ...film, label: 'thickness' };
   assert.deepEqual([renamed(lot, '批次').name, renamed(lot, '批次').label], ['批次', '批次']);
   assert.deepEqual([renamed(thickness, '厚度').name, renamed(thickness, '厚度').label], ['厚度', 'thickness']);
-  assert.equal(renamed({ ...lot, label: '' }, 'x').label, 'x');
+  assert.equal(renamed({ ...lot, label: '' }, 'x').label, '');
+});
+
+test('a new field keeps an empty display name while its name is typed, so what is typed next is all it holds', async () => {
+  // Seen on the deployed system: the name went into the display name box as it was typed, the box still looked empty,
+  // and typing 等級 into it published the display name grade等級. Saving fills an empty display name with the name.
+  const { renamed } = await import('../src/frontend/src/pages/formFields.ts');
+  let field = { name: '', type: 'string', label: '', required: false, is_key: false, sourceName: '' };
+  for (const name of ['g', 'gr', 'grade']) field = renamed(field, name);
+  assert.deepEqual([field.name, field.label], ['grade', '']);
+  assert.equal({ ...field, label: '等級' }.label, '等級');
+  // A field not yet saved whose display name was typed keeps it when the name changes.
+  assert.equal(renamed({ ...field, label: 'grade' }, 'grades').label, 'grade');
 });
 
 test('a field of a form that ships with a Kit is headed by its display name, never by its key', () => {

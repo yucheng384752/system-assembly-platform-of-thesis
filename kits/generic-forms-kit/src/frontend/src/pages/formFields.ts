@@ -103,10 +103,12 @@ export function columnTitle(f: FieldDef): string {
   return f.label || f.name;
 }
 
-// A field after its name is changed on the editing screen: a display name that was the same as the name follows it,
-// one the author set apart keeps what they set.
+// A field after its name is changed on the editing screen. A field already saved whose display name is the same as
+// its name keeps the two the same; a display name the author set apart is kept. A new field's display name stays as
+// the person left it, empty until they fill it in (the box shows the name as a hint, and saving fills an empty one
+// with the name): copying the name into it while they type would leave text they cannot see is there.
 export function renamed(f: FieldDef, name: string): FieldDef {
-  return { ...f, name, ...(f.label === "" || f.label === f.name ? { label: name } : {}) };
+  return { ...f, name, ...(f.fieldKey !== undefined && f.label !== "" && f.label === f.name ? { label: name } : {}) };
 }
 
 // The fields the edit window shows for one record, each headed as the table of records heads it: its current name, not
@@ -139,4 +141,10 @@ export function recordsSort(form: FormFields): string {
     ? form.unique_key_fields
     : fieldsOf(form).filter(f => f.is_key && f.fieldKey).map(f => f.fieldKey as string);
   return ["-created_at", ...keys].join(",");
+}
+
+// The fields whose columns an upload reads, as the upload page lists them: a field switched off is not read (contract
+// 13.2, 13.3), so it is not listed; a column of it in a file is kept only, and the upload result says so.
+export function readColumns(fields: FieldDef[]): FieldDef[] {
+  return fields.filter(f => !f.disabled);
 }

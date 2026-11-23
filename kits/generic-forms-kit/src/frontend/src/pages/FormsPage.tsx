@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react"
 import { getApiKeyValue, getApiKeyHeaderName } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
 import { EditRecordModal } from "../components/EditRecordModal";
-import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, matchingForms, normalizeField, recordsSort, renamed, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
+import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, matchingForms, normalizeField, readColumns, recordsSort, renamed, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
 import { PublishCheckPanel } from "./PublishCheckPanel";
 import { heldCheck, type PublishCheckResult } from "./publishCheck";
 
@@ -595,7 +595,7 @@ export function FormsPage() {
                               placeholder={f.name || "同欄位名稱"} />
                             {/* A display name kept from an earlier save heads the records: it must be seen to differ. */}
                             {f.label && f.label !== f.name && (
-                              <div style={{ fontSize: 11, color: "#92400e", marginTop: 2 }}>與欄位名稱「{f.name}」不同，表頭與訊息顯示「{f.label}」</div>
+                              <div style={{ fontSize: 11, color: "#6b7280", marginTop: 2 }}>與欄位名稱「{f.name}」不同，表頭與訊息顯示「{f.label}」</div>
                             )}
                           </td>
                           <td style={cell}>
@@ -701,11 +701,11 @@ export function FormsPage() {
                     <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 6 }}>
                       {fixedDefinition ? "紀錄欄位的檔案欄名" : "CSV 欄位對應"}（<span style={{ color: "#dc2626" }}>*</span> 必填，標「識別鍵」者為識別鍵）：
                     </div>
-                    <ImportColumns fields={recordFields} />
+                    <ImportColumns fields={readColumns(recordFields)} />
                     {fixedDefinition && (
                       <>
                         <div style={{ fontSize: 12, color: "#6b7280", margin: "8px 0 6px" }}>明細欄位的檔案欄名（每一列一筆明細）：</div>
-                        <ImportColumns fields={itemFields} />
+                        <ImportColumns fields={readColumns(itemFields)} />
                       </>
                     )}
                     {selected.fields.some(f => f.required) && (
