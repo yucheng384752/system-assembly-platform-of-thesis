@@ -429,7 +429,8 @@ class GroupOneTests(HttpCase):
         refused = await self.publish_latest()
         self.assertEqual(refused.status_code, 422, refused.text)
         self.assertIn("需要工程師處理", refused.json()["detail"])
-        self.assertIn("「qty」改型別：integer → decimal", refused.json()["detail"])
+        self.assertIn("「qty」改型別：整數 → 小數", refused.json()["detail"])
+        self.assertNotIn("integer", refused.json()["detail"])
         # Looking at the impact is part of designing a form (the entry that saves and publishes), not of entering records.
         designer = await self.headers(await self.role(self.line_a, grants=("forms.design",)))
         self.assertEqual((await self.client.get(f"/api/forms/{self.code}/publish-check", headers=designer)).status_code, 200)

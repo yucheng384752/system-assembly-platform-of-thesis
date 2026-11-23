@@ -111,12 +111,18 @@ _SAID = {
 }
 
 
+# A type as the person changing the form calls it (the words of the field editor), never the code (D214).
+_TYPE_WORDS = {"string": "文字", "integer": "整數", "decimal": "小數", "date": "日期", "datetime": "日期時間", "boolean": "是或否"}
+
+
 def describe(change, names):
     """The change in the words of the person changing the form. names: field key -> display name (draft first)."""
     said = _SAID[change.kind]
     if change.key is None:
         return said
     def shown(value):
+        if change.kind == "type":
+            return _TYPE_WORDS.get(value, value)
         return "（無）" if value is None else "、".join(value) if isinstance(value, list) else str(value)
     if change.kind.startswith(("min_", "max_")) or change.kind in ("label", "source_name", "type"):
         detail = f"：{shown(change.before)} → {shown(change.after)}"

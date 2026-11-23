@@ -127,6 +127,8 @@ def test_each_change_is_described_in_the_words_of_the_person_changing_the_form()
     assert said == ["「數量」改顯示名稱：qty → 數量", "「數量」提高下限：1 → 2", "「數量」提高或取消上限：10 → （無）",
                     "「等級」新增選項：C", "「等級」移除選項：B", "「等級」停用欄位"]
     assert describe(Change(None, "unique", ENGINEER, ["lot"], ["grade"]), names) == "更改識別鍵"
+    # Seen on the deployed system: 「數量」改型別：integer → string. The person reads the words of the field editor.
+    assert describe(Change("qty", "type", ENGINEER, "integer", "string"), names) == "「數量」改型別：整數 → 文字"
 
 
 # The links a switched-off field would break, in a system without station-data-link-kit (D214, contract 13.5).
