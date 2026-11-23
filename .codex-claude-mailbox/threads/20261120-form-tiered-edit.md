@@ -352,3 +352,37 @@ user 於 2026-11-23 同意修第 12 節最後的待辦，決議編號 D218（協
 | Kit 235（含 generic-forms-kit 的 5 項）、`npm.cmd test` 結束碼 0、typecheck 0、組裝後前端 tsc 只有 i18next 的 6 個錯誤 | 通過 |
 
 **沒有驗證：** 沒有部署到 VM、沒有用瀏覽器看畫面（協調者說不需要 VM 就不部署）。「這張表單尚未發布，還不能上傳資料」的文字沒有測試抓（改回舊文字不會失敗）。
+
+## 14. 基礎外殼的上傳頁只列可以上傳的表單（D218 的延伸，2026-11-23）
+
+user 於 2026-11-23 同意改第 13 節拿不準的那一項（協調者轉達，不另給決議編號）。
+
+**動手前查的：**
+
+- 誰用這一頁：`services/frontend/base/src/pages/UploadPage.tsx` 只在選了 `upload-validation-kit` 時組進系統前端（`services/package/frontend.mjs` 的 `KIT_PAGES` 與 `UPLOAD_ONLY`），而組裝規定選它就一定要選 `generic-forms-kit`。沒有別的系統或 Kit 匯入這一頁；Composer 畫面讀 `/api/forms` 的是 `apps/composer-gui/src/live/previewApi.ts`，只用代號、名稱與欄位數，不經過這一頁。
+- 誰供應表單清單：全 repo 只有 `generic-forms-kit` 的 `routes_generic_forms.py` 定義 `GET /forms`（掛在 `/api`）。預覽後端（`services/preview`）組裝的是同一支路由，不是另寫的假後端。`/api/factory/forms` 是另一條路徑，這一頁不讀。回應模型 `StationRead` 有 `in_use` 欄位，`list_forms` 每一列都給值（版本或 `null`），所以清單一定帶這個欄位。沒有找到不帶 `in_use` 的供應者，因此沒有需要回報的例外。
+- 一個限制：前端只認 `null` 為不可上傳。若將來有後端回的清單整個沒有 `in_use` 欄位，這些表單會照樣列出（不會被藏），上傳時由伺服器決定收不收。
+
+**改了什麼：**
+
+- 契約第 14 節加一段：上傳頁以 `in_use` 是否為 `null` 決定列不列、空狀態、清單的唯一供應者。
+- 新檔 `services/frontend/base/src/pages/UploadPageForms.ts`：`uploadableForms` 只留 `in_use` 不為 `null` 的表單。放在不含 JSX 的檔案，測試才能直接匯入。已加入 `UPLOAD_ONLY`，沒選上傳 Kit 時不進系統前端。
+- `UploadPage.tsx` 改用它，取代 `schema_version !== null`。
+- 空狀態沿用該頁原有的 `<p role="status">` 與語系鍵 `uploadImport.noForms`，只改文字：「目前沒有可以上傳資料的表單。表單要先在「通用表格」定義欄位並發布，才會出現在這裡。」英文同步。
+- 紀錄仍在舊 `generic_records` 的表單（`in_use` 是啟用版本）照常列出，與它的上傳路由一致。
+- decision-log 只在 D218 那一列補一句，沒有動列的順序。
+
+**提交：** 1e429c0 契約、87b2daa 上傳頁與測試、24a57bc decision-log。
+
+**測試（2026-11-23，本機）：**
+
+| 項目 | 結果 |
+|---|---|
+| 新增 `services/package/tests/upload-page-forms.test.mjs` 4 項：只有草稿的表單不列（雖然有 `schema_version`）、舊表照列、全部不可上傳時頁面顯示空狀態且文字說到發布、頁面經 `uploadableForms` 而不再看 `schema_version`（讀原始碼） | 通過，已加入 `services/package/tests/index.js` |
+| 變異 6 項：`uploadableForms` 改看 `schema_version`、頁面改回 `schema_version !== null`、頁面不過濾、`UploadPageForms.ts` 拿出 `UPLOAD_ONLY`、中文空狀態改回舊文字、空狀態拿掉 | 6 項全抓到（各 1 至 2 項失敗），還原後 16 項全過 |
+| `node --test services/package/tests/index.js` | 84 通過、0 失敗 |
+| `npm.cmd run typecheck` | 結束碼 0 |
+| `npm.cmd test` | 結束碼 0（vitest 1095 通過、1 略過，略過的那一項不是這次加的；generic-forms 的 node 測試 22 通過） |
+| 組裝後前端（最小組合含上傳 Kit）以 `tsconfig.app.json` 跑 tsc | 只有 i18next 找不到的 6 個錯誤，與 D218 時相同；新檔與匯入沒有錯誤 |
+
+**沒有驗證：** 沒有部署到 VM、沒有用瀏覽器看畫面（不需要 VM，所以沒有部署）。沒有跑資料庫測試：這次沒有改後端，`in_use` 為 `null` 的回應已由第 13 節的資料庫測試涵蓋。英文空狀態只檢查有沒有說到 publish，沒有逐字檢查。
