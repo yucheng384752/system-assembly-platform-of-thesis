@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react"
 import { getApiKeyValue, getApiKeyHeaderName } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
 import { EditRecordModal } from "../components/EditRecordModal";
-import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, normalizeField, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
+import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, matchingForms, normalizeField, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
 import { PublishCheckPanel } from "./PublishCheckPanel";
 import { heldCheck, type PublishCheckResult } from "./publishCheck";
 
@@ -134,6 +134,7 @@ export function FormsPage() {
   const [subTab, setSubTab] = useState<SubTab>("schema");
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [formQuery, setFormQuery] = useState("");  // the search box above the list of forms
 
   useEffect(() => {
     if (!notice) return;
@@ -489,7 +490,14 @@ export function FormsPage() {
 
         {loading ? <span style={{ fontSize: 13, color: "#6b7280" }}>載入中…</span> : null}
 
-        {forms.map(f => (
+        <input type="search" aria-label="搜尋表單" placeholder="搜尋名稱或代號" value={formQuery}
+          onChange={e => setFormQuery(e.target.value)}
+          style={{ padding: "4px 6px", border: "1px solid #d1d5db", borderRadius: 4, fontSize: 13 }} />
+        {!loading && forms.length > 0 && matchingForms(forms, formQuery).length === 0 && (
+          <span style={{ fontSize: 13, color: "#6b7280" }}>沒有符合「{formQuery.trim()}」的表單</span>
+        )}
+
+        {matchingForms(forms, formQuery).map(f => (
           <div key={f.code}
             style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 8px", borderRadius: 6, cursor: "pointer", background: selected?.code === f.code ? "#eff6ff" : "transparent", border: selected?.code === f.code ? "1px solid #bfdbfe" : "1px solid transparent" }}
             onClick={() => selectForm(f)}

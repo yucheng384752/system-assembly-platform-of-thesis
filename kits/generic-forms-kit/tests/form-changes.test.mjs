@@ -65,3 +65,14 @@ test('a held publish gives back the check that stands now, and nothing else coun
   assert.equal(heldCheck({ message: 'm', check }), check);
   for (const other of ['text', null, {}, { check: { tier: 2 } }]) assert.equal(heldCheck(other), null);
 });
+
+test('the list of forms is narrowed to the ones whose name or code holds what was typed', async () => {
+  // With many forms the one wanted cannot be found by scrolling (D214, thread section 9).
+  const { matchingForms } = await import('../src/frontend/src/pages/formFields.ts');
+  const forms = [{ code: 'QC01', name: '品質抽查' }, { code: 'P2', name: '分條紀錄' }, { code: 'qc-night', name: '夜班抽查' }];
+  assert.deepEqual(matchingForms(forms, ' qc ').map(f => f.code), ['QC01', 'qc-night']);
+  assert.deepEqual(matchingForms(forms, '抽查').map(f => f.code), ['QC01', 'qc-night']);
+  assert.deepEqual(matchingForms(forms, '分條').map(f => f.code), ['P2']);
+  assert.equal(matchingForms(forms, '  '), forms);
+  assert.deepEqual(matchingForms(forms, 'zzz'), []);
+});

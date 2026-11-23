@@ -114,3 +114,11 @@ export function editWindowFields(form: FormFields, values: Record<string, unknow
     keys ? f.fieldKey !== undefined && keys.includes(f.fieldKey) : values ? f.fieldKey !== undefined && f.fieldKey in values : true);
   return shown.map(f => ({ ...f, label: columnTitle(f) }));
 }
+
+// The forms the list shows for what the person typed in its search box (D214, thread section 9): a form whose name or
+// code contains it, ignoring case and the spaces around it; everything when nothing is typed. Order is kept.
+export function matchingForms<T extends { code: string; name: string }>(forms: T[], query: string): T[] {
+  const wanted = query.trim().toLowerCase();
+  if (!wanted) return forms;
+  return forms.filter(form => form.name.toLowerCase().includes(wanted) || form.code.toLowerCase().includes(wanted));
+}
