@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react"
 import { getApiKeyValue, getApiKeyHeaderName } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
 import { EditRecordModal } from "../components/EditRecordModal";
-import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, matchingForms, normalizeField, recordsSort, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
+import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, matchingForms, normalizeField, recordsSort, renamed, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
 import { PublishCheckPanel } from "./PublishCheckPanel";
 import { heldCheck, type PublishCheckResult } from "./publishCheck";
 
@@ -346,6 +346,10 @@ export function FormsPage() {
     setEditFields(prev => prev.map((f, i) => i === idx ? { ...f, [key]: value } : f));
   }
 
+  function renameField(idx: number, name: string) {
+    setEditFields(prev => prev.map((f, i) => i === idx ? renamed(f, name) : f));
+  }
+
   // Limits only make sense on numbers and options on text; the inputs for the other types are not shown.
   function isNumber(f: FieldDef) { return f.type === "integer" || f.type === "decimal"; }
 
@@ -562,6 +566,7 @@ export function FormsPage() {
                   <thead>
                     <tr style={{ background: "#f9fafb" }}>
                       <th style={cell}>欄位名稱 <span style={{ color: "#6b7280", fontWeight: 400, fontSize: 11 }}>(英文/底線)</span></th>
+                      <th style={cell}>顯示名稱 <span style={{ color: "#6b7280", fontWeight: 400, fontSize: 11 }}>(紀錄清單、編輯與訊息都用這個名稱)</span></th>
                       <th style={cell}>CSV 對應欄位 <span style={{ color: "#6b7280", fontWeight: 400, fontSize: 11 }}>(留空＝同欄位名稱)</span></th>
                       <th style={cell}>型別</th>
                       <th style={{ ...cell, textAlign: "center" }}>必填 *</th>
@@ -580,9 +585,18 @@ export function FormsPage() {
                       return (
                         <tr key={i} style={{ background: (nameInvalid || nameDupe) ? "#fff5f5" : undefined }}>
                           <td style={cell}>
-                            <input value={f.name} onChange={e => { updateField(i, "name", e.target.value); setSchemaErrors([]); }}
+                            <input value={f.name} onChange={e => { renameField(i, e.target.value); setSchemaErrors([]); }}
                               style={{ width: "100%", padding: "3px 6px", border: inputBorder, borderRadius: 4 }}
                               placeholder="field_name" />
+                          </td>
+                          <td style={cell}>
+                            <input aria-label={`${f.name} 顯示名稱`} value={f.label} onChange={e => updateField(i, "label", e.target.value)}
+                              style={{ width: "100%", padding: "3px 6px", border: "1px solid #d1d5db", borderRadius: 4 }}
+                              placeholder={f.name || "同欄位名稱"} />
+                            {/* A display name kept from an earlier save heads the records: it must be seen to differ. */}
+                            {f.label && f.label !== f.name && (
+                              <div style={{ fontSize: 11, color: "#92400e", marginTop: 2 }}>與欄位名稱「{f.name}」不同，表頭與訊息顯示「{f.label}」</div>
+                            )}
                           </td>
                           <td style={cell}>
                             <input value={f.sourceName} onChange={e => updateField(i, "sourceName", e.target.value)}
@@ -630,7 +644,7 @@ export function FormsPage() {
                       );
                     })}
                     {editFields.length === 0 && (
-                      <tr><td colSpan={9} style={{ ...cell, textAlign: "center", color: "#9ca3af" }}>尚未定義欄位，請點擊「新增欄位」</td></tr>
+                      <tr><td colSpan={10} style={{ ...cell, textAlign: "center", color: "#9ca3af" }}>尚未定義欄位，請點擊「新增欄位」</td></tr>
                     )}
                   </tbody>
                 </table>

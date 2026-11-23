@@ -469,3 +469,18 @@ class GroupOneTests(HttpCase):
         first = [lot for offset in (0, 3, 6) for lot in await page(offset)]
         self.assertEqual(first, sorted(lots))
         self.assertEqual([lot for offset in (0, 3, 6) for lot in await page(offset)], first)
+
+    async def test_the_display_name_set_on_the_screen_names_the_field_in_what_an_upload_is_told(self):
+        # One display name everywhere a person reads (D214, thread section 9): set on the editing screen, a first-tier
+        # change, and used by the message about a value that does not fit, with the type in business words.
+        await self.published()
+        self.assertEqual((await self.save(self.screen_fields(qty={"label": "數量"}))).status_code, 200)
+        check = (await self.client.get(f"/api/forms/{self.code}/publish-check", headers=self.admin)).json()
+        self.assertEqual([(c["kind"], c["tier"], c["text"]) for c in check["changes"]], [("label", 1, "「數量」改顯示名稱：qty → 數量")])
+        self.assertEqual((await self.publish_latest()).status_code, 200)
+        refused = await self.upload(self.alice, csv("M1,three,2026-11-01"))
+        self.assertEqual(refused.status_code, 422, refused.text)
+        told = str(refused.json()["detail"])
+        self.assertIn("「數量」的值「three」不是整數", told)
+        self.assertNotIn("field_2", told)
+        self.assertNotIn("integer", told)

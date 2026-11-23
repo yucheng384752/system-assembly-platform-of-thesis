@@ -95,10 +95,18 @@ export function fieldsOf(form: FormFields): FieldDef[] {
   return (form.fields ?? EMPTY_FIELDS).map(f => normalizeField(f, form.unique_key_fields ?? []));
 }
 
-// What heads a column of records. A field named on this screen keeps the name its author gave it; a field of a form
-// that ships with a Kit has no such name (fieldsOf falls back to its key), so it shows its display name instead.
+// What heads a column of records, and names the field in the edit window and in the messages of an upload: its
+// display name (label). Since D214 the display name is shown and changed on the editing screen itself, so it is what
+// a person reads everywhere; before, it could not be seen or changed there, and a field renamed on the screen was
+// headed by its name instead. A field without a display name falls back to its name.
 export function columnTitle(f: FieldDef): string {
-  return f.fieldKey !== undefined && f.name === f.fieldKey ? (f.label || f.name) : f.name;
+  return f.label || f.name;
+}
+
+// A field after its name is changed on the editing screen: a display name that was the same as the name follows it,
+// one the author set apart keeps what they set.
+export function renamed(f: FieldDef, name: string): FieldDef {
+  return { ...f, name, ...(f.label === "" || f.label === f.name ? { label: name } : {}) };
 }
 
 // The fields the edit window shows for one record, each headed as the table of records heads it: its current name, not

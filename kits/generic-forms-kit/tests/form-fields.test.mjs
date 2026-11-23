@@ -6,12 +6,11 @@ import { editWindowFields } from '../src/frontend/src/pages/formFields.ts';
 
 const titles = fields => fields.map(f => f.label);
 
-// A form designed on the screen: the author renamed a field after records were written. The label kept from the
-// first save is the old name; a person correcting a record must see the field under the name the table shows now.
+// A form designed on the screen.
 const designed = {
   fields: [
     { fieldKey: 'k1', name: '批號', label: '批號', type: 'string', required: true, is_key: true, sourceName: '' },
-    { fieldKey: 'k2', name: '膜厚', label: 'thickness', type: 'decimal', required: false, is_key: false, sourceName: '' },
+    { fieldKey: 'k2', name: '膜厚', label: '膜厚', type: 'decimal', required: false, is_key: false, sourceName: '' },
     { fieldKey: 'k3', name: '備註', label: '備註', type: 'string', required: false, is_key: false, sourceName: '' },
   ],
 };
@@ -26,9 +25,23 @@ const bundled = {
   unique_key_fields: ['lot_no'],
 };
 
-test('a field renamed on the screen is headed by its current name, not the label of an earlier save', () => {
-  const shown = editWindowFields(designed, { k1: 'L1', k2: 1.2, k3: '' });
-  assert.deepEqual(titles(shown), ['批號', '膜厚', '備註']);
+test('a field is headed by its display name, which the editing screen shows and changes (D214)', () => {
+  // This test said the opposite until D214: k2 was renamed on the screen to 膜厚 while its label stayed thickness from
+  // the first save, and the label could not be seen or changed there, so the window used the name. Since D214 the
+  // editing screen has a display name column, the label is in plain sight beside the name and can be corrected, and
+  // every place a person reads (the table of records, this window, the messages of an upload) uses the same display
+  // name. So the label heads the field.
+  const stale = { fields: designed.fields.map(f => (f.fieldKey === 'k2' ? { ...f, label: 'thickness' } : f)) };
+  assert.deepEqual(titles(editWindowFields(stale, { k1: 'L1', k2: 1.2, k3: '' })), ['批號', 'thickness', '備註']);
+});
+
+test('renaming a field on the screen carries a display name that was the same as the name, and keeps one set apart', async () => {
+  const { renamed } = await import('../src/frontend/src/pages/formFields.ts');
+  const [lot, film] = designed.fields;
+  const thickness = { ...film, label: 'thickness' };
+  assert.deepEqual([renamed(lot, '批次').name, renamed(lot, '批次').label], ['批次', '批次']);
+  assert.deepEqual([renamed(thickness, '厚度').name, renamed(thickness, '厚度').label], ['厚度', 'thickness']);
+  assert.equal(renamed({ ...lot, label: '' }, 'x').label, 'x');
 });
 
 test('a field of a form that ships with a Kit is headed by its display name, never by its key', () => {
