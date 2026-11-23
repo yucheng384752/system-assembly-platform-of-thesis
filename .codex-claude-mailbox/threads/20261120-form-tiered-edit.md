@@ -291,3 +291,17 @@ Data-First 的順序，每項一個提交：
 VM 上的 `t214` 已移除：容器、資料卷（`t214_database`、`t214_files`、`t214_guard`、`t214_permissions`）、網路（`t214_data`、`t214_edge`）、專用映像（`t214-backend`、`t214-guard`、`t214-init`）與 `~/t214`（含帳號檔）。`s4-baseline`、`~/kv`、基礎映像、一個不屬於 t214 的匿名資料卷都沒動。剩下的 `<none>` 中間層與建置快取無法分辨屬於 t214 或 s4-baseline，清掉要用影響整台機器的指令，沒有做。
 
 **待辦（協調者觀察，不在 D214 範圍）：有未發布草稿時，畫面顯示的是草稿的欄位。** DC58A66 已發布版本 6 的「數量」是整數，草稿版本 7 改成文字，上傳頁的欄位對應顯示「數量 文字」，伺服器卻照已發布版本檢查。原因：`GET /api/forms` 回傳的 `fields` 是最新的版本（含草稿，`list_forms` 用 `_latest_schema`，註解「the design screen edits」），畫面的 `recordFields = fieldsOf(selected)` 同時用在欄位編輯、上傳頁的欄位對應、紀錄清單的表頭與編輯視窗。這是 D214 之前就有的行為：來自 429f445（2026-11-17，D209 垂直切片的第一組），D214 沒有改它。影響不只上傳頁：草稿改了顯示名稱或停用欄位時，紀錄清單的表頭與上傳頁也會先顯示草稿的內容。修法方向：表單清單另外回傳已發布版本的欄位（例如 `published_fields`），上傳頁、紀錄清單與編輯視窗用它，欄位編輯仍用最新版本。
+
+## 13. user 的決定與 D218（2026-11-23）
+
+### user 的決定（協調者轉達）
+
+user 於 2026-11-23 回「都照建議」，同意三項原為協調者預設的做法：
+
+- (a) 欄位限制第一版只做上下限與選項（契約 13.2）。
+- (b) 改表單沿用 `forms.design`（admin、manager），不依級別分角色（契約 13.6）。
+- (c) 欄位編輯畫面加「顯示名稱」一欄，不開放中文欄位名（契約 13.4，第 12 節的 b1）。
+
+已寫入 `docs/decision-log.md` 的 D214 與契約第 13 節。
+
+更正：上次回報 VM 上 `s4-baseline` 三個容器「現在在跑」不對。2026-11-23 實際查到（`docker ps -a --filter name=s4-baseline`）：`s4-baseline-backend-1`、`s4-baseline-db-1`、`s4-baseline-fakepdf-1` 都是 `Exited (255) 7 days ago`。
