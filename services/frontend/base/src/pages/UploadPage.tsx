@@ -2,8 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import { getApiKeyHeaderName, getApiKeyValue } from '../services/auth'
 import '../styles/upload-import.css'
-
-interface FormType { code: string; name: string; schema_version: number | null }
+import { uploadableForms, type ListedForm } from './UploadPageForms'
 interface Preview { total: number; valid_count: number; duplicate_count: number; errors: { row: number; errors: string[] }[]; preview_rows: Record<string, unknown>[] }
 interface Result { total: number; imported: number; skipped: number; error_count: number; job_id: string | null }
 
@@ -23,7 +22,7 @@ async function failure(response: Response): Promise<string> {
 /** CSV import into a generic form: preview first, nothing is written until the operator commits. */
 export function UploadPage() {
   const { t } = useTranslation()
-  const [forms, setForms] = useState<FormType[] | null>(null)
+  const [forms, setForms] = useState<ListedForm[] | null>(null)
   const [code, setCode] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -36,9 +35,9 @@ export function UploadPage() {
     fetch('/api/forms', { headers: authHeaders() })
       .then(async (response) => {
         if (!response.ok) throw new Error(await failure(response))
-        return response.json() as Promise<FormType[]>
+        return response.json() as Promise<ListedForm[]>
       })
-      .then((all) => { if (live) { setForms(all.filter((f) => f.schema_version !== null)); setError('') } })
+      .then((all) => { if (live) { setForms(uploadableForms(all)); setError('') } })
       .catch((e: unknown) => { if (live) { setForms([]); setError(String(e instanceof Error ? e.message : e)) } })
     return () => { live = false }
   }, [])

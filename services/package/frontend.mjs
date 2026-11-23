@@ -21,7 +21,7 @@ export const KIT_PAGES = /** @type {Record<string, {id: string, component: strin
 });
 
 // Base files that only the upload page needs; they are left out when upload-validation-kit is not selected.
-const UPLOAD_ONLY = ['src/pages/UploadPage.tsx', 'src/styles/upload-import.css'];
+const UPLOAD_ONLY = ['src/pages/UploadPage.tsx', 'src/pages/UploadPageForms.ts', 'src/styles/upload-import.css'];
 
 /** @param {string} directory @returns {Promise<string[]>} */
 async function walk(directory) {
