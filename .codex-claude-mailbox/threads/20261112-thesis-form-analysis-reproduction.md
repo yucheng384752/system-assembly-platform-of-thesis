@@ -1578,3 +1578,30 @@ npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整�
 | `npm.cmd test` | 跑 2 次都是 exit 1：第 1 次 2 項失敗（localData、shell），第 2 次 5 項失敗（aov、localData、shell） |
 
 - `npm.cmd test` 的失敗全部是「Test timed out in 5000ms」，沒有斷言錯誤。這三個檔單獨執行都通過（localData 與 shell 10 項、aov 4 項）。這次只改了 overlay.json 的一行，這是先前記錄過的畫面測試逾時不穩定，不是本修正造成的。
+
+### 2026-11-23 併入 feature/form-tiered-edit（D214、D218）與併入後重跑
+
+- 依協調者派工併入；user 於 2026-11-23 同意。
+- 合併提交：
+  - a53dca2：父提交 807a79a、8c8cf30。
+  - 8fa84d5：父提交 a53dca2、9a97344，帶進 8a 之後兩個只改文件的提交 98fcca0、9a97344。
+- 兩次都沒有衝突：共同祖先就是本分支的 HEAD，因為 8a 先前已併入本分支。合併後的 tree 分別與 8c8cf30、9a97344 相同。
+- `12b72b2..HEAD` 的 co-authored 數量是 0。
+- 決議紀錄目前的順序是 D215、D216、D214、D218，這是 8a 分支原本的順序，合併沒有改動。要不要依編號重排，交給協調者決定。
+- 測試（在 a53dca2 上跑；8fa84d5 只多了文件）：
+
+| 項目 | 結果 |
+|---|---|
+| `npm.cmd run typecheck` | 通過 |
+| `npm.cmd test` | exit 1：vitest 1094 通過、1 略過、1 失敗。失敗的是 shell.test.tsx 的「Test timed out in 5000ms」，單獨執行 7 項通過 |
+| vitest 之後被 `&&` 跳過的六組，逐一補跑 | preview 14、libs/case-store 38、services/case-store 10、thesis-s4 16、dual-account 11、generic-forms-kit 的 node 測試 22，全部通過 |
+| 各 Kit 的 Python 測試（以合併後組裝的後端為模組路徑） | 13 個 Kit 全過：platform-core 198、generic-forms 5、entry-permission 74、station-data-link 53、upload-validation 47、import-pipeline 32、factory-core 31、analytics 29、mod-subscription 27、audit-edit 24、query-traceability 24、logs-ops 15、analytical-four 185（a4-venv） |
+| 系統包測試逐檔 | 80 通過 |
+| services/dbtests（VM，PostgreSQL 16.6，空資料庫），第 1 次 | 158 通過、1 失敗：test_group_one 的 `test_a_file_with_a_taken_key_or_a_bad_value_is_refused_whole_and_names_the_rows`，原因是 asyncpg 連線逾時（TimeoutError），不是斷言錯誤 |
+| services/dbtests，第 2 次（加 `-rs`） | 159 通過，0 失敗、0 略過。包含 D218 的兩項與 test_form_limits.py |
+| 垂直切片檢查（VM 全新部署 a2slice，程式同 8fa84d5） | 92/92 通過（run F837），之後已整套移除 |
+
+- 更正：第 1 次資料庫測試我一度算成「4 略過」，是計數方式把錯誤訊息的行也算了進去；實際沒有略過。
+- 收尾：
+  - a2slice 移除後，VM 上只剩停止狀態的 s4-baseline。
+  - 可用空間從 6432M 變成 5507M，我建的東西都已不在，差距沒有清理。
