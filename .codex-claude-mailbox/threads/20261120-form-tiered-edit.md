@@ -261,3 +261,11 @@ Data-First 的順序，每項一個提交：
 全部做完後：`npm.cmd test` 結束碼 0（vitest 1095 通過、1 略過，node 測試全過），typecheck 0；Kit 測試 230（platform-core 198、import-pipeline 32）；資料庫測試 157；組裝後前端 `tsc -p tsconfig.app.json` 只有 repo 未安裝的 i18next 三個套件找不到。
 
 未驗證：畫面仍沒有在瀏覽器操作（接著在 VM 部署給協調者操作）；元件沒有渲染測試。
+
+### VM 部署（2026-11-23，給協調者以瀏覽器操作）
+
+- 測試 VM 192.168.200.63，Compose 專案 `t214`（容器 `t214-*`、資料卷 `t214_*`），資料夾 `~/t214`，埠 18093，網段 `10.255.93`（`EDGE_NETWORK_PREFIX`）。以 c3bc96b 組裝（vertical-slice 的 7 個 Kit），用 vertical-slice 腳本的副本（放在 session 暫存資料夾），只改專案名稱、資料夾、埠與網段，repo 內的腳本未改；`slice4`、`a2slice`、`s4-baseline` 沒有動。
+- `slice_e2e`：92 of 92（run 5B1B）。
+- D214 的冒煙檢查（暫存資料夾的 `d214_smoke.py`，經 nginx）：建表單、帶上限與顯示名稱發布、上傳三筆、收緊上限、影響檢查為第二級且 1 筆不符、未確認回 409、確認後發布且回應帶筆數、超過新上限的值以顯示名稱被拒、表單清單有兩個版本的欄位：10 of 10。
+- 帳號：`admin`、`slice_alice`、`slice_bob`、`slice_probe`（合成，測試當場產生），密碼在 VM 的 `~/t214/private/accounts.json`（0600），訊息與 repo 都不寫。
+- 移除：`ssh <vm> 'sh ~/t214/e2e/up.sh compose --profile init down -v --rmi local; docker run --rm -v $HOME:/h python:3.12.8-slim-bookworm rm -rf /h/t214'`。
