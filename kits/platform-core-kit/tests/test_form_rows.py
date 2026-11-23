@@ -111,3 +111,8 @@ def test_a_required_column_missing_because_it_was_renamed_says_so():
     assert errors == {1: [{"field": "數量", "message": "必填欄位沒有值（這個欄位的匯入欄名已由「QTY」改為「數量」，檔案中還是舊欄名）"}]}
     _, plain_errors = plan(PLAIN, None, ["lot"], [(1, {"批號": "L1"})], former_names(PLAIN, EARLIER))
     assert plain_errors == {1: [{"field": "數量", "message": "必填欄位沒有值"}]}
+
+
+def test_a_cell_that_does_not_fit_says_what_was_found_and_what_is_wanted_in_business_words():
+    _, errors = plan(PLAIN, None, ["lot"], [(1, {"批號": "L1", "數量": "three"})])
+    assert errors == {1: [{"field": "數量", "message": "的值「three」不是整數"}]}

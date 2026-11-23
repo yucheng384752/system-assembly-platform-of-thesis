@@ -14,6 +14,9 @@ TYPES = ("string", "integer", "decimal", "date", "datetime", "boolean")
 MAX_FIELDS = 200
 MAX_OPTIONS = 200
 NUMBERS = ("integer", "decimal")  # the types that may have limits (contract 13.2)
+# What a type is called by the person writing a value, with what a value of it looks like (D214, thread section 9).
+TYPE_SAID = {"string": "文字", "integer": "整數", "decimal": "數字（可有小數）", "date": "日期（例如 2026-11-22）",
+             "datetime": "日期時間（例如 2026-11-22 08:00）", "boolean": "是或否（true、false、1、0）"}
 
 
 class Rejected(ValueError):
@@ -183,8 +186,8 @@ def coerce(spec, value):
     except (ValueError, InvalidOperation, OverflowError):
         pass
     if isinstance(value, float) and not math.isfinite(value):
-        raise Rejected(f"欄位 {spec.key} 的值不是有限的數字")
-    raise Rejected(f"欄位 {spec.key} 的值不符合型別 {spec.type}")
+        raise Rejected(f"「{spec.name}」的值不是有限的數字")
+    raise Rejected(f"「{spec.name}」的值「{value}」不是{TYPE_SAID[spec.type]}")
 
 
 def check_value(spec, value):

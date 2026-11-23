@@ -191,3 +191,14 @@ def test_one_sided_limits_and_options_say_what_is_allowed_in_the_field_s_own_nam
     with pytest.raises(Rejected, match="「等級」的值須為下列之一：A、B"):
         check_value(choice, "C")
     check_value(choice, None)  # an empty value is the required rule's business, not the options'
+
+
+def test_a_value_that_does_not_fit_is_told_by_the_field_s_display_name_and_the_type_in_business_words():
+    # Seen on a deployed system: "欄位 field_2 的值不符合型別 integer" reached the person uploading a file, who knows
+    # the field as 數量 and has never seen a field key or a type code (D214, thread section 9).
+    (spec,) = read_definition([{"fieldKey": "field_2", "type": "integer", "label": "數量"}], None, []).record
+    with pytest.raises(Rejected) as refused:
+        coerce(spec, "abc")
+    assert str(refused.value) == "「數量」的值「abc」不是整數"
+    told = str(pytest.raises(Rejected, coerce, FieldSpec("made", "date", "日期"), "16/11/2026").value)
+    assert "field_" not in told and "date" not in told and "「日期」" in told

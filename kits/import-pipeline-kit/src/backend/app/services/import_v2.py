@@ -101,7 +101,8 @@ class ImportService:
         records, errors, _ = await self._planned(job, schema)
         if errors:
             raise ImportRefused(f"{len(errors)} 列無法匯入，整個工作都沒有寫入",
-                                [{"rows": [label], "message": "；".join(e["message"] for e in found)} for label, found in errors.items()])
+                                [{"rows": [label], "message": "；".join(f"'{e['field']}' {e['message']}" if e["field"] else e["message"] for e in found)}
+                                 for label, found in errors.items()])
         if not records:
             raise ImportRefused("沒有可匯入的資料列", [])
         # The background work has no caller: its only scope is the one the starter chose (contract 7.1, section 8).

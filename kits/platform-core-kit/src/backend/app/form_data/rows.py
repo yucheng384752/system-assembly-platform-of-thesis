@@ -10,7 +10,7 @@ and any error refuses the whole file (all or nothing, D209 decision 7).
 
 No database here. Columns the form does not define are kept as extras (of the item when the form has items).
 """
-from app.form_data.definition import FieldSpec, Rejected, coerce
+from app.form_data.definition import TYPE_SAID, FieldSpec, Rejected, coerce
 
 
 def _source(field):
@@ -74,7 +74,7 @@ def _read(fields, row, errors, former):
             # An empty cell is no value, for text as well: it must not pass as a required value or as a key.
             value = None if isinstance(raw, str) and raw.strip() == "" else coerce(FieldSpec(field["fieldKey"], field["type"]), raw)
         except Rejected:
-            errors.append({"field": source, "message": f"值不符合型別 {field['type']}"})
+            errors.append({"field": source, "message": f"的值「{raw}」不是{TYPE_SAID[field['type']]}"})
             continue
         if value is None and field.get("required"):
             errors.append({"field": source, "message": "必填欄位沒有值" + renamed(field, former, row)})
