@@ -77,3 +77,12 @@ test('the list of forms is narrowed to the ones whose name or code holds what wa
   assert.equal(matchingForms(forms, '  '), forms);
   assert.deepEqual(matchingForms(forms, 'zzz'), []);
 });
+
+test('records written together are listed by their key fields, after the newest first', async () => {
+  // One upload is one transaction: its records share created_at, and were listed in no order a person could follow.
+  const { recordsSort } = await import('../src/frontend/src/pages/formFields.ts');
+  assert.equal(recordsSort(published), '-created_at,field_1');
+  assert.equal(recordsSort({ fields: published.fields.map(f => ({ ...f, is_key: f.fieldKey === 'field_3' })) }), '-created_at,field_3');
+  assert.equal(recordsSort({ fields: [], unique_key_fields: ['lot_no_raw', 'winder_number'] }), '-created_at,lot_no_raw,winder_number');
+  assert.equal(recordsSort({ fields: published.fields.map(f => ({ ...f, is_key: false })) }), '-created_at');
+});

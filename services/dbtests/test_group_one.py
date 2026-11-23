@@ -452,3 +452,20 @@ class GroupOneTests(HttpCase):
         # A draft is no version records can carry.
         await self.save(self.screen_fields())
         self.assertEqual(len((await self.listed())["version_fields"]), 2)
+
+    async def test_records_written_together_are_listed_in_one_order_by_key_and_paged_without_repeats(self):
+        # One upload is one transaction, so its records share created_at (seen on a deployed system: "同一秒寫入的紀錄
+        # 順序不固定"). The screen sorts them by the key after the time; whatever the order, a page must never repeat a
+        # record of another page or skip one (D214, thread section 9).
+        await self.published()
+        lots = ["K%02d" % n for n in (7, 3, 11, 1, 9, 5, 2)]
+        self.assertEqual((await self.upload(self.alice, csv(*(f"{lot},1,2026-11-01" for lot in lots)))).status_code, 200)
+
+        async def page(offset):
+            got = await self.client.get(f"/api/form-records/{self.form_id}", headers=self.alice,
+                                        params={"sort": "-created_at,field_1", "limit": 3, "offset": offset})
+            self.assertEqual(got.status_code, 200, got.text)
+            return [row["values"]["field_1"] for row in got.json()["records"]]
+        first = [lot for offset in (0, 3, 6) for lot in await page(offset)]
+        self.assertEqual(first, sorted(lots))
+        self.assertEqual([lot for offset in (0, 3, 6) for lot in await page(offset)], first)

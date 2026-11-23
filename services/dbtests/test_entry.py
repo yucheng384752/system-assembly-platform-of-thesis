@@ -230,6 +230,25 @@ class EntryTests(DbCase):
         listed = await self.do(entry.list_records, self.access("a"), self.form_id, order_by=[("lot", "asc")], cache=other_process)
         self.assertEqual([r["values"].get("note") for r in listed], [None, "n"])
 
+    async def test_records_written_together_without_a_key_are_paged_in_one_order_without_repeats(self):
+        # A form with no key field still lists the records of one upload, which share created_at, in the same order
+        # every time and pages them without repeating or skipping one: the record id is the last sort key (D214).
+        form_id = await self.form([F("note")])
+        written = await self.do(entry.insert_records, self.access("a"), form_id, [{"values": {"note": "n%d" % n}} for n in range(7)])
+        self.assertEqual(written, {})
+        times = {row.created_at for row in await self.sql(f'select created_at from "{table_names(form_id)[0]}"')}
+        self.assertEqual(len(times), 1)   # the case this is about: one time for all of them
+
+        async def pages():
+            found = []
+            for offset in (0, 3, 6):
+                found += [row["id"] for row in await self.do(entry.list_records, self.access("a"), form_id,
+                                                             order_by=[("created_at", "desc")], limit=3, offset=offset)]
+            return found
+        once = await pages()
+        self.assertEqual((len(once), len(set(once))), (7, 7))
+        self.assertEqual(await pages(), once)
+
     async def test_a_form_that_was_never_published_cannot_be_read_or_written(self):
         station_id, _ = await self.draft([F("lot")])
         for call in ((entry.list_records,), (entry.count_records,), (entry.insert_record, {"lot": "x"}), (entry.get_record, uuid.uuid4())):

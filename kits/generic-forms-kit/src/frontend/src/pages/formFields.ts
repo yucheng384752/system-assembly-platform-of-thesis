@@ -122,3 +122,13 @@ export function matchingForms<T extends { code: string; name: string }>(forms: T
   if (!wanted) return forms;
   return forms.filter(form => form.name.toLowerCase().includes(wanted) || form.code.toLowerCase().includes(wanted));
 }
+
+// How the list of a published form's records is sorted: newest first, and records written together (one upload is one
+// transaction, so they share created_at) by their key fields (D214, thread section 9). The server adds the record id
+// last, so the order is the same every time and paging never shows a record twice or skips one, keys or not.
+export function recordsSort(form: FormFields): string {
+  const keys = form.unique_key_fields && form.unique_key_fields.length > 0
+    ? form.unique_key_fields
+    : fieldsOf(form).filter(f => f.is_key && f.fieldKey).map(f => f.fieldKey as string);
+  return ["-created_at", ...keys].join(",");
+}

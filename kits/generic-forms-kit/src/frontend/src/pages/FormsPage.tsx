@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react"
 import { getApiKeyValue, getApiKeyHeaderName } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
 import { EditRecordModal } from "../components/EditRecordModal";
-import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, matchingForms, normalizeField, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
+import { EMPTY_FIELDS, columnTitle, editWindowFields, fieldsOf, forSaving, matchingForms, normalizeField, recordsSort, optionsText, parseOptions, type FieldDef, type FieldType } from "./formFields";
 import { PublishCheckPanel } from "./PublishCheckPanel";
 import { heldCheck, type PublishCheckResult } from "./publishCheck";
 
@@ -383,7 +383,7 @@ export function FormsPage() {
     if (!selected) return;
     if (selected.published_version != null) {
       // A published form's records come from its own table, limited to the caller's data scopes (D209).
-      const res = await fetch(`/api/form-records/${selected.id}?limit=${PAGE_SIZE}&offset=${(p - 1) * PAGE_SIZE}&sort=-created_at`,
+      const res = await fetch(`/api/form-records/${selected.id}?limit=${PAGE_SIZE}&offset=${(p - 1) * PAGE_SIZE}&sort=${encodeURIComponent(recordsSort(selected))}`,
         { headers: apiHeaders() });
       if (!res.ok) { setNotice({ kind: "error", text: await failureText(res, "讀取紀錄失敗") }); return; }
       const data: { total: number; records: { id: string; created_at: string; scope_code: string | null; schema_version_id: string | null; values: Record<string, unknown> }[] } = await res.json();
