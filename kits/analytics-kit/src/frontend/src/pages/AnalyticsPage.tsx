@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { getApiKeyHeaderName, getApiKeyValue } from "../services/auth";
 import { TENANT_STORAGE_KEY } from "../services/tenant";
+import { isPublished, numericHeadings, publishedRows, summarise, type FormDef, type PublishedRecord, type RecordRow } from "./analyticsForms";
 
-type FormDef = { id: string; code: string; name?: string };
-type RecordRow = { id: string; data?: Record<string, unknown>; created_at?: string };
-type FormStats = { form: FormDef; records: RecordRow[] };
+// How many records of a form the page loads to summarise; the newest first for a published form.
+const LOADED = 200;
+// records: the ones loaded. total: how many the form holds for this caller (null when the answer does not say).
+// numeric: the fields to summarise, for a published form. failed: why the records could not be read.
+type FormStats = { form: FormDef; records: RecordRow[]; total: number | null; numeric?: string[]; failed?: string };
 type Granularity = "day" | "week" | "month";
 type TrendBucket = { bucket_start: string; count: number; sum: number | null; avg: number | null };
 type UploadJob = {
@@ -33,11 +36,6 @@ function apiHeaders(): HeadersInit {
   if (tenantId) headers["X-Tenant-Id"] = tenantId;
   if (key) headers[getApiKeyHeaderName()] = key;
   return headers;
-}
-
-function numberValue(value: unknown): number | null {
-  const n = Number(String(value ?? "").replace(/,/g, ""));
-  return Number.isFinite(n) ? n : null;
 }
 
 function dateString(offsetDays = 0): string {
@@ -79,13 +77,26 @@ export function AnalyticsPage() {
         const formsData = await formsRes.json();
         const forms = (Array.isArray(formsData) ? formsData : formsData.forms ?? formsData.items ?? []) as FormDef[];
         const stats = await Promise.all(
-          forms.map(async (form) => {
-            const res = await fetch(`/api/forms/${encodeURIComponent(form.code)}/records?page=1&page_size=200`, {
-              headers: apiHeaders(),
-            });
-            if (!res.ok) return { form, records: [] };
-            const data = await res.json();
-            return { form, records: (Array.isArray(data) ? data : data.records ?? data.items ?? []) as RecordRow[] };
+          forms.map(async (form): Promise<FormStats> => {
+            // A form published into a table of its own is read where its record list reads it, within the caller's
+            // data scopes (D209, D222); the older route refuses it. A form that cannot be read is said so, never
+            // shown as a form without records.
+            try {
+              if (isPublished(form)) {
+                const res = await fetch(`/api/form-records/${encodeURIComponent(form.id)}?limit=${LOADED}&offset=0&sort=-created_at`, { headers: apiHeaders() });
+                if (!res.ok) return { form, records: [], total: null, failed: failureText(res.status, "讀取紀錄失敗") };
+                const data = await res.json() as { total?: number; records?: PublishedRecord[] };
+                return { form, records: publishedRows(form, data.records ?? []), total: typeof data.total === "number" ? data.total : null, numeric: numericHeadings(form) };
+              }
+              const res = await fetch(`/api/forms/${encodeURIComponent(form.code)}/records?page=1&page_size=${LOADED}`, {
+                headers: apiHeaders(),
+              });
+              if (!res.ok) return { form, records: [], total: null, failed: failureText(res.status, "讀取紀錄失敗") };
+              const data = await res.json();
+              return { form, records: (Array.isArray(data) ? data : data.records ?? data.items ?? []) as RecordRow[], total: typeof data.total === "number" ? data.total : null };
+            } catch (err) {
+              return { form, records: [], total: null, failed: err instanceof Error ? err.message : String(err) };
+            }
           }),
         );
         if (!cancelled) {
@@ -170,6 +181,7 @@ export function AnalyticsPage() {
     [items, selectedCode, dateFrom, dateTo],
   );
   const totalRecords = filteredItems.reduce((sum, item) => sum + item.records.length, 0);
+  const unread = items.filter((item) => item.failed);
 
   async function exportCsv() {
     setHistoryError("");
@@ -196,6 +208,11 @@ export function AnalyticsPage() {
       </div>
 
       {error ? <div style={errorStyle}>載入失敗：{error}。請先登入或確認 API key。</div> : null}
+      {unread.length ? (
+        <div style={errorStyle} role="alert">
+          有 {unread.length} 張表單的紀錄讀不到，下面的筆數與統計不包含它們：{unread.map((item) => `${item.form.name || item.form.code}（${item.failed}）`).join("、")}
+        </div>
+      ) : null}
 
       <div style={{ ...cardStyle, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end", marginBottom: 18 }}>
         <label style={labelStyle}>
@@ -212,8 +229,9 @@ export function AnalyticsPage() {
         {filteredItems.map((item) => (
           <div key={item.form.code} style={cardStyle}>
             <div style={{ color: "#64748b", fontSize: 13 }}>{item.form.name || item.form.code}</div>
-            <div style={{ fontSize: 28, fontWeight: 700 }}>{item.records.length}</div>
-            <div style={{ color: "#64748b", fontSize: 13 }}>筆資料</div>
+            <div style={{ fontSize: 28, fontWeight: 700 }}>{item.failed ? "—" : item.records.length}</div>
+            <div style={{ color: "#64748b", fontSize: 13 }}>{item.failed ? "讀不到紀錄" : "筆資料"}</div>
+            {item.total != null && item.total > LOADED ? <div style={{ color: "#64748b", fontSize: 12 }}>這張表單共 {item.total} 筆，這裡只取最新的 {LOADED} 筆計算</div> : null}
           </div>
         ))}
       </div>
@@ -304,20 +322,7 @@ function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
 }
 
 function FormAnalysis({ item }: { item: FormStats }) {
-  const rows = useMemo(() => {
-    const fields = new Map<string, number[]>();
-    item.records.forEach((record) => {
-      Object.entries(record.data || {}).forEach(([key, value]) => {
-        const n = numberValue(value);
-        if (n == null) return;
-        fields.set(key, [...(fields.get(key) || []), n]);
-      });
-    });
-    return Array.from(fields.entries()).map(([field, values]) => {
-      const sum = values.reduce((a, b) => a + b, 0);
-      return { field, count: values.length, sum, avg: sum / values.length, min: Math.min(...values), max: Math.max(...values) };
-    });
-  }, [item.records]);
+  const rows = useMemo(() => summarise(item.records, item.numeric), [item.records, item.numeric]);
 
   return (
     <section style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 8, overflow: "hidden" }}>

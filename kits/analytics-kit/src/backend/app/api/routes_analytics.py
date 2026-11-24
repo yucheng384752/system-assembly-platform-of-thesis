@@ -2,16 +2,22 @@ from __future__ import annotations
 
 import csv
 import io
+import uuid
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_tenant
 from app.core.database import get_db
 from app.core.db_capabilities import DB_CAPABILITIES
+from app.form_data import entry
+from app.form_data.access import NoAccess, request_access
+from app.form_data.definition import NotFound
+from app.models.core.form_table import FormTable
 from app.models.core.tenant import Tenant
 
 router = APIRouter(prefix="/api/analytics", tags=["Analytics"])
@@ -83,9 +89,30 @@ def _number_value(value: Any) -> float | None:
         return None
 
 
+async def _published_counts(form_id: str, date_from: str, date_to: str, request: Request,
+                            db: AsyncSession) -> list[dict[str, Any]] | None:
+    """The records per day of a form published into a table of its own (D209, D222), through the common data entry:
+    the caller's tenant and data scopes only, as on the record list of the form. None when the form has no such
+    table, so the caller counts its older records as before."""
+    station_id = uuid.UUID(form_id)
+    if await db.scalar(select(FormTable.station_id).where(FormTable.station_id == station_id)) is None:
+        return None
+    try:
+        access = await request_access(request, db)
+    except NoAccess as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    try:
+        counts = await entry.count_by_day(db, access, station_id, date_from=date.fromisoformat(date_from),
+                                          date_to=date.fromisoformat(date_to))
+    except NotFound:
+        return None
+    return [{"bucket_date": found.isoformat(), "count": count} for found, count in counts]
+
+
 @router.get("/trend")
 async def trend(
     code: str,
+    request: Request,
     field: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
@@ -106,13 +133,18 @@ async def trend(
         if not field_def or str(field_def.get("type", "")).lower() not in NUMERIC_TYPES:
             raise HTTPException(status_code=422, detail="field must reference a numeric field")
 
-    counts = await DB_CAPABILITIES["db.records.trend"](
-        db=db,
-        tenant_id=tenant.id,
-        station_code=code,
-        date_from=date_from,
-        date_to=date_to,
-    )
+    counts = await _published_counts(form["id"], date_from, date_to, request, db)
+    if counts is not None and field:
+        # The sums below read the older record table. Answering them as empty would be a wrong chart, not a missing one.
+        raise HTTPException(status_code=422, detail="已發布的表單目前只提供筆數趨勢，還不能指定數值欄位")
+    if counts is None:
+        counts = await DB_CAPABILITIES["db.records.trend"](
+            db=db,
+            tenant_id=tenant.id,
+            station_code=code,
+            date_from=date_from,
+            date_to=date_to,
+        )
     daily = [
         {
             "bucket_start": item["bucket_date"],

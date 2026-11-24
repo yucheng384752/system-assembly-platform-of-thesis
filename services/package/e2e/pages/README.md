@@ -54,7 +54,7 @@ These tests are not part of `npm test`: they need a deployed system and take min
 | `04-dataflows` | 資料流管理 | add, change, remove a link; a refusal shown in words |
 | `05-edit-reasons` | 編輯原因管理 | create, a refused duplicate, rename, switch off and no longer offered |
 | `06-query` | 資料查詢 | a lot that was uploaded to a published form found with its values (D221), a lot that was not, the trace view |
-| `07-analytics` | 資料分析 | counts and summary of a form (see findings), the trend by day, week and month, the export |
+| `07-analytics` | 資料分析 | counts, numeric summary and trend of a published form (D222), no request refused, the trend by day, week and month, the export |
 | `08-logs` | 日誌 | an action being recorded, the keyword and level filters |
 | `09-analytical-four` | 製造數據分析 | its four sections opening and loading; keyboard movement between them |
 | `10-scope` | 通用表格, 編輯原因管理 | an account of one unit seeing and writing that unit only; an account without the right being told so |
@@ -66,6 +66,8 @@ items of the bundled P2 form on the screen, the English texts beyond the tab nam
 other than Chrome. Authorization is checked only as far as the two synthetic accounts go.
 
 ## Findings recorded as expected failures
+
+None at present: the three findings of 2026-11-24 were fixed by D220, D221 and D222.
 
 A test that states what a page is for, and fails because the product does not do it yet, is marked `test.fail` with
 the finding beside it, and only when the exact known symptom is seen (a named refusal, a named status): any

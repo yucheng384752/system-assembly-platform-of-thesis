@@ -139,6 +139,16 @@ async def count_records(db, access, station_id, *, filters=(), cache=CACHE):
                            .where(_visible(mapping.record, access), *_conditions(mapping, filters)))
 
 
+async def count_by_day(db, access, station_id, *, date_from, date_to, cache=CACHE):
+    """How many of the records the caller may see were created on each day from date_from to date_to, both included
+    (dates, taken in UTC). [(date, count)] in order, only for days that have records."""
+    mapping = await cache.mapping(db, access.tenant_id, station_id)
+    day = func.date(func.timezone("UTC", mapping.record.c.created_at))
+    rows = (await db.execute(select(day, func.count()).where(_visible(mapping.record, access), day >= date_from, day <= date_to)
+                             .group_by(day).order_by(day))).all()
+    return [(found, count) for found, count in rows]
+
+
 async def list_records(db, access, station_id, *, filters=(), order_by=(), limit=50, offset=0, cache=CACHE):
     """One page of the records the caller may see. order_by: (field key or created_at/updated_at, "asc"|"desc")."""
     mapping = await cache.mapping(db, access.tenant_id, station_id)
