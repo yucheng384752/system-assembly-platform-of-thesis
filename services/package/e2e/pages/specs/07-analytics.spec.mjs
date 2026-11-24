@@ -1,9 +1,9 @@
 // 資料分析: the counts and the numeric summary of a form follow the records it holds, and the upload history can be
 // taken out as a file.
 //
-// FINDING (2026-11-24, main c76102a): the page reads GET /api/forms/{code}/records, which answers 409 for a published
-// form; the page drops that form without a word and shows 0 records. A test is marked as an expected failure only
-// when exactly that 409 is seen; a refusal of any other kind fails it.
+// Records of a form made on the screen are in the form's own table (D209). Until D222 the page read the older record
+// route, which answers 409 for such a form, dropped the form without a word and showed 0 records; that finding
+// (2026-11-24) is what the first two tests were written against.
 import { test, expect } from '@playwright/test';
 import { hasPage, runId, signIn, openTab } from '../lib/stack.mjs';
 import { createPublishedForm, qcCsv, qcFields, uploadCsv } from '../lib/forms.mjs';
@@ -13,7 +13,6 @@ test.skip(!hasPage('analysis'), 'analytics-kit is not in this combination');
 const code = `PTN${runId}`;
 const name = `分析測試 ${runId}`;
 const lot = `N${runId}`;
-const KNOWN = /^409 GET \/api\/forms\/[^/]+\/records$/;
 
 /** Every refused or failed request of the page from now on, as "status method path". */
 function watch(page) {
@@ -36,13 +35,15 @@ test('the form chosen shows the number of its records and a summary of its numer
   const count = page.getByText(/^\d+ 張表，\d+ 筆資料$/);
   await expect(count).toBeVisible();
   await page.waitForLoadState('networkidle');
-  // The known defect, exactly: record requests answered 409 and nothing else refused, and the form with two records
-  // shown as having none. Anything else that goes wrong here fails the test.
-  const shown = (await count.textContent()) ?? '';
-  test.fail(seen.length > 0 && seen.every(line => KNOWN.test(line)) && /，0 筆資料$/.test(shown), 'the analytics page cannot read the records of a published form');
   await expect(page.getByText('1 張表，2 筆資料')).toBeVisible();
-  const summary = page.locator('table').filter({ hasText: '數值欄位' }).locator('tbody tr').filter({ hasText: 'qty' });
-  await expect(summary.locator('td')).toHaveText(['qty', '2', '40', '20', '10', '30']);
+  // Only the field defined as a number is summarised: not the lot, the date or the empty note.
+  const rows = page.locator('table').filter({ hasText: '數值欄位' }).locator('tbody tr');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator('td')).toHaveText(['qty', '2', '40.00', '20.00', '10.00', '30.00']);
+  // The two records were uploaded just now, so the trend of this form has something to draw.
+  await expect(page.getByRole('img', { name: '匯入筆數趨勢圖' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(seen).toEqual([]);
 });
 
 test('no request of the page is refused: a form it cannot read must not be dropped silently', async ({ page }) => {
@@ -51,7 +52,6 @@ test('no request of the page is refused: a form it cannot read must not be dropp
   await openTab(page, 'analysis');
   await expect(page.getByRole('heading', { name: '匯入趨勢' })).toBeVisible();
   await page.waitForLoadState('networkidle');
-  test.fail(seen.length > 0 && seen.every(line => KNOWN.test(line)), 'GET /api/forms/{code}/records answers 409 for every published form');
   expect(seen).toEqual([]);
 });
 
@@ -82,4 +82,20 @@ test('the upload history is exported as a CSV file whose header names the column
   const header = text.replace(/^﻿/, '').split(/\r?\n/)[0];
   expect(header).toBe('created_at,process_id,filename,status,total_rows,valid_rows,invalid_rows,actor');
   await expect(page.getByText(/上傳紀錄載入失敗/)).toHaveCount(0);
+});
+
+
+test('a form whose records cannot be read is named with the reason, not shown as a form without records', async ({ page }) => {
+  // Why (D222, Codex review): the page used to turn every refused read into "0 records". Here the read of the
+  // published forms is refused on purpose, and the page must say so for the form of the first test, by name.
+  await signIn(page, 'pt_admin');
+  await page.route(/\/api\/form-records\//, route => route.fulfill({ status: 403, contentType: 'application/json', body: '{"detail":"refused for the test"}' }));
+  await openTab(page, 'analysis');
+  await expect(page.getByRole('heading', { name: '匯入趨勢' })).toBeVisible();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('的紀錄讀不到');
+  await expect(alert).toContainText(name);
+  await expect(alert).toContainText('您的角色沒有查看這項資料的權限');
+  await page.locator('label').filter({ hasText: /^表單/ }).locator('select').selectOption({ label: name });
+  await expect(page.getByText('讀不到紀錄', { exact: true })).toBeVisible();
 });

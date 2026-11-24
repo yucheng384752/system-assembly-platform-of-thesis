@@ -9,6 +9,7 @@ A row is returned as {"id", "scope_code", "schema_version_id", "created_at", "up
 import operator
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import delete, func, insert, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
@@ -137,6 +138,20 @@ async def count_records(db, access, station_id, *, filters=(), cache=CACHE):
     mapping = await cache.mapping(db, access.tenant_id, station_id)
     return await db.scalar(select(func.count()).select_from(mapping.record)
                            .where(_visible(mapping.record, access), *_conditions(mapping, filters)))
+
+
+async def count_by_day(db, access, station_id, *, date_from, date_to, cache=CACHE):
+    """How many of the records the caller may see were created on each day from date_from to date_to, both included
+    (dates, taken in UTC). [(date, count)] in order, only for days that have records."""
+    mapping = await cache.mapping(db, access.tenant_id, station_id)
+    created = mapping.record.c.created_at
+    day = func.date(func.timezone("UTC", created))
+    # The range is compared on the column itself, so the days outside it are not read to be thrown away.
+    start = datetime.combine(date_from, time.min, tzinfo=timezone.utc)
+    end = datetime.combine(date_to, time.min, tzinfo=timezone.utc) + timedelta(days=1)
+    rows = (await db.execute(select(day, func.count()).where(_visible(mapping.record, access), created >= start, created < end)
+                             .group_by(day).order_by(day))).all()
+    return [(found, count) for found, count in rows]
 
 
 async def list_records(db, access, station_id, *, filters=(), order_by=(), limit=50, offset=0, cache=CACHE):

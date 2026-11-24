@@ -81,3 +81,7 @@ Not covered here: editing items and the screens. A deployed system is checked by
   uploaded to a published form is found with its values; a record of another unit looks exactly like a lot nobody
   uploaded; every record of a lot when the key is the lot and something more. Skipped, and counted as skipped, when
   the assembled system has no query-traceability-kit: assemble with that Kit to run it.
+
+- `test_analytics_published.py`: the trend of analytics-kit over published forms (D222), and the per-day count of
+  the common data entry. Each caller's own records only; both ends of a date range included; a sum over a published
+  form refused rather than answered as empty. Skipped, and counted as skipped, without analytics-kit.
