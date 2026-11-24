@@ -24,25 +24,48 @@ test('creating a form is recorded, and the entry names the form', async ({ page 
   await expect(entry).toContainText('success');
 });
 
-test('the keyword filter keeps only matching actions, and clearing it brings the rest back', async ({ page }) => {
+test('the keyword filter keeps the entry of this run and only matching actions; clearing it brings the rest back', async ({ page }) => {
+  test.skip(!hasPage('forms'), 'needs the entry the first test made');
   await signIn(page, 'pt_admin');
   await openTab(page, 'logs');
-  await expect(rows(page).first()).toBeVisible();
-  const all = await page.getByText(/^共 \d+ 筆$/).textContent();
+  const mine = rows(page).filter({ hasText: `form=${code}` });
+  await expect(mine).toHaveCount(1);
+  const search = () => page.waitForResponse(response => response.url().includes('/api/logs/'));
+  let answered = search();
   await page.getByPlaceholder('依動作關鍵字篩選…').fill('forms.create');
   await page.getByRole('button', { name: '搜尋' }).click();
-  await expect(page.getByText(/^共 \d+ 筆$/)).not.toHaveText(all ?? '');
-  for (const text of await rows(page).locator('td:nth-child(4)').allTextContents()) expect(text).toContain('forms.create');
+  expect((await answered).status()).toBe(200);
+  // The filter is known to have kept something (this run's entry), so "every row matches" cannot pass on an empty list.
+  await expect(mine).toHaveCount(1);
+  const actions = await rows(page).locator('td:nth-child(4)').allTextContents();
+  expect(actions.length).toBeGreaterThan(0);
+  for (const text of actions) expect(text).toContain('forms.create');
+  // A keyword nothing matches leaves no entry, this run's included: the filter does filter.
+  answered = search();
+  await page.getByPlaceholder('依動作關鍵字篩選…').fill(`no-such-action-${runId}`);
+  await page.getByRole('button', { name: '搜尋' }).click();
+  expect((await answered).status()).toBe(200);
+  await expect(mine).toHaveCount(0);
+  answered = search();
   await page.getByRole('button', { name: '清除' }).click();
-  await expect(page.getByText(/^共 \d+ 筆$/)).toHaveText(all ?? '');
+  expect((await answered).status()).toBe(200);
+  await expect(mine).toHaveCount(1);
 });
 
-test('the level filter shows only entries of that level', async ({ page }) => {
+test('the level filter shows the entries of that level and none of another', async ({ page }) => {
+  test.skip(!hasPage('forms'), 'needs the entry the first test made');
   await signIn(page, 'pt_admin');
   await openTab(page, 'logs');
-  await expect(rows(page).first()).toBeVisible();
-  await page.locator('select').filter({ hasText: '全部層級' }).selectOption({ label: '資訊' });
-  await page.getByRole('button', { name: '搜尋' }).click();
-  await page.waitForLoadState('networkidle');
-  for (const text of await rows(page).locator('td:nth-child(3)').allTextContents()) expect(text).toBe('資訊');
+  const mine = rows(page).filter({ hasText: `form=${code}` });
+  await expect(mine).toHaveCount(1);
+  const level = page.locator('select').filter({ hasText: '全部層級' });
+  for (const [label, kept] of [['資訊', 1], ['錯誤', 0]]) {
+    const answered = page.waitForResponse(response => response.url().includes('/api/logs/'));
+    await level.selectOption({ label });
+    await page.getByRole('button', { name: '搜尋' }).click();
+    expect((await answered).status()).toBe(200);
+    // This run's entry is of level 資訊: it stays under 資訊 and goes under 錯誤.
+    await expect(mine).toHaveCount(kept);
+    for (const text of await rows(page).locator('td:nth-child(3)').allTextContents()) expect(text).toBe(label);
+  }
 });

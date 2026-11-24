@@ -11,7 +11,7 @@ kept on the test machine (mode 0600) and fetched to a folder outside the reposit
 
 | File | Purpose |
 |---|---|
-| `configs.json` | The combinations: `base` (the seven required Kits) and that plus `query`, `analytics`, `logs`, `a4`, `all` |
+| `configs.json` | The combinations and the pages each must show (written by hand, not taken from the assembler): `base` (the seven required Kits) and that plus `query`, `analytics`, `logs`, `a4`; `all` is every Kit with a page except analytical-four-kit, whose image does not fit the test machine |
 | `deploy.sh`, `accounts.py` | Bring one combination up on the test machine with two synthetic accounts, take it down (its header has the details) |
 | `run.sh` | Run the tests against the combination that is up: opens an ssh port forward, fetches the accounts, removes both afterwards |
 | `matrix.sh` | Every combination in turn: up, run, down; writes one line per combination to `matrix-summary.txt` |
@@ -35,6 +35,12 @@ bash services/package/e2e/pages/matrix.sh                # all combinations, one
 Results, traces and screenshots of failed tests go to `PT_OUT` (default: a `page-tests` folder under the temporary
 directory), never into the repository. The tests can be repeated against the same stack: each run uses form codes
 and lot numbers of its own (`PT_RUN`, or the time).
+
+While `matrix.sh` runs, nothing else should build images on the test machine. `deploy.sh down` lists the untagged
+images that appeared since its stack was shipped (about 500MB each, two or three a stack) and does not remove them,
+because it cannot tell them from another job's; when nothing else was building they are that stack's and
+`docker rmi <id>` removes them. A stack `matrix.sh` finds already there is left alone and reported. No trace is
+saved: a trace keeps request bodies, the sign-in among them.
 
 These tests are not part of `npm test`: they need a deployed system and take minutes.
 
@@ -62,6 +68,7 @@ other than Chrome. Authorization is checked only as far as the two synthetic acc
 ## Findings recorded as expected failures
 
 A test that states what a page is for, and fails because the product does not do it yet, is marked `test.fail` with
-the finding beside it. Such a test counts as an expected failure; the day the product is fixed it reports an
+the finding beside it, and only when the exact known symptom is seen (a named refusal, a named status): any
+other failure fails the test. Such a test counts as an expected failure; the day the product is fixed it reports an
 unexpected pass and the mark must be removed. The findings and what was decided about them are in the thread
 `.codex-claude-mailbox/threads/20261124-page-operation-tests.md`.

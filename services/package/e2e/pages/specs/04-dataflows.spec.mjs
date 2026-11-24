@@ -79,7 +79,8 @@ test('a link to a published form is refused here and the page says why', async (
   await openTab(page, 'dataflows');
   await fillLink(page, up, published);
   await page.getByRole('button', { name: '新增', exact: true }).click();
-  await expect(page.getByRole('alert')).not.toBeEmpty();
+  // The refusal is the one for a published form, in the server's words, not any error at all.
+  await expect(page.getByRole('alert')).toHaveText('已發布的表單之間的關聯不在這裡設定，請洽管理者');
   await expect(page.getByRole('status')).toHaveCount(0);
   await expect(page.locator('table tbody tr').filter({ hasText: published })).toHaveCount(0);
 });

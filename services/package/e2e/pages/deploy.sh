@@ -23,7 +23,8 @@
 #   PT_EDGE      first three numbers of the edge network     default 10.255.80
 #   PT_WORK      local folder for builds and throwaway keys  default ${TMPDIR:-/tmp}/pt-deploy (outside the repository)
 #   PREVIEW_PYTHON  Python with jsonschema, for the assembler (services/preview/requirements.txt)
-set -eu
+set -eu -o pipefail
+umask 077
 VM=${PT_VM:-gslab@192.168.200.63}
 PORT=${PT_PORT:-18090}
 EDGE=${PT_EDGE:-10.255.80}
@@ -118,11 +119,11 @@ down)
   # image it was built on (about 500MB each). docker rmi of the name also removes those untagged parents.
   remote "names=\$(docker images --format '{{.Repository}}:{{.Tag}}' | grep '^$NAME-'); [ -z \"\$names\" ] || docker rmi \$names" >>"$WORK/$NAME-down.log" 2>&1 \
     || { tail -10 "$WORK/$NAME-down.log" >&2; echo "removing the images of $NAME failed; log: $WORK/$NAME-down.log" >&2; exit 1; }
-  # The builds also leave untagged images that removing by name does not reach (about 500MB each, two or three a
-  # stack). Only those that appeared after this stack was shipped are removed; an image a container uses is refused
-  # by docker and stays. Removing one can uncover its parent, so this is repeated until nothing new is left.
-  remote "before=\$HOME/$NAME/images-before.txt; test -f \$before || exit 0; for round in 1 2 3 4 5 6 7 8; do
-      new=\$(docker images -f dangling=true -q --no-trunc | sort -u | comm -23 - \$before); [ -n \"\$new\" ] || break; docker rmi \$new || break; done" >>"$WORK/$NAME-down.log" 2>&1 || true
+  # The builds also leave untagged images that removing by name does not reach (about 500MB each). They are listed,
+  # not removed: an untagged image that appeared meanwhile may belong to other work on the machine (Codex review,
+  # user's decision of 2026-11-24). The list is taken before the folder goes, from the snapshot made at up.
+  NEWIMAGES=$(remote "before=\$HOME/$NAME/images-before.txt; test -f \$before || exit 0; docker images -f dangling=true -q --no-trunc | sort -u | comm -23 - \$before | cut -c8-19 | tr '
+' ' '" || true)
   # The folder holds files the containers made as other users; removed from a container, as on the way in.
   remote "docker run --rm -v \$HOME:/h python:3.12.8-slim-bookworm rm -rf /h/$NAME"
   remote "echo 'left of $NAME:'; docker ps -a --filter label=com.docker.compose.project=$NAME --format '  container {{.Names}}';
@@ -130,10 +131,11 @@ down)
     docker network ls --filter label=com.docker.compose.project=$NAME --format '  network {{.Name}}';
     docker images --format '{{.Repository}}' | grep '^$NAME-' | sed 's/^/  image /'; test -e \$HOME/$NAME && echo '  folder ~/$NAME';
     for i in $images; do docker image inspect \$i >/dev/null 2>&1 && echo \"  image of this stack still present: \$i\"; done; true
-    echo 'untagged images on the machine (remove with docker rmi <id> when nothing uses them):'
+    echo 'untagged images that appeared since this stack was shipped (not removed; if no other build ran meanwhile they came from this stack and docker rmi <id> removes them): ${NEWIMAGES:-none}'
+    echo 'all untagged images on the machine:'
     docker images -f dangling=true --format '  {{.ID}} {{.CreatedAt}} {{.Size}}'
     df -BM --output=avail / | tail -1 | sed 's/^/free on the machine: /'"
-  say "$NAME removed after $((SECONDS - began)) s"
+  say "$NAME taken down after $((SECONDS - began)) s; anything listed under \"left of $NAME\" above is still there"
   ;;
 status)
   remote "stacks=\$(docker ps -a --format '{{.Label \"com.docker.compose.project\"}} {{.Names}} {{.Status}}' | grep '^pt-');

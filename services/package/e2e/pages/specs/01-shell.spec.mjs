@@ -39,23 +39,31 @@ const landmarks = {
 };
 
 test('every page opens for an administrator and none of its requests is refused or fails', async ({ page }) => {
-  /** @type {string[]} */
+  /** @type {{ at: string, line: string }[]} */
   const bad = [];
+  let at = 'sign-in';
   page.on('response', response => {
     const url = new URL(response.url());
-    if (url.pathname.startsWith('/api/') && response.status() >= 400) bad.push(`${response.status()} ${response.request().method()} ${url.pathname}`);
+    if (url.pathname.startsWith('/api/') && response.status() >= 400) bad.push({ at, line: `${response.status()} ${response.request().method()} ${url.pathname}` });
   });
-  page.on('pageerror', error => bad.push(`script error: ${error.message}`));
+  // A request that never got an answer has no response to look at.
+  page.on('requestfailed', request => { const url = new URL(request.url()); if (url.pathname.startsWith('/api/')) bad.push({ at, line: `failed ${request.method()} ${url.pathname}` }); });
+  page.on('pageerror', error => bad.push({ at, line: `script error: ${error.message}` }));
   await signIn(page, 'pt_admin');
+  // Signing in opens the first tab: what was asked for until now belongs to that page.
+  const first = await page.locator('.app-main-tabs .is-active').textContent();
+  const opened = pageIds.find(id => TAB_LABELS[id] === first) ?? 'sign-in';
+  for (const one of bad) one.at = opened;
   for (const id of pageIds) {
+    at = id;
     await openTab(page, id);
     await expect(landmarks[id](page), `page ${id}`).toBeVisible();
     await page.waitForLoadState('networkidle');
   }
-  // One refusal is known and has tests of its own (07-analytics.spec.mjs, finding of 2026-11-24): the analytics
-  // page asks for the records of published forms through a route that refuses them. Anything else fails this test.
+  // One refusal is known and has tests of its own (07-analytics.spec.mjs, finding of 2026-11-24): on the analytics
+  // page, and only there, the records of published forms are asked for through a route that refuses them.
   const known = /^409 GET \/api\/forms\/[^/]+\/records$/;
-  expect(bad.filter(line => !(pageIds.includes('analysis') && known.test(line)))).toEqual([]);
+  expect(bad.filter(one => !(one.at === 'analysis' && known.test(one.line)))).toEqual([]);
 });
 
 test('the language switch changes the tab names and back', async ({ page }) => {

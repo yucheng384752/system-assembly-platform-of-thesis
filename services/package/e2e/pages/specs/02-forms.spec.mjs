@@ -3,7 +3,7 @@
 // what the request returned.
 import { test, expect } from '@playwright/test';
 import { hasPage, runId, signIn, openTab } from '../lib/stack.mjs';
-import { addField, createPublishedForm, fieldRows, publish, qcCsv, qcFields, saveDraft, selectForm, subTab, uploadCsv } from '../lib/forms.mjs';
+import { addField, createPublishedForm, fieldRows, publish, qcCsv, qcFields, recordCell, saveDraft, selectForm, showRecords, subTab, uploadCsv } from '../lib/forms.mjs';
 
 test.skip(!hasPage('forms'), 'generic-forms-kit is not in this combination');
 test.describe.configure({ mode: 'serial' });
@@ -54,13 +54,14 @@ test('an upload writes its rows as records of the chosen scope, and the list sho
   const result = await uploadCsv(page, 'qc.csv', qcCsv(lot, [['A01', 11, '2026-11-01', '首件'], ['A02', 12, '2026-11-02', '']]), 'line-a');
   await expect(result).toContainText('匯入：2 筆紀錄');
   await expect(result).toContainText('錯誤：0');
-  await subTab(page, '紀錄查詢').click();
+  await showRecords(page);
   await expect(page.getByText('共 2 筆')).toBeVisible();
-  const first = records(page).filter({ hasText: `${lot}A01` });
-  await expect(first).toContainText('line-a');
-  await expect(first).toContainText('11');
-  await expect(first).toContainText('2026-11-01');
-  await expect(first).toContainText('首件');
+  // Each value under its own column: a quantity of 11 must not be satisfied by the 11 of a date.
+  const row = `${lot}A01`;
+  await expect(await recordCell(page, row, '資料範圍')).toHaveText('line-a');
+  await expect(await recordCell(page, row, 'qty')).toHaveText('11');
+  await expect(await recordCell(page, row, 'made')).toHaveText('2026-11-01');
+  await expect(await recordCell(page, row, 'note')).toHaveText('首件');
 });
 
 test('a file with a key that is already taken or a value of the wrong type is refused whole and names the rows', async ({ page }) => {
@@ -69,8 +70,11 @@ test('a file with a key that is already taken or a value of the wrong type is re
   const result = await uploadCsv(page, 'bad.csv', qcCsv(lot, [['A03', 5, '2026-11-03', ''], ['A01', 9, '2026-11-04', '重複'], ['A04', '十二', '2026-11-05', '']]), 'line-a');
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(result).toContainText('匯入：0 筆紀錄');
-  await expect(result.locator('li')).not.toHaveCount(0);
-  await subTab(page, '紀錄查詢').click();
+  // The file has three data rows: the second repeats a key, the third has a quantity that is not a number. Both are
+  // named, each with its row; the first, which is good, is not.
+  const problems = await result.locator('li').allTextContents();
+  expect(problems).toEqual(['第 2 列：鍵已存在，無法匯入', '第 3 列：「qty」的值「十二」不是整數']);
+  await showRecords(page);
   // Nothing of the refused file was written, not even its one good row.
   await expect(page.getByText('共 2 筆')).toBeVisible();
   await expect(records(page).filter({ hasText: `${lot}A03` })).toHaveCount(0);
@@ -89,7 +93,8 @@ test('a record is corrected with a reason and the list shows the new value', asy
   await dialog.getByLabel(/編輯原因/).selectOption({ index: 1 });
   await save.click();
   await expect(page.getByText('紀錄已更新')).toBeVisible();
-  await expect(records(page).filter({ hasText: `${lot}A02` })).toContainText('21');
+  await expect(await recordCell(page, `${lot}A02`, 'qty')).toHaveText('21');
+  await expect(await recordCell(page, `${lot}A01`, 'qty')).toHaveText('11');
 });
 
 test('a draft of a published form changes nothing a person uploads or reads until it is published (D218)', async ({ page }) => {

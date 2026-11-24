@@ -11,6 +11,7 @@ test('each of the four sections opens, shows its content and no request of it is
   /** @type {string[]} */
   const bad = [];
   page.on('response', response => { if (response.status() >= 400 && response.url().includes('/api/')) bad.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`); });
+  page.on('requestfailed', request => { if (request.url().includes('/api/')) bad.push(`failed ${request.method()} ${new URL(request.url()).pathname}`); });
   page.on('pageerror', error => bad.push(`script error: ${error.message}`));
   await signIn(page, 'pt_admin');
   await openTab(page, 'analyticalFour');

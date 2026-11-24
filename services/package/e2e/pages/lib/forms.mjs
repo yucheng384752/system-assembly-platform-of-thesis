@@ -79,3 +79,21 @@ export const qcFields = /** @type {Field[]} */ ([
 ]);
 export const qcCsv = (/** @type {string} */ prefix, /** @type {[string, number|string, string, string][]} */ rows) =>
   ['批號,數量,日期,備註', ...rows.map(([lot, qty, made, note]) => `${prefix}${lot},${qty},${made},${note}`)].join('\n') + '\n';
+
+/** Opens the record list and waits for its request, so that "0 records" is the server's answer and not the state
+ *  the page starts from. */
+export async function showRecords(/** @type {Page} */ page) {
+  const answered = page.waitForResponse(response => /\/api\/(form-records\/|forms\/[^/]+\/records)/.test(response.url()) && response.request().method() === 'GET');
+  await subTab(page, '紀錄查詢').click();
+  const response = await answered;
+  expect(response.status(), 'the record list request').toBe(200);
+  await expect(page.getByText(/^共 \d+ 筆$/)).toBeVisible();
+}
+export const recordRows = (/** @type {Page} */ page) => page.locator('table').filter({ hasText: '建立時間' }).locator('tbody tr');
+/** The cell of a record under the column with this heading, so a value is compared with its own column only. */
+export async function recordCell(/** @type {Page} */ page, /** @type {string} */ rowText, /** @type {string} */ heading) {
+  const headings = await page.locator('table').filter({ hasText: '建立時間' }).locator('thead th').allTextContents();
+  const index = headings.indexOf(heading);
+  if (index < 0) throw new Error(`no column "${heading}" among ${headings.join(', ')}`);
+  return recordRows(page).filter({ hasText: rowText }).locator('td').nth(index);
+}

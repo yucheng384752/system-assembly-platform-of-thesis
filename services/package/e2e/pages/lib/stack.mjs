@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { expect } from '@playwright/test';
-import { KIT_PAGES } from '../../../frontend.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { configs } = JSON.parse(readFileSync(path.join(here, '../configs.json'), 'utf8'));
@@ -21,8 +20,9 @@ export const TAB_LABELS = {
   editReasons: '編輯原因管理', logs: '日誌', analyticalFour: '製造數據分析',
 };
 
-/** Page ids this combination must show; the order on the screen is checked separately (shell.spec.mjs). */
-export const pageIds = enabledKits.flatMap(kit => (KIT_PAGES[kit] ?? []).map(page => page.id));
+/** Page ids this combination must show. Stated in configs.json by hand: taking them from the assembler's own table
+ *  would let a page dropped there disappear from the expectation too (Codex review, 2026-11-24). */
+export const pageIds = /** @type {(keyof typeof TAB_LABELS)[]} */ (config.pages);
 export const hasPage = (/** @type {keyof typeof TAB_LABELS} */ id) => pageIds.includes(id);
 
 /** @returns {Record<string, { password: string }>} */
@@ -33,6 +33,7 @@ function accounts() {
 }
 
 /** A value no other run used: form codes and lot numbers are registered once per deployment. */
+// run.sh sets PT_RUN once for the whole run, so a restarted worker keeps the same codes.
 export const runId = (process.env.PT_RUN ?? Date.now().toString(36)).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-6);
 
 /** Signs in through the sign-in page, as a user does. */

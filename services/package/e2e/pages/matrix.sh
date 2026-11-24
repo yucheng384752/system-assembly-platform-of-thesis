@@ -11,6 +11,9 @@ mkdir -p "$OUT"
 summary=$OUT/matrix-summary.txt
 : > "$summary"
 failed=0
+# A stack this run brought up is taken down when the run is interrupted, too.
+current=
+trap 'if [ -n "$current" ]; then bash "$HERE/deploy.sh" down "$current" >> "$OUT/deploy-$current.log" 2>&1 || echo "$current: down after interruption failed" | tee -a "$summary"; fi; exit 130' INT TERM
 for config in "$@"; do
   start=$SECONDS
   # A stack of this name that is already there is not this run's: it is neither replaced nor taken down.
@@ -18,6 +21,7 @@ for config in "$@"; do
     echo "$config: skipped, ~/pt-$config is already on the machine and was left as it is" | tee -a "$summary"; failed=1; continue
   fi
   rm -f "$OUT/report-$config.json"
+  current=$config
   if bash "$HERE/deploy.sh" up "$config" > "$OUT/deploy-$config.log" 2>&1; then
     up=$((SECONDS - start))
     bash "$HERE/run.sh" "$config" > "$OUT/run-$config.log" 2>&1; status=$?
@@ -28,5 +32,6 @@ for config in "$@"; do
     echo "$config: deploy failed after $((SECONDS - start))s (see deploy-$config.log)" | tee -a "$summary"; failed=1
   fi
   bash "$HERE/deploy.sh" down "$config" >> "$OUT/deploy-$config.log" 2>&1 || { echo "$config: down failed (see deploy-$config.log)" | tee -a "$summary"; failed=1; }
+  current=
 done
 exit $failed

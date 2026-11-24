@@ -25,7 +25,8 @@ test('a reason is created and listed, and the same code a second time is refused
   const refused = page.waitForResponse(response => response.url().endsWith('/api/edit/reasons') && response.request().method() === 'POST');
   await page.getByRole('button', { name: '建立', exact: true }).click();
   const response = await refused;
-  expect(response.status()).toBeGreaterThanOrEqual(400);
+  // A taken code is a conflict, not a server error or a validation error of something else.
+  expect(response.status()).toBe(409);
   const detail = (await response.json()).detail;
   expect(typeof detail).toBe('string');
   await expect(page.getByText(detail, { exact: true })).toBeVisible();
