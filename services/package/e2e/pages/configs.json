@@ -1,0 +1,29 @@
+{
+  "about": "Kit combinations the page operation tests deploy (D219). base is the seven Kits of vertical-slice/recipe.json; each other combination adds Kits to it. The dependencies of every added Kit (kit manifest plus config/kits/overlay.json) are already in its combination. pages lists the page ids each combination must show; it is written here by hand, on purpose, and is not derived from the assembler. all is every Kit with a page except analytical-four-kit, whose image does not fit the test machine; a4 has that one.",
+  "configs": {
+    "base": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit"],
+      "pages": ["editReasons", "forms", "dataflows", "upload"]
+    },
+    "query": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit"],
+      "pages": ["editReasons", "forms", "dataflows", "query", "upload"]
+    },
+    "analytics": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "analytics-kit"],
+      "pages": ["analysis", "editReasons", "forms", "dataflows", "upload"]
+    },
+    "logs": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "logs-ops-kit"],
+      "pages": ["editReasons", "forms", "dataflows", "logs", "upload"]
+    },
+    "a4": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "analytical-four-kit"],
+      "pages": ["analyticalFour", "editReasons", "forms", "dataflows", "query", "upload"]
+    },
+    "all": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "analytics-kit", "logs-ops-kit"],
+      "pages": ["analysis", "editReasons", "forms", "dataflows", "logs", "query", "upload"]
+    }
+  }
+}

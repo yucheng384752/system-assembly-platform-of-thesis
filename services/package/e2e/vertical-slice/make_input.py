@@ -24,6 +24,9 @@ def main(settings_file, out_file, port):
             # Reachable from the network the machine is on, so that a second client address exists to test with.
             "PROXY_BIND": "0.0.0.0", "HTTP_PORT": str(int(port)),
             **attempts,
+            # Another stack on the same machine needs an edge network of its own (pages/deploy.sh); unset, the
+            # installation's default is used, as before.
+            **({"EDGE_NETWORK_PREFIX": os.environ["SLICE4_EDGE_PREFIX"]} if os.environ.get("SLICE4_EDGE_PREFIX") else {}),
         },
         "admin": {"username": "admin", "password": secrets.token_urlsafe(18), "display_name": "Administrator"},
     }

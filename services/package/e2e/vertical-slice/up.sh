@@ -7,7 +7,8 @@ PKG=$R/pkg
 PORT=${SLICE4_PORT:-18080}
 IMAGE=python:3.12.8-slim-bookworm
 compose() {
-  docker compose -p slice4 --project-directory "$PKG/deployment" --env-file "$PKG/.env" -f "$PKG/deployment/docker-compose.yml" "$@"
+  # SLICE4_PROJECT lets another stack (the page tests, services/package/e2e/pages) use these steps under its own name.
+  docker compose -p "${SLICE4_PROJECT:-slice4}" --project-directory "$PKG/deployment" --env-file "$PKG/.env" -f "$PKG/deployment/docker-compose.yml" "$@"
 }
 case "$1" in
 fingerprints)
