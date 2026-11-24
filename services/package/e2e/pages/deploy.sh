@@ -34,6 +34,7 @@ REPO=$(cd "$HERE/../../../.." && pwd)
 remote() { ssh -o BatchMode=yes "$VM" "$@"; }
 win() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 say() { echo "[deploy $(date +%H:%M:%S)] $*"; }
+mkdir -p "$WORK"
 
 combination() {
   [ $# -ge 1 ] && [ -n "$1" ] || { echo "usage: deploy.sh up|down <combination>" >&2; exit 2; }
@@ -69,6 +70,9 @@ up)
     || { tail -15 "$LOCAL/assemble.log" >&2; echo "assembly failed; log: $LOCAL/assemble.log" >&2; exit 1; }
   say "ship to $VM:~/$NAME"
   remote "mkdir -p \$HOME/$NAME/pkg \$HOME/$NAME/engine \$HOME/$NAME/e2e \$HOME/$NAME/trust"
+  # Every image that is on the machine before this stack builds anything: down removes the untagged images that are
+  # not in this list, which are the ones this stack's builds left behind.
+  remote "docker images -a -q --no-trunc | sort -u > \$HOME/$NAME/images-before.txt"
   tar -C "$LOCAL/out" -czf - . | remote "tar -C \$HOME/$NAME/pkg -xzf -"
   tar -C "$REPO/services/installer/engine" --exclude __pycache__ --exclude wizard_static -czf - . | remote "tar -C \$HOME/$NAME/engine -xzf -"
   tar -C "$SLICE" -czf - up.sh make_env.py make_input.py | remote "tar -C \$HOME/$NAME/e2e -xzf -"
@@ -108,12 +112,17 @@ down)
   remote "test -d \$HOME/$NAME" || { echo "no ~/$NAME on $VM" >&2; exit 1; }
   # The images of this stack by id, taken before down, so that what down leaves of them can be named afterwards.
   images=$(remote "docker images --format '{{.Repository}} {{.ID}}' | awk '\$1 ~ /^$NAME-/ {print \$2}' | sort -u | tr '\n' ' '")
-  remote "$STACK sh \$HOME/$NAME/e2e/up.sh compose --profile init down -v" >"$WORK/$1-down.log" 2>&1 \
-    || { tail -10 "$WORK/$1-down.log" >&2; echo "down failed; log: $WORK/$1-down.log" >&2; exit 1; }
+  remote "$STACK sh \$HOME/$NAME/e2e/up.sh compose --profile init down -v" >"$WORK/$NAME-down.log" 2>&1 \
+    || { tail -10 "$WORK/$NAME-down.log" >&2; echo "down failed; log: $WORK/$NAME-down.log" >&2; exit 1; }
   # By name, not with down --rmi local: that removes only the tagged image of each service and leaves the untagged
   # image it was built on (about 500MB each). docker rmi of the name also removes those untagged parents.
-  remote "names=\$(docker images --format '{{.Repository}}:{{.Tag}}' | grep '^$NAME-'); [ -z \"\$names\" ] || docker rmi \$names" >>"$WORK/$1-down.log" 2>&1 \
-    || { tail -10 "$WORK/$1-down.log" >&2; echo "removing the images of $NAME failed; log: $WORK/$1-down.log" >&2; exit 1; }
+  remote "names=\$(docker images --format '{{.Repository}}:{{.Tag}}' | grep '^$NAME-'); [ -z \"\$names\" ] || docker rmi \$names" >>"$WORK/$NAME-down.log" 2>&1 \
+    || { tail -10 "$WORK/$NAME-down.log" >&2; echo "removing the images of $NAME failed; log: $WORK/$NAME-down.log" >&2; exit 1; }
+  # The builds also leave untagged images that removing by name does not reach (about 500MB each, two or three a
+  # stack). Only those that appeared after this stack was shipped are removed; an image a container uses is refused
+  # by docker and stays. Removing one can uncover its parent, so this is repeated until nothing new is left.
+  remote "before=\$HOME/$NAME/images-before.txt; test -f \$before || exit 0; for round in 1 2 3 4 5 6 7 8; do
+      new=\$(docker images -f dangling=true -q --no-trunc | sort -u | comm -23 - \$before); [ -n \"\$new\" ] || break; docker rmi \$new || break; done" >>"$WORK/$NAME-down.log" 2>&1 || true
   # The folder holds files the containers made as other users; removed from a container, as on the way in.
   remote "docker run --rm -v \$HOME:/h python:3.12.8-slim-bookworm rm -rf /h/$NAME"
   remote "echo 'left of $NAME:'; docker ps -a --filter label=com.docker.compose.project=$NAME --format '  container {{.Names}}';
