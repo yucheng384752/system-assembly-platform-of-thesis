@@ -21,7 +21,8 @@ export default defineConfig({
     // The installed Chrome; no browser is downloaded.
     channel: 'chrome',
     locale: 'zh-TW',
-    trace: 'retain-on-failure',
+    // No trace: a trace keeps request bodies, the sign-in request with its password among them (Codex review, 2026-11-24).
+    trace: 'off',
     screenshot: 'only-on-failure',
   },
 });
