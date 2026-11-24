@@ -13,8 +13,9 @@ export default defineConfig({
       rewrite: path => path.replace(/^\/case-store-api/, ''),
     },
   } },
-  // One worker per processor makes the screen tests wait for each other: measured on 20 processors, the slowest
-  // tests ran four times longer than alone and passed the 5 second limit, and the whole run took longer than with 8.
+  // The default number of workers (close to one per processor) makes the screen tests wait for each other: measured
+  // on 20 processors, the slowest tests ran four times longer than alone and passed the 5 second limit, and the
+  // whole run took longer than with 8.
   test: { setupFiles: ['./src/testCanvas.ts'], maxWorkers: '40%' },
   build: { outDir: '../../dist', emptyOutDir: true, rollupOptions: { input: {
     main: 'apps/composer-gui/index.html',
