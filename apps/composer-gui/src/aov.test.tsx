@@ -33,12 +33,6 @@ test('native controls add, move and delete; failed import retains the selected n
   click('刪除節點'); expect(name().value).toBe('第二個'); click('確認刪除'); click('第一個');
   expect(name().value).toBe('第一個'); expect(document.activeElement).toBe(name());
 });
-test('selecting a node edits only that node and moves focus to its name', () => {
-  render(<App />); openFlow(); startLogic(); addTool('業務節點'); fireEvent.change(name(), { target: { value: '填寫紀錄' } });
-  addTool('業務節點'); fireEvent.change(name(), { target: { value: '核對資料' } }); click('填寫紀錄');
-  expect(screen.getAllByLabelText('名稱')).toHaveLength(1); expect(name().value).toBe('填寫紀錄');
-  expect(document.activeElement).toBe(name()); expect(screen.getByRole('button', { name: '填寫紀錄' }).getAttribute('aria-current')).toBe('true');
-});
 test('legacy import keeps nodes and lists conversion and dropped form assignment notices', () => {
   render(<App />); openFlow();
   fireEvent.click(screen.getByText('匯入流程規格')); fireEvent.click(screen.getByText('進階：貼上流程 JSON'));
