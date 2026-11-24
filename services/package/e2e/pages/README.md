@@ -53,7 +53,7 @@ These tests are not part of `npm test`: they need a deployed system and take min
 | `03-upload` | 檔案上傳 | which forms are offered; the check that writes nothing, the scope asked for, confirming; a file refused whole at the check (D220) |
 | `04-dataflows` | 資料流管理 | add, change, remove a link; a refusal shown in words |
 | `05-edit-reasons` | 編輯原因管理 | create, a refused duplicate, rename, switch off and no longer offered |
-| `06-query` | 資料查詢 | a lot that was uploaded (see findings), a lot that was not, the trace view |
+| `06-query` | 資料查詢 | a lot that was uploaded to a published form found with its values (D221), a lot that was not, the trace view |
 | `07-analytics` | 資料分析 | counts and summary of a form (see findings), the trend by day, week and month, the export |
 | `08-logs` | 日誌 | an action being recorded, the keyword and level filters |
 | `09-analytical-four` | 製造數據分析 | its four sections opening and loading; keyboard movement between them |
