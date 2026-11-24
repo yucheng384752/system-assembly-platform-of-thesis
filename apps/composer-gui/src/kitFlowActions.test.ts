@@ -35,13 +35,28 @@ const derived: [string, string[], string[]][] = [
   ...own('analytical-four-kit', ['load-analysis-demo', 'get-analysis-templates', 'upload-analysis-files', 'decide-analysis-upload', 'configure-analysis',
     'check-analysis-ready', 'check-analysis-data', 'start-analysis-run', 'view-analysis-runs', 'get-analysis-results', 'submit-analysis-feedback',
     'decide-analysis-feedback', 'publish-case-library']),
-  ...own('entry-permission-kit', ['sign-in', 'manage-own-account', 'view-entry-points', 'manage-roles', 'set-role-grants', 'manage-users', 'reset-user-password', 'set-user-overrides']),
+  ...own('entry-permission-kit', ['sign-in', 'manage-own-account', 'view-entry-points', 'manage-roles', 'set-role-grants', 'manage-users', 'reset-user-password', 'set-user-overrides',
+    'manage-data-scopes', 'set-role-scopes']),
   ...own('factory-core-kit', ['receive-production-plan', 'browse-production-plans', 'manage-plan-forms', 'propose-param-change', 'view-param-versions', 'decide-param-change',
     'create-work-order', 'start-work-order', 'view-work-order', 'raise-alarm', 'browse-alarms', 'acknowledge-alarm', 'collect-alarm-reminders']),
   ['browse-form-links', tables, tableGaps],
+  // D209: links between published forms, set up and read in station-data-link-kit.
+  ['manage-form-links', tables, tableGaps],
+  ['browse-linked-records', tables, tableGaps],
   ['create-import-from-upload', [...tables, 'import-pipeline-kit'], tableGaps],
   ['cancel-import-job', [...tables, 'import-pipeline-kit'], tableGaps],
+  // upload-validation-kit hands converted files to the import pipeline, so the pipeline comes along.
+  ['save-pdf', [...tables, 'import-pipeline-kit', 'upload-validation-kit'], [...tableGaps, 'upload-validation-kit']],
+  ['ingest-pdf-conversion', [...tables, 'import-pipeline-kit', 'upload-validation-kit'], [...tableGaps, 'upload-validation-kit']],
+  ...own('logs-ops-kit', ['view-log-summary', 'manage-log-files']),
+  // Analysis of imported records reads the P1/P2/P3 record tables and resolves product ids through the product trace.
+  ...['analyze-imported-records', 'score-imported-records', 'review-analysis-artifacts', 'export-flattened-records']
+    .map((id): [string, string[], string[]] => [id, [...tables, 'analytical-four-kit', 'query-traceability-kit'], tableGaps]),
+  ...own('platform-core-kit', ['view-constants']),
   ['receive-subscription-notice', ['mod-subscription-kit'], ['mod-subscription-kit']],
+  // Ported from the source system for the Form-analysis reproduction: they read the P1/P2/P3 record tables.
+  ...['suggest-lots', 'search-lot-records', 'search-records-by-conditions', 'trace-product', 'trace-winder']
+    .map((id): [string, string[], string[]] => [id, [...tables, 'query-traceability-kit'], tableGaps]),
 ];
 
 describe('Derived Kits of the added actions (D203)', () => {

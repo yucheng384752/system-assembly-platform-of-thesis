@@ -81,6 +81,31 @@
         "capability": "ep.users.overrides.put",
         "method": "PUT",
         "path": "/api/users/{user_id}/entry-point-overrides"
+      },
+      {
+        "capability": "scopes.list",
+        "method": "GET",
+        "path": "/api/scopes"
+      },
+      {
+        "capability": "scopes.create",
+        "method": "POST",
+        "path": "/api/scopes"
+      },
+      {
+        "capability": "scopes.update",
+        "method": "PATCH",
+        "path": "/api/scopes/{code}"
+      },
+      {
+        "capability": "roles.scopes.get",
+        "method": "GET",
+        "path": "/api/roles/{role_id}/scopes"
+      },
+      {
+        "capability": "roles.scopes.put",
+        "method": "PUT",
+        "path": "/api/roles/{role_id}/scopes"
       }
     ],
     "db": []
@@ -95,7 +120,12 @@
     { "method": "PATCH", "path": "/api/roles/{role_id}" },
     { "method": "DELETE", "path": "/api/roles/{role_id}" },
     { "method": "PUT", "path": "/api/roles/{role_id}/entry-points" },
-    { "method": "PUT", "path": "/api/users/{user_id}/entry-point-overrides" }
+    { "method": "PUT", "path": "/api/users/{user_id}/entry-point-overrides" },
+    { "method": "GET", "path": "/api/scopes" },
+    { "method": "POST", "path": "/api/scopes" },
+    { "method": "PATCH", "path": "/api/scopes/{code}" },
+    { "method": "GET", "path": "/api/roles/{role_id}/scopes" },
+    { "method": "PUT", "path": "/api/roles/{role_id}/scopes" }
   ],
   "entryPoints": [
     {

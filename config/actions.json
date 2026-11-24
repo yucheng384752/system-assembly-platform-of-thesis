@@ -841,6 +841,31 @@
       "needs": []
     },
     {
+      "id": "manage-data-scopes",
+      "name": "管理資料範圍",
+      "category": "平台與維運",
+      "description": "查詢、建立、修改或停用資料範圍，例如產線或部門",
+      "requires": [
+        "scopes.list",
+        "scopes.create",
+        "scopes.update"
+      ],
+      "parameters": [],
+      "needs": []
+    },
+    {
+      "id": "set-role-scopes",
+      "name": "設定角色的資料範圍",
+      "category": "平台與維運",
+      "description": "決定每個角色可以讀寫哪些資料範圍的紀錄",
+      "requires": [
+        "roles.scopes.get",
+        "roles.scopes.put"
+      ],
+      "parameters": [],
+      "needs": []
+    },
+    {
       "id": "receive-production-plan",
       "name": "接收生產計畫",
       "category": "生產管理",
@@ -1009,6 +1034,54 @@
       ]
     },
     {
+      "id": "manage-form-links",
+      "name": "設定表單關聯",
+      "category": "表單",
+      "description": "查詢、建立或刪除兩張已發布表單之間的關聯：哪些欄位相等的紀錄算是相連",
+      "requires": [
+        "form-links.list",
+        "form-links.create",
+        "form-links.delete"
+      ],
+      "parameters": [],
+      "needs": [
+        "form"
+      ],
+      "requiresKits": [
+        {
+          "kitId": "generic-forms-kit",
+          "reason": "使用表格的動作一律需要通用表格管理"
+        },
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "使用表格的動作一律需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "browse-linked-records",
+      "name": "查看相連的紀錄",
+      "category": "表單",
+      "description": "由一筆紀錄出發，查看另一張表單中與它相連的紀錄；只會看到自己資料範圍內的紀錄",
+      "requires": [
+        "form-links.records"
+      ],
+      "parameters": [],
+      "needs": [
+        "form"
+      ],
+      "requiresKits": [
+        {
+          "kitId": "generic-forms-kit",
+          "reason": "使用表格的動作一律需要通用表格管理"
+        },
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "使用表格的動作一律需要站點資料串聯"
+        }
+      ]
+    },
+    {
       "id": "create-import-from-upload",
       "name": "從上傳工作建立匯入",
       "category": "資料匯入",
@@ -1064,6 +1137,319 @@
       ],
       "parameters": [],
       "needs": []
+    },
+    {
+      "id": "suggest-lots",
+      "name": "批號建議",
+      "category": "查詢與追溯",
+      "description": "輸入關鍵字時列出符合的批號供點選",
+      "requires": [
+        "query.lots.suggest"
+      ],
+      "parameters": [
+        {
+          "id": "term",
+          "name": "關鍵字",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "search-lot-records",
+      "name": "以批號查詢紀錄",
+      "category": "查詢與追溯",
+      "description": "以批號查詢擠出、分條、沖孔三道製程的紀錄並分頁顯示",
+      "requires": [
+        "query.records.search"
+      ],
+      "parameters": [
+        {
+          "id": "lotNo",
+          "name": "批號",
+          "type": "text",
+          "required": false
+        },
+        {
+          "id": "dataType",
+          "name": "製程別",
+          "type": "text",
+          "required": false
+        }
+      ],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "search-records-by-conditions",
+      "name": "進階查詢紀錄",
+      "category": "查詢與追溯",
+      "description": "以機台、模具、規格、材料、日期等條件查詢紀錄，也用於列出不良明細",
+      "requires": [
+        "query.options.list",
+        "query.records.dynamic"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "trace-product",
+      "name": "產品追溯",
+      "category": "查詢與追溯",
+      "description": "由產品編號回溯三道製程的關聯紀錄",
+      "requires": [
+        "trace.product.get"
+      ],
+      "parameters": [
+        {
+          "id": "productId",
+          "name": "產品編號",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "trace-winder",
+      "name": "收卷機追溯",
+      "category": "查詢與追溯",
+      "description": "由批號與收卷機編號追溯上下游紀錄",
+      "requires": [
+        "trace.winder.get"
+      ],
+      "parameters": [
+        {
+          "id": "lotNo",
+          "name": "批號",
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "winderNumber",
+          "name": "收卷機編號",
+          "type": "number",
+          "required": true,
+          "minimum": 1
+        }
+      ],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "view-log-summary",
+      "name": "查看日誌摘要",
+      "category": "平台與維運",
+      "description": "查看目前場域的日誌數量與最近的錯誤摘要",
+      "requires": [
+        "logs.summary"
+      ],
+      "parameters": [],
+      "needs": []
+    },
+    {
+      "id": "manage-log-files",
+      "name": "管理系統日誌檔",
+      "category": "平台與維運",
+      "description": "列出、檢視、統計、搜尋、下載系統日誌檔，並清理已輪替的舊檔",
+      "requires": [
+        "logs.files.list",
+        "logs.files.view",
+        "logs.files.stats",
+        "logs.files.search",
+        "logs.files.download",
+        "logs.files.cleanup"
+      ],
+      "parameters": [],
+      "needs": []
+    },
+    {
+      "id": "view-constants",
+      "name": "查看材料與分條機清單",
+      "category": "平台與維運",
+      "description": "查看系統設定的材料代碼與分條機清單，供其他程式或畫面取用",
+      "requires": [
+        "constants.materials.list",
+        "constants.slitting-machines.list",
+        "constants.slitting-machines.get",
+        "constants.all.get"
+      ],
+      "parameters": [],
+      "needs": []
+    },
+    {
+      "id": "save-pdf",
+      "name": "保存 PDF 檔",
+      "category": "資料上傳",
+      "description": "上傳 PDF 並檢查格式後保存，等待轉檔",
+      "requires": [
+        "upload.pdf.create"
+      ],
+      "parameters": [],
+      "needs": [
+        "form"
+      ],
+      "requiresKits": [
+        {
+          "kitId": "generic-forms-kit",
+          "reason": "使用表格的動作一律需要通用表格管理"
+        },
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "使用表格的動作一律需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "ingest-pdf-conversion",
+      "name": "由轉檔結果建立匯入工作",
+      "category": "資料上傳",
+      "description": "把轉檔完成的表格直接建立成匯入工作並驗證",
+      "requires": [
+        "upload.pdf.ingest"
+      ],
+      "parameters": [
+        {
+          "id": "processId",
+          "name": "轉檔工作編號",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "needs": [
+        "form"
+      ],
+      "requiresKits": [
+        {
+          "kitId": "generic-forms-kit",
+          "reason": "使用表格的動作一律需要通用表格管理"
+        },
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "使用表格的動作一律需要站點資料串聯"
+        }
+      ]
+    },
+    {
+      "id": "analyze-imported-records",
+      "name": "分析已匯入的紀錄",
+      "category": "分析",
+      "description": "依日期範圍與站別，或依產品編號，分析已匯入的分條與沖孔紀錄",
+      "requires": [
+        "analytical-four.records.analyze"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        },
+        {
+          "kitId": "query-traceability-kit",
+          "reason": "依產品編號解析輸入時使用產品追溯"
+        }
+      ]
+    },
+    {
+      "id": "score-imported-records",
+      "name": "取得萃取分析分數",
+      "category": "分析",
+      "description": "對已匯入的紀錄計算邊界次數與兩項統計分數",
+      "requires": [
+        "analytical-four.records.extraction"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        },
+        {
+          "kitId": "query-traceability-kit",
+          "reason": "依產品編號解析輸入時使用產品追溯"
+        }
+      ]
+    },
+    {
+      "id": "review-analysis-artifacts",
+      "name": "檢視分析產出",
+      "category": "分析",
+      "description": "列出與檢視分析產出、快照與明細，依產品編號解析輸入，並做客訴產品分析",
+      "requires": [
+        "analytical-four.records.complaint",
+        "analytical-four.artifacts.list",
+        "analytical-four.artifacts.get",
+        "analytical-four.artifacts.items",
+        "analytical-four.artifacts.detail",
+        "analytical-four.artifacts.resolve-input",
+        "analytical-four.artifacts.snapshot"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        },
+        {
+          "kitId": "query-traceability-kit",
+          "reason": "依產品編號解析輸入時使用產品追溯"
+        }
+      ]
+    },
+    {
+      "id": "export-flattened-records",
+      "name": "提供攤平的分析資料",
+      "category": "分析",
+      "description": "把三道製程的紀錄攤平成分析用格式，依月份或產品編號提供給其他程式讀取",
+      "requires": [
+        "analytical-four.flatten.monthly",
+        "analytical-four.flatten.products",
+        "analytical-four.flatten.health"
+      ],
+      "parameters": [],
+      "needs": [],
+      "requiresKits": [
+        {
+          "kitId": "station-data-link-kit",
+          "reason": "讀取三道製程的紀錄需要站點資料串聯"
+        },
+        {
+          "kitId": "query-traceability-kit",
+          "reason": "依產品編號解析輸入時使用產品追溯"
+        }
+      ]
     }
   ]
 }

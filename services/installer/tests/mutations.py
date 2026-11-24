@@ -1,4 +1,4 @@
-"""Eighteen isolated mutations. Syntax/import errors never count as killed mutations."""
+"""Twenty-two isolated mutations. Syntax/import errors never count as killed mutations."""
 import os
 from pathlib import Path
 import shutil
@@ -33,6 +33,14 @@ CASES = [
     ('archive-keeps-data-state', 'cli.py', "or state.get('retained') or not steps", 'or not steps',
      'test_state_that_may_hold_data_or_is_unfinished_is_never_archived'),
     ('admin-without-secret-loader', 'install.py', "'python', '-m', 'app.secret_files', 'app.entry_permission.create_admin'", "'python', '-m', 'app.entry_permission.create_admin'", 'test_apply_and_no_secret_copies'),
+    ('edge-network-without-subnet', 'install.py', "options = ['--subnet', prefix + EDGE_SUBNET, '--ip-range', prefix + EDGE_RANGE]", 'options = []',
+     'test_the_engine_creates_the_proxy_network_with_the_subnet_the_deployment_fixes_the_proxy_in'),
+    ('edge-network-ignores-given-prefix', 'install.py', "prefix = env.get('EDGE_NETWORK_PREFIX', EDGE_PREFIX)", 'prefix = EDGE_PREFIX',
+     'test_the_engine_creates_the_proxy_network_with_the_subnet_the_deployment_fixes_the_proxy_in'),
+    ('edge-range-covers-proxy-address', 'install.py', "EDGE_SUBNET, EDGE_RANGE = '.0/29', '.0/30'", "EDGE_SUBNET, EDGE_RANGE = '.0/29', '.0/29'",
+     'test_the_engine_creates_the_proxy_network_with_the_subnet_the_deployment_fixes_the_proxy_in'),
+    ('edge-network-internal', 'install.py', "if kind == 'network' and name == 'data':", "if kind == 'network':",
+     'test_the_engine_creates_the_proxy_network_with_the_subnet_the_deployment_fixes_the_proxy_in'),
 ]
 
 

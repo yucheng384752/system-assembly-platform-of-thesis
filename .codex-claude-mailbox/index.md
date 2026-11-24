@@ -6,6 +6,7 @@
 
 | ID | Title | Status | Owner | Reviewer | Updated |
 | --- | --- | --- | --- | --- | --- |
+| [20261112-thesis-form-analysis-reproduction](threads/20261112-thesis-form-analysis-reproduction.md) | 論文主案例：用 Composer 復現 Form-analysis（畫布、產出系統、轉接層、S1 至 S6 量測） | in_progress | claude | user | 2026-11-16 |
 | [20261112-dual-account-handoff](threads/20261112-dual-account-handoff.md) | 雙帳號輪流工作：用量上限自動交棒與 session 互相發現（D206） | ready_for_user | claude | user | 2026-11-12 |
 | [20261109-aov-small-model](threads/20261109-aov-small-model.md) | AoV 小模型：節點動作與型別建議、合理性提示；先補 Kit 認證資料（D194 至 D198） | in_progress | claude | user | 2026-11-09 |
 | [20261108-kit-changelog](threads/20261108-kit-changelog.md) | Kit 變更紀錄：每個 Kit 的 CHANGELOG.md 記錄流程節點修改、原因與前後畫布，供學習隱性知識（D190） | ready_for_user_review | claude | user | 2026-11-08 |
@@ -125,3 +126,13 @@
 2026-11-12 Claude：[論文主案例 S4](threads/20261111-thesis-s4-baseline.md) 來源系統正式基準完成（57 個情境，重跑相同），結果在 `docs/thesis-case/s4-baseline-source.json`；待 user 審閱，下一步是第 4.5 節第 4 步。
 
 2026-11-15 Codex：[訂閱串接對外連線設定](threads/20261115-mod-subscription-runtime-env.md) 已實作，待 Claude 審閱及 Ubuntu／Docker 驗證；typecheck 通過，新 MOD 測試通過，完整套件的環境限制與實際結果見 Codex Notes；未提交。
+
+2026-11-18 Claude：新增 [產出系統的重啟策略](threads/20261118-restart-policy.md)，分支 `feature/restart-policy`（D212）。範本、測試、手冊完成，VM 真實重新開機實測通過；未推送、未併入。
+
+2026-11-18 Claude：新增 [產出系統的升級功能](threads/20261118-upgrade.md)，分支 `feature/upgrade`（D213 預留）。只有設計，待 user 決定第 6 節五題後實作。
+
+2026-11-18 Claude：[產出系統的升級功能](threads/20261118-upgrade.md) 第一階段實作完成，VM 實機驗證通過（兩種失敗還原、1.0.0 到 1.1.0 再到 1.2.0）；待 user 審閱，未推送、未併入。
+
+2026-11-20 Claude：新增 [表單分級修改](threads/20261120-form-tiered-edit.md)，分支 `feature/form-tiered-edit`（D214 預留）。只有現況與分級草案，列為待開發，待 user 回答第 4 節四題。
+
+2026-11-22 Claude：新增 [表單上傳改為整批寫入](threads/20261122-form-upload-batch.md)，分支 `fix/form-upload-batch`（D216）。實作與測試完成，待協調者驗收，未推送、未併入。

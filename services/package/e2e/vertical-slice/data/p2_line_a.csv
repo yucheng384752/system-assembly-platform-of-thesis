@@ -1,0 +1,5 @@
+lot_no,winder_number,production_date,trace_lot_no,sheet_width,thickness1,thickness2,appearance,rough_edge,slitting_result
+L2611A01,1,20261101,T-A01-1,120.5,0.31,0.32,1,0,1
+L2611A01,1,20261102,T-A01-2,120.4,0.30,0.33,1,0,1
+L2611A01,2,20261101,T-A01-3,118.0,0.29,0.30,1,1,0
+L2611A09,1,20261103,T-A09-1,121.0,0.31,0.31,1,0,1

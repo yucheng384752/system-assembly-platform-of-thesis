@@ -15,6 +15,94 @@
 | verification-finding | 實測發現：在測試機實際操作後發現需要修改 |
 | other | 其他：須在修改原因寫清楚 |
 
+## #2　2026-11-12　new-feature
+
+- 修改原因分類：新增功能：Kit 多了能力，流程跟著補節點
+- 修改原因：論文主案例要復現來源系統供其他程式讀取的常數端點：材料代碼與分條機清單在本功能原先只有設定，沒有對外的查詢
+- Kit 版本：c4b2b7b-ui.1　作者：yucheng384752　來源：manual
+
+### 被修改的節點
+
+| 節點名稱（node_name） | node_id | 動作 | 變化 |
+| --- | --- | --- | --- |
+| 查看材料與分條機清單 | view-constants | 新增 | 能力：constants.all.get、constants.materials.list、constants.slitting-machines.get、constants.slitting-machines.list |
+
+### 畫布：修改前
+
+```mermaid
+flowchart LR
+  n_get_permissions["查詢端點權限"]
+  n_list_contracts["查詢功能契約"]
+  n_list_forms["查詢表單清單"]
+  n_list_upload_jobs["查詢上傳工作"]
+  n_records_trend["統計紀錄趨勢"]
+  n_resolve_table["解析資料表"]
+  n_search_records["搜尋資料紀錄"]
+  n_set_permissions["設定端點權限"]
+  n_validate_reason["驗證修改原因"]
+  classDef add fill:#d6f5dc,stroke:#2e7d32
+  classDef remove fill:#fbd9d9,stroke:#c62828
+  classDef edit fill:#fff3c4,stroke:#b58900
+  classDef link fill:#dbe9ff,stroke:#1f5fbf
+```
+
+### 畫布：修改後
+
+```mermaid
+flowchart LR
+  n_get_permissions["查詢端點權限"]
+  n_list_contracts["查詢功能契約"]
+  n_list_forms["查詢表單清單"]
+  n_list_upload_jobs["查詢上傳工作"]
+  n_records_trend["統計紀錄趨勢"]
+  n_resolve_table["解析資料表"]
+  n_search_records["搜尋資料紀錄"]
+  n_set_permissions["設定端點權限"]
+  n_validate_reason["驗證修改原因"]
+  n_view_constants["查看材料與分條機清單"]:::add
+  classDef add fill:#d6f5dc,stroke:#2e7d32
+  classDef remove fill:#fbd9d9,stroke:#c62828
+  classDef edit fill:#fff3c4,stroke:#b58900
+  classDef link fill:#dbe9ff,stroke:#1f5fbf
+```
+
+<details><summary>機器可讀資料</summary>
+
+<!-- kit-changelog-entry -->
+```json
+{
+  "seq": 2,
+  "kitVersion": "c4b2b7b-ui.1",
+  "date": "2026-11-12",
+  "author": "yucheng384752",
+  "source": "manual",
+  "cause": "new-feature",
+  "reason": "論文主案例要復現來源系統供其他程式讀取的常數端點：材料代碼與分條機清單在本功能原先只有設定，沒有對外的查詢",
+  "nodes": [
+    {
+      "op": "add",
+      "nodeId": "view-constants",
+      "nodeName": "查看材料與分條機清單",
+      "after": {
+        "id": "view-constants",
+        "name": "查看材料與分條機清單",
+        "capabilityIds": [
+          "constants.all.get",
+          "constants.materials.list",
+          "constants.slitting-machines.get",
+          "constants.slitting-machines.list"
+        ]
+      }
+    }
+  ],
+  "edges": [],
+  "beforeSha": "c142b93638385c17a3d3a852c8f9fec751f417a64430b342aa8a99767be50610",
+  "afterSha": "b3bf9a32e0e5c25ade1dad0f8b25ab590d4147e0c3fcad883038e6ee25f340be"
+}
+```
+
+</details>
+
 ## #1　2026-10-18　initial
 
 - 修改原因分類：初版：Kit 第一次建立流程描述

@@ -1,0 +1,158 @@
+{
+  "factory": "表單資料分析",
+  "source": {
+    "system": "Form-analysis-server-specify-kit",
+    "commit": "362cc7cdd6253b01886e75f9ad3ab273950ad7a7",
+    "inventory": "docs/thesis-source-inventory.md（2026-11-11 凍結，52 個步驟）",
+    "note": "節點與先後關係只取自凍結清單第 2 節；coverage 是讀程式碼的判斷，未經實測。跨流程的前提（先登入才能做其他流程）無法畫成跨圖連線，由 p0 表達並在 S5 反向測試。"
+  },
+  "coverage": {
+    "action": "現有動作目錄有對應的動作，動作的能力涵蓋這一步的後端請求",
+    "partial": "現有動作只涵蓋一部分，或路徑、形狀與來源不同",
+    "none": "現有動作目錄沒有對應（待 thread 的 Q2、Q8 決定）",
+    "browser": "只發生在瀏覽器內，沒有後端請求"
+  },
+  "logics": [
+    {
+      "id": "login",
+      "name": "登入",
+      "nodes": [
+        { "id": "p0", "step": "P0", "name": "未登入時拒絕業務操作", "actionId": null, "coverage": "none", "basis": "清單 2.1" },
+        { "id": "l1", "step": "L1", "name": "輸入帳號密碼登入", "actionId": "sign-in", "coverage": "action", "basis": "清單 2.2" },
+        { "id": "l2", "step": "L2", "name": "登入連續失敗時暫時擋下", "actionId": null, "coverage": "none", "basis": "清單 2.2、3.5" },
+        { "id": "l3", "step": "L3", "name": "取得登入憑證，舊憑證失效", "actionId": "sign-in", "coverage": "partial", "basis": "清單 2.2" },
+        { "id": "l4", "step": "L4", "name": "查看目前身分", "actionId": "manage-own-account", "coverage": "action", "basis": "清單 2.2" },
+        { "id": "l5", "step": "L5", "name": "自己改密碼", "actionId": "manage-own-account", "coverage": "partial", "basis": "清單 2.2" },
+        { "id": "l6", "step": "L6", "name": "登出", "actionId": null, "coverage": "browser", "basis": "清單 2.2" },
+        { "id": "l7", "step": "L7", "name": "以管理者金鑰解鎖管理者頁籤", "actionId": null, "coverage": "none", "basis": "清單 2.2" }
+      ],
+      "edges": [
+        { "from": "p0", "to": "l1", "basis": "未登入只能登入" },
+        { "from": "l1", "to": "l2", "basis": "登入失敗的分支" },
+        { "from": "l1", "to": "l3", "basis": "登入成功後取得憑證" },
+        { "from": "l3", "to": "l4", "basis": "需已登入" },
+        { "from": "l3", "to": "l5", "basis": "需已登入" },
+        { "from": "l3", "to": "l6", "basis": "需已登入" }
+      ]
+    },
+    {
+      "id": "upload",
+      "name": "上傳",
+      "nodes": [
+        { "id": "u1", "step": "U1", "name": "選擇檔案並檢查種類與大小", "actionId": null, "coverage": "browser", "basis": "清單 2.3" },
+        { "id": "u2", "step": "U2", "name": "依檔名判定表單種類", "actionId": null, "coverage": "browser", "basis": "清單 2.3" },
+        { "id": "u3", "step": "U3", "name": "建立匯入工作並驗證", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u4", "step": "U4", "name": "內容重複時詢問是否仍要匯入", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u5", "step": "U5", "name": "等待解析與驗證結束", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u6", "step": "U6", "name": "顯示錯誤列", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u7", "step": "U7", "name": "在表格中修正內容", "actionId": null, "coverage": "browser", "basis": "清單 2.3" },
+        { "id": "u8", "step": "U8", "name": "以修正後的內容重新驗證", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u9", "step": "U9", "name": "匯入通過驗證的資料", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u10", "step": "U10", "name": "確認匯入完成或失敗", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u11", "step": "U11", "name": "移除清單中的檔案", "actionId": null, "coverage": "browser", "basis": "清單 2.3" },
+        { "id": "u12", "step": "U12", "name": "保存 PDF 檔", "actionId": "save-pdf", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u13", "step": "U13", "name": "啟動 PDF 轉檔", "actionId": "convert-pdf", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u14", "step": "U14", "name": "等待轉檔結束", "actionId": "convert-pdf", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u15", "step": "U15", "name": "取回轉出的表格", "actionId": "convert-pdf", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u16", "step": "U16", "name": "檢視修正轉出的表格後送驗證", "actionId": "import-job-track", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u17", "step": "U17", "name": "取消匯入工作", "actionId": "cancel-import-job", "coverage": "action", "basis": "清單 2.3" },
+        { "id": "u18", "step": "U18", "name": "由轉檔結果直接建立匯入工作", "actionId": "ingest-pdf-conversion", "coverage": "action", "basis": "清單 2.3" }
+      ],
+      "edges": [
+        { "from": "u1", "to": "u2", "basis": "選檔後判定種類" },
+        { "from": "u1", "to": "u11", "basis": "移除已選的檔案" },
+        { "from": "u2", "to": "u3", "basis": "表格檔送驗證" },
+        { "from": "u3", "to": "u4", "basis": "內容重複的分支" },
+        { "from": "u3", "to": "u5", "basis": "工作建立後等待驗證" },
+        { "from": "u4", "to": "u5", "basis": "同意後重建工作並等待驗證" },
+        { "from": "u5", "to": "u6", "basis": "有錯誤時顯示錯誤列" },
+        { "from": "u6", "to": "u7", "basis": "展開可編輯的表格" },
+        { "from": "u7", "to": "u8", "basis": "修正後重新驗證" },
+        { "from": "u5", "to": "u9", "basis": "通過驗證才可匯入" },
+        { "from": "u8", "to": "u9", "basis": "重新驗證通過後匯入（清單寫回到 U3；畫布不允許循環）" },
+        { "from": "u9", "to": "u10", "basis": "匯入後的結果" },
+        { "from": "u5", "to": "u17", "basis": "取消已建立的工作" },
+        { "from": "u2", "to": "u12", "basis": "PDF 檔只做保存" },
+        { "from": "u12", "to": "u13", "basis": "保存後才能轉檔" },
+        { "from": "u13", "to": "u14", "basis": "轉檔後輪詢狀態" },
+        { "from": "u14", "to": "u15", "basis": "完成後取回表格" },
+        { "from": "u15", "to": "u16", "basis": "轉出的表格走同一條驗證流程" },
+        { "from": "u16", "to": "u5", "basis": "送驗證後等待結果" },
+        { "from": "u14", "to": "u18", "basis": "轉檔完成才可直接建立工作" }
+      ]
+    },
+    {
+      "id": "query",
+      "name": "查詢",
+      "nodes": [
+        { "id": "q1", "step": "Q1", "name": "輸入關鍵字取得批號建議", "actionId": "suggest-lots", "coverage": "action", "basis": "清單 2.4" },
+        { "id": "q2", "step": "Q2", "name": "以產品編號追溯三道製程", "actionId": "trace-product", "coverage": "action", "basis": "清單 2.4" },
+        { "id": "q3", "step": "Q3", "name": "以批號查詢紀錄", "actionId": "search-lot-records", "coverage": "action", "basis": "清單 2.4" },
+        { "id": "q4", "step": "Q4", "name": "以機台、模具、規格、材料進階查詢", "actionId": "search-records-by-conditions", "coverage": "action", "basis": "清單 2.4" },
+        { "id": "q5", "step": "Q5", "name": "依收卷機編號追溯", "actionId": "trace-winder", "coverage": "action", "basis": "清單 2.4" },
+        { "id": "q6", "step": "Q6", "name": "修改已匯入的紀錄", "actionId": "edit-record", "coverage": "partial", "basis": "清單 2.4" },
+        { "id": "q7", "step": "Q7", "name": "查看紀錄的修改歷史", "actionId": null, "coverage": "none", "basis": "清單 2.4" },
+        { "id": "q8", "step": "Q8", "name": "管理修改原因代碼", "actionId": "manage-edit-reasons", "coverage": "partial", "basis": "清單 2.4" }
+      ],
+      "edges": [
+        { "from": "q1", "to": "q2", "basis": "關鍵字符合產品編號格式" },
+        { "from": "q1", "to": "q3", "basis": "否則以批號查詢" },
+        { "from": "q3", "to": "q5", "basis": "從查詢結果追溯" },
+        { "from": "q3", "to": "q6", "basis": "修改查到的紀錄" },
+        { "from": "q8", "to": "q6", "basis": "修改時引用原因代碼" },
+        { "from": "q6", "to": "q7", "basis": "修改後才有歷史" }
+      ]
+    },
+    {
+      "id": "analysis",
+      "name": "分析",
+      "nodes": [
+        { "id": "a1", "step": "A1", "name": "選擇日期範圍與站別或輸入產品編號", "actionId": null, "coverage": "browser", "basis": "清單 2.5" },
+        { "id": "a2", "step": "A2", "name": "執行分析", "actionId": "analyze-imported-records", "coverage": "action", "basis": "清單 2.5" },
+        { "id": "a3", "step": "A3", "name": "列出不良紀錄明細", "actionId": "search-records-by-conditions", "coverage": "action", "basis": "清單 2.5" },
+        { "id": "a4", "step": "A4", "name": "取得萃取分析分數", "actionId": "score-imported-records", "coverage": "action", "basis": "清單 2.5" },
+        { "id": "a5", "step": "A5", "name": "檢視分析產出", "actionId": "review-analysis-artifacts", "coverage": "action", "basis": "清單 2.5" },
+        { "id": "a6", "step": "A6", "name": "從分析結果查產品追溯", "actionId": "trace-product", "coverage": "action", "basis": "清單 2.5" }
+      ],
+      "edges": [
+        { "from": "a1", "to": "a2", "basis": "選好條件後執行" },
+        { "from": "a1", "to": "a3", "basis": "不良明細模式" },
+        { "from": "a2", "to": "a4", "basis": "隨分析自動載入" },
+        { "from": "a2", "to": "a5", "basis": "分析結果區" },
+        { "from": "a2", "to": "a6", "basis": "分析結果區" }
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "管理",
+      "nodes": [
+        { "id": "m1", "step": "M1", "name": "列出使用者", "actionId": "manage-users", "coverage": "partial", "basis": "清單 2.6" },
+        { "id": "m2", "step": "M2", "name": "新增使用者", "actionId": "manage-users", "coverage": "partial", "basis": "清單 2.6" },
+        { "id": "m3", "step": "M3", "name": "修改使用者的名稱、角色與啟用狀態", "actionId": "manage-users", "coverage": "partial", "basis": "清單 2.6" },
+        { "id": "m4", "step": "M4", "name": "停用使用者", "actionId": "manage-users", "coverage": "partial", "basis": "清單 2.6" },
+        { "id": "m5", "step": "M5", "name": "重設他人密碼", "actionId": "reset-user-password", "coverage": "partial", "basis": "清單 2.6" },
+        { "id": "m6", "step": "M6", "name": "檢視、搜尋、下載與清理系統日誌", "actionId": "manage-log-files", "coverage": "action", "basis": "清單 2.6" },
+        { "id": "m7", "step": "M7", "name": "讀取站點設定", "actionId": null, "coverage": "none", "basis": "清單 2.6" },
+        { "id": "m8", "step": "M8", "name": "修改站點設定", "actionId": null, "coverage": "none", "basis": "清單 2.6" },
+        { "id": "m9", "step": "M9", "name": "查詢稽核事件", "actionId": "view-audit-events", "coverage": "partial", "basis": "清單 2.6" }
+      ],
+      "edges": [
+        { "from": "m1", "to": "m2", "basis": "使用者清單頁上的操作" },
+        { "from": "m1", "to": "m3", "basis": "使用者清單頁上的操作" },
+        { "from": "m1", "to": "m4", "basis": "使用者清單頁上的操作" },
+        { "from": "m1", "to": "m5", "basis": "對清單中的使用者操作" },
+        { "from": "m7", "to": "m8", "basis": "讀取後修改" }
+      ]
+    },
+    {
+      "id": "external",
+      "name": "外部讀取",
+      "nodes": [
+        { "id": "x1", "step": "X1", "name": "提供攤平的分析資料", "actionId": "export-flattened-records", "coverage": "action", "basis": "清單 2.5a" },
+        { "id": "x2", "step": "X2", "name": "提供攤平的檢測資料", "actionId": null, "coverage": "none", "basis": "清單 2.5a" },
+        { "id": "x3", "step": "X3", "name": "提供材料與分條機台常數", "actionId": "view-constants", "coverage": "action", "basis": "清單 2.5a" }
+      ],
+      "edges": []
+    }
+  ]
+}

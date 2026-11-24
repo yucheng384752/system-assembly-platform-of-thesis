@@ -15,6 +15,231 @@
 | verification-finding | 實測發現：在測試機實際操作後發現需要修改 |
 | other | 其他：須在修改原因寫清楚 |
 
+## #11　2026-11-12　new-feature
+
+- 修改原因分類：新增功能：Kit 多了能力，流程跟著補節點
+- 修改原因：論文主案例要復現來源系統的分析頁：來源直接對已匯入的分條與沖孔紀錄做分析、計算萃取分數、檢視分析產出並提供攤平資料，本功能原先只能分析上傳的檔案；依 user 決定把這組功能放進本功能，引擎只留一份
+- Kit 版本：0.1.0　作者：yucheng384752　來源：manual
+
+### 被修改的節點
+
+| 節點名稱（node_name） | node_id | 動作 | 變化 |
+| --- | --- | --- | --- |
+| 依日期與站別或產品編號分析已匯入的紀錄 | analyze-imported-records | 新增 | 能力：analytical-four.records.analyze |
+| 提供攤平的分析資料給其他程式 | export-flattened-records | 新增 | 能力：analytical-four.flatten.health、analytical-four.flatten.monthly、analytical-four.flatten.products |
+| 檢視分析產出與客訴產品分析 | review-analysis-artifacts | 新增 | 能力：analytical-four.artifacts.detail、analytical-four.artifacts.get、analytical-four.artifacts.items、analytical-four.artifacts.list、analytical-four.artifacts.resolve-input、analytical-four.artifacts.snapshot、analytical-four.records.complaint |
+| 取得已匯入紀錄的萃取分析分數 | score-imported-records | 新增 | 能力：analytical-four.records.extraction |
+
+### 連線變更
+
+- 新增連線：「依日期與站別或產品編號分析已匯入的紀錄」→「檢視分析產出與客訴產品分析」
+- 新增連線：「依日期與站別或產品編號分析已匯入的紀錄」→「取得已匯入紀錄的萃取分析分數」
+
+### 畫布：修改前
+
+```mermaid
+flowchart LR
+  n_accept_upload["接受或丟棄上傳的檔案"]
+  n_approve_feedback["核可回饋"]
+  n_check_data["檢查資料檔與欄位對照"]
+  n_check_ready["確認資料與設定就緒"]
+  n_compile["彙整事件"]
+  n_configure["調整分析設定"]
+  n_descriptive["描述性分析"]
+  n_diagnostic["診斷性分析"]
+  n_get_templates["下載範本與需求表"]
+  n_llm["AI 綜合診斷"]
+  n_ng_code["不良類型診斷"]
+  n_publish_library["發布案例庫新版本，必要時回復舊版本"]
+  n_rag["SOP 檢索"]
+  n_read_data["讀取並整理資料"]
+  n_search_key["擷取搜尋關鍵"]
+  n_similarity["相似案例搜尋"]
+  n_start_run["啟動分析"]
+  n_submit_feedback["提交確認結果"]
+  n_topology["製程位置對應"]
+  n_upload_files["上傳資料與設定檔並看驗證報告"]
+  n_view_results["取得分析結果"]
+  n_view_run["查看執行狀態"]
+  n_accept_upload --> n_check_data
+  n_approve_feedback --> n_publish_library
+  n_check_data --> n_start_run
+  n_check_ready --> n_start_run
+  n_compile --> n_search_key
+  n_configure --> n_check_data
+  n_configure --> n_check_ready
+  n_descriptive --> n_diagnostic
+  n_diagnostic --> n_ng_code
+  n_get_templates --> n_configure
+  n_get_templates --> n_upload_files
+  n_ng_code --> n_topology
+  n_rag --> n_compile
+  n_read_data --> n_descriptive
+  n_search_key --> n_similarity
+  n_similarity --> n_llm
+  n_start_run --> n_read_data
+  n_start_run --> n_view_run
+  n_submit_feedback --> n_approve_feedback
+  n_topology --> n_rag
+  n_upload_files --> n_accept_upload
+  n_view_results --> n_submit_feedback
+  n_view_run --> n_view_results
+  classDef add fill:#d6f5dc,stroke:#2e7d32
+  classDef remove fill:#fbd9d9,stroke:#c62828
+  classDef edit fill:#fff3c4,stroke:#b58900
+  classDef link fill:#dbe9ff,stroke:#1f5fbf
+```
+
+### 畫布：修改後
+
+```mermaid
+flowchart LR
+  n_accept_upload["接受或丟棄上傳的檔案"]
+  n_analyze_imported_records["依日期與站別或產品編號分析已匯入的紀錄"]:::add
+  n_approve_feedback["核可回饋"]
+  n_check_data["檢查資料檔與欄位對照"]
+  n_check_ready["確認資料與設定就緒"]
+  n_compile["彙整事件"]
+  n_configure["調整分析設定"]
+  n_descriptive["描述性分析"]
+  n_diagnostic["診斷性分析"]
+  n_export_flattened_records["提供攤平的分析資料給其他程式"]:::add
+  n_get_templates["下載範本與需求表"]
+  n_llm["AI 綜合診斷"]
+  n_ng_code["不良類型診斷"]
+  n_publish_library["發布案例庫新版本，必要時回復舊版本"]
+  n_rag["SOP 檢索"]
+  n_read_data["讀取並整理資料"]
+  n_review_analysis_artifacts["檢視分析產出與客訴產品分析"]:::add
+  n_score_imported_records["取得已匯入紀錄的萃取分析分數"]:::add
+  n_search_key["擷取搜尋關鍵"]
+  n_similarity["相似案例搜尋"]
+  n_start_run["啟動分析"]
+  n_submit_feedback["提交確認結果"]
+  n_topology["製程位置對應"]
+  n_upload_files["上傳資料與設定檔並看驗證報告"]
+  n_view_results["取得分析結果"]
+  n_view_run["查看執行狀態"]
+  n_accept_upload --> n_check_data
+  n_analyze_imported_records --> n_review_analysis_artifacts
+  n_analyze_imported_records --> n_score_imported_records
+  n_approve_feedback --> n_publish_library
+  n_check_data --> n_start_run
+  n_check_ready --> n_start_run
+  n_compile --> n_search_key
+  n_configure --> n_check_data
+  n_configure --> n_check_ready
+  n_descriptive --> n_diagnostic
+  n_diagnostic --> n_ng_code
+  n_get_templates --> n_configure
+  n_get_templates --> n_upload_files
+  n_ng_code --> n_topology
+  n_rag --> n_compile
+  n_read_data --> n_descriptive
+  n_search_key --> n_similarity
+  n_similarity --> n_llm
+  n_start_run --> n_read_data
+  n_start_run --> n_view_run
+  n_submit_feedback --> n_approve_feedback
+  n_topology --> n_rag
+  n_upload_files --> n_accept_upload
+  n_view_results --> n_submit_feedback
+  n_view_run --> n_view_results
+  classDef add fill:#d6f5dc,stroke:#2e7d32
+  classDef remove fill:#fbd9d9,stroke:#c62828
+  classDef edit fill:#fff3c4,stroke:#b58900
+  classDef link fill:#dbe9ff,stroke:#1f5fbf
+```
+
+<details><summary>機器可讀資料</summary>
+
+<!-- kit-changelog-entry -->
+```json
+{
+  "seq": 11,
+  "kitVersion": "0.1.0",
+  "date": "2026-11-12",
+  "author": "yucheng384752",
+  "source": "manual",
+  "cause": "new-feature",
+  "reason": "論文主案例要復現來源系統的分析頁：來源直接對已匯入的分條與沖孔紀錄做分析、計算萃取分數、檢視分析產出並提供攤平資料，本功能原先只能分析上傳的檔案；依 user 決定把這組功能放進本功能，引擎只留一份",
+  "nodes": [
+    {
+      "op": "add",
+      "nodeId": "analyze-imported-records",
+      "nodeName": "依日期與站別或產品編號分析已匯入的紀錄",
+      "after": {
+        "id": "analyze-imported-records",
+        "name": "依日期與站別或產品編號分析已匯入的紀錄",
+        "capabilityIds": [
+          "analytical-four.records.analyze"
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "nodeId": "export-flattened-records",
+      "nodeName": "提供攤平的分析資料給其他程式",
+      "after": {
+        "id": "export-flattened-records",
+        "name": "提供攤平的分析資料給其他程式",
+        "capabilityIds": [
+          "analytical-four.flatten.health",
+          "analytical-four.flatten.monthly",
+          "analytical-four.flatten.products"
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "nodeId": "review-analysis-artifacts",
+      "nodeName": "檢視分析產出與客訴產品分析",
+      "after": {
+        "id": "review-analysis-artifacts",
+        "name": "檢視分析產出與客訴產品分析",
+        "capabilityIds": [
+          "analytical-four.artifacts.detail",
+          "analytical-four.artifacts.get",
+          "analytical-four.artifacts.items",
+          "analytical-four.artifacts.list",
+          "analytical-four.artifacts.resolve-input",
+          "analytical-four.artifacts.snapshot",
+          "analytical-four.records.complaint"
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "nodeId": "score-imported-records",
+      "nodeName": "取得已匯入紀錄的萃取分析分數",
+      "after": {
+        "id": "score-imported-records",
+        "name": "取得已匯入紀錄的萃取分析分數",
+        "capabilityIds": [
+          "analytical-four.records.extraction"
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "op": "add",
+      "from": "analyze-imported-records",
+      "to": "review-analysis-artifacts"
+    },
+    {
+      "op": "add",
+      "from": "analyze-imported-records",
+      "to": "score-imported-records"
+    }
+  ],
+  "beforeSha": "2949523b3b4c30d08f83bcc6c06d4d2244f2f2d8d5fbf1fcfa0e0043454608ff",
+  "afterSha": "57d887086944beaf5c6f39516da9f34bf3f3245bd973224525dc28c8e7ae8388"
+}
+```
+
+</details>
+
 ## #10　2026-11-10　granularity
 
 - 修改原因分類：粒度調整：節點拆分、合併或移除重複

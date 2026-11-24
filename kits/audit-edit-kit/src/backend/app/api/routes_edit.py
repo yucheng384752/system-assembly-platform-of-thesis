@@ -20,6 +20,10 @@ from app.models.core.tenant import Tenant
 from app.models.generic_record import GenericRecord
 from app.models.station import Station, StationSchema
 from app.services.audit_events import write_audit_event_best_effort
+from app.form_data import entry
+from app.form_data.access import NoAccess, request_access
+from app.form_data.definition import Conflict, NotFound, Rejected
+from app.models.core.form_table import FormTable
 
 router = APIRouter(tags=["Inline Edit"])
 
@@ -144,6 +148,9 @@ async def edit_record(
     ).scalar_one_or_none()
     if not station:
         raise HTTPException(status_code=404, detail=f"Form '{table_code}' not found")
+    if await db.scalar(select(FormTable.station_id).where(FormTable.station_id == station.id)) is not None:
+        # A published form keeps its records in its own table, within data scopes (D209).
+        raise HTTPException(status_code=409, detail="此表單已發布，請在表單的「紀錄查詢」頁按「編輯」修改")
 
     schema = (
         await db.execute(
@@ -208,6 +215,73 @@ async def edit_record(
         user_agent=request.headers.get("user-agent"),
     )
     return {"id": str(record.id), "table_code": station.code, "changes": after, "data": data}
+
+
+def _plain(value: Any) -> Any:
+    """A value as the edit history stores it: JSON keeps text, numbers and booleans; dates and decimals become text."""
+    return value if value is None or isinstance(value, (str, int, float, bool)) else str(value)
+
+
+@router.patch("/form-records/{station_id}/{record_id}")
+async def edit_form_record(
+    station_id: uuid.UUID,
+    record_id: uuid.UUID,
+    body: RecordEditIn,
+    request: Request,
+    tenant: Tenant = Depends(get_current_tenant),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Change field values of a record of a published form (D209), through the common data entry.
+
+    The record must be within the caller's data scopes; outside them it answers 404 like a missing one. The change and
+    its entry in the edit history are one transaction: neither is kept without the other. The data scope is not a field
+    and cannot be changed here. Item rows are not edited here (not in the vertical slice).
+
+    The record is read locked (by the common data entry) until the change is committed, so two people changing it at
+    once are written one after the other and each history entry holds the value its change really replaced. Values
+    equal to the stored ones change nothing: no history entry is written and the answer says `unchanged`.
+    """
+    await _active_reason(db, tenant.id, body.reason_id)
+    try:
+        access = await request_access(request, db)
+        before_row = await entry.get_record(db, access, station_id, record_id, for_update=True)
+        after_row = await entry.update_record(db, access, station_id, record_id, dict(body.changes))
+    except NoAccess as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except NotFound:
+        raise HTTPException(status_code=404, detail="找不到紀錄") from None
+    except Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Rejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    old, new = before_row["values"], after_row["values"]
+    changed = sorted(key for key in body.changes if old.get(key) != new.get(key))
+    if not changed:
+        # Nothing to record: undo the write (it only moved updated_at) and release the lock.
+        await db.rollback()
+        return {"id": str(record_id), "form_id": str(station_id), "changes": {}, "unchanged": True,
+                "values": {key: _plain(value) for key, value in old.items()}}
+    before = {key: _plain(old.get(key)) for key in changed}
+    after = {key: _plain(new.get(key)) for key in changed}
+    db.add(RowEdit(tenant_id=access.tenant_id, table_code=str(station_id), record_id=record_id, reason_id=body.reason_id,
+                   before_json=before, after_json=after, created_by=_actor(request)))
+    await db.commit()
+    state = request.state
+    await write_audit_event_best_effort(
+        tenant_id=access.tenant_id,
+        actor_api_key_id=getattr(state, "auth_api_key_id", None),
+        actor_label_snapshot=_actor(request),
+        request_id=getattr(state, "request_id", None),
+        method=request.method,
+        path=request.url.path,
+        status_code=200,
+        action="records.edit",
+        metadata={"form_id": str(station_id), "record_id": str(record_id), "changed_fields": changed},
+        client_host=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    return {"id": str(record_id), "form_id": str(station_id), "changes": after, "unchanged": False,
+            "values": {key: _plain(value) for key, value in new.items()}}
 
 
 @router.get("/reasons")

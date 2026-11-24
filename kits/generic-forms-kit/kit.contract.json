@@ -3,7 +3,13 @@
   "provides": {
     "api": [
       { "capability": "forms.list", "method": "GET", "path": "/api/forms" },
-      { "capability": "forms.records.list", "method": "GET", "path": "/api/forms/{code}/records" }
+      { "capability": "forms.records.list", "method": "GET", "path": "/api/forms/{code}/records" },
+      { "capability": "form-records.list", "method": "GET", "path": "/api/form-records/{station_id}" },
+      { "capability": "form-records.get", "method": "GET", "path": "/api/form-records/{station_id}/{record_id}" },
+      { "capability": "form-records.items.list", "method": "GET", "path": "/api/form-records/{station_id}/{record_id}/items" },
+      { "capability": "forms.upload-scopes.list", "method": "GET", "path": "/api/forms/{code}/upload-scopes" },
+      { "capability": "forms.publish", "method": "POST", "path": "/api/forms/{code}/publish" },
+      { "capability": "forms.publish-check", "method": "GET", "path": "/api/forms/{code}/publish-check" }
     ],
     "db": ["db.forms.list", "db.records.search"]
   },
@@ -42,6 +48,21 @@
           "capability": "dataflows.links.list",
           "method": "GET",
           "path": "/api/dataflows/links"
+        },
+        {
+          "capability": "form-records.list",
+          "method": "GET",
+          "path": "/api/form-records/{station_id}"
+        },
+        {
+          "capability": "form-records.get",
+          "method": "GET",
+          "path": "/api/form-records/{station_id}/{record_id}"
+        },
+        {
+          "capability": "form-records.items.list",
+          "method": "GET",
+          "path": "/api/form-records/{station_id}/{record_id}/items"
         }
       ]
     },
@@ -69,6 +90,11 @@
           "capability": "forms.import.commit",
           "method": "POST",
           "path": "/api/forms/{code}/import/commit"
+        },
+        {
+          "capability": "forms.upload-scopes.list",
+          "method": "GET",
+          "path": "/api/forms/{code}/upload-scopes"
         }
       ]
     },
@@ -95,6 +121,16 @@
           "capability": "forms.schema.set",
           "method": "PUT",
           "path": "/api/forms/{code}/schema"
+        },
+        {
+          "capability": "forms.publish",
+          "method": "POST",
+          "path": "/api/forms/{code}/publish"
+        },
+        {
+          "capability": "forms.publish-check",
+          "method": "GET",
+          "path": "/api/forms/{code}/publish-check"
         },
         {
           "capability": "dataflows.links.create",

@@ -94,6 +94,30 @@
       },
       "verified": true,
       "note": "契約未宣告；檢查 PDF_SERVER_URL 是否配置，不代表已向外部服務確認連線。"
+    },
+    {
+      "id": "upload.pdf.create",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/upload/pdf",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "upload-validation-kit",
+        "mService": "pdf-save"
+      },
+      "verified": true
+    },
+    {
+      "id": "upload.pdf.ingest",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/upload/pdf/{process_id}/convert/ingest",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "upload-validation-kit",
+        "mService": "pdf-ingest"
+      },
+      "verified": true
     }
   ],
   "consumes": [
@@ -293,6 +317,54 @@
         "upload-pdf-service-status"
       ],
       "failure": "資料庫或來源服務異常時由呼叫端回報錯誤"
+    },
+    {
+      "id": "pdf-save",
+      "name": "保存 PDF 檔",
+      "responsibility": "檢查副檔名、大小與檔頭後保存 PDF，不解析也不轉檔",
+      "provides": [
+        "upload.pdf.create"
+      ],
+      "inputs": [
+        {
+          "name": "file",
+          "type": "file"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "process",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "save-pdf"
+      ],
+      "failure": "不是 PDF、空檔或超過大小上限時回報錯誤"
+    },
+    {
+      "id": "pdf-ingest",
+      "name": "由轉檔結果建立匯入工作",
+      "responsibility": "把轉檔完成的表格逐一建立上傳工作與匯入工作；重複呼叫回傳既有結果",
+      "provides": [
+        "upload.pdf.ingest"
+      ],
+      "inputs": [
+        {
+          "name": "process_id",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "uploads",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "ingest-pdf-outputs"
+      ],
+      "failure": "轉檔尚未完成時回報衝突"
     }
   ],
   "functions": [
@@ -487,6 +559,54 @@
       "source": {
         "path": "kits/upload-validation-kit/src/backend/app/api/routes_upload.py",
         "symbol": "get_pdf_service_status"
+      }
+    },
+    {
+      "id": "save-pdf",
+      "primitive": "save-pdf",
+      "input": [
+        {
+          "name": "file",
+          "type": "file"
+        }
+      ],
+      "output": [
+        {
+          "name": "process",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [
+        "寫入檔案與工作紀錄"
+      ],
+      "source": {
+        "path": "kits/upload-validation-kit/src/backend/app/api/routes_upload.py",
+        "symbol": "upload_pdf"
+      }
+    },
+    {
+      "id": "ingest-pdf-outputs",
+      "primitive": "ingest-pdf-outputs",
+      "input": [
+        {
+          "name": "process_id",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "uploads",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [
+        "寫入檔案與工作紀錄"
+      ],
+      "source": {
+        "path": "kits/upload-validation-kit/src/backend/app/api/routes_upload.py",
+        "symbol": "ingest_pdf_converted_csvs"
       }
     }
   ]

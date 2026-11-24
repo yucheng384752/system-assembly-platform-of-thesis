@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -43,6 +43,10 @@ class StationSchema(Base):
     __tablename__ = "station_schemas"
     __table_args__ = (
         UniqueConstraint("station_id", "version", name="uq_station_schemas_version"),
+        CheckConstraint("status IN ('draft', 'published', 'retired')", name="ck_station_schemas_status"),
+        # A form has one current version at most (D209, contract 3.1).
+        Index("uq_station_schemas_published", "station_id", unique=True,
+              postgresql_where=text("status = 'published'"), sqlite_where=text("status = 'published'")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -50,6 +54,10 @@ class StationSchema(Base):
         UUID(as_uuid=True), ForeignKey("stations.id", ondelete="CASCADE"), nullable=False, index=True
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # draft: being edited, no table behind it. published: the form's current version, set only by the publish
+    # service (app.form_data.publish). retired: an earlier published version; its records stay readable.
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft", server_default="draft")
+    # Kept in step with status by the publish service while other Kits still read it; status is the authority.
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     record_fields: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     item_fields: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)

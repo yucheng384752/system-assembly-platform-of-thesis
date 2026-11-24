@@ -1,7 +1,7 @@
 // S4 的合成輸入檔（docs/handoff-product-and-thesis.md 第 4.4 節）。
 //
-// - 欄位名稱只取自來源「程式碼」：be/services/csv_field_mapper.py、be/services/import_v2.py、
-//   be/api/routes_query_v2.py、be/api/traceability.py。沒有讀任何來源的資料檔。
+// - 欄位名稱只取自來源「程式碼」：backend/app/services/csv_field_mapper.py、backend/app/services/import_v2.py、
+//   backend/app/api/routes_query_v2.py、backend/app/api/traceability.py。沒有讀任何來源的資料檔。
 // - 所有批號、日期、機台、模具、規格與數值都是編造的：批號年份用 99（西元 2099 年），
 //   機台 P9x、模具 M-70x、規格 SYN-*，不對應任何實際生產資料。
 // - 內容完全由本檔決定，沒有亂數與時間，重跑會得到相同位元組。

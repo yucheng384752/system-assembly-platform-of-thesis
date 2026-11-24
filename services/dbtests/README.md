@@ -1,0 +1,78 @@
+# Database tests (real PostgreSQL)
+
+Tests of the form table data contract (`docs/form-table-data-contract.md`, D209) that only mean something on a real
+database: creating and altering tables, locks, unique indexes, and the tenant and scope filter of the common data
+entry. They are kept out of the Kits' own `tests/` on purpose: Kit tests must not connect to a database
+(`docs/kit-authoring.md` section 6), and these do nothing else.
+
+Nothing is replaced by a stand-in. The tests import the backend of an assembled system, create all of its tables
+with `create_all`, as the installer's initialisation does, and work in a tenant of their own each, so they can run
+in any order and never clean up.
+
+## Running
+
+Needs Docker. Assemble a system first, so the tests run against the code that ships:
+
+```text
+node services/package/assemble-system.mjs <dir> --recipe <recipe.json>
+```
+
+Lay out a work directory: `backend/` = `<dir>/backend`, `permissions/` = `<dir>/permissions` (the real entry
+directory, used by the scope tests), `dbtests/` = this directory, `req.txt` = `<dir>/deployment/backend/requirements.txt`.
+Use a recipe without `factory-core-kit` and `analytical-four-kit`: one test runs the assembled installation step
+(`app.system_init`), and those two add installation work of their own that these tests do not set up.
+Then:
+
+```text
+docker network create dbtests
+docker run -d --name dbtests-pg --network dbtests -e POSTGRES_USER=dbtests -e POSTGRES_PASSWORD=dbtests-local-only -e POSTGRES_DB=dbtests postgres:16.6-bookworm
+docker run --rm --network dbtests -v <work-dir>:/work python:3.12.8-slim-bookworm sh /work/dbtests/run.sh
+docker rm -f -v dbtests-pg; docker network rm dbtests
+```
+
+`run.sh` passes its arguments on to pytest (`sh /work/dbtests/run.sh -v`). The password above is a test value for a
+throwaway container. All data is synthetic.
+
+## What is covered
+
+- `test_publish.py`: the publish service. The table, columns, types and indexes a first publish creates; item
+  tables; refusal of definitions that cannot be stored; later versions may only add fields; nothing is left behind
+  when a publish is refused, fails midway or cannot get its lock in time.
+- `test_attempt_store.py`: the failed-attempt store of entry-permission-kit. The window boundary, the limit,
+  simultaneous attempts, clearing.
+- `test_scopes.py`: data scopes. Resolving a caller to a tenant and scopes (role, unlimited role, machine key,
+  unknown caller); the built-in roles and the default scope; and over HTTP, through the real entry middleware and
+  routers, two accounts of two units each seeing their own, 404 outside one's scopes, switching a scope off, and the
+  administrator-only scope routes; the items of a record over HTTP (file order, typed values, 404 outside one's
+  scopes exactly like a missing record, 422 for a form without items).
+- `test_entry.py`: the common data entry. A caller sees its tenant and its scopes only; outside the scope a record
+  looks exactly like a missing one; the scope of a new record; value types; unique keys; items; paging, sorting and
+  filters; a process noticing a publish made by another.
+
+- `test_form_limits.py`: limits, options and fields switched off (D214, contract 13.3). The next write after a
+  publish is held to the new version in every process; limits are compared exactly (0.1 is 0.1); a change is held
+  only in the fields it changes; a required field cannot be emptied; records written before stay as they were.
+
+- `test_tiered_publish.py`: publishing a client's change by tier (D214, contract 13.4, 13.5). First-tier changes
+  go ahead; second-tier ones wait for the confirmation of their impact check and count, exactly, the older records
+  that no longer fit; records written after the check do not undo the confirmation, a change made after it is not
+  published on its strength; a change of the table itself is refused; switching off a field a link compares, at
+  either end of the link, is held.
+
+- `test_group_one.py`: a form designed and published on the screen, uploaded by two units, edited with a history
+  entry, and a later version that adds a field.
+- `test_group_two.py`: the P2 form a Kit ships with. The installation step publishes it and can be run again; the
+  list of forms names its item fields and key fields for the screen, and the screen's route cannot save a
+  definition over a form with items; the upload page of the forms screen turns the rows of a file into records and
+  items exactly as the job import does, within the caller's scope, or writes nothing; the
+  job import turns rows into records and items, writes only into the scope recorded on the job, and refuses a job
+  whole when a row cannot be read or a key is taken; a job does not exist for another unit; links between two
+  published forms, their rules, loops, and reading across a link within the caller's scopes; the two older routes
+  (`/api/dataflows/links`, `/api/import`) refusing a published form and working as before for any other.
+
+The installation test publishes the form under its real code, `P2`, and the test of the older import publishes one
+under `P1`; a code is registered once per deployment, so the suite needs a database of its own for every run (the
+commands above start a new container).
+
+Not covered here: editing items and the screens. A deployed system is checked by
+`services/package/e2e/vertical-slice/` (checkpoint four of the vertical slice).

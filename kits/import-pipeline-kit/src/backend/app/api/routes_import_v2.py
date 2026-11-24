@@ -25,6 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_tenant, get_db
 from app.core import database
 from app.core.config import get_settings
+from app.form_data import entry
+from app.form_data.access import NoAccess, request_access
+from app.form_data.definition import Rejected
 from app.models.core.schema_registry import SchemaVersion, TableRegistry
 from app.models.core.tenant import Tenant
 from app.models.import_job import ImportFile, ImportJob, ImportJobStatus, StagingRow
@@ -80,7 +83,45 @@ def _safe_child_path(base_dir: Path, filename: str) -> Path:
 class ImportJobFromUploadJobRequest(BaseModel):
     upload_process_id: uuid.UUID
     table_code: str | None = None
+    scope_code: str | None = None
     allow_duplicate: bool = False
+
+
+async def _scope_for_published(
+    request: Request, db: AsyncSession, tenant_id: uuid.UUID, table_code: str, requested: str | None
+) -> str | None:
+    """The data scope a job will write into, for a form published into its own table (D209); None for any other form.
+
+    The same rule as for a single new record: a named scope must be the caller's, and it may be left out only when
+    the caller has exactly one. It is recorded on the job, because the background work has no caller to ask.
+    """
+    if await ImportService(db).published_form(table_code, tenant_id) is None:
+        return None
+    try:
+        return entry.new_scope(await request_access(request, db), (requested or "").strip() or None)
+    except NoAccess as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from None
+    except Rejected as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error)) from None
+
+
+async def _require_job_scope(request: Request, db: AsyncSession, job: ImportJob, *, write: bool = False) -> None:
+    """A job of a published form holds rows of one data scope. A caller who does not hold that scope gets the same
+    404 as for a job that does not exist; writing needs the scope itself, even for a caller not limited by scopes."""
+    if job.scope_code is None:
+        return
+    try:
+        access = await request_access(request, db)
+    except NoAccess as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from None
+    if job.scope_code in access.scopes or (access.all_scopes and not write):
+        return
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Import job not found")
+
+
+def _started_by(request: Request) -> str | None:
+    actor = getattr(getattr(request, "state", None), "actor_user_id", None)
+    return str(actor)[:100] if actor else None
 
 
 def compute_header_fingerprint(headers: list[str]) -> str:
@@ -220,7 +261,8 @@ async def _mark_job_failed(job_id: uuid.UUID, error: Exception | str) -> None:
             return
         prev_status = job.status
         job.status = ImportJobStatus.FAILED
-        job.error_summary = {"error": error_text}
+        # A refusal that lists the rows it is about keeps its list (app.services.import_v2.ImportRefused).
+        job.error_summary = getattr(error, "summary", None) or {"error": error_text}
         job.last_status_changed_at = datetime.now(timezone.utc)
         job.last_status_actor_kind = "system"
         job.last_status_actor_api_key_id = None
@@ -292,6 +334,7 @@ async def create_import_job(
     allow_duplicate: bool = Form(
         False, description="Allow importing the same file content multiple times"
     ),
+    scope_code: str | None = Form(None, description="Data scope of the records, for a published form"),
     files: list[UploadFile] = File(..., description="Files to upload"),
     db: AsyncSession = Depends(get_db),
     current_tenant: Tenant = Depends(get_current_tenant),
@@ -312,6 +355,7 @@ async def create_import_job(
 
     safe_filenames = [_safe_upload_filename(f.filename) for f in files]
     table_registry, resolved_table_code = await _resolve_table_registry(db, table_code, files)
+    job_scope = await _scope_for_published(request, db, current_tenant.id, resolved_table_code, scope_code)
 
     # 1.5 Check Mixed Batch (Extensions)
     exts = {Path(name).suffix.lower() for name in safe_filenames}
@@ -333,6 +377,8 @@ async def create_import_job(
         batch_id=batch_id,
         status=ImportJobStatus.UPLOADED,
         total_files=len(files),
+        scope_code=job_scope,
+        started_by=_started_by(request),
     )
     actor_api_key_id = getattr(getattr(request, "state", None), "auth_api_key_id", None)
     actor_api_key_label = getattr(
@@ -557,6 +603,7 @@ async def create_import_job_from_upload_job(
         upload_job.filename,
         content,
     )
+    job_scope = await _scope_for_published(request, db, current_tenant.id, table_code, payload.scope_code)
 
     # 4) Create ImportJob + ImportFile
     job_id = uuid.uuid4()
@@ -574,6 +621,8 @@ async def create_import_job_from_upload_job(
         batch_id=batch_id,
         status=ImportJobStatus.UPLOADED,
         total_files=1,
+        scope_code=job_scope,
+        started_by=_started_by(request),
     )
     if actor_api_key_id:
         job.actor_api_key_id = actor_api_key_id
@@ -676,6 +725,7 @@ async def create_import_job_from_upload_job(
 @router.get("/jobs/{job_id}", response_model=ImportJobRead)
 async def get_import_job(
     job_id: uuid.UUID,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_tenant: Tenant = Depends(get_current_tenant),
 ):
@@ -696,6 +746,7 @@ async def get_import_job(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Import job not found"
         )
+    await _require_job_scope(request, db, job)
 
     tr_result = await db.execute(
         select(TableRegistry.table_code).where(TableRegistry.id == job.table_id)
@@ -708,6 +759,7 @@ async def get_import_job(
 @router.get("/jobs/{job_id}/errors", response_model=list[ImportJobErrorRow])
 async def get_import_job_errors(
     job_id: uuid.UUID,
+    request: Request,
     page: int = 1,
     page_size: int = 50,
     db: AsyncSession = Depends(get_db),
@@ -727,6 +779,7 @@ async def get_import_job_errors(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Import job not found"
         )
+    await _require_job_scope(request, db, job)
 
     # Query errors
     offset = (page - 1) * page_size
@@ -765,6 +818,7 @@ async def commit_import_job(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Import job not found"
         )
+    await _require_job_scope(request, db, job, write=True)
 
     if job.status not in (ImportJobStatus.READY, ImportJobStatus.COMMITTING):
         raise HTTPException(
@@ -873,6 +927,7 @@ async def cancel_import_job(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Import job not found",
         )
+    await _require_job_scope(request, db, job)
 
     if job.status != ImportJobStatus.CANCELLED:
         job.status = ImportJobStatus.CANCELLED

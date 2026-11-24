@@ -52,17 +52,29 @@ export function compareThesisCase(original: OriginalFlow, kit: CaseKit) {
   };
 }
 
-export function originalToCanvas(original: OriginalFlow): AovGraphDocument {
-  const parts = original.logics.map(logic => canvasWithLayout(logic.id, logic.name,
-    logic.nodes.map(node => ({ id: node.id, name: node.name, kind: 'node', when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null })), logic.edges));
+export interface LogicSource {
+  id: string; name: string;
+  nodes: { id: string; name: string; actionId?: string | null }[];
+  edges: Edge[];
+}
+
+/** 一個工廠、多個生產邏輯的畫布；論文的兩個案例共用（節點沒有指定動作時是業務節點）。 */
+export function logicsToCanvas(factory: string, logics: LogicSource[]): AovGraphDocument {
+  const parts = logics.map(logic => canvasWithLayout(logic.id, logic.name,
+    logic.nodes.map(node => ({ id: node.id, name: node.name, kind: 'node', when: '', owner: '', actionId: node.actionId ?? null, params: {}, formId: null, childGraphId: null })),
+    logic.edges.map(({ from, to }) => ({ from, to }))));
   if (!parts.length) throw new Error('來源沒有生產邏輯。');
   const value = parts[0];
-  value.factories[0] = { ...value.factories[0], name: original.factory, logicGraphIds: original.logics.map(logic => logic.id) };
+  value.factories[0] = { ...value.factories[0], name: factory, logicGraphIds: logics.map(logic => logic.id) };
   value.graphs = parts.flatMap(part => part.graphs.map(graph => ({ ...graph,
     edges: graph.edges.map(edge => ({ ...edge, id: `${graph.id}-${edge.id}` })) })));
   value.layout = Object.assign({}, ...parts.map(part => part.layout));
   exportAovGraphDraft(value);
   return value;
+}
+
+export function originalToCanvas(original: OriginalFlow): AovGraphDocument {
+  return logicsToCanvas(original.factory, original.logics);
 }
 
 export function renderThesisComparison(original: OriginalFlow, kit: CaseKit): string {

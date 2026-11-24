@@ -31,6 +31,38 @@ def read_input(stream):
     return body
 
 
+async def seed_builtins(db):
+    """The four built-in roles and the default scope, in the caller's transaction. Returns the roles by name.
+
+    Safe to run again; refuses a role of a built-in name that does not look built-in.
+    """
+    from sqlalchemy import select
+    from app.models.ep_role import EpRole
+    from app.models.ep_scope import EpRoleScope, EpScope
+    from .scopes import DEFAULT_SCOPE
+
+    roles = {role.name: role for role in (await db.scalars(select(EpRole))).all()}
+    for name in ("admin", "audit", "manager", "operator"):
+        if name in roles:
+            role = roles[name]
+            if not role.is_builtin or role.is_readonly != (name == "audit") or role.all_scopes != (name == "admin"):
+                raise ValueError("Builtin role conflicts")
+        else:
+            role = EpRole(name=name, display_name=name, is_builtin=True, is_readonly=name == "audit", all_scopes=name == "admin")
+            db.add(role)
+            roles[name] = role
+    # D209 decision 3: one scope from the start, so a site with a single unit never has to think about scopes.
+    # audit holds it too (contract section 10) but stays limited: other units' scopes are the administrator's to assign.
+    if await db.get(EpScope, DEFAULT_SCOPE) is None:
+        db.add(EpScope(code=DEFAULT_SCOPE, name="預設", is_active=True))
+    await db.flush()
+    for name in ("audit", "manager", "operator"):
+        if await db.get(EpRoleScope, (roles[name].id, DEFAULT_SCOPE)) is None:
+            db.add(EpRoleScope(role_id=roles[name].id, scope_code=DEFAULT_SCOPE))
+    await db.flush()
+    return roles
+
+
 async def create(body):
     from sqlalchemy import select, text
     from app.core import database
@@ -48,16 +80,7 @@ async def create(body):
             await db.execute(text("SELECT pg_advisory_xact_lock(12720261022)"))
             if await db.scalar(select(EpUser.id).join(EpRole).where(EpRole.name == "admin", EpRole.is_builtin.is_(True)).limit(1)):
                 raise ValueError("Administrator already exists")
-            roles = {role.name: role for role in (await db.scalars(select(EpRole))).all()}
-            for name in ("admin", "audit", "manager", "operator"):
-                if name in roles:
-                    if not roles[name].is_builtin or roles[name].is_readonly != (name == "audit"):
-                        raise ValueError("Builtin role conflicts")
-                else:
-                    role = EpRole(name=name, display_name=name, is_builtin=True, is_readonly=name == "audit")
-                    db.add(role)
-                    roles[name] = role
-            await db.flush()
+            roles = await seed_builtins(db)
             db.add(EpUser(username=body["username"], display_name=body["display_name"],
                           password_hash=await asyncio.to_thread(hash_password, body["password"]),
                           role_id=roles["admin"].id, must_change_password=True, is_active=True))

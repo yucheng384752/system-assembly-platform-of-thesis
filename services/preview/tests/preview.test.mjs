@@ -30,7 +30,7 @@ test('actual kit inventory, deterministic assembly, closed imports and source pr
       }
     }
     const routes = JSON.parse(await readFile(path.join(temp, 'one/app/preview_registry.json'), 'utf8'));
-    assert.equal(routes.length, 13);
+    assert.equal(routes.length, 19); // 13 plus the routers ported for the Form-analysis reproduction: record search, traceability, log files, constants; plus form records and form links (D209); the preview cannot serve their records without the sign-in Kit
     for (const item of routes) assert.ok(modules.has(item.module));
     assert.equal(routes.find(r => r.module.endsWith('routes_generic_forms')).prefix, '/api');
     assert.equal(routes.find(r => r.module.endsWith('routes_mod_subscription')).prefix, '');
@@ -174,7 +174,8 @@ test('policy metadata uses catalog replacements, unavailable kits and workflow b
   assert.equal(policy.capabilities['stations.manage'].kit, 'station-admin-kit');
   // D121: declared-only endpoints stay closed; the preview's own /healthz is not one of them.
   assert.equal(policy.capabilities['subscriptions.manage'].unverified, true);
-  assert.equal(policy.capabilities['query.records.search'].unverified, true);
+  // Implemented since the Form-analysis reproduction ported the source route.
+  assert.equal(policy.capabilities['query.records.search'].unverified, undefined);
   assert.equal(policy.capabilities['platform.health'].unverified, undefined);
   assert.equal(policy.capabilities['subscriptions.sync'].unverified, undefined);
 });

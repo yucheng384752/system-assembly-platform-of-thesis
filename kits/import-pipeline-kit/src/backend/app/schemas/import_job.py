@@ -23,6 +23,7 @@ class ImportJobRead(BaseModel):
     table_id: uuid.UUID
     table_code: str | None = None
     batch_id: str
+    scope_code: str | None = None
     status: str
     progress: int
     total_files: int

@@ -20,17 +20,24 @@ export const prefixes = new Map([
   ['routes_kit_broker', '/api/kit'], ['routes_upload', '/api'],
   ['routes_validate', '/api'], ['routes_import_v2', '/api/v2/import'],
   ['routes_query_v2', '/api/v2/query'], ['routes_analytics', ''],
+  // Ported from the source system for the Form-analysis reproduction; routes_traceability declares its own /api/traceability prefix.
+  ['routes_query_records', '/api/v2/query'], ['routes_traceability', ''], ['routes_log_files', '/api/logs'],
+  ['routes_constants', ''], ['routes_analytics_records', ''],
   ['routes_edit', '/api/edit'], ['routes_audit_events', ''],
   ['routes_logs', '/api/logs'], ['routes_generic_forms', '/api'],
   ['routes_mod_subscription', ''], ['routes_admin_permissions', ''],
   ['routes_import', '/api'],
   ['routes_ep_auth', ''], ['routes_ep_users', ''], ['routes_ep_roles', ''], ['routes_ep_entry_points', ''],
+  // D209 vertical slice: scopes (entry-permission) and reading form records through the common data entry (generic-forms).
+  ['routes_ep_scopes', ''], ['routes_form_records', ''],
+  // Links between published forms (station-data-link); the router declares its own /api/form-links prefix.
+  ['routes_form_links', ''],
   ['routes_factory', ''],
   ['routes_analytical_four', ''],
 ]);
 // Routers that never resolve a tenant: the broker and permission admin, plus the entry-permission routers (one fixed tenant, D127).
 export const tenantFree = new Set(['routes_kit_broker', 'routes_admin_permissions', 'routes_audit_events', 'routes_mod_subscription',
-  'routes_ep_auth', 'routes_ep_users', 'routes_ep_roles', 'routes_ep_entry_points',
+  'routes_ep_auth', 'routes_ep_users', 'routes_ep_roles', 'routes_ep_entry_points', 'routes_ep_scopes', 'routes_form_records',
   'routes_factory', 'routes_analytical_four']);
 
 /** @param {string} root @returns {Promise<string[]>} */

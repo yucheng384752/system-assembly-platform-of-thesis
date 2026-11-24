@@ -61,22 +61,30 @@ const selected = values.only ? SCENARIOS.filter((scenario) => scenario.id.starts
 const startedAt = new Date().toISOString();
 const results = await runScenarios(selected, driver, { phase: values.phase, log, shared });
 
+const runMeta = {
+  system: values.system,
+  label: driver.label,
+  phase: values.phase,
+  startedAt,
+  finishedAt: new Date().toISOString(),
+  partial: Boolean(values.only),
+  altAddress: Boolean(values['alt-base-url']),
+  notes: values.note, // 例如基準執行用的設定值（USE_GENERIC_SCHEMA、AUDIT_EVENTS_ENABLED 等），由操作者填寫
+  inputs: buildManifest(),
+  uiOnlySteps: UI_ONLY_STEPS,
+  notCovered: NOT_COVERED,
+  t6LockedAt: shared.t6LockedAt ?? null,
+};
 const output = {
-  meta: {
-    system: values.system,
-    label: driver.label,
-    phase: values.phase,
-    startedAt,
-    finishedAt: new Date().toISOString(),
-    partial: Boolean(values.only),
-    altAddress: Boolean(values['alt-base-url']),
-    notes: values.note, // 例如基準執行用的設定值（USE_GENERIC_SCHEMA、AUDIT_EVENTS_ENABLED 等），由操作者填寫
-    inputs: buildManifest(),
-    uiOnlySteps: UI_ONLY_STEPS,
-    notCovered: NOT_COVERED,
-    t6LockedAt: shared.t6LockedAt ?? null,
-  },
-  // 重啟後補跑時，把主階段的結果帶過來，合成一份完整結果
+  // 重啟後補跑時保留主階段的 meta（階段、時間、是否有第二個位址），只附加補跑那次的時間與備註；
+  // 否則結果檔會誤記成「只跑了補跑階段、沒有第二個位址」。
+  meta: previous
+    ? {
+        ...previous.meta,
+        afterRestart: { startedAt: runMeta.startedAt, finishedAt: runMeta.finishedAt, notes: runMeta.notes },
+      }
+    : runMeta,
+  // 補跑時把主階段的結果帶過來，合成一份完整結果
   scenarios: previous ? [...previous.scenarios, ...results] : results,
 };
 writeFileSync(values.out, `${JSON.stringify(output, null, 2)}\n`);

@@ -11,13 +11,24 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.form_data import entry
+from app.form_data.definition import Conflict, Rejected
+from app.form_data.rows import former_names, plan, stored_only
 from app.models.core.schema_registry import SchemaVersion, TableRegistry
-from app.models.import_job import ImportJob, ImportJobStatus, StagingRow
+from app.models.import_job import ImportFile, ImportJob, ImportJobStatus, StagingRow
 from app.services.audit_events import write_audit_event_best_effort
 from app.services.csv_field_mapper import CSVFieldMapper, csv_field_mapper
 from app.utils.normalization import normalize_lot_no
 
 logger = logging.getLogger(__name__)
+
+
+class ImportRefused(ValueError):
+    """The job cannot be written as given; nothing was written. `summary` goes to the job's error_summary."""
+
+    def __init__(self, message, rows):
+        super().__init__(message)
+        self.summary = {"error": message, "rows": rows}
 
 
 class ImportService:
@@ -32,6 +43,85 @@ class ImportService:
             .limit(1)
         )
         return result.scalar_one_or_none()
+
+    async def published_form(self, table_code: str, tenant_id: uuid.UUID) -> tuple[Any, Any] | None:
+        """(form, its published version) when the code is a form published into its own table (D209), else None.
+
+        Asked before anything else: such a form's records go through the common data entry and nowhere else, whatever
+        LEGACY_TABLE_CODES_CSV or the generic record table would otherwise do with the code.
+        """
+        from app.models.core.form_table import FormTable
+        from app.models.station import Station, StationSchema
+
+        row = (await self.db.execute(
+            select(Station, StationSchema)
+            .join(FormTable, FormTable.station_id == Station.id)
+            .join(StationSchema, StationSchema.station_id == Station.id)
+            .where(Station.tenant_id == tenant_id, Station.code == table_code, StationSchema.status == "published")
+        )).one_or_none()
+        return (row[0], row[1]) if row is not None else None
+
+    async def _planned(self, job: ImportJob, schema: Any) -> tuple[list[dict[str, Any]], dict[Any, list], dict[Any, StagingRow]]:
+        """The job's rows as records of the published form: (records, errors by row label, staging row by label).
+        A row is named by its number, with the file name in front when the job has several files."""
+        found = (await self.db.execute(
+            select(StagingRow, ImportFile.filename).join(ImportFile, ImportFile.id == StagingRow.file_id)
+            .where(StagingRow.job_id == job.id).order_by(ImportFile.filename, ImportFile.id, StagingRow.row_index)
+        )).all()
+        several = len({row.file_id for row, _ in found}) > 1
+        staged = {(f"{filename}:{row.row_index}" if several else row.row_index): row for row, filename in found}
+        records, errors = plan(schema.record_fields, schema.item_fields, list(schema.unique_key_fields or []),
+                               [(label, row.parsed_json) for label, row in staged.items() if isinstance(row.parsed_json, dict)],
+                               await self._former_names(schema))
+        return records, errors, staged
+
+    async def _former_names(self, schema: Any) -> dict[str, list[str]]:
+        """The import column names the form's fields had in its other versions (contract 13.4, D214)."""
+        from app.models.station import StationSchema
+
+        earlier = (await self.db.execute(select(StationSchema.record_fields).where(
+            StationSchema.station_id == schema.station_id, StationSchema.id != schema.id)
+            .order_by(StationSchema.version.desc()))).scalars()
+        return former_names(schema.record_fields, list(earlier))
+
+    async def _stored_only(self, job: ImportJob, schema: Any) -> list[dict[str, Any]]:
+        """The job's columns kept only as extras because the form was changed (contract 13.3, 13.4): never silent."""
+        columns: list[str] = []
+        for parsed in (await self.db.execute(select(StagingRow.parsed_json).where(StagingRow.job_id == job.id))).scalars():
+            for column in parsed if isinstance(parsed, dict) else ():
+                if column not in columns:
+                    columns.append(column)
+        return stored_only(schema.record_fields, schema.item_fields, await self._former_names(schema), columns)
+
+    async def _commit_published(self, job: ImportJob, station: Any, schema: Any) -> None:
+        """Write the job into the published form, within the scope recorded on the job. All or nothing: any row that
+        cannot be read and any key that is already taken refuses the whole job and is listed (D209 decision 7)."""
+        if not job.scope_code:
+            raise ImportRefused("這個匯入工作沒有記錄資料範圍，無法寫入", [])
+        records, errors, _ = await self._planned(job, schema)
+        if errors:
+            raise ImportRefused(f"{len(errors)} 列無法匯入，整個工作都沒有寫入",
+                                [{"rows": [label], "message": "；".join(f"'{e['field']}' {e['message']}" if e["field"] else e["message"] for e in found)}
+                                 for label, found in errors.items()])
+        if not records:
+            raise ImportRefused("沒有可匯入的資料列", [])
+        # The background work has no caller: its only scope is the one the starter chose (contract 7.1, section 8).
+        access = entry.Access(job.tenant_id, frozenset({job.scope_code}))
+        refused = []
+        for record in records:
+            try:
+                await entry.insert_record(self.db, access, station.id, record["values"], scope_code=job.scope_code,
+                                          extras=record["extras"], items=record["items"])
+            except Conflict:
+                refused.append({"rows": record["rows"], "message": "鍵已存在，無法匯入"})
+            except Rejected as error:
+                refused.append({"rows": record["rows"], "message": str(error)})
+        if refused:
+            raise ImportRefused(f"{len(refused)} 筆紀錄無法匯入，整個工作都沒有寫入", refused)
+        kept_only = await self._stored_only(job, schema)
+        if kept_only:
+            # error_summary is the job's one place for what its result has to say; a written job says only this.
+            job.error_summary = {"stored_only": kept_only}
 
     def _schema_fields(self, schema: SchemaVersion) -> list[dict[str, Any]]:
         schema_json = schema.schema_json or {}
@@ -585,6 +675,17 @@ class ImportService:
         # Map file_id to filename
         file_map = {f.id: f.filename for f in job.files}
 
+        published = await self.published_form(table.table_code, job.tenant_id)
+        if published is not None:
+            _, errors, staged = await self._planned(job, published[1])
+            for label, row in staged.items():
+                row.is_valid = label not in errors
+                row.errors_json = errors.get(label, [])
+            await self.db.flush()
+            return await self._finish_validation(
+                job, len(errors), actor_api_key_id=actor_api_key_id,
+                actor_label_snapshot=actor_label_snapshot, actor_kind=actor_kind)
+
         # 2. Define Validation Rules
         # Import V2 目前採用「一個檔案 → 1 筆 records + N 筆 items」的混合架構。
         # 因此 staging_rows 不應以「同一檔案內 key 重複」判錯（會把多列 items 全打成 invalid）。
@@ -711,6 +812,19 @@ class ImportService:
             await self.db.flush()
             offset += limit
 
+        return await self._finish_validation(
+            job, error_count_job, actor_api_key_id=actor_api_key_id,
+            actor_label_snapshot=actor_label_snapshot, actor_kind=actor_kind)
+
+    async def _finish_validation(
+        self,
+        job: ImportJob,
+        error_count_job: int,
+        *,
+        actor_api_key_id: uuid.UUID | None,
+        actor_label_snapshot: str | None,
+        actor_kind: str,
+    ) -> ImportJob:
         # 4. Update Job Status
         job.error_count = error_count_job
         # If validation is done, we mark it as READY (for review/commit)
@@ -820,6 +934,13 @@ class ImportService:
         )
 
         try:
+            published = await self.published_form(table.table_code, job.tenant_id)
+            if published is not None:
+                await self._commit_published(job, *published)
+                return await self._complete(
+                    job, actor_api_key_id=actor_api_key_id,
+                    actor_label_snapshot=actor_label_snapshot, actor_kind=actor_kind)
+
             # Collect per-key rows across files in the *same job* for dedupe/merge.
             # This helps when users upload split files or mostly-identical files.
             p1_rows_by_lot_norm: dict[int, list[dict[str, Any]]] = {}
@@ -1395,36 +1516,9 @@ class ImportService:
                     f"(table_code={table.table_code}, tenant={job.tenant_id})"
                 )
 
-            self._touch_status(
-                job,
-                ImportJobStatus.COMPLETED,
-                actor_api_key_id=actor_api_key_id,
-                actor_label_snapshot=actor_label_snapshot,
-                actor_kind=actor_kind,
-            )
-            await self.db.commit()
-
-            await write_audit_event_best_effort(
-                tenant_id=job.tenant_id,
-                actor_api_key_id=actor_api_key_id,
-                actor_label_snapshot=actor_label_snapshot,
-                request_id=None,
-                method="INTERNAL",
-                path=f"/internal/v2/import/jobs/{job.id}/status",
-                status_code=0,
-                action="import.job.status",
-                metadata={
-                    "job_id": str(job.id),
-                    "from_status": getattr(
-                        ImportJobStatus.COMMITTING,
-                        "name",
-                        str(ImportJobStatus.COMMITTING),
-                    ),
-                    "to_status": getattr(job.status, "name", str(job.status)),
-                    "actor_kind": actor_kind,
-                },
-            )
-            return job
+            return await self._complete(
+                job, actor_api_key_id=actor_api_key_id,
+                actor_label_snapshot=actor_label_snapshot, actor_kind=actor_kind)
 
         except Exception as e:
             logger.exception(f"Error committing job {job_id}: {e}")
@@ -1444,7 +1538,7 @@ class ImportService:
                     actor_label_snapshot=actor_label_snapshot,
                     actor_kind=actor_kind,
                 )
-                job.error_summary = {"error": str(e)}
+                job.error_summary = getattr(e, "summary", None) or {"error": str(e)}
                 await self.db.commit()
             else:
                 prev_status = None
@@ -1468,10 +1562,64 @@ class ImportService:
             )
             raise e
 
+    async def _complete(
+        self,
+        job: ImportJob,
+        *,
+        actor_api_key_id: uuid.UUID | None,
+        actor_label_snapshot: str | None,
+        actor_kind: str,
+    ) -> ImportJob:
+        self._touch_status(
+            job,
+            ImportJobStatus.COMPLETED,
+            actor_api_key_id=actor_api_key_id,
+            actor_label_snapshot=actor_label_snapshot,
+            actor_kind=actor_kind,
+        )
+        await self.db.commit()
+
+        await write_audit_event_best_effort(
+            tenant_id=job.tenant_id,
+            actor_api_key_id=actor_api_key_id,
+            actor_label_snapshot=actor_label_snapshot,
+            request_id=None,
+            method="INTERNAL",
+            path=f"/internal/v2/import/jobs/{job.id}/status",
+            status_code=0,
+            action="import.job.status",
+            metadata={
+                "job_id": str(job.id),
+                "from_status": getattr(
+                    ImportJobStatus.COMMITTING,
+                    "name",
+                    str(ImportJobStatus.COMMITTING),
+                ),
+                "to_status": getattr(job.status, "name", str(job.status)),
+                "actor_kind": actor_kind,
+            },
+        )
+        return job
+
     async def _get_generic_station(
         self, table_code: str, tenant_id: uuid.UUID
     ) -> Any | None:
-        """Look up a Station by code for a given tenant."""
+        """Look up a Station by code for a given tenant.
+
+        Table codes listed in LEGACY_TABLE_CODES_CSV (the P1/P2/P3 compatibility layer) keep
+        their own record tables and fixed lot_no checks even when a station of the same code
+        exists, so they never take the schema-driven path.
+        """
+        from app.core.config import get_settings
+
+        legacy_codes = {
+            code.strip()
+            for code in get_settings().legacy_table_codes_csv.split(",")
+            if code.strip()
+        }
+        if table_code in legacy_codes:
+            return None
+
         from app.models.station import Station
 
         stmt = select(Station).where(

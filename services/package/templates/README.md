@@ -25,6 +25,20 @@ and the same credentials/database as POSTGRES_USER/POSTGRES_DB (URL-encode the p
 supplies the initial tenant name/code (maximum 50 characters); DEFAULT_TENANT_ID must be a UUID.
 `.dockerignore` keeps `secrets/`, `license/` and `.env` out of the build context.
 
+Failed sign-in and password-change attempts can be limited with ten optional public settings, all starting
+with `ENTRY_PERMISSION_` (listed in `.env.example`). With none set the system behaves as before: no
+throttling, and five failed sign-ins lock the account for 15 minutes. A throttle switched `on` needs its
+window and limit (the sign-in throttle also its two `on`/`off` choices); the backend refuses to start on an
+incomplete or unreadable set and names the setting. Counting by source address uses the client address the
+proxy saw: nginx overwrites `X-Forwarded-For` with it (a value the client sent is dropped), and the backend
+believes that header from one peer only, the proxy at its fixed address on the edge network
+(`FORWARDED_ALLOW_IPS`; the pinned uvicorn matches exact addresses, not ranges or names). That network is
+`10.255.77.0/29` unless `EDGE_NETWORK_PREFIX` names other first three numbers. A client on the Docker host
+itself that reaches the published port is seen as the gateway of that network. Change the prefix only when
+that range is already in use on the host or on the site's network. On a system that is already running, change
+it in `.env`, then take the stack down (`down` without `-v`, so the volumes stay) and bring it up again: the
+network is created anew only then, a restart of the containers keeps the old one.
+
 <!-- MOD_RUNTIME -->
 For subscription synchronization, `MOD_API_BASE_URL` is an optional public setting: an http(s) URL
 without credentials. Omit it to leave synchronization unavailable. `MOD_API_KEY` is an optional

@@ -45,6 +45,10 @@ def test_complaint_only_stages_are_the_ones_that_need_the_b_layers_predictions()
 def test_contract_registry_and_routes_agree():
     source = (KIT / 'src/backend/app/api/routes_analytical_four.py').read_text(encoding='utf-8')
     routes = {(m.group(1).upper(), m.group(2)) for m in re.finditer(r"@router\.(get|post|put|patch|delete)\('([^']*)'", source)}
+    # The routes carried over from the source system live in their own module and are mounted under /api/v2/analytics.
+    records = (KIT / 'src/backend/app/api/routes_analytics_records.py').read_text(encoding='utf-8')
+    routes |= {(m.group(1).upper(), '/api/v2/analytics' + m.group(2))
+               for m in re.finditer(r'@router\.(get|post|put|patch|delete)\(\s*"([^"]*)"', records)}
     contract = load(KIT / 'kit.contract.json')
     provided = {(a['method'], a['path']) for a in contract['provides']['api']}
     registry = load(REPO / 'config/registry/analytical-four-kit.json')

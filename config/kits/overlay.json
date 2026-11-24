@@ -4,7 +4,8 @@
   "replacements": { "tenant-auth-kit": "entry-permission-kit" },
   "extraDependencies": {
     "upload-validation-kit": ["generic-forms-kit"],
-    "generic-forms-kit": ["audit-edit-kit"]
+    "generic-forms-kit": ["audit-edit-kit"],
+    "analytical-four-kit": ["query-traceability-kit"]
   },
   "presentation": {
     "platform-core-kit": { "displayName": "系統基本功能", "businessCapability": "提供基本操作介面與系統運作支援。" },

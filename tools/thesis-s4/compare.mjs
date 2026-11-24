@@ -4,7 +4,7 @@
 // 有任何不相同、缺少或執行錯誤時結束碼為 1。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { compareRuns, renderMarkdown } from './lib/compare.mjs';
+import { assertSameInputs, compareRuns, renderMarkdown } from './lib/compare.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -24,6 +24,12 @@ const baseline = read(values.baseline);
 const candidate = read(values.candidate);
 if (baseline.meta?.partial || candidate.meta?.partial) {
   console.error('其中一份結果是用 --only 產生的部分結果，不能拿來比對。');
+  process.exit(2);
+}
+try {
+  assertSameInputs(baseline, candidate);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
   process.exit(2);
 }
 const exclusions = values.exclusions ? read(values.exclusions) : [];

@@ -89,6 +89,18 @@
       },
       "verified": true,
       "note": "契約宣告於本 Kit，實作在 platform-core-kit 的 db_capabilities.py:validate_edit_reason。"
+    },
+    {
+      "id": "form-records.edit",
+      "kind": "api",
+      "method": "PATCH",
+      "path": "/api/edit/form-records/{station_id}/{record_id}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "audit-edit-kit",
+        "mService": "form-records-edit"
+      },
+      "verified": true
     }
   ],
   "consumes": [
@@ -295,6 +307,42 @@
         "db-audit-events"
       ],
       "failure": "來源採 best-effort：無資料庫連線或寫入失敗會直接返回，不保證事件已保存"
+    },
+    {
+      "id": "form-records-edit",
+      "name": "修正已發布表單的紀錄",
+      "responsibility": "經共同資料入口修改資料範圍內的一筆紀錄，並在同一個交易寫入修正紀錄",
+      "provides": [
+        "form-records.edit"
+      ],
+      "inputs": [
+        {
+          "name": "station_id",
+          "type": "string"
+        },
+        {
+          "name": "record_id",
+          "type": "string"
+        },
+        {
+          "name": "reason_id",
+          "type": "string"
+        },
+        {
+          "name": "changes",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "record",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "form-records-edit"
+      ],
+      "failure": "403 無法判斷資料範圍；404 紀錄不存在或不在資料範圍內；409 唯一鍵已存在；422 修正原因無效、欄位不存在或值不符型別"
     }
   ],
   "functions": [
@@ -500,6 +548,45 @@
       "source": {
         "path": "kits/audit-edit-kit/src/backend/app/services/audit_events.py",
         "symbol": "write_audit_event_best_effort"
+      }
+    },
+    {
+      "id": "form-records-edit",
+      "primitive": "form-records-edit",
+      "input": [
+        {
+          "name": "station_id",
+          "type": "string"
+        },
+        {
+          "name": "record_id",
+          "type": "string"
+        },
+        {
+          "name": "reason_id",
+          "type": "string"
+        },
+        {
+          "name": "changes",
+          "type": "json"
+        }
+      ],
+      "output": [
+        {
+          "name": "record",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "403 無法判斷資料範圍；404 紀錄不存在或不在資料範圍內；409 唯一鍵已存在；422 修正原因無效、欄位不存在或值不符型別"
+      ],
+      "sideEffects": [
+        "修改紀錄",
+        "寫入修正紀錄"
+      ],
+      "source": {
+        "path": "kits/audit-edit-kit/src/backend/app/api/routes_edit.py",
+        "symbol": "edit_form_record"
       }
     }
   ]

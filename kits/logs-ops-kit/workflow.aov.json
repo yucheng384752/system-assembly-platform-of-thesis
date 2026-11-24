@@ -4,9 +4,35 @@
   "kitId": "logs-ops-kit",
   "kitVersion": "c4b2b7b-ui.1",
   "status": "draft",
-  "scope": "僅描述 registry 唯一已驗證的 logs.list，包含來源支援的篩選與分頁；只有一個節點，無先後連線。未涵蓋未登錄的日誌統計、清理下載與遠端心跳監控；搜尋為清單參數，不另建子功能節點。清單只顯示符合租戶的日誌，不表示可讀取無租戶的系統或心跳事件。尚未完成執行驗證。",
+  "scope": "描述目前場域的日誌清單與摘要，以及依來源系統補上的系統日誌檔管理（清單、檢視、統計、搜尋、下載、清理）。各步驟互相獨立，沒有先後。清單只顯示符合場域的日誌；日誌檔是整個系統的檔案，不分場域。未涵蓋遠端心跳監控。尚未完成執行驗證。",
   "nodes": [
-    { "id": "list-logs", "name": "查詢與篩選日誌", "subfeatureId": "log-list", "capabilityIds": ["logs.list"] }
+    {
+      "id": "list-logs",
+      "name": "查詢與篩選日誌",
+      "subfeatureId": "log-list",
+      "capabilityIds": [
+        "logs.list"
+      ]
+    },
+    {
+      "id": "summarize-logs",
+      "name": "查看日誌摘要",
+      "capabilityIds": [
+        "logs.summary"
+      ]
+    },
+    {
+      "id": "manage-log-files",
+      "name": "檢視、搜尋、下載與清理系統日誌檔",
+      "capabilityIds": [
+        "logs.files.list",
+        "logs.files.view",
+        "logs.files.stats",
+        "logs.files.search",
+        "logs.files.download",
+        "logs.files.cleanup"
+      ]
+    }
   ],
   "edges": []
 }

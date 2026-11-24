@@ -113,6 +113,54 @@
         "mService": "admin-endpoint-permissions-put"
       },
       "verified": true
+    },
+    {
+      "id": "constants.materials.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/constants/materials",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "platform-core-kit",
+        "mService": "constants-materials"
+      },
+      "verified": true
+    },
+    {
+      "id": "constants.slitting-machines.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/constants/slitting-machines",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "platform-core-kit",
+        "mService": "constants-machines"
+      },
+      "verified": true
+    },
+    {
+      "id": "constants.slitting-machines.get",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/constants/slitting-machines/{machine_number}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "platform-core-kit",
+        "mService": "constants-machine"
+      },
+      "verified": true
+    },
+    {
+      "id": "constants.all.get",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/constants/all",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "platform-core-kit",
+        "mService": "constants-all"
+      },
+      "verified": true
     }
   ],
   "consumes": [],
@@ -374,6 +422,87 @@
         "admin-endpoint-permissions-put"
       ],
       "failure": "403 需要系統管理員；400 權限對照格式無效；設定檔寫入失敗"
+    },
+    {
+      "id": "constants-materials",
+      "name": "材料清單",
+      "responsibility": "列出可用的材料代碼",
+      "provides": [
+        "constants.materials.list"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "materials",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "list-materials"
+      ],
+      "failure": "沒有設定時回傳空清單"
+    },
+    {
+      "id": "constants-machines",
+      "name": "分條機清單",
+      "responsibility": "列出分條機編號與顯示名稱",
+      "provides": [
+        "constants.slitting-machines.list"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "machines",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "list-slitting-machines"
+      ],
+      "failure": "沒有設定時回傳空清單"
+    },
+    {
+      "id": "constants-machine",
+      "name": "分條機資料",
+      "responsibility": "取得一台分條機的編號與顯示名稱",
+      "provides": [
+        "constants.slitting-machines.get"
+      ],
+      "inputs": [
+        {
+          "name": "machine_number",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "machine",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "get-slitting-machine"
+      ],
+      "failure": "編號不在清單內回報找不到"
+    },
+    {
+      "id": "constants-all",
+      "name": "全部常數",
+      "responsibility": "一次取得材料與分條機清單",
+      "provides": [
+        "constants.all.get"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "constants",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "get-all-constants"
+      ],
+      "failure": "沒有設定時回傳空清單"
     }
   ],
   "functions": [
@@ -641,6 +770,79 @@
       "source": {
         "path": "kits/platform-core-kit/src/backend/app/api/routes_admin_permissions.py",
         "symbol": "put_endpoint_permissions"
+      }
+    },
+    {
+      "id": "list-materials",
+      "primitive": "list-materials",
+      "input": [],
+      "output": [
+        {
+          "name": "materials",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/platform-core-kit/src/backend/app/api/routes_constants.py",
+        "symbol": "get_materials"
+      }
+    },
+    {
+      "id": "list-slitting-machines",
+      "primitive": "list-slitting-machines",
+      "input": [],
+      "output": [
+        {
+          "name": "machines",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/platform-core-kit/src/backend/app/api/routes_constants.py",
+        "symbol": "get_slitting_machines"
+      }
+    },
+    {
+      "id": "get-slitting-machine",
+      "primitive": "get-slitting-machine",
+      "input": [
+        {
+          "name": "machine_number",
+          "type": "number"
+        }
+      ],
+      "output": [
+        {
+          "name": "machine",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/platform-core-kit/src/backend/app/api/routes_constants.py",
+        "symbol": "get_slitting_machine"
+      }
+    },
+    {
+      "id": "get-all-constants",
+      "primitive": "get-all-constants",
+      "input": [],
+      "output": [
+        {
+          "name": "constants",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/platform-core-kit/src/backend/app/api/routes_constants.py",
+        "symbol": "get_all_constants"
       }
     }
   ]

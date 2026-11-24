@@ -26,8 +26,8 @@ DIRECTORY = Directory({"format": "composer-entry-points", "version": 1, "publicP
 ]})
 
 
-def role(name, readonly=False, builtin=True):
-    return SimpleNamespace(id=uuid4(), name=name, is_readonly=readonly, is_builtin=builtin)
+def role(name, readonly=False, builtin=True, all_scopes=False):
+    return SimpleNamespace(id=uuid4(), name=name, is_readonly=readonly, is_builtin=builtin, all_scopes=all_scopes)
 
 
 def user(of_role):
@@ -39,14 +39,14 @@ class Rows:
         self.rows = rows
 
     def all(self):
-        return list(self.rows.items())
+        return list(self.rows.items() if isinstance(self.rows, dict) else self.rows)
 
 
 class UserManagementTests(unittest.IsolatedAsyncioTestCase):
-    """role_grants and overrides stand for what the database holds, keyed by role id and user id."""
+    """role_grants, overrides and scopes stand for what the database holds, keyed by role id and user id."""
 
     def setUp(self):
-        self.role_grants, self.overrides = {}, {}
+        self.role_grants, self.overrides, self.scopes = {}, {}, {}
         self.request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(ep_directory=DIRECTORY)))
 
     async def decide(self, actor, target_role, target_user=None):
@@ -56,7 +56,9 @@ class UserManagementTests(unittest.IsolatedAsyncioTestCase):
         reads = [Rows(self.role_grants.get(target_role.id, {}))]
         if target_user is not None:
             reads.append(Rows(self.overrides.get(target_user.id, {})))
-        db = SimpleNamespace(execute=AsyncMock(side_effect=reads))
+        # Then the scopes assigned to the target role and to the caller's role.
+        scope_reads = [Rows(self.scopes.get(target_role.id, ())), Rows(self.scopes.get(actor.role.id, ()))]
+        db = SimpleNamespace(execute=AsyncMock(side_effect=reads), scalars=AsyncMock(side_effect=scope_reads))
         with patch("app.api.routes_ep_users.grants_for", new=actor_grants):
             try:
                 await check_managed(self.request, db, actor, target_role, target_user)
@@ -97,6 +99,28 @@ class UserManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.decide(clerk, clerk_role, user(clerk_role)), 200)  # a colleague with the same access
         self.assertEqual(await self.decide(clerk, role("operator")), 200)
         self.assertEqual(await self.decide(clerk, role("manager")), 403)
+
+    async def test_a_manager_hands_out_only_accounts_within_its_own_data_scopes(self):
+        manager = user(role("manager"))
+        self.scopes[manager.role.id] = {"line-a"}
+        for scopes, expected in ((set(), 200), ({"line-a"}, 200), ({"line-b"}, 403), ({"line-a", "line-b"}, 403)):
+            target = role("operator")
+            self.scopes[target.id] = scopes
+            with self.subTest(scopes=scopes):
+                self.assertEqual(await self.decide(manager, target), expected)
+                self.assertEqual(await self.decide(manager, target, user(target)), expected)
+
+    async def test_an_account_not_limited_by_scopes_needs_a_manager_not_limited_either(self):
+        unlimited = role("auditor", builtin=False, all_scopes=True)
+        limited = user(role("manager"))
+        self.scopes[limited.role.id] = {"line-a", "line-b"}
+        self.assertEqual(await self.decide(limited, unlimited), 403)
+        free = user(role("clerk", builtin=False, all_scopes=True))
+        self.role_grants[free.role.id] = {"users.manage": True, "forms.read": True}  # opens what operator opens
+        self.assertEqual(await self.decide(free, unlimited), 200)
+        target = role("operator")
+        self.scopes[target.id] = {"line-z"}
+        self.assertEqual(await self.decide(free, target), 200)  # an unlimited manager holds every scope
 
     async def test_the_administrator_is_not_limited(self):
         admin = user(role("admin"))

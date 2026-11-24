@@ -4,12 +4,73 @@
   "kitId": "station-data-link-kit",
   "kitVersion": "c4b2b7b-ui.1",
   "status": "draft",
-  "scope": "僅描述 registry 已驗證的四項共用資料查詢能力；實作依 implementedBy 位於 platform-core-kit 的 db_capabilities.py，本 Kit 沒有原始碼。四項函式獨立，沒有可確認的執行先後，不建立連線，也不綁定單一子功能。未涵蓋來源缺漏的 routes_import、P1/P2/P3 相容層、新站點定義、批號正規化、產品識別碼產生與資料寫入；StationLink 串聯實作屬 generic-forms-kit，不在此建立節點。尚未完成執行驗證。",
+  "scope": "描述 registry 已驗證的四項共用資料查詢能力（實作依 implementedBy 位於 platform-core-kit 的 db_capabilities.py），以及已發布表單之間的關聯：設定關聯、依關聯取相連的紀錄（D209，實作在本 Kit）。四項查詢函式獨立，沒有可確認的執行先後，不建立連線；依關聯取紀錄與刪除關聯需先有關聯，各畫一條連線。未涵蓋 routes_import 的 P1/P2/P3 相容層、批號正規化、產品識別碼產生；舊的 StationLink 串聯實作屬 generic-forms-kit，不在此建立節點。尚未完成執行驗證。",
   "nodes": [
-    { "id": "resolve-table", "name": "解析資料表", "capabilityIds": ["db.tables.resolve"] },
-    { "id": "list-forms", "name": "查詢表單清單", "capabilityIds": ["db.forms.list"] },
-    { "id": "search-records", "name": "搜尋站點紀錄", "capabilityIds": ["db.records.search"] },
-    { "id": "records-trend", "name": "統計紀錄趨勢", "capabilityIds": ["db.records.trend"] }
+    {
+      "id": "resolve-table",
+      "name": "解析資料表",
+      "capabilityIds": [
+        "db.tables.resolve"
+      ]
+    },
+    {
+      "id": "list-forms",
+      "name": "查詢表單清單",
+      "capabilityIds": [
+        "db.forms.list"
+      ]
+    },
+    {
+      "id": "search-records",
+      "name": "搜尋站點紀錄",
+      "capabilityIds": [
+        "db.records.search"
+      ]
+    },
+    {
+      "id": "records-trend",
+      "name": "統計紀錄趨勢",
+      "capabilityIds": [
+        "db.records.trend"
+      ]
+    },
+    {
+      "id": "list-form-links",
+      "name": "查詢表單關聯",
+      "capabilityIds": [
+        "form-links.list"
+      ]
+    },
+    {
+      "id": "create-form-link",
+      "name": "建立表單關聯",
+      "capabilityIds": [
+        "form-links.create"
+      ]
+    },
+    {
+      "id": "delete-form-link",
+      "name": "刪除表單關聯",
+      "capabilityIds": [
+        "form-links.delete"
+      ]
+    },
+    {
+      "id": "linked-records",
+      "name": "依關聯取相連的紀錄",
+      "capabilityIds": [
+        "form-links.records"
+      ]
+    }
   ],
-  "edges": []
+  "edges": [
+    {
+      "from": "create-form-link",
+      "to": "linked-records"
+    },
+    {
+      "from": "create-form-link",
+      "to": "delete-form-link"
+    }
+  ]
 }

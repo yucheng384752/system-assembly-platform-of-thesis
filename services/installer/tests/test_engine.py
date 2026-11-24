@@ -3,9 +3,11 @@ import base64
 import contextlib
 import copy
 import io
+import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -891,6 +893,143 @@ class EngineTests(unittest.TestCase):
         text = (self.base / 'installed/.env').read_text()
         self.assertIn("LICENSE_BLOCK_WINDOW='mon,wed 10:00-11:30'", text)
         self.assertIn("LICENSE_TIMEZONE='Asia/Tokyo'", text)
+
+    def test_the_proxy_network_prefix_is_validated_and_written_only_when_given(self):
+        # Compose builds the proxy's fixed address from it, and that address is the one peer whose forwarded client
+        # address the backend believes. A value Compose cannot build a private network from must stop here.
+        for bad in ('10.255', '10.255.77.0', '10.255.77.', '10.300.1', '8.8.8', 'a.b.c', '10.255.77/29'):
+            body = copy.deepcopy(self.body)
+            body['env']['EDGE_NETWORK_PREFIX'] = bad
+            with self.subTest(bad=bad):
+                self.assert_code(10, lambda: private_input(body, self.plan))
+        compose = (self.root / 'deployment/docker-compose.yml').read_text()
+        self.assertIn('      FORWARDED_ALLOW_IPS: ${EDGE_NETWORK_PREFIX:-10.255.77}.6\n', compose)
+        self.assertIn('        ipv4_address: ${EDGE_NETWORK_PREFIX:-10.255.77}.6\n', compose)
+        self.body['env']['EDGE_NETWORK_PREFIX'] = '192.168.250'
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        self.assertIn("EDGE_NETWORK_PREFIX='192.168.250'\n", (self.base / 'installed/.env').read_text())
+
+    def test_without_a_proxy_network_prefix_the_environment_file_does_not_name_it(self):
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        self.assertNotIn('EDGE_NETWORK_PREFIX', (self.base / 'installed/.env').read_text())
+
+    def edge_network_as_the_deployment_declares_it(self, prefix):
+        """The subnet and range of the edge network, read from the Compose file the package ships."""
+        compose = (self.root / 'deployment/docker-compose.yml').read_text()
+        found = dict(re.findall(r'^ +(?:- )?(subnet|ip_range): (\S+)$', compose[compose.index('\nnetworks:\n'):], re.M))
+        self.assertEqual(set(found), {'subnet', 'ip_range'})
+        return {key: value.replace('${EDGE_NETWORK_PREFIX:-10.255.77}', prefix) for key, value in found.items()}
+
+    def created_network(self, name):
+        commands = [c for c in self.runner.commands if c[:3] == ['docker', 'network', 'create'] and c[-1].endswith('_' + name)]
+        self.assertEqual(len(commands), 1)
+        return commands[0]
+
+    def test_the_engine_creates_the_proxy_network_with_the_subnet_the_deployment_fixes_the_proxy_in(self):
+        # Compose adopts the network the engine created and does not change it. The deployment gives the proxy the
+        # fixed address <prefix>.6, which Docker refuses on a network that has no subnet containing it; a network
+        # created without the subnet therefore makes every installation fail when the proxy starts. The range keeps
+        # the other containers off the proxy's address, whatever order they start in.
+        for prefix, given in (('10.255.77', {}), ('192.168.250', {'EDGE_NETWORK_PREFIX': '192.168.250'})):
+            with self.subTest(prefix=prefix):
+                self.setUp()
+                self.body['env'].update(given)
+                self.assertEqual(self.installer.apply(self.root, self.body), 0)
+                declared = self.edge_network_as_the_deployment_declares_it(prefix)
+                self.assertEqual(declared, {'subnet': prefix + '.0/29', 'ip_range': prefix + '.0/30'})
+                edge = self.created_network('edge')
+                self.assertIn('--subnet', edge)
+                self.assertIn('--ip-range', edge)
+                self.assertEqual(edge[edge.index('--subnet') + 1], declared['subnet'])
+                self.assertEqual(edge[edge.index('--ip-range') + 1], declared['ip_range'])
+                self.assertIn(ipaddress.ip_address(prefix + '.6'), ipaddress.ip_network(edge[edge.index('--subnet') + 1]))
+                self.assertNotIn(ipaddress.ip_address(prefix + '.6'), ipaddress.ip_network(edge[edge.index('--ip-range') + 1]))
+                # The database network stays internal and is left to Docker's own addressing.
+                data = self.created_network('data')
+                self.assertIn('--internal', data)
+                self.assertNotIn('--subnet', data)
+                self.assertNotIn('--internal', edge)
+
+    def test_rollback_removes_the_proxy_network_the_engine_created(self):
+        self.body['env']['EDGE_NETWORK_PREFIX'] = '192.168.250'
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        edge = self.created_network('edge')[-1]
+        self.assertIn(edge, self.runner.resources['network'])
+        plan = self.installer.rollback_plan()
+        self.installer.rollback(plan, plan['planSha256'])
+        self.assertNotIn(edge, self.runner.resources['network'])
+
+    ATTEMPT_CASE = {'ENTRY_PERMISSION_LOGIN_THROTTLE': 'on', 'ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS': '60',
+                    'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES': '5', 'ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS': 'on',
+                    'ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS': 'on', 'ENTRY_PERMISSION_PASSWORD_THROTTLE': 'on',
+                    'ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS': '60', 'ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES': '10',
+                    'ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS': '401', 'ENTRY_PERMISSION_ACCOUNT_LOCKOUT': 'off'}
+
+    def test_attempt_settings_the_backend_could_not_start_on_are_refused_before_anything_is_written(self):
+        # The backend stops at startup on an unreadable or incomplete set; finding that out after the install is too late.
+        for key, bad in (('ENTRY_PERMISSION_LOGIN_THROTTLE', 'yes'), ('ENTRY_PERMISSION_ACCOUNT_LOCKOUT', 'true'),
+                         ('ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS', '0'), ('ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS', '86401'),
+                         ('ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES', '1001'), ('ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES', '5.0'),
+                         ('ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS', ' 60'), ('ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS', '403')):
+            body = copy.deepcopy(self.body)
+            body['env'].update(self.ATTEMPT_CASE)
+            body['env'][key] = bad
+            with self.subTest(key=key, bad=bad):
+                self.assert_code(10, lambda: private_input(body, self.plan))
+        for missing in ('ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS', 'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES',
+                        'ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS', 'ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS',
+                        'ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS', 'ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES'):
+            body = copy.deepcopy(self.body)
+            body['env'].update({key: value for key, value in self.ATTEMPT_CASE.items() if key != missing})
+            with self.subTest(missing=missing):
+                self.assert_code(10, lambda: private_input(body, self.plan))
+        self.assertFalse((self.base / 'installed').exists())
+        # A switch that is off, or a single independent choice, needs nothing else.
+        body = copy.deepcopy(self.body)
+        body['env'].update(ENTRY_PERMISSION_LOGIN_THROTTLE='off', ENTRY_PERMISSION_PASSWORD_THROTTLE='off')
+        private_input(body, self.plan)
+        # The lockout may go only where the login throttle takes its place: otherwise guessing a password is free.
+        for throttle in ({'ENTRY_PERMISSION_LOGIN_THROTTLE': 'off'}, {}):
+            off = copy.deepcopy(self.body)
+            off['env'].update(throttle, ENTRY_PERMISSION_ACCOUNT_LOCKOUT='off')
+            with self.subTest(throttle=throttle):
+                self.assert_code(10, lambda: private_input(off, self.plan))
+        # A value given for a throttle that is off is still checked, as the backend checks it.
+        body['env']['ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS'] = '0'
+        self.assert_code(10, lambda: private_input(body, self.plan))
+
+    def test_an_empty_attempt_setting_means_not_given_as_it_does_in_the_backend(self):
+        self.body['env'].update({name: '' for name in self.ATTEMPT_CASE})
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        self.assertNotIn('ENTRY_PERMISSION_', (self.base / 'installed/.env').read_text())
+        # Empty is not a way around the rule that a throttle switched on needs its limits.
+        body = copy.deepcopy(self.body)
+        body['env'].update(self.ATTEMPT_CASE, ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES='')
+        self.assert_code(10, lambda: private_input(body, self.plan))
+
+    def test_attempt_settings_are_written_only_when_given_and_reach_the_backend(self):
+        compose = (self.root / 'deployment/docker-compose.yml').read_text()
+        for name in self.ATTEMPT_CASE:
+            self.assertIn('      ' + name + ': ${' + name + ':-}\n', compose)
+        self.body['env'].update(self.ATTEMPT_CASE)
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        text = (self.base / 'installed/.env').read_text()
+        for name, value in self.ATTEMPT_CASE.items():
+            self.assertIn(name + "='" + value + "'\n", text)
+
+    def test_the_settings_file_of_the_reproduction_case_is_accepted_and_is_what_the_case_was_measured_with(self):
+        # The values the Form-analysis case installs with (user decision 2026-11-17: given through the install input).
+        # They hold no secret, so they sit in the repository; a value the installer refuses would only be found on site.
+        case = json.loads((Path(__file__).resolve().parents[3] / 'docs/thesis-case/form-analysis-install-settings.example.json').read_text('utf-8'))
+        self.assertEqual(case, self.ATTEMPT_CASE)
+        self.body['env'].update(case)
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        for name, value in case.items():
+            self.assertIn(name + "='" + value + "'", (self.base / 'installed/.env').read_text())
+
+    def test_without_attempt_settings_the_environment_file_names_none_of_them(self):
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        self.assertNotIn('ENTRY_PERMISSION_', (self.base / 'installed/.env').read_text())
 
     def test_unknown_deployment_or_upgrade_rejected(self):
         (self.base / 'installed').mkdir()

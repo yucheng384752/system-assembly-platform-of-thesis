@@ -17,3 +17,9 @@ aiofiles==25.1.0
 numpy==2.3.4
 greenlet==3.2.4
 starlette==0.49.3
+asyncpg==0.32.0
+scikit-learn==1.9.1
+psycopg2-binary==2.9.13
+matplotlib==3.11.2
+scipy==1.18.1
+structlog==26.1.0

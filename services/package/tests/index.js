@@ -9,3 +9,4 @@ import './merge-delivery.test.mjs';
 import './kit-compat.test.mjs';
 import './selftest.test.mjs';
 import './kit-tests-required.test.mjs';
+import './upload-page-forms.test.mjs';

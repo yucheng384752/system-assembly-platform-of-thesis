@@ -24,8 +24,21 @@ def tenant_header_allowed(values, default_tenant_id):
     return not values or (len(values) == 1 and values[0] == str(default_tenant_id))
 
 
-def may_manage_role(*, actor_admin, target_role, target_reach=(), actor_reach=()):
+def may_manage_role(*, actor_admin, target_role, target_reach=(), actor_reach=(),
+                    target_scopes=(), actor_scopes=(), target_all_scopes=False, actor_all_scopes=False):
     """A user manager who is not the administrator never touches admin or manager, and never hands out or takes over
     an account that opens an entry point they cannot open themselves. Role names alone do not say that: a custom
-    role can be granted more than manager has."""
-    return actor_admin or (target_role not in {"admin", "manager"} and set(target_reach) <= set(actor_reach))
+    role can be granted more than manager has.
+
+    The same holds for data scopes (D209): the account's scopes must be among the manager's, and an account not limited
+    by scopes needs a manager who is not limited either. Otherwise the manager could make an account of another unit,
+    set its password, sign in with it and read that unit's records. The scopes compared are every scope assigned to
+    the roles, switched off or not, so switching a scope back on never hands the manager more than it had.
+    """
+    if actor_admin:
+        return True
+    if target_role in {"admin", "manager"} or not set(target_reach) <= set(actor_reach):
+        return False
+    if target_all_scopes:
+        return actor_all_scopes
+    return actor_all_scopes or set(target_scopes) <= set(actor_scopes)

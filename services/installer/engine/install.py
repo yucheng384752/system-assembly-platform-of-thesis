@@ -1,4 +1,4 @@
-"""First-install executor and ownership-scoped rollback; no upgrade."""
+"""First-install executor and ownership-scoped rollback. Upgrades are in upgrade.py."""
 import json
 import os
 from pathlib import Path
@@ -15,14 +15,32 @@ STEPS = ['docker-ensure', 'trust-store', 'images-load', 'network-volumes', 'env-
          'db-init', 'migration', 'license-install', 'guard-up', 'compose-up', 'health-check']
 LIMITATIONS = ['硬體綁定由 guard 容器回報、後端比對（不符時警告、寬限 24 小時、封鎖時段才停止服務）；實體品牌機的指紋穩定性、guard 失效行為與緊急臨時授權流程尚待實機驗證，僅能防止搬移與複製，不能保證所有情況',
               '秘密值以 0400 檔案掛入容器，不在容器環境變數；root 與 docker 群組仍可讀取宿主上的檔案',
-              '升級遷移、前端、TLS 與實機驗證尚未提供']
+              '升級只支援只增不改且需停止服務（D213）；前端、TLS 與實機驗證尚未提供']
 BACKEND_UID = 10001  # the generated backend image runs as this user
 # Secret file name (under <install>/secrets, mounted at /run/secrets) -> input field.
 SECRET_FILES = {'postgres_password': 'POSTGRES_PASSWORD', 'database_url': 'DATABASE_URL', 'secret_key': 'SECRET_KEY',
                 'entry_permission_jwt_secret': 'ENTRY_PERMISSION_JWT_SECRET', 'mod_webhook_secret': 'MOD_WEBHOOK_SECRET',
                 'mod_api_key': 'MOD_API_KEY'}
-PUBLIC_ENV = ('POSTGRES_USER', 'POSTGRES_DB', 'DEFAULT_TENANT_ID', 'SYSTEM_ID', 'PROXY_BIND', 'HTTP_PORT',
-              'LICENSE_BLOCK_WINDOW', 'LICENSE_TIMEZONE', 'MOD_API_BASE_URL')
+# Optional failed-attempt settings of entry-permission-kit, which every package contains. Anything not given keeps
+# the Kit's own default. The rules repeat app/entry_permission/attempts.py: the backend refuses to start on a set it
+# cannot read, so the same set is refused here, before anything is written.
+ATTEMPT_SWITCHES = tuple('ENTRY_PERMISSION_' + name for name in (
+    'LOGIN_THROTTLE', 'LOGIN_THROTTLE_BY_ADDRESS', 'LOGIN_THROTTLE_UNKNOWN_ACCOUNTS', 'PASSWORD_THROTTLE', 'ACCOUNT_LOCKOUT'))
+ATTEMPT_LIMITS = {'ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS': 86400, 'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES': 1000,
+                  'ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS': 86400, 'ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES': 1000}
+ATTEMPT_STATUS = 'ENTRY_PERMISSION_WRONG_CURRENT_PASSWORD_STATUS'
+ATTEMPT_ENV = ATTEMPT_SWITCHES + tuple(ATTEMPT_LIMITS) + (ATTEMPT_STATUS,)
+ATTEMPT_NEEDS = {'ENTRY_PERMISSION_LOGIN_THROTTLE': ('ENTRY_PERMISSION_LOGIN_THROTTLE_WINDOW_SECONDS', 'ENTRY_PERMISSION_LOGIN_THROTTLE_MAX_FAILURES',
+                                                     'ENTRY_PERMISSION_LOGIN_THROTTLE_BY_ADDRESS', 'ENTRY_PERMISSION_LOGIN_THROTTLE_UNKNOWN_ACCOUNTS'),
+                 'ENTRY_PERMISSION_PASSWORD_THROTTLE': ('ENTRY_PERMISSION_PASSWORD_THROTTLE_WINDOW_SECONDS',
+                                                        'ENTRY_PERMISSION_PASSWORD_THROTTLE_MAX_FAILURES')}
+PUBLIC_ENV = ('POSTGRES_USER', 'POSTGRES_DB', 'DEFAULT_TENANT_ID', 'SYSTEM_ID', 'PROXY_BIND', 'HTTP_PORT', 'EDGE_NETWORK_PREFIX',
+              'LICENSE_BLOCK_WINDOW', 'LICENSE_TIMEZONE', 'MOD_API_BASE_URL') + ATTEMPT_ENV
+# The deployment's Compose file gives the proxy a fixed address on the edge network (<prefix>.6) and lets every other
+# container have .2 or .3 only. The engine creates that network itself, so it must create it with the same subnet and
+# range: Compose adopts an existing network as it is, and refuses the fixed address on a network without the subnet.
+EDGE_PREFIX = '10.255.77'
+EDGE_SUBNET, EDGE_RANGE = '.0/29', '.0/30'
 WINDOW_PATTERN = r'(daily|[a-z]{3}(?:-[a-z]{3}|(?:,[a-z]{3})*)) ([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])'
 
 
@@ -112,12 +130,13 @@ def private_input(body, plan):
                 'ENTRY_PERMISSION_JWT_SECRET', 'DEFAULT_TENANT_ID'}
     if 'MOD_WEBHOOK_SECRET' in plan['secretRef']:
         required.add('MOD_WEBHOOK_SECRET')
-    optional = {'PROXY_BIND', 'HTTP_PORT', 'LICENSE_BLOCK_WINDOW', 'LICENSE_TIMEZONE'}
+    optional = {'PROXY_BIND', 'HTTP_PORT', 'EDGE_NETWORK_PREFIX', 'LICENSE_BLOCK_WINDOW', 'LICENSE_TIMEZONE', *ATTEMPT_ENV}
     if 'MOD_WEBHOOK_SECRET' in required:
         optional.update(('MOD_API_BASE_URL', 'MOD_API_KEY'))
     if not required <= env.keys() or set(env) - required - optional:
         raise Failure(10, 'env 欄位缺少或不支援')
-    for name in ('MOD_API_BASE_URL', 'MOD_API_KEY'):
+    # An empty value means "not given" for the optional settings, as it does in the backend that reads them.
+    for name in ('MOD_API_BASE_URL', 'MOD_API_KEY', *ATTEMPT_ENV):
         if env.get(name) == '':
             del env[name]
     if any(not isinstance(v, str) or not v or any(c in v for c in "\n\r\x00'") for v in env.values()):
@@ -148,8 +167,11 @@ def private_input(body, plan):
         ipaddress.IPv4Address(env.get('PROXY_BIND', '127.0.0.1'))
         if not 1 <= port <= 65535:
             raise ValueError()
+        # Compose builds the subnet, the address range and the proxy address from these three numbers.
+        if not ipaddress.IPv4Address(env.get('EDGE_NETWORK_PREFIX', EDGE_PREFIX) + '.0').is_private:
+            raise ValueError()
     except ValueError:
-        raise Failure(10, '租戶 UUID、IPv4 綁定位址或連接埠不合法') from None
+        raise Failure(10, '租戶 UUID、IPv4 綁定位址、連接埠或代理網路前三碼（須為私有位址）不合法') from None
     window = env.get('LICENSE_BLOCK_WINDOW')
     if window is not None:
         match = re.fullmatch(WINDOW_PATTERN, window)
@@ -166,6 +188,23 @@ def private_input(body, plan):
             ZoneInfo(zone)
         except Exception:
             raise Failure(10, '時區不合法（需為 IANA 名稱，例如 Asia/Taipei）') from None
+    for name in ATTEMPT_SWITCHES:
+        if env.get(name, 'on') not in ('on', 'off'):
+            raise Failure(10, name + ' 須為 on 或 off')
+    for name, maximum in ATTEMPT_LIMITS.items():
+        value = env.get(name, '1')
+        if not (value.isascii() and value.isdigit() and 1 <= int(value) <= maximum):
+            raise Failure(10, name + ' 須為 1 至 ' + str(maximum) + ' 的整數')
+    if env.get(ATTEMPT_STATUS, '400') not in ('400', '401'):
+        raise Failure(10, ATTEMPT_STATUS + ' 須為 400 或 401')
+    for switch, needed in ATTEMPT_NEEDS.items():
+        missing = [name for name in needed if name not in env]
+        if env.get(switch) == 'on' and missing:
+            raise Failure(10, switch + ' 啟用時須一併提供 ' + '、'.join(missing))
+    # Lockout off with no login throttle leaves password guessing unlimited (user decision 2026-11-17); the backend
+    # refuses to start on it, so it is refused here first.
+    if env.get('ENTRY_PERMISSION_ACCOUNT_LOCKOUT') == 'off' and env.get('ENTRY_PERMISSION_LOGIN_THROTTLE') != 'on':
+        raise Failure(10, 'ENTRY_PERMISSION_ACCOUNT_LOCKOUT 只有在 ENTRY_PERMISSION_LOGIN_THROTTLE 為 on 時才能設為 off，否則猜密碼沒有任何限制')
     if not isinstance(admin, dict) or set(admin) != {'username', 'password', 'display_name'}:
         raise Failure(10, '管理員輸入格式不符')
     if any(not isinstance(v, str) or not v for v in admin.values()):
@@ -292,10 +331,15 @@ class Installer:
                     if resource in existing:
                         raise Failure(13, '資源已存在；拒絕取得原有資源所有權')
                     self.remember(step, {'kind': kind, 'name': resource, 'logicalName': name})
+                    options = []
+                    if kind == 'network' and name == 'data':
+                        options = ['--internal']
+                    elif kind == 'network' and name == 'edge':
+                        prefix = env.get('EDGE_NETWORK_PREFIX', EDGE_PREFIX)
+                        options = ['--subnet', prefix + EDGE_SUBNET, '--ip-range', prefix + EDGE_RANGE]
                     self.docker([kind, 'create', '--label', LABEL + '=' + self.install_id,
                                  '--label', 'com.docker.compose.project=' + self.project,
-                                 '--label', 'com.docker.compose.' + kind + '=' + name,
-                                 *(['--internal'] if kind == 'network' and name == 'data' else []), resource])
+                                 '--label', 'com.docker.compose.' + kind + '=' + name, *options, resource])
         elif step == 'env-secrets':
             secrets = self.target / 'secrets'
             self.create_fs(step, 'directory', secrets, 'mkdir', mode=0o700)

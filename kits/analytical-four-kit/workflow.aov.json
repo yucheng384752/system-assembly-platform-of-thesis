@@ -4,7 +4,7 @@
   "kitId": "analytical-four-kit",
   "kitVersion": "0.1.0",
   "status": "draft",
-  "scope": "描述這套分析系統一次執行的步驟：先下載範本、上傳並驗證檔案、調整設定（含欄位對照）、確認就緒並檢查資料，啟動後依序讀取資料、描述性分析、診斷性分析（A 層），再做不良類型診斷（B 層），最後對應製程位置、檢索 SOP、彙整事件、搜尋相似案例並由 AI 綜合診斷（C 層）。A、B、C 三層對應三個子功能，可在設定中分別開關；B、C 需要 A，客訴分析模式的 C 需要 B。每日模式的 C 層只做製程位置對應與 SOP 檢索，彙整、相似案例與 AI 診斷僅在客訴分析模式執行。各步驟依序執行（診斷性分析之後是不良類型診斷、製程位置對應、SOP 檢索，再彙整事件），未啟用層級的步驟略過；分析在背景執行，啟動後以執行狀態查看；結果檔在執行完成後取得。載入示範資料是獨立的試用功能，不是分析的前置條件，不列入這個流程。分析之後可對客訴診斷的事件提交確認結果（或匯入已確認的案例），經核可後發布成新的案例庫版本，供下一次相似案例搜尋使用；舊版本保留。未涵蓋預測模型與繪圖。尚未完成執行驗證。",
+  "scope": "描述這套分析系統一次執行的步驟：先下載範本、上傳並驗證檔案、調整設定（含欄位對照）、確認就緒並檢查資料，啟動後依序讀取資料、描述性分析、診斷性分析（A 層），再做不良類型診斷（B 層），最後對應製程位置、檢索 SOP、彙整事件、搜尋相似案例並由 AI 綜合診斷（C 層）。A、B、C 三層對應三個子功能，可在設定中分別開關；B、C 需要 A，客訴分析模式的 C 需要 B。每日模式的 C 層只做製程位置對應與 SOP 檢索，彙整、相似案例與 AI 診斷僅在客訴分析模式執行。各步驟依序執行（診斷性分析之後是不良類型診斷、製程位置對應、SOP 檢索，再彙整事件），未啟用層級的步驟略過；分析在背景執行，啟動後以執行狀態查看；結果檔在執行完成後取得。載入示範資料是獨立的試用功能，不是分析的前置條件，不列入這個流程。分析之後可對客訴診斷的事件提交確認結果（或匯入已確認的案例），經核可後發布成新的案例庫版本，供下一次相似案例搜尋使用；舊版本保留。另有四個不屬於上述執行流程的步驟，直接取用已匯入的分條與沖孔紀錄（依來源系統補上）：分析已匯入的紀錄，之後可取得萃取分析分數或檢視分析產出；攤平資料的提供是給其他程式讀取，與其餘步驟沒有先後。未涵蓋預測模型與繪圖。尚未完成執行驗證。",
   "nodes": [
     {
       "id": "get-templates",
@@ -163,6 +163,42 @@
         "analytical-four.library.versions",
         "analytical-four.library.restore"
       ]
+    },
+    {
+      "id": "analyze-imported-records",
+      "name": "依日期與站別或產品編號分析已匯入的紀錄",
+      "capabilityIds": [
+        "analytical-four.records.analyze"
+      ]
+    },
+    {
+      "id": "score-imported-records",
+      "name": "取得已匯入紀錄的萃取分析分數",
+      "capabilityIds": [
+        "analytical-four.records.extraction"
+      ]
+    },
+    {
+      "id": "review-analysis-artifacts",
+      "name": "檢視分析產出與客訴產品分析",
+      "capabilityIds": [
+        "analytical-four.records.complaint",
+        "analytical-four.artifacts.list",
+        "analytical-four.artifacts.get",
+        "analytical-four.artifacts.items",
+        "analytical-four.artifacts.detail",
+        "analytical-four.artifacts.resolve-input",
+        "analytical-four.artifacts.snapshot"
+      ]
+    },
+    {
+      "id": "export-flattened-records",
+      "name": "提供攤平的分析資料給其他程式",
+      "capabilityIds": [
+        "analytical-four.flatten.monthly",
+        "analytical-four.flatten.products",
+        "analytical-four.flatten.health"
+      ]
     }
   ],
   "edges": [
@@ -257,6 +293,14 @@
     {
       "from": "topology",
       "to": "rag"
+    },
+    {
+      "from": "analyze-imported-records",
+      "to": "score-imported-records"
+    },
+    {
+      "from": "analyze-imported-records",
+      "to": "review-analysis-artifacts"
     }
   ]
 }

@@ -6,7 +6,7 @@
 //   檔名含 "hang"  → 收到請求後不回應（讓呼叫端逾時）
 //   其他           → 回固定的 ZIP（內容由 lib/synthetic.mjs 的 pdfConversionOutputs 決定）
 //
-// 介面依來源 be/services/pdf_conversion.py 第 82 至 156 行：
+// 介面依來源 backend/app/services/pdf_conversion.py 第 82 至 156 行：
 //   POST <PDF_SERVER_URL>/process，multipart 欄位 table 與 files；回應不是 JSON 時當作 ZIP。
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';

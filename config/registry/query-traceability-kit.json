@@ -2,7 +2,7 @@
   "format": "composer-kit-registry",
   "version": 1,
   "kitId": "query-traceability-kit",
-  "scope": "登錄原始碼中的批號查詢與追溯兩條路由，以及契約宣告但原始碼找不到的 query.records.search",
+  "scope": "登錄批號查詢、批號追溯兩條既有路由，以及自來源系統搬入的批號建議、紀錄查詢、進階查詢與條件選項、產品追溯、收卷機追溯六條路由",
   "capabilities": [
     {
       "id": "query.records.search",
@@ -10,9 +10,11 @@
       "method": "GET",
       "path": "/api/v2/query/records",
       "declared": true,
-      "implementedBy": null,
-      "verified": false,
-      "note": "契約宣告 GET /api/v2/query/records，但 routes_query_v2.py 只有 /lot/{lot_no} 與 /trace/{lot_no}，在 kits/ 內找不到對應實作"
+      "implementedBy": {
+        "kitId": "query-traceability-kit",
+        "mService": "record-search"
+      },
+      "verified": true
     },
     {
       "id": "query.lot.search",
@@ -39,6 +41,66 @@
       },
       "verified": true,
       "note": "契約未宣告，由原始碼路由確認；/api/v2/query 前綴沿用契約中 query.records.search 的路徑推定"
+    },
+    {
+      "id": "query.lots.suggest",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/query/lots/suggestions",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "query-traceability-kit",
+        "mService": "lot-suggest"
+      },
+      "verified": true
+    },
+    {
+      "id": "query.options.list",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/v2/query/options/{field_name}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "query-traceability-kit",
+        "mService": "field-options"
+      },
+      "verified": true
+    },
+    {
+      "id": "query.records.dynamic",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/v2/query/records/dynamic",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "query-traceability-kit",
+        "mService": "record-dynamic-search"
+      },
+      "verified": true
+    },
+    {
+      "id": "trace.product.get",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/traceability/product/{product_id}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "query-traceability-kit",
+        "mService": "product-trace"
+      },
+      "verified": true
+    },
+    {
+      "id": "trace.winder.get",
+      "kind": "api",
+      "method": "GET",
+      "path": "/api/traceability/winder/{lot_no}/{winder_number}",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "query-traceability-kit",
+        "mService": "winder-trace"
+      },
+      "verified": true
     }
   ],
   "consumes": [
@@ -115,6 +177,158 @@
         "walk-station-links"
       ],
       "failure": "查無紀錄回傳空圖；串聯成環時仍回傳資料而不遞迴"
+    },
+    {
+      "id": "record-search",
+      "name": "批號紀錄查詢",
+      "responsibility": "以批號查詢三道製程的紀錄，分頁回傳",
+      "provides": [
+        "query.records.search"
+      ],
+      "inputs": [
+        {
+          "name": "lot_no",
+          "type": "string"
+        },
+        {
+          "name": "data_type",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "search-records"
+      ],
+      "failure": "查無紀錄回傳空清單"
+    },
+    {
+      "id": "lot-suggest",
+      "name": "批號建議",
+      "responsibility": "依輸入的關鍵字回傳符合的批號，最多十筆",
+      "provides": [
+        "query.lots.suggest"
+      ],
+      "inputs": [
+        {
+          "name": "term",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lots",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "suggest-lots"
+      ],
+      "failure": "沒有符合的批號回傳空清單"
+    },
+    {
+      "id": "field-options",
+      "name": "查詢條件選項",
+      "responsibility": "列出機台、模具、規格、材料等條件可選的值",
+      "provides": [
+        "query.options.list"
+      ],
+      "inputs": [
+        {
+          "name": "field_name",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "options",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "list-field-options"
+      ],
+      "failure": "不支援的欄位回報錯誤"
+    },
+    {
+      "id": "record-dynamic-search",
+      "name": "進階紀錄查詢",
+      "responsibility": "以多個條件組合查詢三道製程的紀錄，含不良明細",
+      "provides": [
+        "query.records.dynamic"
+      ],
+      "inputs": [
+        {
+          "name": "filters",
+          "type": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "records",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "search-records-dynamic"
+      ],
+      "failure": "條件不合法回報錯誤；查無紀錄回傳空清單"
+    },
+    {
+      "id": "product-trace",
+      "name": "產品追溯",
+      "responsibility": "由產品編號回溯沖孔、分條、擠出三道製程的紀錄",
+      "provides": [
+        "trace.product.get"
+      ],
+      "inputs": [
+        {
+          "name": "product_id",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "trace",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "trace-product"
+      ],
+      "failure": "查無產品回報找不到；缺少的環節逐項列出"
+    },
+    {
+      "id": "winder-trace",
+      "name": "收卷機追溯",
+      "responsibility": "由批號與收卷機編號找出分條紀錄及其上下游",
+      "provides": [
+        "trace.winder.get"
+      ],
+      "inputs": [
+        {
+          "name": "lot_no",
+          "type": "string"
+        },
+        {
+          "name": "winder_number",
+          "type": "number"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "trace",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "trace-winder"
+      ],
+      "failure": "查無分條紀錄回報找不到"
     }
   ],
   "functions": [
@@ -186,6 +400,146 @@
       "source": {
         "path": "kits/query-traceability-kit/src/backend/app/api/routes_query_v2.py",
         "symbol": "trace_lot"
+      }
+    },
+    {
+      "id": "search-records",
+      "primitive": "search-records",
+      "input": [
+        {
+          "name": "lot_no",
+          "type": "string"
+        },
+        {
+          "name": "data_type",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "records",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/query-traceability-kit/src/backend/app/api/routes_query_records.py",
+        "symbol": "query_records_v2"
+      }
+    },
+    {
+      "id": "suggest-lots",
+      "primitive": "suggest-lots",
+      "input": [
+        {
+          "name": "term",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "lots",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/query-traceability-kit/src/backend/app/api/routes_query_records.py",
+        "symbol": "suggest_lots"
+      }
+    },
+    {
+      "id": "list-field-options",
+      "primitive": "list-field-options",
+      "input": [
+        {
+          "name": "field_name",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "options",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/query-traceability-kit/src/backend/app/api/routes_query_records.py",
+        "symbol": "get_field_options_v2"
+      }
+    },
+    {
+      "id": "search-records-dynamic",
+      "primitive": "search-records-dynamic",
+      "input": [
+        {
+          "name": "filters",
+          "type": "json"
+        }
+      ],
+      "output": [
+        {
+          "name": "records",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/query-traceability-kit/src/backend/app/api/routes_query_records.py",
+        "symbol": "query_records_dynamic_v2"
+      }
+    },
+    {
+      "id": "trace-product",
+      "primitive": "trace-product",
+      "input": [
+        {
+          "name": "product_id",
+          "type": "string"
+        }
+      ],
+      "output": [
+        {
+          "name": "trace",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/query-traceability-kit/src/backend/app/api/routes_traceability.py",
+        "symbol": "trace_by_product_id"
+      }
+    },
+    {
+      "id": "trace-winder",
+      "primitive": "trace-winder",
+      "input": [
+        {
+          "name": "lot_no",
+          "type": "string"
+        },
+        {
+          "name": "winder_number",
+          "type": "number"
+        }
+      ],
+      "output": [
+        {
+          "name": "trace",
+          "type": "json"
+        }
+      ],
+      "failures": [],
+      "sideEffects": [],
+      "source": {
+        "path": "kits/query-traceability-kit/src/backend/app/api/routes_traceability.py",
+        "symbol": "trace_by_winder"
       }
     }
   ]
