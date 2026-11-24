@@ -91,3 +91,49 @@ test('a file with a taken key or a wrong value is refused whole at the check, na
   await expect(page.getByText('共 1 筆')).toBeVisible();
   await expect(page.getByText(`${lot}B02`)).toHaveCount(0);
 });
+
+test('while a check is out nothing can be changed or sent again, so the answer belongs to what is on the screen', async ({ page }) => {
+  // Why (Codex review, 2026-11-24): an answer arriving after the file, form or scope was changed would put the
+  // import button under a summary of something else, and the import would send what was never checked.
+  const code = `PTX${runId}`, name = `上傳等待 ${runId}`, lot = `X${runId}`;
+  await signIn(page, 'pt_admin');
+  await createPublishedForm(page, code, name, qcFields);
+  let release = () => {};
+  const held = new Promise(resolve => { release = resolve; });
+  let sent = 0;
+  await page.route(`**/api/forms/${code}/upload`, async route => { sent += 1; await held; await route.continue(); });
+  await openTab(page, 'forms');
+  await openTab(page, 'upload');
+  await formMenu(page).selectOption({ label: `${name}（${code}）` });
+  await page.getByLabel('CSV 檔案').setInputFiles(csvFile('wait.csv', qcCsv(lot, [['B01', 3, '2026-11-03', '']])));
+  await scopeMenu(page).selectOption('line-a');
+  const button = page.getByRole('button', { name: '預覽檢查' });
+  await button.click();
+  await expect(page.getByText('處理中，請稍候。')).toBeVisible();
+  await expect(formMenu(page)).toBeDisabled();
+  await expect(scopeMenu(page)).toBeDisabled();
+  await expect(page.getByLabel('CSV 檔案')).toBeDisabled();
+  await expect(button).toBeDisabled();
+  release();
+  await expect(answer(page)).toContainText('共 1 列，檢查通過');
+  await expect(formMenu(page)).toBeEnabled();
+  expect(sent).toBe(1);
+  // Changing the file after the answer takes the answer, and its import button, away.
+  await page.getByLabel('CSV 檔案').setInputFiles(csvFile('other.csv', qcCsv(lot, [['B02', 4, '2026-11-04', '']])));
+  await expect(answer(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^匯入/ })).toHaveCount(0);
+});
+
+test('when the scopes cannot be read the page says so and does not let a file be checked', async ({ page }) => {
+  // Not knowing the scopes must not pass for having nothing to ask: the check would go out without a scope.
+  const code = `PTY${runId}`, name = `上傳範圍 ${runId}`;
+  await signIn(page, 'pt_admin');
+  await createPublishedForm(page, code, name, qcFields);
+  await page.route(`**/api/forms/${code}/upload-scopes`, route => route.abort());
+  await openTab(page, 'forms');
+  await openTab(page, 'upload');
+  await formMenu(page).selectOption({ label: `${name}（${code}）` });
+  await page.getByLabel('CSV 檔案').setInputFiles(csvFile('scope.csv', qcCsv('S', [['B01', 3, '2026-11-03', '']])));
+  await expect(page.getByRole('alert')).toContainText('無法取得可寫入的資料範圍');
+  await expect(page.getByRole('button', { name: '預覽檢查' })).toBeDisabled();
+});

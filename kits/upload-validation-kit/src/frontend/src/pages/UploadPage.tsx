@@ -30,9 +30,12 @@ export function UploadPage() {
   const [forms, setForms] = useState<ListedForm[] | null>(null)
   const [code, setCode] = useState('')
   const [file, setFile] = useState<File | null>(null)
-  // The scopes the caller may write the chosen published form into (null until known), and the one chosen.
+  // The scopes the caller may write the chosen published form into, and the one chosen. Null until the server has
+  // answered, and again when it could not be asked: not knowing is never taken for "nothing to ask".
   const [scopes, setScopes] = useState<string[] | null>(null)
   const [scope, setScope] = useState('')
+  // Kept apart from `error`: choosing a file clears that one, and this reason must stay while the scopes are unknown.
+  const [scopeError, setScopeError] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
   const [result, setResult] = useState<Result | null>(null)
   const [whole, setWhole] = useState<WholeAnswer | null>(null)
@@ -61,6 +64,7 @@ export function UploadPage() {
   useEffect(() => {
     setScopes(null)
     setScope('')
+    setScopeError('')
     if (!code || !published) return
     let live = true
     fetch(`/api/forms/${encodeURIComponent(code)}/upload-scopes`, { headers: authHeaders() })
@@ -69,9 +73,9 @@ export function UploadPage() {
         return response.json() as Promise<{ scopes: string[] }>
       })
       .then((body) => { if (live) setScopes(body.scopes) })
-      .catch((e: unknown) => { if (live) { setScopes([]); setError(String(e instanceof Error ? e.message : e)) } })
+      .catch((e: unknown) => { if (live) setScopeError(t('uploadImport.scopesFailed', { reason: String(e instanceof Error ? e.message : e) })) })
     return () => { live = false }
-  }, [code, published])
+  }, [code, published, t])
 
   const clear = () => { setPreview(null); setResult(null); setWhole(null); setRefused(null); setWritten(null); setError('') }
 
@@ -99,8 +103,10 @@ export function UploadPage() {
     else throw new Error(await failure(response))
   }
 
+  // While a request is out nothing can be chosen (the fields are disabled) and nothing more can be sent, so an answer
+  // always belongs to the form, file and scope still on the screen, and the import sends what was checked.
   const run = async (step: 'preview' | 'commit') => {
-    if (!file || !code) return
+    if (!file || !code || busy) return
     setBusy(true)
     clear()
     try {
@@ -122,7 +128,8 @@ export function UploadPage() {
   }
 
   const askScope = published && scopes !== null && scopes.length > 1
-  const ready = Boolean(file && code) && (!published || (scopes !== null && (!askScope || scope !== '')))
+  const noScope = published && scopes !== null && scopes.length === 0
+  const ready = Boolean(file && code) && (!published || (scopes !== null && scopes.length > 0 && (!askScope || scope !== '')))
   const submit = (event: FormEvent) => { event.preventDefault(); if (ready) void run('preview') }
   const columns = preview?.preview_rows[0] ? Object.keys(preview.preview_rows[0]) : []
   const rowList = (errors: RowError[]) => (
@@ -137,10 +144,10 @@ export function UploadPage() {
       <h2 id="upload-import-title">{t('uploadImport.title')}</h2>
       <p>{t('uploadImport.intro')}</p>
       {forms !== null && forms.length === 0 && !error ? <p role="status">{t('uploadImport.noForms')}</p> : null}
-      <form onSubmit={submit} className="upload-import-form">
+      <form onSubmit={submit} className="upload-import-form" aria-busy={busy}>
         <label>
           {t('uploadImport.form')}
-          <select value={code} onChange={(e) => choose({ code: e.target.value })} required>
+          <select value={code} onChange={(e) => choose({ code: e.target.value })} disabled={busy} required>
             <option value="">{t('uploadImport.choose')}</option>
             {(forms ?? []).map((f) => <option key={f.code} value={f.code}>{f.name}（{f.code}）</option>)}
           </select>
@@ -148,7 +155,7 @@ export function UploadPage() {
         {askScope ? (
           <label>
             {t('uploadImport.scope')}
-            <select value={scope} onChange={(e) => choose({ scope: e.target.value })} required>
+            <select value={scope} onChange={(e) => choose({ scope: e.target.value })} disabled={busy} required>
               <option value="">{t('uploadImport.chooseScope')}</option>
               {(scopes ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
@@ -156,10 +163,13 @@ export function UploadPage() {
         ) : null}
         <label>
           {t('uploadImport.file')}
-          <input type="file" accept=".csv,text/csv" onChange={(e) => choose({ file: e.target.files?.[0] ?? null })} required />
+          <input type="file" accept=".csv,text/csv" onChange={(e) => choose({ file: e.target.files?.[0] ?? null })} disabled={busy} required />
         </label>
         <button type="submit" className="btn-primary" disabled={busy || !ready}>{t('uploadImport.preview')}</button>
       </form>
+      {busy ? <p role="status">{t('uploadImport.working')}</p> : null}
+      {noScope ? <p className="upload-import-error" role="alert">{t('uploadImport.noScope')}</p> : null}
+      {scopeError ? <p className="upload-import-error" role="alert">{scopeError}</p> : null}
       {error ? <p className="upload-import-error" role="alert">{error}</p> : null}
 
       {preview ? (

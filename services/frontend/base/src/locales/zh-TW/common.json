@@ -1376,6 +1376,9 @@
     "wholeRefused": "這張表單的檔案是整份一起寫入的：有任何一列不能寫，就一筆都不寫。請修正檔案後重新預覽。",
     "emptyFile": "檔案裡沒有資料列。",
     "doneWhole": "匯入完成：新增 {{records}} 筆紀錄。",
-    "doneWholeItems": "匯入完成：新增 {{records}} 筆紀錄、{{items}} 列明細。"
+    "doneWholeItems": "匯入完成：新增 {{records}} 筆紀錄、{{items}} 列明細。",
+    "working": "處理中，請稍候。",
+    "noScope": "您的帳號沒有可以寫入的資料範圍，不能上傳到這張表單，請洽管理者。",
+    "scopesFailed": "無法取得可寫入的資料範圍，所以還不能預覽：{{reason}} 請重新選擇表單再試一次。"
   }
 }

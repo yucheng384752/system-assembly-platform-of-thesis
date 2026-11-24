@@ -1235,6 +1235,9 @@
     "wholeRefused": "A file for this form is written whole: if any row cannot be written, none is. Fix the file and check it again.",
     "emptyFile": "The file has no data rows.",
     "doneWhole": "Import finished: {{records}} records added.",
-    "doneWholeItems": "Import finished: {{records}} records and {{items}} item rows added."
+    "doneWholeItems": "Import finished: {{records}} records and {{items}} item rows added.",
+    "working": "Working, please wait.",
+    "noScope": "Your account has no data scope it may write into, so it cannot upload to this form. Ask an administrator.",
+    "scopesFailed": "The data scopes you may write into could not be read, so the file cannot be checked yet: {{reason}} Choose the form again to retry."
   }
 }
