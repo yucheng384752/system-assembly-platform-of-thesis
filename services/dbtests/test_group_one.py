@@ -337,6 +337,38 @@ class GroupOneTests(HttpCase):
         self.assertEqual((tenant_id, action, describe), (self.tenant_id, "forms.upload", f"form={self.code} imported=2"))
         self.assertEqual(recorded.await_args.kwargs, {"form_code": self.code, "imported": 2, "skipped": 0, "error_count": 0})
 
+    async def test_a_dry_run_answers_as_the_upload_would_and_writes_and_records_nothing(self):
+        # Why: the upload page shows this answer and asks the person to confirm (D220). If the check and the upload
+        # could disagree, a person would confirm one thing and get another; if the check wrote or was recorded, looking
+        # would change the data or the audit trail.
+        await self.published()
+        await self.upload(self.alice, csv("A1,1,2026-11-01"))
+        with mock.patch.object(routes_generic_forms, "_record_activity", new=mock.AsyncMock()) as recorded:
+            good = await self.upload(self.alice, csv("A2,2,2026-11-02", "A3,3,2026-11-03"), dry_run="true")
+            self.assertEqual((good.status_code, good.json()["total"], good.json()["imported"], good.json()["imported_records"]),
+                             (200, 2, 0, 2), good.text)
+            # Refused for the same rows, with the same status, as the upload itself refuses them.
+            for content in (csv("A4,1,2026-11-01", "A1,2,2026-11-02"), csv("A4,many,2026-11-01", "A5,2,2026-11-02")):
+                checked = await self.upload(self.alice, content, dry_run="true")
+                real = await self.upload(self.alice, content)
+                self.assertEqual((checked.status_code, checked.json()), (real.status_code, real.json()))
+                self.assertIn(checked.status_code, (409, 422))
+        self.assertEqual(recorded.await_count, 0)
+        self.assertEqual([row["field_1"] for row in await self.records(self.alice)], ["A1"])
+        # The file that was only checked can still be uploaded: the check took none of its keys.
+        done = await self.upload(self.alice, csv("A2,2,2026-11-02", "A3,3,2026-11-03"))
+        self.assertEqual((done.status_code, done.json()["imported"]), (200, 2), done.text)
+
+    async def test_a_dry_run_of_a_form_on_the_older_records_is_refused_and_writes_nothing(self):
+        # Why: that upload skips rows instead of refusing the file; taking dry_run for an upload would write the rows.
+        await self.save(FIELDS)
+        async with self.engine.begin() as connection:
+            await connection.execute(text("update station_schemas set is_active = true where station_id = :id"),
+                                     {"id": uuid.UUID(self.form_id)})
+        checked = await self.upload(self.admin, csv("A1,1,2026-11-01"), dry_run="true")
+        self.assertEqual(checked.status_code, 422, checked.text)
+        self.assertEqual(await self.sql("select id from generic_records where station_id = :id", id=uuid.UUID(self.form_id)), [])
+
     # A client changes the published form (D214, contract 13.3, 13.4). Files made before the change keep arriving:
     # nothing of them may vanish without a word, and a missing column must say why it is missing.
 

@@ -999,13 +999,20 @@ async def upload_csv(
     request: Request,
     file: UploadFile = File(...),
     allow_duplicate: bool = Form(False),
+    dry_run: bool = Form(False),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
-    """Upload a CSV and import rows using the form's active schema."""
+    """Upload a CSV and import rows using the form's active schema.
+
+    dry_run (published forms only, D220): the file is judged exactly as an upload judges it, by the same code, and
+    nothing is written. The upload page shows the answer before the person confirms."""
     station = await _get_station(code, tenant.id, db)
     if await _has_form_table(station.id, db):
-        return await _upload_published(station, request, file, allow_duplicate, db)
+        return await _upload_published(station, request, file, allow_duplicate, db, dry_run)
+    if dry_run:
+        # This path skips rows instead of refusing the file, so it has no answer that would hold for the real upload.
+        raise HTTPException(status_code=422, detail="這張表單尚未發布到自己的資料表，不能用這種方式預先檢查")
     schema = await _active_schema(station.id, db)
     if not schema:
         # Read by the person on the upload page: what to do next, in their words, and no route.
@@ -1098,7 +1105,7 @@ async def upload_csv(
 
 
 async def _upload_published(station: Station, request: Request, file: UploadFile, allow_duplicate: bool,
-                            db: AsyncSession) -> UploadResult:
+                            db: AsyncSession, dry_run: bool = False) -> UploadResult:
     """A file into a published form, through the common data entry (D209).
 
     All or nothing: a value that does not fit its field or a key that is already taken refuses the whole file and lists
@@ -1107,6 +1114,9 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
 
     A form whose records carry items takes the same file the job import takes: rows with the same unique key are one
     record and each row one of its items (contract section 11, point 1). Never a record without its items.
+
+    dry_run: everything above is done, then undone instead of committed, and no activity is recorded. The answer is
+    the one the upload would give at this moment; another upload may still take a key before the person confirms.
     """
     if allow_duplicate:
         raise HTTPException(status_code=422, detail="已發布的表單不接受重複的紀錄")
@@ -1173,6 +1183,10 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
         await db.rollback()
         raise HTTPException(status_code=409 if taken == len(errors) else 422,
                             detail={"message": f"{len(errors)} 列無法匯入，整個檔案都沒有寫入", "errors": errors})
+    if dry_run:
+        await db.rollback()
+        return UploadResult(total=len(df), imported=0, imported_records=written_records, imported_items=written_items,
+                            skipped=0, errors=[], stored_only=kept_only)
     await db.commit()
     await _record_activity(request, station.tenant_id, "forms.upload", f"form={station.code} imported={len(df)}",
                            form_code=station.code, imported=len(df), skipped=0, error_count=0)

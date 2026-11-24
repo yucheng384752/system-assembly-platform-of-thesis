@@ -435,6 +435,22 @@ class ScreenUploadTests(GroupTwoCase):
         for table in ("generic_records", "p2_records", "p2_items_v2"):
             self.assertEqual((await self.sql(f"select count(*) as n from {table} where tenant_id = :t", t=self.tenant_id))[0].n, 0, table)
 
+    async def test_a_dry_run_counts_the_records_and_items_of_a_file_and_stores_neither(self):
+        # Why (D220): the upload page shows this count and asks the person to confirm. For a form with items the count
+        # is of records and of item rows, and a check that left either behind would leave half a record.
+        rows = ("L1,5,20261101,10.5,1.1", "L2,5,20261101,9,1.0", "L1,5,20261102,11,1.3")
+        checked = await self.upload(self.alice, csv(*rows), dry_run="true")
+        self.assertEqual(checked.status_code, 200, checked.text)
+        self.assertEqual({key: checked.json().get(key) for key in ("total", "imported", "imported_records", "imported_items")},
+                         {"total": 3, "imported": 0, "imported_records": 2, "imported_items": 3})
+        self.assertEqual((await self.keys(self.alice), await self.stored()), ([], (0, 0)))
+        done = await self.upload(self.alice, csv(*rows))
+        self.assertEqual((done.status_code, done.json()["imported_records"], done.json()["imported_items"]), (200, 2, 3), done.text)
+        # A caller who may not upload may not check either: a check answers whether a key exists.
+        reader = await self.headers(await self.role(self.line_a, grants=("forms.read",)))
+        refused = await self.upload(reader, csv(*rows), dry_run="true")
+        self.assertEqual(refused.status_code, 403, refused.text)
+
     async def test_a_key_that_is_already_taken_refuses_the_whole_file_and_names_its_rows(self):
         await self.imported(self.bob, csv("T1,1,20261101,10,1"))
         # T1/1 belongs to another unit. Nothing of the file is written, not the rows that were fine either.
