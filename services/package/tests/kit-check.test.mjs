@@ -5,7 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { catalogData, checkAssembly, checkMetadata, composerMinimum, selectableKits } from '../kit-check.mjs';
+import { catalogData, checkAssembly, checkMetadata, checkRegistration, composerMinimum, selectableKits } from '../kit-check.mjs';
 import { explainTreeFailure, missingKits } from '../assemble-system.mjs';
 import { repository } from '../../preview/assemble.mjs';
 
@@ -19,6 +19,9 @@ test('there are Kits to check, so the checks below cannot pass by finding nothin
 for (const kit of kits) {
   test(`${kit}: contract and manifest are well formed, name their folder, and the install scripts exist`, () => {
     assert.deepEqual(checkMetadata(kit), []);
+  });
+  test(`${kit}: it is in the catalog and every page it has is in the page list`, () => {
+    assert.deepEqual(checkRegistration(kit), []);
   });
   test(`${kit}: selected with its dependencies and what Composer always adds, it assembles`, async () => {
     assert.deepEqual(await checkAssembly(kit), []);
@@ -77,4 +80,25 @@ test('the assembler message tells the package builder which Kit to add, and keep
   assert.match(text, /query-kit 用到 forms-kit 的程式 app\.models\.station（app\.api\.routes_query 第 1 行），請在 Recipe 一併選入 forms-kit/);
   assert.match(text, /core-kit 用到的程式 app\.models\.nothing沒有任何 Kit 提供/);
   assert.equal(explainTreeFailure('其他錯誤', sources), '其他錯誤');
+});
+
+// D223. Why: a new Kit is entered by hand in the catalog and, when it has a page, in the page list. Leaving either out
+// breaks nothing that runs: the Kit is just never offered, or its page is shipped and never shown. Only this check says so.
+test('a Kit that is not in the catalog is reported with where to enter it', () => {
+  const data = catalogData();
+  const without = { ...data, overlay: { ...data.overlay, add: data.overlay.add.filter(k => k.id !== 'analytical-four-kit') },
+    suite: { ...data.suite, kits: data.suite.kits.filter(k => k.id !== 'analytical-four-kit') } };
+  const problems = checkRegistration('analytical-four-kit', { data: without });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /analytical-four-kit：沒有登記在功能目錄.*config\/kits\/overlay\.json/);
+});
+
+test('a page file missing from the page list, and a listed page without its file, are each reported by name', () => {
+  assert.deepEqual(checkRegistration('generic-forms-kit', { pages: { 'generic-forms-kit': [{ file: 'FormsPage' }] } }).map(p => p.replace(/，.*$/, '')),
+    ['generic-forms-kit：頁面檔 DataflowPage.tsx 沒有登記在頁面清單']);
+  const ghost = checkRegistration('logs-ops-kit', { pages: { 'logs-ops-kit': [{ file: 'DeveloperLogsPage' }, { file: 'GhostPage' }] } });
+  assert.equal(ghost.length, 1);
+  assert.match(ghost[0], /登記了 GhostPage，但 logs-ops-kit\/src\/frontend\/src\/pages\/GhostPage\.tsx 不存在/);
+  // A Kit without pages and without an entry in the list has nothing to report.
+  assert.deepEqual(checkRegistration('import-pipeline-kit'), []);
 });

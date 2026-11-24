@@ -4,6 +4,8 @@
 // and that the Kit can be assembled: the Kit, its declared dependencies and what Composer always adds pass the assembler's
 // own import and foreign-key check (services/preview/check_tree.py). Python is needed for that check (standard library only;
 // PREVIEW_PYTHON selects the interpreter). The order Kits are installed in does not matter: a package is installed whole.
+// Also (D223) the two places a new Kit must be entered by hand, where forgetting gives no error, only a Kit nobody can
+// select or a page nobody sees: the catalog (config/kits/overlay.json) and the page list (frontend.mjs, KIT_PAGES).
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { inventory, pythonCheck, directory as preview, repository } from '../preview/assemble.mjs';
 import { backendTree, missingKits, systemExcluded } from './assemble-system.mjs';
+import { KIT_PAGES } from './frontend.mjs';
 
 const kitsDir = path.join(repository, 'kits');
 /** @param {string} file */
@@ -91,6 +94,26 @@ export function checkMetadata(kit, dir = kitsDir) {
   return problems;
 }
 
+/** The two hand-kept lists a Kit must be entered in (D223). Neither omission fails anything by itself: a Kit outside the
+ * catalog is simply not offered in Composer, and a page outside the page list is shipped as a file and never shown.
+ * @param {string} kit @param {{dir?: string, data?: CatalogData, pages?: Record<string, {file: string}[]>}} [options] @returns {string[]} */
+export function checkRegistration(kit, { dir = kitsDir, data = catalogData(), pages = KIT_PAGES } = {}) {
+  const problems = [];
+  if (!declaredDependencies(data).has(kit)) {
+    problems.push(`${kit}：沒有登記在功能目錄，Composer 的選單不會出現這個功能，也算不出它的相依。請在 config/kits/overlay.json 的 add 加上它（id、相依、是否必要）`);
+  }
+  const folder = path.join(dir, kit, 'src/frontend/src/pages');
+  const found = existsSync(folder) ? readdirSync(folder).filter(name => /Page\.tsx$/.test(name)).map(name => name.slice(0, -4)).sort() : [];
+  const listed = (pages[kit] ?? []).map(page => page.file);
+  for (const name of found.filter(name => !listed.includes(name))) {
+    problems.push(`${kit}：頁面檔 ${name}.tsx 沒有登記在頁面清單，產出的系統不會有這一頁的分頁。請在 services/package/frontend.mjs 的 KIT_PAGES 加上它`);
+  }
+  for (const name of listed.filter(name => !found.includes(name))) {
+    problems.push(`${kit}：頁面清單（services/package/frontend.mjs 的 KIT_PAGES）登記了 ${name}，但 ${kit}/src/frontend/src/pages/${name}.tsx 不存在`);
+  }
+  return problems;
+}
+
 /** Builds what the assembler would build for this Kit plus its declared dependencies plus the Composer minimum, and runs
  * the assembler's import and foreign-key check on it.
  * @param {string} kit @param {{dir?: string, minimum?: string[], data?: CatalogData}} [options] @returns {Promise<string[]>} */
@@ -122,7 +145,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const unknown = requested.filter(kit => !known.includes(kit));
   if (unknown.length) { console.error(`不是可選入的 Kit：${unknown.join('、')}`); process.exit(1); }
   const problems = [];
-  for (const kit of requested.length ? requested : known) problems.push(...checkMetadata(kit), ...await checkAssembly(kit));
+  for (const kit of requested.length ? requested : known) problems.push(...checkMetadata(kit), ...checkRegistration(kit), ...await checkAssembly(kit));
   if (problems.length) { console.error(problems.map(p => `- ${p}`).join('\n')); process.exit(1); }
   console.log(`Kit 檢查通過：${(requested.length ? requested : known).join('、')}`);
 }

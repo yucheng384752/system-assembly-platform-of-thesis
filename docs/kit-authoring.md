@@ -140,7 +140,7 @@ docker run --rm --user 10001:10001 --tmpfs /tmp --env HOME=/tmp --env PYTHONPATH
 - [ ] `kit.contract.json`：每條路由有入口或在 `adminRoutes`；提供與需要的能力一致
 - [ ] `manifest.json`、`workflow.aov.json`、安裝腳本
 - [ ] `config/kits/overlay.json` 與 `config/registry/<kit-id>.json`
-- [ ] `node services/package/kit-check.mjs <kit-id>` 通過：格式正確、相依涵蓋程式實際用到的 Kit
+- [ ] `node services/package/kit-check.mjs <kit-id>` 通過：格式正確、相依涵蓋程式實際用到的 Kit、已登記在功能目錄（`config/kits/overlay.json`）、有頁面時每一頁都登記在頁面清單（`services/package/frontend.mjs` 的 `KIT_PAGES`）（D223）
 - [ ] `tests/` 至少一個測試，通過，並做過變異檢查
 - [ ] 組出含這個 Kit 的系統包（含發布閘門與測試證明）
 - [ ] 在測試機安裝並實際操作，記錄結果
