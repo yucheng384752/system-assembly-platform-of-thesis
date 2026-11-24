@@ -1,0 +1,76 @@
+// The frame every combination shares: signing in and out, and that the tabs are exactly the pages of the Kits that
+// were selected. A page of a Kit that was not selected must not be reachable, and every page that is shown must load
+// its data without the server refusing or failing.
+import { test, expect } from '@playwright/test';
+import { TAB_LABELS, pageIds, signIn, openTab } from '../lib/stack.mjs';
+
+const tabs = (/** @type {import('@playwright/test').Page} */ page) => page.locator('.app-main-tabs').getByRole('button');
+
+test('a wrong password is refused with a reason and shows no page of the system', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('帳號').fill('pt_admin');
+  await page.getByLabel('密碼').fill('not-the-password');
+  await page.getByRole('button', { name: '登入' }).click();
+  await expect(page.getByRole('alert')).toContainText('帳號或密碼錯誤');
+  await expect(tabs(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '登出' })).toHaveCount(0);
+});
+
+test('the tabs are the pages of the selected Kits and nothing else, and the first one is open', async ({ page }) => {
+  await signIn(page, 'pt_admin');
+  const shown = await tabs(page).allTextContents();
+  expect([...shown].sort()).toEqual(pageIds.map(id => TAB_LABELS[id]).sort());
+  // The order itself is not asserted: it is decided at assembly and is about to become a setting.
+  await expect(tabs(page).first()).toHaveClass(/is-active/);
+  await expect(page.locator('.app-main-tabs .is-active')).toHaveCount(1);
+});
+
+// What each page shows once its own data has arrived. A page that only rendered its frame would pass a heading check,
+// so the responses are watched too: none may be a refusal or a server error for an administrator.
+const landmarks = {
+  upload: page => page.getByRole('heading', { name: '檔案上傳', exact: true, level: 2 }),
+  forms: page => page.getByText('表單類型', { exact: true }),
+  dataflows: page => page.getByRole('heading', { name: '資料流管理', exact: true, level: 2 }),
+  editReasons: page => page.getByRole('heading', { name: '編輯原因管理', exact: true, level: 2 }),
+  query: page => page.getByRole('heading', { name: '資料查詢', exact: true, level: 2 }),
+  analysis: page => page.getByRole('heading', { name: '資料分析', exact: true, level: 2 }),
+  logs: page => page.getByRole('heading', { name: '系統日誌', exact: true, level: 2 }),
+  analyticalFour: page => page.locator('.a4-page').getByRole('tablist'),
+};
+
+test('every page opens for an administrator and none of its requests is refused or fails', async ({ page }) => {
+  /** @type {string[]} */
+  const bad = [];
+  page.on('response', response => {
+    const url = new URL(response.url());
+    if (url.pathname.startsWith('/api/') && response.status() >= 400) bad.push(`${response.status()} ${response.request().method()} ${url.pathname}`);
+  });
+  page.on('pageerror', error => bad.push(`script error: ${error.message}`));
+  await signIn(page, 'pt_admin');
+  for (const id of pageIds) {
+    await openTab(page, id);
+    await expect(landmarks[id](page), `page ${id}`).toBeVisible();
+    await page.waitForLoadState('networkidle');
+  }
+  expect(bad).toEqual([]);
+});
+
+test('the language switch changes the tab names and back', async ({ page }) => {
+  await signIn(page, 'pt_admin');
+  const before = await tabs(page).allTextContents();
+  await page.getByRole('tab', { name: /English/ }).click();
+  await expect(tabs(page).first()).not.toHaveText(before[0]);
+  // In English the tab for Chinese has an English name; it is the first of the two.
+  await page.getByRole('tablist').first().getByRole('tab').first().click();
+  expect(await tabs(page).allTextContents()).toEqual(before);
+});
+
+test('signing out returns to the sign-in page and a reload does not bring the session back', async ({ page }) => {
+  await signIn(page, 'pt_admin');
+  await page.getByRole('button', { name: '登出' }).click();
+  await expect(page.getByRole('heading', { name: '登入' })).toBeVisible();
+  await expect(tabs(page)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '登入' })).toBeVisible();
+  await expect(tabs(page)).toHaveCount(0);
+});
