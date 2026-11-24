@@ -1,0 +1,31 @@
+{
+  "about": "Kit combinations the page operation tests deploy (D219). base is the seven Kits of vertical-slice/recipe.json; each other combination adds Kits to it. The dependencies of every added Kit (kit manifest plus config/kits/overlay.json) are already in its combination.",
+  "configs": {
+    "base": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit",
+                      "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit"]
+    },
+    "query": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit",
+                      "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit"]
+    },
+    "analytics": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit",
+                      "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "analytics-kit"]
+    },
+    "logs": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit",
+                      "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "logs-ops-kit"]
+    },
+    "a4": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit",
+                      "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit",
+                      "analytical-four-kit"]
+    },
+    "all": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit",
+                      "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit",
+                      "analytics-kit", "logs-ops-kit"]
+    }
+  }
+}
