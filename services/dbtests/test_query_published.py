@@ -6,6 +6,7 @@ directly would show one unit the records of another. Over HTTP, through the real
 
 Needs a system assembled with query-traceability-kit; skipped, and reported as skipped, without it.
 """
+import importlib.util
 import secrets
 import unittest
 import uuid
@@ -16,10 +17,12 @@ from app.models.core.tenant import Tenant
 
 from test_scopes import HttpCase
 
-try:
-    from app.api import routes_query_v2
-except ImportError:
+# Skipped only when the Kit is not in the assembled system. When it is there, a failure to import it (a missing
+# dependency of the route) fails this file instead of hiding behind a skip.
+if importlib.util.find_spec("app.api.routes_query_v2") is None:
     routes_query_v2 = None
+else:
+    from app.api import routes_query_v2
 
 
 def csv(header, *rows):
@@ -110,3 +113,42 @@ class QueryPublishedTests(HttpCase):
         self.assertEqual(traced.json()["edges"], [])
         other = await self.client.get(f"/api/v2/query/trace/{lot}", headers=self.bob)
         self.assertEqual((other.status_code, other.json()), (200, {"nodes": [], "edges": []}))
+
+    async def test_a_lot_with_more_records_than_one_page_is_answered_whole(self):
+        # Why (Codex review): the entry reads 500 records a page. A lot of 501 answered with 500 would look complete.
+        lot = "P" + self.tag
+        code = await self.screen_form([{"name": "lot", "type": "string", "is_key": True, "required": True, "sourceName": "批號"},
+                                       {"name": "roll", "type": "integer", "is_key": True, "required": True, "sourceName": "捲號"}])
+        await self.upload(code, self.alice, csv("批號,捲號", *(f"{lot},{n}" for n in range(1, 502))))
+        found = await self.lot(self.alice, lot)
+        self.assertEqual(sorted(r["data"]["roll"] for r in found[0]["records"]), list(range(1, 502)))
+
+    async def test_fields_sharing_a_display_name_and_a_record_matched_by_two_keys(self):
+        lot = "D" + self.tag
+        code = await self.screen_form([{"name": "lot", "type": "string", "is_key": True, "required": True, "sourceName": "批號"},
+                                       {"name": "parent", "type": "string", "is_key": True, "required": True, "sourceName": "母批"},
+                                       {"name": "a", "type": "integer", "sourceName": "甲", "label": "數量"},
+                                       {"name": "b", "type": "integer", "sourceName": "乙", "label": "數量"}])
+        # Both key fields hold the lot: still one record. Both quantities are answered, neither under the bare name.
+        await self.upload(code, self.alice, csv("批號,母批,甲,乙", f"{lot},{lot},1,2"))
+        found = await self.lot(self.alice, lot)
+        self.assertEqual(len(found[0]["records"]), 1)
+        data = found[0]["records"][0]["data"]
+        self.assertEqual(sorted(value for name, value in data.items() if name.startswith("數量")), [1, 2])
+        self.assertNotIn("數量", data)
+
+    async def test_without_a_way_to_tell_scopes_the_search_is_refused_once_a_form_is_published_and_not_before(self):
+        resolver = self.app.state.form_access
+        self.app.state.form_access = None
+        try:
+            before = await self.client.get("/api/v2/query/lot/any-" + self.tag, headers=self.admin)
+            self.assertEqual((before.status_code, before.json()), (200, []))
+        finally:
+            self.app.state.form_access = resolver
+        await self.screen_form([{"name": "lot", "type": "string", "is_key": True, "required": True, "sourceName": "批號"}])
+        self.app.state.form_access = None
+        try:
+            after = await self.client.get("/api/v2/query/lot/any-" + self.tag, headers=self.admin)
+        finally:
+            self.app.state.form_access = resolver
+        self.assertEqual(after.status_code, 403, after.text)

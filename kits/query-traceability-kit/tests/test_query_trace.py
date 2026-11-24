@@ -177,3 +177,11 @@ def test_a_link_with_no_flow_list_belongs_to_the_default_flow_only():
     plain = link(a, b)
     assert len(trace(Session([a, b], [record(a), record(b)], [plain]))["edges"]) == 1
     assert len(trace(Session([a, b], [record(a), record(b)], [plain]), flow="repair")["edges"]) == 0
+
+
+def test_two_fields_with_the_same_display_name_keep_both_their_values():
+    # Why (Codex review, 2026-11-24): the definition allows two fields to share a display name. Answered under that
+    # name alone, one value would replace the other and the answer would still look complete.
+    spec = lambda name, disabled=False: SimpleNamespace(name=name, disabled=disabled)
+    fields = {"field_1": spec("lot"), "field_2": spec("數量"), "field_3": spec("數量"), "field_4": spec("舊欄位", disabled=True)}
+    assert query._shown_names(fields) == {"field_1": "lot", "field_2": "數量（field_2）", "field_3": "數量（field_3）"}

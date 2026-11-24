@@ -42,6 +42,14 @@ def _record_dict(r: GenericRecord) -> dict[str, Any]:
     }
 
 
+def _shown_names(record_fields: dict) -> dict[str, str]:
+    """Field key -> the name its value is answered under: what the record list calls the field. Two fields may carry
+    the same display name; each then gets its field key added, so neither value replaces the other."""
+    names = {key: spec.name for key, spec in record_fields.items() if not spec.disabled}
+    repeated = {name for name in names.values() if list(names.values()).count(name) > 1}
+    return {key: f"{name}（{key}）" if name in repeated else name for key, name in names.items()}
+
+
 async def _published_records_for_lot(
     lot_no: str,
     tenant_id: uuid.UUID,
@@ -54,7 +62,10 @@ async def _published_records_for_lot(
     of the form. A record belongs to the lot when one of the text fields of its unique key is exactly the lot number:
     for a form keyed by a lot alone that is its one record, for a form keyed by a lot and something more it is every
     record of the lot. Values are named as the record list names them (the display name, else the field name); a field
-    switched off is left out, as it is there.
+    switched off is left out, as it is there. Every record of the lot is read, page after page.
+
+    When the tenant has a published form and the caller's scopes cannot be told, the whole search is refused (403)
+    rather than answered without those forms: a search that silently left forms out would read as "not there".
     """
     station_ids = (await db.execute(
         select(FormTable.station_id).join(Station, Station.id == FormTable.station_id)
@@ -65,6 +76,9 @@ async def _published_records_for_lot(
         access = await request_access(request, db)
     except NoAccess as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
+    if access.tenant_id != tenant_id:
+        # The forms were listed for one tenant and would be read as another: answer nothing rather than half.
+        raise HTTPException(status_code=403, detail="登入的帳號與查詢的場域不一致")
     found: dict[uuid.UUID, list[dict[str, Any]]] = {}
     for station_id in station_ids:
         try:
@@ -75,11 +89,17 @@ async def _published_records_for_lot(
         for key in mapping.unique:
             if mapping.record_fields[key].type != "string":
                 continue
-            for row in await entry.list_records(db, access, station_id, filters=[(key, "eq", lot_no)],
-                                                order_by=[("created_at", "asc")], limit=entry.MAX_PAGE):
-                rows.setdefault(row["id"], row)
+            offset = 0
+            while True:
+                page = await entry.list_records(db, access, station_id, filters=[(key, "eq", lot_no)],
+                                                order_by=[("created_at", "asc")], limit=entry.MAX_PAGE, offset=offset)
+                for row in page:
+                    rows.setdefault(row["id"], row)   # a record matched under two key fields is one record
+                if len(page) < entry.MAX_PAGE:
+                    break
+                offset += entry.MAX_PAGE
         if rows:
-            shown = {key: spec.name for key, spec in mapping.record_fields.items() if not spec.disabled}
+            shown = _shown_names(mapping.record_fields)
             found[station_id] = [{
                 "id": str(row["id"]),
                 "lot_no_raw": lot_no,
@@ -96,7 +116,8 @@ async def _lot_records(
     db: AsyncSession,
 ) -> dict[uuid.UUID, list[dict[str, Any]]]:
     """Every record of the lot, by form, as the answers describe a record: those still in the older record table and
-    those of published forms. A form has its records in one of the two, never both."""
+    those of published forms. A form normally has its records in one of the two; where it has both, both are listed,
+    the older ones first."""
     older = await _records_by_station_for_lot(lot_no, tenant_id, db)
     grouped = {station_id: [_record_dict(record) for record in records] for station_id, records in older.items()}
     for station_id, records in (await _published_records_for_lot(lot_no, tenant_id, request, db)).items():
