@@ -574,3 +574,11 @@ test('without sub-flow frames or without gaps no gap list is shown', () => {
   switchView('展開');
   expect(screen.queryByRole('region', { name: '表單輸入與輸出缺口' })).toBeNull();
 });
+// Moved from aov.test.tsx: selection is the canvas's own behaviour and needs no step flow around it.
+test('selecting a node edits only that node and moves focus to its name', () => {
+  const name = () => screen.getByLabelText('名稱') as HTMLInputElement;
+  fresh(); addTool('業務節點'); fireEvent.change(name(), { target: { value: '填寫紀錄' } });
+  addTool('業務節點'); fireEvent.change(name(), { target: { value: '核對資料' } }); click('填寫紀錄');
+  expect(screen.getAllByLabelText('名稱')).toHaveLength(1); expect(name().value).toBe('填寫紀錄');
+  expect(document.activeElement).toBe(name()); expect(screen.getByRole('button', { name: '填寫紀錄' }).getAttribute('aria-current')).toBe('true');
+});

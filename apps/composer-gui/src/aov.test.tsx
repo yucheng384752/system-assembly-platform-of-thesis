@@ -1,9 +1,12 @@
 ﻿// @vitest-environment jsdom
 import { openFlow, startLogic, wireChain, addTool } from './testNav';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { App } from './App';
-afterEach(cleanup);
+import { caseStoreClient } from './caseStoreClient';
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+// These tests are not about the case library: its status call gets a fixed answer at once instead of a failed request.
+beforeEach(() => { vi.spyOn(caseStoreClient, 'lifecycle').mockResolvedValue({ ok: false, errors: [] }); });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const name = () => screen.getByLabelText('名稱') as HTMLInputElement;
 test('D17: the workflow is the first required step; an empty graph cannot be confirmed', () => {
@@ -32,12 +35,6 @@ test('native controls add, move and delete; failed import retains the selected n
   expect(screen.getByRole('alert').textContent).toContain('原流程已保留'); expect(name().value).toBe('第二個');
   click('刪除節點'); expect(name().value).toBe('第二個'); click('確認刪除'); click('第一個');
   expect(name().value).toBe('第一個'); expect(document.activeElement).toBe(name());
-});
-test('selecting a node edits only that node and moves focus to its name', () => {
-  render(<App />); openFlow(); startLogic(); addTool('業務節點'); fireEvent.change(name(), { target: { value: '填寫紀錄' } });
-  addTool('業務節點'); fireEvent.change(name(), { target: { value: '核對資料' } }); click('填寫紀錄');
-  expect(screen.getAllByLabelText('名稱')).toHaveLength(1); expect(name().value).toBe('填寫紀錄');
-  expect(document.activeElement).toBe(name()); expect(screen.getByRole('button', { name: '填寫紀錄' }).getAttribute('aria-current')).toBe('true');
 });
 test('legacy import keeps nodes and lists conversion and dropped form assignment notices', () => {
   render(<App />); openFlow();

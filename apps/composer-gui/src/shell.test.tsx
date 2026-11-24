@@ -1,19 +1,26 @@
 // @vitest-environment jsdom
-import { afterEach, expect, test } from 'vitest';
+// What only the whole app decides: the page it opens on, what a page change keeps, and the flow toolbar. The sidebar
+// and the home page on their own are in AppShell.test.tsx.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { App } from './App';
+import { caseStoreClient } from './caseStoreClient';
 import { actionCatalog } from './workflow';
 import { openToolGroups, startLogic } from './testNav';
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+// These tests are not about the case library: its status call gets a fixed answer at once instead of a failed request.
+beforeEach(() => { vi.spyOn(caseStoreClient, 'lifecycle').mockResolvedValue({ ok: false, errors: [] }); });
 
 const nav = () => screen.getByRole('navigation', { name: '主要導覽' });
 const go = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
-test('the app opens on the home page with seven navigation entries, the case library right after the flow page (D63, D181)', () => {
+test('the app opens on the home page with seven navigation entries, the case library right after the flow page, and the counts of a new session (D63, D181)', () => {
   render(<App />);
   expect([...nav().querySelectorAll('button')].map(b => b.textContent)).toEqual(['首頁', '流程', '案例庫', '發布準備', '資料集', '執行記錄', '系統設定']);
   expect(screen.getByRole('button', { name: '首頁' }).getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('heading', { level: 1, name: '首頁' })).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: '設定概況' })).getByText('流程節點').nextElementSibling?.textContent).toBe('0');
+  expect(screen.getByText(/尚無執行紀錄/)).toBeTruthy();
 });
 
 test('leaving the flow page does not lose the step the user was on, so shell navigation never discards work', () => {
@@ -32,38 +39,6 @@ test('pages that are not built yet say so instead of showing made-up data (D16, 
   }
 });
 
-test('home shows only counts from the session and states that no execution history exists', () => {
-  render(<App />);
-  expect(within(screen.getByRole('region', { name: '設定概況' })).getByText('流程節點').nextElementSibling?.textContent).toBe('0');
-  expect(screen.getByText(/尚無執行紀錄/)).toBeTruthy();
-});
-
-// Collapsing only hides text: every entry stays reachable by name, and the control says what it will do next.
-test('the sidebar collapses and expands without losing any navigation entry', () => {
-  const { container } = render(<App />);
-  const toggle = () => screen.getByRole('button', { name: /導覽$/ });
-  expect(toggle().textContent).toBe('收合導覽');
-  expect(toggle().getAttribute('aria-expanded')).toBe('true');
-  fireEvent.click(toggle());
-  expect(toggle().getAttribute('aria-expanded')).toBe('false');
-  expect(toggle().textContent).toBe('展開導覽');
-  expect(container.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(true);
-  for (const title of ['首頁', '流程', '發布準備', '資料集', '執行記錄', '系統設定']) {
-    const entry = screen.getByRole('button', { name: title });
-    expect(entry.getAttribute('title')).toBe(title);
-    expect(entry.querySelector('.visually-hidden')?.textContent).toBe(title);
-  }
-  fireEvent.click(toggle());
-  expect(container.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(false);
-  expect(toggle().textContent).toBe('收合導覽');
-});
-
-test('the sidebar shows navigation only: no project or site text', () => {
-  render(<App />);
-  expect(screen.queryByText(/專案：/)).toBeNull();
-  expect(screen.queryByText(/場域：/)).toBeNull();
-});
-
 test('the toolbox lists tools by name only, and importing a workflow is a button beside the flow breadcrumb in both views', () => {
   const { container } = render(<App />); go('流程');
   const toolbar = () => within(container.querySelector('.canvas-toolbar') as HTMLElement);
@@ -72,9 +47,11 @@ test('the toolbox lists tools by name only, and importing a workflow is a button
   startLogic();
   openToolGroups();
   const tools = screen.getByRole('region', { name: '工具箱' });
+  // One lookup of the visible tool headings, compared with the catalog: a tool left in a closed group is not in it.
+  const listed = within(tools).getAllByRole('heading', { level: 4 }).map(h => h.textContent);
   for (const action of actionCatalog.actions) {
-    expect(within(tools).getByRole('heading', { name: action.name })).toBeTruthy();
-    expect(within(tools).queryByText(action.description)).toBeNull();
+    expect(listed).toContain(action.name);
+    expect(tools.textContent).not.toContain(action.description);
   }
   const importButton = toolbar().getByRole('button', { name: '匯入流程規格' });
   expect(toolbar().getByRole('button', { name: '工廠' })).toBeTruthy();

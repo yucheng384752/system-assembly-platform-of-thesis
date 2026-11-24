@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 
 // The app opens on 首頁 (D63); flow tests start from the 流程 page like a user would.
 export function openFlow() { fireEvent.click(screen.getByRole('button', { name: '流程' })); }
@@ -22,13 +22,18 @@ export function wireChain(names: string[]) {
   fireEvent.click(screen.getByRole('checkbox', { name: previous }));
 }
 
-// The toolbox opens category by category (D85): open every closed group, then press the tool's add button.
+// The toolbox opens category by category (D85). Only a test about the whole list of tools needs every group open.
 export function openToolGroups() {
   for (const toggle of screen.queryAllByRole('button', { expanded: false }).filter(b => b.closest('.tool-group'))) fireEvent.click(toggle);
 }
+// Opens the one group the tool is in, as a user looking for that tool would, then presses its add button. The button
+// is looked up again by its visible state, so a tool that stays hidden still fails the test.
 export function addTool(name: string) {
-  openToolGroups();
-  fireEvent.click(screen.getByRole('button', { name: `加入到畫布：${name}` }));
+  const label = `加入到畫布：${name}`;
+  const hidden = [...document.querySelectorAll<HTMLElement>('.tool-group button[title]')].find(b => b.title === label);
+  const toggle = hidden?.closest('.tool-group')?.querySelector('button[aria-expanded]');
+  if (toggle?.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  fireEvent.click(within(screen.getByRole('region', { name: '工具箱' })).getByRole('button', { name: label }));
 }
 
 // The loose downloads and the settings loader sit under an advanced disclosure on the output step (D86).
