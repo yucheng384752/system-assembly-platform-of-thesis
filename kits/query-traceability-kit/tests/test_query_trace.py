@@ -10,6 +10,8 @@ import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import pytest
+
 from app.api import routes_query_v2 as query
 
 TENANT = SimpleNamespace(id=uuid.uuid4())
@@ -49,12 +51,51 @@ def link(a, b, flows=None):
     return SimpleNamespace(tenant_id=TENANT.id, from_station_id=a.id, to_station_id=b.id, link_config={} if flows is None else {"flowCodes": flows})
 
 
+# Records of published forms come through the common data entry, which needs a database (services/dbtests,
+# test_query_published.py). Here that one function is replaced by what a test says it found.
+PUBLISHED: dict = {}
+
+
+@pytest.fixture(autouse=True)
+def published(monkeypatch):
+    PUBLISHED.clear()
+
+    async def found(lot_no, tenant_id, request, db):
+        return {station_id: list(records) for station_id, records in PUBLISHED.items()}
+    monkeypatch.setattr(query, "_published_records_for_lot", found)
+
+
 def search(session, lot="2507173_02"):
-    return asyncio.run(query.search_lot(lot, tenant=TENANT, db=session))
+    return asyncio.run(query.search_lot(lot, request=None, tenant=TENANT, db=session))
 
 
 def trace(session, lot="2507173_02", flow="default"):
-    return asyncio.run(query.trace_lot(lot, flow_code=flow, tenant=TENANT, db=session))
+    return asyncio.run(query.trace_lot(lot, request=None, flow_code=flow, tenant=TENANT, db=session))
+
+
+def published_record(lot="2507173_02", **data):
+    return {"id": str(uuid.uuid4()), "lot_no_raw": lot, "data": data, "created_at": "2026-11-02T08:00:00+00:00"}
+
+
+def test_a_lot_in_a_published_form_is_found_beside_one_in_the_older_records():
+    # Why (D221): forms made on the screen keep their records in tables of their own. A search that reads the older
+    # table only answers "no data" for every lot uploaded on a new system.
+    a, b, c = station("p1"), station("qc"), station("p3")
+    ra, rb = record(a), published_record(note="ok")
+    PUBLISHED[b.id] = [rb]
+    result = search(Session([a, b, c], [ra]))
+    assert [(r["station_code"], [x["id"] for x in r["records"]]) for r in result] == [("p1", [str(ra.id)]), ("qc", [rb["id"]])]
+    assert result[1]["records"][0]["data"] == {"note": "ok"}
+
+
+def test_a_lot_only_in_published_forms_is_traced_as_nodes_and_linked_by_station_links():
+    a, b = station("qc1"), station("qc2")
+    ra, rb = published_record(), published_record()
+    PUBLISHED.update({a.id: [ra], b.id: [rb]})
+    graph = trace(Session([a, b], [], [link(a, b)]))
+    assert {n["key"]: n["depth"] for n in graph["nodes"]} == {f"{a.id}:{ra['id']}": 0, f"{b.id}:{rb['id']}": 1}
+    assert graph["edges"] == [{"from": f"{a.id}:{ra['id']}", "to": f"{b.id}:{rb['id']}"}]
+    assert graph["nodes"][0]["record"] is ra or graph["nodes"][0]["record"] == ra
 
 
 def test_search_lists_each_station_that_has_the_lot_and_skips_the_others():

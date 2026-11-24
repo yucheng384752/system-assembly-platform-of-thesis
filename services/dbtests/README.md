@@ -76,3 +76,8 @@ commands above start a new container).
 
 Not covered here: editing items and the screens. A deployed system is checked by
 `services/package/e2e/vertical-slice/` (checkpoint four of the vertical slice).
+
+- `test_query_published.py`: the lot search and trace of query-traceability-kit over published forms (D221). A lot
+  uploaded to a published form is found with its values; a record of another unit looks exactly like a lot nobody
+  uploaded; every record of a lot when the key is the lot and something more. Skipped, and counted as skipped, when
+  the assembled system has no query-traceability-kit: assemble with that Kit to run it.
