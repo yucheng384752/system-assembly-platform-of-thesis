@@ -25,21 +25,31 @@ function shownFields(form: Pick<FormDef, 'in_use'>): InUseField[] {
   return (form.in_use?.fields ?? []).filter((field) => !field.disabled && field.fieldKey && heading(field));
 }
 
+// Field key -> the name its values are shown and summarised under. Two fields may carry the same display name; each
+// then gets its field key added, so the values of one are never read as the other's (a text field sharing the name
+// of a number field would otherwise be summed as that number).
+function names(form: Pick<FormDef, 'in_use'>): [InUseField, string][] {
+  const fields = shownFields(form);
+  const count = new Map<string, number>();
+  for (const field of fields) count.set(heading(field), (count.get(heading(field)) ?? 0) + 1);
+  return fields.map((field) => [field, (count.get(heading(field)) ?? 0) > 1 ? `${heading(field)}（${field.fieldKey}）` : heading(field)]);
+}
+
 // The records of a published form in the shape the page summarises: values under the names the record list shows,
 // not under field keys, and without fields that are switched off.
 export function publishedRows(form: Pick<FormDef, 'in_use'>, records: PublishedRecord[]): RecordRow[] {
-  const fields = shownFields(form);
+  const fields = names(form);
   return records.map((record) => ({
     id: record.id,
     created_at: record.created_at,
-    data: Object.fromEntries(fields.map((field) => [heading(field), record.values?.[field.fieldKey as string] ?? null])),
+    data: Object.fromEntries(fields.map(([field, name]) => [name, record.values?.[field.fieldKey as string] ?? null])),
   }));
 }
 
 // The fields of a published form that are numbers by definition. Only these are summarised: a lot number made of
 // digits is not a quantity.
 export function numericHeadings(form: Pick<FormDef, 'in_use'>): string[] {
-  return shownFields(form).filter((field) => NUMERIC.has(String(field.type ?? '').toLowerCase())).map(heading);
+  return names(form).filter(([field]) => NUMERIC.has(String(field.type ?? '').toLowerCase())).map(([, name]) => name);
 }
 
 // A value as a number, or null. An empty value is no number: read as 0 it would pull every average down.

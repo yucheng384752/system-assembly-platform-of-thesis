@@ -83,3 +83,19 @@ test('the upload history is exported as a CSV file whose header names the column
   expect(header).toBe('created_at,process_id,filename,status,total_rows,valid_rows,invalid_rows,actor');
   await expect(page.getByText(/上傳紀錄載入失敗/)).toHaveCount(0);
 });
+
+
+test('a form whose records cannot be read is named with the reason, not shown as a form without records', async ({ page }) => {
+  // Why (D222, Codex review): the page used to turn every refused read into "0 records". Here the read of the
+  // published forms is refused on purpose, and the page must say so for the form of the first test, by name.
+  await signIn(page, 'pt_admin');
+  await page.route(/\/api\/form-records\//, route => route.fulfill({ status: 403, contentType: 'application/json', body: '{"detail":"refused for the test"}' }));
+  await openTab(page, 'analysis');
+  await expect(page.getByRole('heading', { name: '匯入趨勢' })).toBeVisible();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('的紀錄讀不到');
+  await expect(alert).toContainText(name);
+  await expect(alert).toContainText('您的角色沒有查看這項資料的權限');
+  await page.locator('label').filter({ hasText: /^表單/ }).locator('select').selectOption({ label: name });
+  await expect(page.getByText('讀不到紀錄', { exact: true })).toBeVisible();
+});

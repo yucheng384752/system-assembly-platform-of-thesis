@@ -89,7 +89,7 @@ def _number_value(value: Any) -> float | None:
         return None
 
 
-async def _published_counts(form_id: str, date_from: str, date_to: str, request: Request,
+async def _published_counts(form_id: str, tenant_id: Any, date_from: str, date_to: str, request: Request,
                             db: AsyncSession) -> list[dict[str, Any]] | None:
     """The records per day of a form published into a table of its own (D209, D222), through the common data entry:
     the caller's tenant and data scopes only, as on the record list of the form. None when the form has no such
@@ -101,11 +101,15 @@ async def _published_counts(form_id: str, date_from: str, date_to: str, request:
         access = await request_access(request, db)
     except NoAccess as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
+    if access.tenant_id != tenant_id:
+        raise HTTPException(status_code=403, detail="登入的帳號與查詢的場域不一致")
     try:
         counts = await entry.count_by_day(db, access, station_id, date_from=date.fromisoformat(date_from),
                                           date_to=date.fromisoformat(date_to))
     except NotFound:
-        return None
+        # The form has a table of its own, so its older records are not its records: counting those instead would
+        # answer with a chart of something else.
+        raise HTTPException(status_code=409, detail="這張表單的發布資料不完整，無法統計，請洽管理者") from None
     return [{"bucket_date": found.isoformat(), "count": count} for found, count in counts]
 
 
@@ -133,7 +137,7 @@ async def trend(
         if not field_def or str(field_def.get("type", "")).lower() not in NUMERIC_TYPES:
             raise HTTPException(status_code=422, detail="field must reference a numeric field")
 
-    counts = await _published_counts(form["id"], date_from, date_to, request, db)
+    counts = await _published_counts(form["id"], tenant.id, date_from, date_to, request, db)
     if counts is not None and field:
         # The sums below read the older record table. Answering them as empty would be a wrong chart, not a missing one.
         raise HTTPException(status_code=422, detail="已發布的表單目前只提供筆數趨勢，還不能指定數值欄位")

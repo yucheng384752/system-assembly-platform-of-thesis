@@ -173,6 +173,8 @@ export function AnalyticsPage() {
         .filter((item) => !selectedCode || item.form.code === selectedCode)
         .map((item) => ({
           ...item,
+          // How many were loaded before the dates were applied: the counts below are of these, not of the whole form.
+          loaded: item.records.length,
           records: item.records.filter((record) => {
             const day = record.created_at?.slice(0, 10);
             return !day || ((!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo));
@@ -231,7 +233,11 @@ export function AnalyticsPage() {
             <div style={{ color: "#64748b", fontSize: 13 }}>{item.form.name || item.form.code}</div>
             <div style={{ fontSize: 28, fontWeight: 700 }}>{item.failed ? "—" : item.records.length}</div>
             <div style={{ color: "#64748b", fontSize: 13 }}>{item.failed ? "讀不到紀錄" : "筆資料"}</div>
-            {item.total != null && item.total > LOADED ? <div style={{ color: "#64748b", fontSize: 12 }}>這張表單共 {item.total} 筆，這裡只取最新的 {LOADED} 筆計算</div> : null}
+            {item.total != null && item.total > item.loaded ? (
+              <div style={{ color: "#64748b", fontSize: 12 }}>
+                這張表單共 {item.total} 筆，這裡只載入最新的 {item.loaded} 筆；上面的筆數與下面的統計，是這 {item.loaded} 筆之中日期符合的。區間內完整的每日筆數請看「匯入趨勢」。
+              </div>
+            ) : null}
           </div>
         ))}
       </div>
@@ -321,7 +327,7 @@ function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
   );
 }
 
-function FormAnalysis({ item }: { item: FormStats }) {
+function FormAnalysis({ item }: { item: FormStats & { loaded: number } }) {
   const rows = useMemo(() => summarise(item.records, item.numeric), [item.records, item.numeric]);
 
   return (
@@ -334,7 +340,7 @@ function FormAnalysis({ item }: { item: FormStats }) {
             <td style={tdStyle}>{row.field}</td><td style={tdStyle}>{row.count}</td><td style={tdStyle}>{row.sum.toFixed(2)}</td>
             <td style={tdStyle}>{row.avg.toFixed(2)}</td><td style={tdStyle}>{row.min.toFixed(2)}</td><td style={tdStyle}>{row.max.toFixed(2)}</td>
           </tr>)}
-          {!rows.length ? <tr><td colSpan={6} style={{ ...tdStyle, textAlign: "center", color: "#64748b" }}>沒有可統計的數值欄位</td></tr> : null}
+          {!rows.length ? <tr><td colSpan={6} style={{ ...tdStyle, textAlign: "center", color: "#64748b" }}>{item.loaded > 0 && item.records.length === 0 ? "載入的紀錄中沒有日期符合的，所以沒有可統計的資料" : "沒有可統計的數值欄位"}</td></tr> : null}
         </tbody>
       </table></div>
     </section>

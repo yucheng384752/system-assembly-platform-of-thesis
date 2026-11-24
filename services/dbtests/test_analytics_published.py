@@ -6,6 +6,7 @@ much another brought in. Over HTTP, through the real entry middleware, on Postgr
 
 Needs a system assembled with analytics-kit; skipped, and reported as skipped, without it.
 """
+import importlib.util
 import secrets
 import unittest
 import uuid
@@ -18,10 +19,11 @@ from app.models.core.tenant import Tenant
 
 from test_scopes import HttpCase
 
-try:
-    from app.api import routes_analytics
-except ImportError:
+# Skipped only when the Kit is not in the assembled system; when it is, a failure to import it fails this file.
+if importlib.util.find_spec("app.api.routes_analytics") is None:
     routes_analytics = None
+else:
+    from app.api import routes_analytics
 
 FIELDS = [{"name": "lot", "type": "string", "is_key": True, "required": True, "sourceName": "批號"},
           {"name": "qty", "type": "integer", "sourceName": "數量"}]
@@ -78,10 +80,10 @@ class AnalyticsPublishedTests(HttpCase):
         for headers, expected in ((self.alice, 2), (self.bob, 1), (self.admin, 3)):
             answered = await self.trend(headers)
             self.assertEqual(answered.status_code, 200, answered.text)
-            # The upload and the question can fall on either side of midnight (UTC); either day is the day it was written.
+            # The uploads may fall on either side of midnight (UTC): one day or two, never another, and all are counted.
             buckets = answered.json()["buckets"]
-            self.assertEqual([b["count"] for b in buckets], [expected], buckets)
-            self.assertIn(buckets[0]["bucket_start"], (today.isoformat(), (today - timedelta(days=1)).isoformat()))
+            self.assertEqual(sum(b["count"] for b in buckets), expected, buckets)
+            self.assertTrue({b["bucket_start"] for b in buckets} <= {today.isoformat(), (today - timedelta(days=1)).isoformat()}, buckets)
         # A range before anything was written has nothing, and a week holds what its days hold.
         past = await self.trend(self.alice, date_from="2026-01-01", date_to="2026-01-31")
         self.assertEqual((past.status_code, past.json()["buckets"]), (200, []))
@@ -90,13 +92,16 @@ class AnalyticsPublishedTests(HttpCase):
 
     async def test_the_days_counted_are_exactly_those_in_the_range_both_ends_included(self):
         await self.publish_form()
-        await self.upload(self.alice, csv("A1,1", "A2,2", "A3,3"))
+        await self.upload(self.alice, csv("A0,0", "A1,1", "A2,2", "A3,3"))
         table = "form_" + self.form_id.hex[:12]
         async with self.engine.begin() as connection:
             from sqlalchemy import text
-            for lot, moment in (("A1", "2026-03-01 00:00:00+00"), ("A2", "2026-03-02 23:59:59+00"), ("A3", "2026-03-03 00:00:00+00")):
-                await connection.execute(text(f'update "{table}" set created_at = :at where f_field_1 = :lot'),
-                                         {"at": datetime.fromisoformat(moment), "lot": lot})
+            # The moment before the first day, the first moment of it, the last moment of the last day, the moment after.
+            for lot, moment in (("A0", "2026-02-28 23:59:59+00"), ("A1", "2026-03-01 00:00:00+00"),
+                                ("A2", "2026-03-02 23:59:59+00"), ("A3", "2026-03-03 00:00:00+00")):
+                changed = await connection.execute(text(f'update "{table}" set created_at = :at where f_field_1 = :lot'),
+                                                   {"at": datetime.fromisoformat(moment), "lot": lot})
+                self.assertEqual(changed.rowcount, 1, lot)
         async with self.Session() as db:
             access = entry.Access(self.tenant_id, frozenset({self.line_a}))
             counted = await entry.count_by_day(db, access, self.form_id, date_from=date(2026, 3, 1), date_to=date(2026, 3, 2))

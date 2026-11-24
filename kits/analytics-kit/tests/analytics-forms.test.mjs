@@ -64,3 +64,18 @@ test('the page reads a published form from the record list route and says so whe
   assert.equal((page.match(/failed: failureText\(res\.status, "讀取紀錄失敗"\)/g) ?? []).length, 2);
   assert.match(page, /unread\.length \? \(\s*<div style=\{errorStyle\} role="alert">/);
 });
+
+test('fields sharing a display name are kept apart, so a text field is never summed as the number field it is named like', () => {
+  // Why (Codex review, 2026-11-24): the definition allows two fields to share a display name. Read under that name
+  // alone, the later value replaced the earlier, and a text "999" was summed as the quantity.
+  const twins = { in_use: { fields: [
+    { fieldKey: 'field_1', name: 'qty', label: '數量', type: 'integer' },
+    { fieldKey: 'field_2', name: 'qty_text', label: '數量', type: 'string' },
+    { fieldKey: 'field_3', name: 'out', label: '產出', type: 'integer' },
+    { fieldKey: 'field_4', name: 'out2', label: '產出', type: 'integer' },
+  ] } };
+  const rows = publishedRows(twins, [{ id: 'a', values: { field_1: 10, field_2: '999', field_3: 1, field_4: 2 } }]);
+  assert.deepEqual(rows[0].data, { '數量（field_1）': 10, '數量（field_2）': '999', '產出（field_3）': 1, '產出（field_4）': 2 });
+  assert.deepEqual(numericHeadings(twins), ['數量（field_1）', '產出（field_3）', '產出（field_4）']);
+  assert.deepEqual(summarise(rows, numericHeadings(twins)).map(row => [row.field, row.sum]), [['數量（field_1）', 10], ['產出（field_3）', 1], ['產出（field_4）', 2]]);
+});
