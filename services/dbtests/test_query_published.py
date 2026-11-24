@@ -137,18 +137,14 @@ class QueryPublishedTests(HttpCase):
         self.assertEqual(sorted(value for name, value in data.items() if name.startswith("數量")), [1, 2])
         self.assertNotIn("數量", data)
 
-    async def test_without_a_way_to_tell_scopes_the_search_is_refused_once_a_form_is_published_and_not_before(self):
+    async def test_without_a_way_to_tell_scopes_the_search_is_refused_when_the_tenant_has_a_published_form(self):
+        # The tenant of every test here already holds a published form (the base class makes one), so only this side
+        # can be shown on a database: the search is refused whole, not answered from the older records alone.
         resolver = self.app.state.form_access
         self.app.state.form_access = None
         try:
-            before = await self.client.get("/api/v2/query/lot/any-" + self.tag, headers=self.admin)
-            self.assertEqual((before.status_code, before.json()), (200, []))
+            refused = await self.client.get("/api/v2/query/lot/any-" + self.tag, headers=self.admin)
         finally:
             self.app.state.form_access = resolver
-        await self.screen_form([{"name": "lot", "type": "string", "is_key": True, "required": True, "sourceName": "批號"}])
-        self.app.state.form_access = None
-        try:
-            after = await self.client.get("/api/v2/query/lot/any-" + self.tag, headers=self.admin)
-        finally:
-            self.app.state.form_access = resolver
-        self.assertEqual(after.status_code, 403, after.text)
+        self.assertEqual(refused.status_code, 403, refused.text)
+        self.assertEqual((await self.lot(self.admin, "any-" + self.tag)), [])
