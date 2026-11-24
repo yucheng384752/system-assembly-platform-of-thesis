@@ -20,9 +20,6 @@ export const KIT_PAGES = /** @type {Record<string, {id: string, component: strin
   'analytical-four-kit': [{ id: 'analyticalFour', component: 'AnalyticalFourPage', file: 'AnalyticalFourPage', label: 'analyticalFour' }],
 });
 
-// Base files that only the upload page needs; they are left out when upload-validation-kit is not selected.
-const UPLOAD_ONLY = ['src/pages/UploadPage.tsx', 'src/pages/UploadPageForms.ts', 'src/styles/upload-import.css'];
-
 /** @param {string} directory @returns {Promise<string[]>} */
 async function walk(directory) {
   const names = [];
@@ -40,7 +37,7 @@ export function selectedPages(selected) {
     throw new Error('generic-forms-kit 的通用表格頁在執行期使用 audit-edit-kit 的編輯視窗，前端無法單獨納入');
   }
   if (selected.includes('upload-validation-kit') && !selected.includes('generic-forms-kit')) {
-    throw new Error('upload-validation-kit 的檔案上傳頁把 CSV 匯入通用表單（D152），前端無法在沒有 generic-forms-kit 時納入');
+    throw new Error('upload-validation-kit 的檔案上傳頁把 CSV 匯入通用表單（D152、D220），前端無法在沒有 generic-forms-kit 時納入');
   }
   return selected.flatMap(kit => KIT_PAGES[kit] ?? []);
 }
@@ -144,9 +141,7 @@ export async function frontendTree(kitsDirectory, selected) {
   // Checkouts with autocrlf differ in line endings; the package must not.
   const text = /** @param {string} name @param {Buffer} data */ (name, data) =>
     /\.(tsx?|css|json|html)$/.test(name) ? Buffer.from(data.toString('utf8').replaceAll('\r\n', '\n')) : data;
-  const withUpload = selected.includes('upload-validation-kit');
   for (const name of (await walk(base)).sort()) {
-    if (!withUpload && UPLOAD_ONLY.some(prefix => name === prefix || (prefix.endsWith('/') && name.startsWith(prefix)))) continue;
     if (name === 'src/App.tsx') continue;
     put(name, text(name, await readFile(path.join(base, name))));
   }

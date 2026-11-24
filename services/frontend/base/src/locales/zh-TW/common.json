@@ -1368,6 +1368,14 @@
     "commit": "匯入 {{count}} 筆",
     "nothingToImport": "沒有可匯入的資料。有錯誤的列不會被匯入，請修正檔案後重新預覽。",
     "done": "匯入完成：新增 {{imported}} 筆，略過重複 {{skipped}} 筆，錯誤 {{errors}} 筆未匯入。",
-    "queued": "檔案較大，已排入背景匯入（編號 {{id}}）。"
+    "queued": "檔案較大，已排入背景匯入（編號 {{id}}）。",
+    "scope": "資料範圍",
+    "chooseScope": "請選擇資料範圍",
+    "moreRows": "另有 {{count}} 列未列出。",
+    "wholeOk": "共 {{total}} 列，檢查通過，可匯入 {{records}} 筆紀錄。確認後整份檔案一起寫入。",
+    "wholeRefused": "這張表單的檔案是整份一起寫入的：有任何一列不能寫，就一筆都不寫。請修正檔案後重新預覽。",
+    "emptyFile": "檔案裡沒有資料列。",
+    "doneWhole": "匯入完成：新增 {{records}} 筆紀錄。",
+    "doneWholeItems": "匯入完成：新增 {{records}} 筆紀錄、{{items}} 列明細。"
   }
 }

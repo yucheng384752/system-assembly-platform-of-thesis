@@ -41,6 +41,14 @@ test('the tree has no excluded-Kit pages, tenant selection or admin key code', a
   scanExclusions(tree);
 });
 
+test('the upload page is a page of its Kit: the base has no page but the login', async () => {
+  // Why (D220): a page kept in the base ships to every system and can only be left out by a list of exceptions here;
+  // a Kit's page comes and goes with its Kit, as every other page does.
+  const { readdir } = await import('node:fs/promises');
+  assert.deepEqual(await readdir(path.resolve(kits, '../services/frontend/base/src/pages')), ['LoginPage.tsx']);
+  assert.deepEqual((await readdir(path.join(kits, 'upload-validation-kit/src/frontend/src/pages'))).sort(), ['UploadPage.tsx', 'UploadPageForms.ts']);
+});
+
 test('without the upload Kit the upload page and its helpers are left out', async () => {
   const tree = await frontendTree(kits, ['platform-core-kit', 'entry-permission-kit', 'query-traceability-kit']);
   assert.ok(![...tree.keys()].some(name => name.includes('UploadPage') || name.includes('upload-import')));
@@ -52,6 +60,9 @@ test('the upload page imports into generic forms, so it is refused without them'
   const tree = await frontendTree(kits, MINIMAL);
   const page = tree.get('frontend/src/pages/UploadPage.tsx')?.toString('utf8') ?? '';
   assert.match(page, /\/import\/\$\{step\}/);
+  // A published form goes through the upload route of the common data entry, checked first by the same route (D220).
+  assert.match(page, /\/api\/forms\/\$\{encodeURIComponent\(code\)\}\/upload`/);
+  assert.match(page, /if \(step === 'preview'\) body\.append\('dry_run', 'true'\)/);
   assert.doesNotMatch(page, /v2\/import/);
 });
 

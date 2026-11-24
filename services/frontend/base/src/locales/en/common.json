@@ -1227,6 +1227,14 @@
     "commit": "Import {{count}} rows",
     "nothingToImport": "Nothing can be imported. Rows with errors are not imported; fix the file and check it again.",
     "done": "Import finished: {{imported}} added, {{skipped}} duplicates skipped, {{errors}} rows with errors not imported.",
-    "queued": "Large file queued for background import (id {{id}})."
+    "queued": "Large file queued for background import (id {{id}}).",
+    "scope": "Data scope",
+    "chooseScope": "Choose a data scope",
+    "moreRows": "{{count}} more rows are not listed.",
+    "wholeOk": "{{total}} rows checked: {{records}} records can be imported. The whole file is written when you confirm.",
+    "wholeRefused": "A file for this form is written whole: if any row cannot be written, none is. Fix the file and check it again.",
+    "emptyFile": "The file has no data rows.",
+    "doneWhole": "Import finished: {{records}} records added.",
+    "doneWholeItems": "Import finished: {{records}} records and {{items}} item rows added."
   }
 }
