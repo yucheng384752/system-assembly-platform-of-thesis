@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // What only the whole app decides: the page it opens on, what a page change keeps, and the flow toolbar. The sidebar
 // and the home page on their own are in AppShell.test.tsx.
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { App } from './App';
+import { caseStoreClient } from './caseStoreClient';
 import { actionCatalog } from './workflow';
 import { openToolGroups, startLogic } from './testNav';
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+// These tests are not about the case library: its status call gets a fixed answer at once instead of a failed request.
+beforeEach(() => { vi.spyOn(caseStoreClient, 'lifecycle').mockResolvedValue({ ok: false, errors: [] }); });
 
 const nav = () => screen.getByRole('navigation', { name: '主要導覽' });
 const go = (name: string) => fireEvent.click(screen.getByRole('button', { name }));

@@ -1,21 +1,13 @@
 // @vitest-environment jsdom
+// The upload of a sample on the screen. Reading the fields out of the text itself is in localData.test.ts.
 import { openFlow, startLogic, wireChain, addTool } from './testNav';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { inferFields } from './localData';
 import { App, initialRecipe } from './App';
+import { caseStoreClient } from './caseStoreClient';
 import { exportRecipe } from '../../../libs/ui-runtime/recipe';
 import { catalog } from './previewCatalog';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-test('CSV/TSV inference handles BOM, quoted separators, newlines and escaped quotes without returning rows', () => {
-  const fields = inferFields('\uFEFF名稱,數量,日期,備註\r\n"示範,資料",2,2026-09-30,"換行\n文字"\r\n"另一""筆",2.5,2026-09-29,\r\n', ',');
-  expect(fields.map(f => f.type)).toEqual(['text', 'decimal', 'date', 'text']);
-  expect(fields[3].required).toBe(false);
-  expect(JSON.stringify(fields)).not.toContain('示範');
-  expect(inferFields('代碼\t啟用\n001\ttrue', '\t').map(f => f.type)).toEqual(['text', 'boolean']);
-  for (const text of ['', 'a,a\n1,2', 'a,b\n1', 'a\n"未結束', 'a\n"x"z']) expect(() => inferFields(text, ',')).toThrow();
-  expect(inferFields('日期\n2026-02-30', ',')[0].type).toBe('text');
-});
 function csv(name: string, text: string) {
   const file = new File([text], name); Object.defineProperty(file, 'text', { value: async () => text }); return file;
 }
@@ -49,6 +41,8 @@ test('single-node upload names failures, retains only fields, and never sends or
   expect(fetch.mock.calls.filter(([url, init]) => url !== "/preview-api/healthz" && !(url === "/case-store-api/lifecycle" && init?.method === undefined && init?.body === undefined))).toEqual([]); expect(xhr).not.toHaveBeenCalled(); expect(storage).not.toHaveBeenCalled();
 });
 test('A20/D23: incomplete and unassigned forms block confirmation and name the form', () => {
+  // Not about the case library: its status call gets a fixed answer at once instead of a failed request.
+  vi.spyOn(caseStoreClient, 'lifecycle').mockResolvedValue({ ok: false, errors: [] });
   render(<App />); openFlow(); startLogic();
   addTool('業務節點');
   wireChain(['業務節點']);

@@ -1,9 +1,12 @@
 ﻿// @vitest-environment jsdom
 import { openFlow, startLogic, wireChain, addTool } from './testNav';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { App } from './App';
-afterEach(cleanup);
+import { caseStoreClient } from './caseStoreClient';
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+// These tests are not about the case library: its status call gets a fixed answer at once instead of a failed request.
+beforeEach(() => { vi.spyOn(caseStoreClient, 'lifecycle').mockResolvedValue({ ok: false, errors: [] }); });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const name = () => screen.getByLabelText('名稱') as HTMLInputElement;
 test('D17: the workflow is the first required step; an empty graph cannot be confirmed', () => {
