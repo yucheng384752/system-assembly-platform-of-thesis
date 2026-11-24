@@ -24,7 +24,9 @@
 #   PT_WORK      local folder for builds and throwaway keys  default ${TMPDIR:-/tmp}/pt-deploy (outside the repository)
 #   PREVIEW_PYTHON  Python with jsonschema, for the assembler (services/preview/requirements.txt)
 set -eu -o pipefail
-umask 077
+# No restrictive umask here: the package is shipped with the modes of the files as they are made, and the backend's
+# user in the container must be able to read them (with umask 077 the image has no readable app and the installation
+# step fails with "No module named app.system_init"). The throwaway key folder is closed by itself below.
 VM=${PT_VM:-gslab@192.168.200.63}
 PORT=${PT_PORT:-18090}
 EDGE=${PT_EDGE:-10.255.80}
@@ -83,7 +85,7 @@ up)
   # A throwaway root key (kept in PT_WORK for the next combination), and a subkey and license for this one. The
   # passphrase is made here and never printed.
   KEYS=$WORK/keys
-  mkdir -p "$KEYS"
+  mkdir -p "$KEYS" && chmod 700 "$KEYS"
   [ -f "$KEYS/pass.txt" ] || "$PREVIEW_PYTHON" -c "import secrets, sys; open(sys.argv[1], 'w').write(secrets.token_urlsafe(24))" "$(win "$KEYS/pass.txt")"
   [ -f "$KEYS/root/signing-private-key.pem" ] || (cd "$REPO" && node scripts/security/generate-keys.mjs --out-dir "$(win "$KEYS/root")" >/dev/null)
   rm -rf "$LOCAL/sub" "$LOCAL/license"
