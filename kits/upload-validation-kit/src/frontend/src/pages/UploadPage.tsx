@@ -1,8 +1,8 @@
-﻿import { useEffect, useState, type FormEvent } from 'react'
+﻿import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getApiKeyHeaderName, getApiKeyValue } from '../services/auth'
 import '../styles/upload-import.css'
-import { refusedRows, uploadableForms, writesWhole, type ListedForm, type RowError } from './UploadPageForms'
+import { afterDetection, csvHeader, refusedRows, uploadableForms, writesWhole, type Hint, type ListedForm, type RowError } from './UploadPageForms'
 
 // A form still on the older records: rows are judged one by one, the good ones are written, duplicates are skipped.
 interface Preview { total: number; valid_count: number; duplicate_count: number; errors: RowError[]; preview_rows: Record<string, unknown>[] }
@@ -24,6 +24,22 @@ async function failure(response: Response): Promise<string> {
   return typeof body?.detail === 'string' ? body.detail : `操作失敗（${response.status}）`
 }
 
+// The column names of a file, from its beginning: the file itself is read by the server. Null when they cannot be told
+// for certain (see csvHeader). A file that is not UTF-8 is refused by the decoder, as the server refuses it.
+const SAMPLE = 262144
+async function readHeader(file: File): Promise<string[] | null> {
+  const partial = file.size > SAMPLE
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.slice(0, SAMPLE).arrayBuffer(), { stream: partial })
+  return csvHeader(text, !partial)
+}
+
+// The text of each thing the page can say about what it made of a file.
+const HINTS = {
+  detected: 'uploadImport.detected', detectedOther: 'uploadImport.detectedOther', detectedSeveral: 'uploadImport.detectedSeveral',
+  detectedNone: 'uploadImport.detectedNone', detectedMismatch: 'uploadImport.detectedMismatch',
+  detectUnclear: 'uploadImport.detectUnclear', detectFailed: 'uploadImport.detectFailed',
+} as const
+
 /** CSV import into a generic form: checked first, nothing is written until the operator commits. */
 export function UploadPage() {
   const { t } = useTranslation()
@@ -43,6 +59,13 @@ export function UploadPage() {
   const [written, setWritten] = useState<WholeAnswer | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // D226: the page chooses the form from the column names of the file. `mine` is the form the person chose by hand
+  // ('' when they chose none, which leaves the choice to the page); it is never replaced. While the names are being
+  // read (`detecting`) nothing can be sent, so a check never goes to a form the page is about to replace.
+  const [hint, setHint] = useState<Hint | { key: 'detectFailed' }>(null)
+  const [detecting, setDetecting] = useState(false)
+  const [round, setRound] = useState(0)
+  const mine = useRef('')
 
   useEffect(() => {
     let live = true
@@ -77,6 +100,19 @@ export function UploadPage() {
     return () => { live = false }
   }, [code, published, t])
 
+  useEffect(() => {
+    if (!file || !forms) return
+    let live = true
+    readHeader(file).then((header) => {
+      if (!live) return
+      const next = afterDetection(header, forms, mine.current)
+      if (!mine.current) setCode(next.code)
+      setHint(next.hint)
+      setDetecting(false)
+    }).catch(() => { if (live) { setHint({ key: 'detectFailed' }); setDetecting(false) } })
+    return () => { live = false }
+  }, [file, forms, round])
+
   const clear = () => { setPreview(null); setResult(null); setWhole(null); setRefused(null); setWritten(null); setError('') }
 
   const runRows = async (step: 'preview' | 'commit', body: FormData) => {
@@ -106,7 +142,7 @@ export function UploadPage() {
   // While a request is out nothing can be chosen (the fields are disabled) and nothing more can be sent, so an answer
   // always belongs to the form, file and scope still on the screen, and the import sends what was checked.
   const run = async (step: 'preview' | 'commit') => {
-    if (!file || !code || busy) return
+    if (!file || !code || busy || detecting) return
     setBusy(true)
     clear()
     try {
@@ -121,15 +157,27 @@ export function UploadPage() {
   }
 
   const choose = (next: { code?: string; file?: File | null; scope?: string }) => {
-    if (next.code !== undefined) setCode(next.code)
-    if (next.file !== undefined) setFile(next.file)
+    if (next.code !== undefined) {
+      mine.current = next.code
+      setCode(next.code)
+      setHint(null)
+      // Choosing "no form" hands the choice back to the page, for the file that is there.
+      if (next.code === '' && file) { setDetecting(true); setRound((n) => n + 1) }
+    }
+    if (next.file !== undefined) {
+      setFile(next.file)
+      // A form the page chose rested on the file before this one, and goes with it.
+      if (!mine.current) setCode('')
+      setHint(null)
+      setDetecting(Boolean(next.file))
+    }
     if (next.scope !== undefined) setScope(next.scope)
     clear()
   }
 
   const askScope = published && scopes !== null && scopes.length > 1
   const noScope = published && scopes !== null && scopes.length === 0
-  const ready = Boolean(file && code) && (!published || (scopes !== null && scopes.length > 0 && (!askScope || scope !== '')))
+  const ready = Boolean(file && code) && !detecting && (!published || (scopes !== null && scopes.length > 0 && (!askScope || scope !== '')))
   const submit = (event: FormEvent) => { event.preventDefault(); if (ready) void run('preview') }
   const columns = preview?.preview_rows[0] ? Object.keys(preview.preview_rows[0]) : []
   const rowList = (errors: RowError[]) => (
@@ -167,6 +215,11 @@ export function UploadPage() {
         </label>
         <button type="submit" className="btn-primary" disabled={busy || !ready}>{t('uploadImport.preview')}</button>
       </form>
+      {/* Always there, so that a screen reader announces the text when it changes. */}
+      <p className="upload-import-hint" role="status">
+        {hint ? t(HINTS[hint.key], hint) : detecting ? t('uploadImport.detecting') : ''}
+        {hint?.key === 'detectedSeveral' && hint.more > 0 ? t('uploadImport.detectedMore', { count: hint.more }) : ''}
+      </p>
       {busy ? <p role="status">{t('uploadImport.working')}</p> : null}
       {noScope ? <p className="upload-import-error" role="alert">{t('uploadImport.noScope')}</p> : null}
       {scopeError ? <p className="upload-import-error" role="alert">{scopeError}</p> : null}
