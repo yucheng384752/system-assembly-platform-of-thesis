@@ -56,7 +56,7 @@ test('subscription package wires optional settings through the assembled deploym
   assert.match(await readFile(path.join(out, 'docs/installation-operations-manual.md'), 'utf8'), /MOD_API_KEY/);
 }));
 
-for (const size of [13, 7]) test(`${size} Kits: tree, manifest, T12, exclusions and identical output bytes`, async () => fixture(async temp => {
+for (const size of [13, 7]) test(`${size === 13 ? 'all' : 'minimal'} Kits (${size}): tree, manifest, T12, exclusions and identical output bytes`, async () => fixture(async temp => {
   const before = await inventory(path.join(repository, 'kits'), null, systemExcluded);
   const selected = size === 13 ? before.included : minimal;
   const recipe = await recipeFile(temp, selected);
