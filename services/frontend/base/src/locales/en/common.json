@@ -1215,7 +1215,7 @@
   },
   "uploadImport": {
     "title": "File upload",
-    "intro": "Choose a form and a CSV file. The file is checked first; nothing is written until you confirm.",
+    "intro": "Choose a CSV file and the system finds the form by its column names; you can also choose the form yourself. The file is checked first and written only after you confirm.",
     "noForms": "No form can take uploads yet. Define a form's fields under Generic Forms and publish it first; then it appears here.",
     "form": "Form",
     "choose": "Choose a form",
@@ -1238,6 +1238,12 @@
     "doneWholeItems": "Import finished: {{records}} records and {{items}} item rows added.",
     "working": "Working, please wait.",
     "noScope": "Your account has no data scope it may write into, so it cannot upload to this form. Ask an administrator.",
-    "scopesFailed": "The data scopes you may write into could not be read, so the file cannot be checked yet: {{reason}} Choose the form again to retry."
+    "scopesFailed": "The data scopes you may write into could not be read, so the file cannot be checked yet: {{reason}} Choose the form again to retry.",
+    "detected": "From the column names of the file, the form \"{{form}}\" was chosen. Change it above if it is another form.",
+    "detectedSeveral": "More than one form fits the columns of this file. Please choose: {{forms}}.",
+    "detectedNone": "No form fits the columns of this file. Please choose the form yourself; the check will say which columns are missing.",
+    "detectedOther": "The columns of this file fit \"{{form}}\" better; another form is chosen now. Change it above if you want that one.",
+    "detectedMismatch": "The columns of this file do not fit the chosen form; the check will say which columns are missing.",
+    "detectFailed": "The column names of the file could not be read. Please choose the form yourself."
   }
 }

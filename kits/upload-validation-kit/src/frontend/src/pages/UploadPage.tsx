@@ -1,8 +1,8 @@
-﻿import { useEffect, useState, type FormEvent } from 'react'
+﻿import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getApiKeyHeaderName, getApiKeyValue } from '../services/auth'
 import '../styles/upload-import.css'
-import { refusedRows, uploadableForms, writesWhole, type ListedForm, type RowError } from './UploadPageForms'
+import { csvHeader, detectForm, refusedRows, uploadableForms, writesWhole, type ListedForm, type RowError } from './UploadPageForms'
 
 // A form still on the older records: rows are judged one by one, the good ones are written, duplicates are skipped.
 interface Preview { total: number; valid_count: number; duplicate_count: number; errors: RowError[]; preview_rows: Record<string, unknown>[] }
@@ -43,6 +43,12 @@ export function UploadPage() {
   const [written, setWritten] = useState<WholeAnswer | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // What the page made of the file's column names (D226), and whether the form on the screen was chosen by the page.
+  // A form the person chose is never replaced; one the page chose is, when another file is chosen.
+  const [hint, setHint] = useState('')
+  const byPage = useRef(false)
+  const current = useRef('')
+  current.current = code
 
   useEffect(() => {
     let live = true
@@ -76,6 +82,33 @@ export function UploadPage() {
       .catch((e: unknown) => { if (live) setScopeError(t('uploadImport.scopesFailed', { reason: String(e instanceof Error ? e.message : e) })) })
     return () => { live = false }
   }, [code, published, t])
+
+  // The first lines of the file are enough for its column names; the file itself is read by the server.
+  useEffect(() => {
+    setHint('')
+    // Without a file there is nothing the page's choice rests on.
+    if (!file && byPage.current) { byPage.current = false; setCode('') }
+    if (!file || !forms) return
+    let live = true
+    const named = (list: ListedForm[]) => list.map((f) => `${f.name}（${f.code}）`).join('、')
+    file.slice(0, 65536).text().then((text) => {
+      if (!live) return
+      const { best, fits } = detectForm(csvHeader(text), forms)
+      const mine = current.current
+      if (mine && !byPage.current) {
+        // The person's choice stands. Say so only when the file looks like it belongs elsewhere.
+        if (best && best.code !== mine) setHint(t('uploadImport.detectedOther', { form: named([best]) }))
+        else if (!fits.some((f) => f.code === mine)) setHint(t('uploadImport.detectedMismatch'))
+        return
+      }
+      byPage.current = Boolean(best)
+      setCode(best ? best.code : '')
+      if (best) setHint(t('uploadImport.detected', { form: named([best]) }))
+      else if (fits.length) setHint(t('uploadImport.detectedSeveral', { forms: named(fits.slice(0, 5)) }))
+      else setHint(t('uploadImport.detectedNone'))
+    }).catch(() => { if (live) setHint(t('uploadImport.detectFailed')) })
+    return () => { live = false }
+  }, [file, forms, t])
 
   const clear = () => { setPreview(null); setResult(null); setWhole(null); setRefused(null); setWritten(null); setError('') }
 
@@ -121,7 +154,7 @@ export function UploadPage() {
   }
 
   const choose = (next: { code?: string; file?: File | null; scope?: string }) => {
-    if (next.code !== undefined) setCode(next.code)
+    if (next.code !== undefined) { setCode(next.code); byPage.current = false; setHint('') }
     if (next.file !== undefined) setFile(next.file)
     if (next.scope !== undefined) setScope(next.scope)
     clear()
@@ -167,6 +200,7 @@ export function UploadPage() {
         </label>
         <button type="submit" className="btn-primary" disabled={busy || !ready}>{t('uploadImport.preview')}</button>
       </form>
+      {hint ? <p className="upload-import-hint" role="status">{hint}</p> : null}
       {busy ? <p role="status">{t('uploadImport.working')}</p> : null}
       {noScope ? <p className="upload-import-error" role="alert">{t('uploadImport.noScope')}</p> : null}
       {scopeError ? <p className="upload-import-error" role="alert">{scopeError}</p> : null}
