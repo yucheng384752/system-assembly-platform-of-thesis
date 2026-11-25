@@ -66,7 +66,7 @@ up)
   node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
     r.name = process.argv[3]; r.enabledKits = process.argv[4].split(',');
     const navigation = JSON.parse(fs.readFileSync(process.argv[5], 'utf8')).configs[process.argv[6]].navigation;
-    if (navigation) r.frontendNavigation = navigation;
+    if (navigation) r.frontendNavigation = navigation; else delete r.frontendNavigation;
     fs.writeFileSync(process.argv[2], JSON.stringify(r, null, 2) + '\n');" \
     "$(win "$SLICE/recipe.json")" "$(win "$LOCAL/recipe.json")" "$NAME" "$KITS" "$(win "$HERE/configs.json")" "${NAME#pt-}"
   say "assemble $NAME: $KITS"

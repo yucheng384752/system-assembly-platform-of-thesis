@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KIT_PAGES, appSource, frontendTree, selectedPages } from '../frontend.mjs';
 import { readFileSync } from 'node:fs';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { scanExclusions } from '../assemble-system.mjs';
 
 const recipeSchema = JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../schemas/recipe.schema.json'), 'utf8'));
@@ -186,7 +187,16 @@ test('a navigation entry that cannot be applied as written is refused instead of
   assert.throws(() => selectedPages(MINIMAL, [{ tab: 'upload', kit: 'upload-validation-kit', labelKey: 'tabs.import' }]), /labelKey 必須是 tabs\.upload/);
 });
 
-test('the Recipe schema accepts every page id as a tab', () => {
-  const pattern = new RegExp(recipeSchema.$defs.frontendNavigationItem.properties.tab.pattern);
-  for (const page of Object.values(KIT_PAGES).flat()) assert.match(page.id, pattern);
+test('the Recipe schema accepts a navigation list of every page, and refuses an entry without its three parts', () => {
+  const validate = new Ajv2020({ strict: false }).compile(recipeSchema);
+  const recipe = (/** @type {unknown[]} */ frontendNavigation) => ({ recipeVersion: '0.3.0', name: 'order', sourceManifest: 'm.json',
+    database: { engine: 'postgresql' }, enabledKits: ['platform-core-kit'], frontendNavigation });
+  const every = Object.entries(KIT_PAGES).flatMap(([kit, pages]) => pages.map(page => ({ tab: page.id, kit, labelKey: `tabs.${page.label}` })));
+  // editReasons and analyticalFour have capitals, which the baseline pattern did not admit.
+  assert.ok(every.some(item => /[A-Z]/.test(item.tab)));
+  assert.equal(validate(recipe(every)), true, JSON.stringify(validate.errors));
+  assert.equal(validate(recipe([{ tab: '', kit: 'upload-validation-kit', labelKey: 'tabs.upload' }])), false);
+  assert.equal(validate(recipe([{ tab: 'upload', kit: 'upload-validation-kit' }])), false);
+  assert.equal(validate(recipe([null])), false);
+  assert.equal(validate(recipe(/** @type {any} */ ('upload'))), false);
 });

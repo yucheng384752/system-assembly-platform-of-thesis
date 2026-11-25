@@ -429,3 +429,21 @@ test('a form bundle that does not prove its hash, or a package without the facto
   await assert.rejects(assembleSystem(path.join(temp, 'b'), { recipe: await recipeFile(temp, minimal), run: stub, forms: good }), /需要選用 factory-core-kit/);
   for (const name of ['a', 'b', 'c']) await assert.rejects(stat(path.join(temp, name)), { code: 'ENOENT' });
 }));
+
+test('the navigation list of the Recipe reaches the assembled screen, and one that cannot be applied stops the assembly', async () => fixture(async temp => {
+  // selectedPages is tested by itself; this is the wiring from the Recipe file to the generated App.tsx.
+  const write = async (/** @type {unknown[]} */ frontendNavigation) => {
+    const name = path.join(temp, 'ordered.json');
+    await writeFile(name, JSON.stringify({ ...JSON.parse(await readFile(await recipeFile(temp, minimal), 'utf8')), frontendNavigation }));
+    return name;
+  };
+  const out = path.join(temp, 'ordered');
+  await assembleSystem(out, { run: stub, recipe: await write([{ tab: 'upload', kit: 'upload-validation-kit', labelKey: 'tabs.upload' }]) });
+  const app = await readFile(path.join(out, 'frontend/src/App.tsx'), 'utf8');
+  assert.deepEqual([...app.matchAll(/\{ id: "(\w+)", label:/g)].map(match => match[1]), ['upload', 'editReasons', 'forms', 'dataflows']);
+  assert.match(app, /useState<MainTab>\("upload"\)/);
+  const refused = path.join(temp, 'refused');
+  await assert.rejects(assembleSystem(refused, { run: stub, recipe: await write([{ tab: 'query', kit: 'query-traceability-kit', labelKey: 'tabs.query' }]) }),
+    /分頁「query」不是所選 Kit 的頁面/);
+  await assert.rejects(stat(refused), { code: 'ENOENT' });
+}));
