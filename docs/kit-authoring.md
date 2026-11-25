@@ -140,7 +140,7 @@ docker run --rm --user 10001:10001 --tmpfs /tmp --env HOME=/tmp --env PYTHONPATH
 - [ ] `kit.contract.json`：每條路由有入口或在 `adminRoutes`；提供與需要的能力一致
 - [ ] `manifest.json`、`workflow.aov.json`、安裝腳本
 - [ ] `config/kits/overlay.json` 與 `config/registry/<kit-id>.json`
-- [ ] `node services/package/kit-check.mjs <kit-id>` 通過：格式正確、相依涵蓋程式實際用到的 Kit
+- [ ] `node services/package/kit-check.mjs <kit-id>` 通過：格式正確、相依涵蓋程式實際用到的 Kit、已登記在功能目錄（`config/kits/overlay.json`）、有頁面時每一頁都登記在頁面清單（`services/package/frontend.mjs` 的 `KIT_PAGES`）（D223）。「頁面」指 `src/frontend/src/pages/` 直接底下、檔名以 `Page.tsx` 結尾的檔案：這個名稱保留給分頁，被其他頁面引用的元件請用別的名稱（例如 `…Panel.tsx`）或放進子資料夾，否則會被要求登記。`KIT_PAGES` 的鍵是 Kit 的 id，`file` 是相對於 `pages/`、不含副檔名的路徑，大小寫須與檔名完全相同
 - [ ] `tests/` 至少一個測試，通過，並做過變異檢查
 - [ ] 組出含這個 Kit 的系統包（含發布閘門與測試證明）
 - [ ] 在測試機安裝並實際操作，記錄結果
