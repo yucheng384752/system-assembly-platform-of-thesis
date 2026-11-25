@@ -1,4 +1,5 @@
 import type { ProductionSettings } from './production';
+import type { NavigationItem } from './navigation';
 export type Value = string | number | boolean;
 export interface Option {
   id: string; displayName: string; type: 'text' | 'number' | 'boolean' | 'select';
@@ -33,5 +34,7 @@ export interface Recipe {
   // AoV Workflow document delivered beside the Recipe (spec 4.2, D29).
   workflowRef?: { path: string; sha256: string };
   siteRef?: { path: 'site.profile.json'; sha256: string };
+  // Tab order of the built system (D224); absent means the order the assembler gives.
+  frontendNavigation?: NavigationItem[];
 }
 export type Sources = Record<string, { fields: string[]; rows: Record<string, string | number>[] }>;

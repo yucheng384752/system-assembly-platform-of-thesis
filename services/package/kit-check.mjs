@@ -5,7 +5,7 @@
 // own import and foreign-key check (services/preview/check_tree.py). Python is needed for that check (standard library only;
 // PREVIEW_PYTHON selects the interpreter). The order Kits are installed in does not matter: a package is installed whole.
 // Also (D223) the two places a new Kit must be entered by hand, where forgetting gives no error, only a Kit nobody can
-// select or a page nobody sees: the catalog (config/kits/overlay.json) and the page list (frontend.mjs, KIT_PAGES).
+// select or a page nobody sees: the catalog (config/kits/overlay.json) and the page list (config/kits/pages.json).
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -106,14 +106,14 @@ export function checkRegistration(kit, { dir = kitsDir, data = catalogData(), pa
   const found = existsSync(folder) ? readdirSync(folder).filter(name => /Page\.tsx$/.test(name)).map(name => name.slice(0, -4)).sort() : [];
   const listed = (pages[kit] ?? []).map(page => page.file);
   for (const name of found.filter(name => !listed.includes(name))) {
-    problems.push(`${kit}：頁面檔 ${name}.tsx 沒有登記在頁面清單，產出的系統不會有這一頁的分頁。請在 services/package/frontend.mjs 的 KIT_PAGES 加上它`);
+    problems.push(`${kit}：頁面檔 ${name}.tsx 沒有登記在頁面清單，產出的系統不會有這一頁的分頁。請在 config/kits/pages.json 加上它`);
   }
   // A listed page is looked up where the assembler imports it from (`./pages/<file>`), so a page in a folder below or with
   // another name is not called missing. The name is compared exactly: a difference in case builds on Windows and fails on Linux.
   for (const name of listed) {
     const target = path.join(folder, `${name}.tsx`);
     const present = existsSync(path.dirname(target)) && readdirSync(path.dirname(target)).includes(path.basename(target));
-    if (!present) problems.push(`${kit}：頁面清單（services/package/frontend.mjs 的 KIT_PAGES）登記了 ${name}，但 kits/${kit}/src/frontend/src/pages/${name}.tsx 不存在（大小寫須完全相同）`);
+    if (!present) problems.push(`${kit}：頁面清單（config/kits/pages.json）登記了 ${name}，但 kits/${kit}/src/frontend/src/pages/${name}.tsx 不存在（大小寫須完全相同）`);
   }
   return problems;
 }

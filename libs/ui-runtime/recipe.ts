@@ -1,9 +1,13 @@
 import { productionErrors } from './production';
 import { validateSchema } from './schema';
 import { resolveKit } from './resolve';
+import { orderPages, type KitPages } from './navigation';
 import type { Definition, Kit, Recipe, Sources } from './types';
 
-export interface Catalog { kits: Kit[]; definitions: Record<string, Definition>; sources: Sources }
+// pages: which pages each Kit shows in the built system; needed to carry a tab order (D225).
+export interface Catalog { kits: Kit[]; definitions: Record<string, Definition>; sources: Sources; pages?: KitPages }
+
+const navigation = (items: NonNullable<Recipe['frontendNavigation']>) => items.map(item => ({ tab: item.tab, labelKey: item.labelKey, kit: item.kit }));
 
 // Import into a detached candidate; callers replace session state only after this returns.
 export function importRecipe(text: string, catalog: Catalog): { recipe: Recipe; notices: string[] } {
@@ -20,12 +24,15 @@ export function importRecipe(text: string, catalog: Catalog): { recipe: Recipe; 
     selectedSubfeatureOptions: input.selectedSubfeatureOptions ?? {}, uiOverrides: input.uiOverrides ?? {},
     ...(input.workflowRef ? { workflowRef: { path: input.workflowRef.path, sha256: input.workflowRef.sha256 } } : {}),
     ...(input.siteRef ? { siteRef: { path: input.siteRef.path, sha256: input.siteRef.sha256 } } : {}),
+    ...(input.frontendNavigation?.length ? { frontendNavigation: navigation(input.frontendNavigation) } : {}),
   };
   const notices: string[] = [];
-  const omitted = Object.keys(input).filter(key => !Object.hasOwn(recipe, key));
+  // An empty list says the same as no list, so leaving it out loses nothing.
+  const omitted = Object.keys(input).filter(key => !Object.hasOwn(recipe, key) && !(key === 'frontendNavigation' && !input.frontendNavigation?.length));
   if (omitted.length || Object.keys(input.database).some(key => key !== 'engine')) {
     notices.push('僅載入 Kit UI 設定；其他 Recipe 欄位與資料庫連線設定不保留。');
   }
+  if (input.frontendNavigation?.some(item => 'visibleWhen' in item)) notices.push('分頁的顯示條件（visibleWhen）沒有作用，未保留。');
   const findKit = (id: string) => {
     const kit = catalog.kits.find(k => k.id === id);
     if (!kit) throw new Error(`未知 Kit：${id}`);
@@ -70,6 +77,12 @@ export function importRecipe(text: string, catalog: Catalog): { recipe: Recipe; 
       overrides: recipe.selectedSubfeatureOptions, versions: recipe.uiOverrides,
       selectedSubfeatures: recipe.selectedSubfeatures[id] });
   }
+  // The same rule the assembler applies, so a list that could not be built is refused here and not at assembly.
+  if (recipe.frontendNavigation) {
+    // Without the page list the order cannot be checked; saying its tabs do not exist would blame the file.
+    if (!catalog.pages) throw new Error('功能目錄沒有頁面清單，無法檢查設定檔的分頁順序。');
+    orderPages(catalog.pages, recipe.enabledKits, recipe.frontendNavigation);
+  }
   validateSchema('recipe', recipe);
   return { recipe, notices };
 }
@@ -88,6 +101,8 @@ export function exportRecipe(recipe: Recipe, catalog: Catalog): string {
     uiOverrides: Object.fromEntries(Object.entries(recipe.uiOverrides).filter(([key]) => keys.has(key))),
     ...(recipe.workflowRef ? { workflowRef: { path: recipe.workflowRef.path, sha256: recipe.workflowRef.sha256 } } : {}),
     ...(recipe.siteRef ? { siteRef: { path: recipe.siteRef.path, sha256: recipe.siteRef.sha256 } } : {}),
+    // Pages of a feature that is no longer selected cannot be ordered; the rest keep their places.
+    ...(recipe.frontendNavigation?.some(item => recipe.enabledKits.includes(item.kit)) ? { frontendNavigation: navigation(recipe.frontendNavigation.filter(item => recipe.enabledKits.includes(item.kit))) } : {}),
   };
   return JSON.stringify(importRecipe(JSON.stringify(candidate), catalog).recipe, null, 2);
 }

@@ -97,7 +97,7 @@ test('a page file missing from the page list, and a listed page without its file
   const unlisted = checkRegistration('generic-forms-kit', { pages: { 'generic-forms-kit': [{ file: 'FormsPage' }] } });
   assert.equal(unlisted.length, 1);
   // The author has to be told which file to change, not only that something is missing.
-  assert.match(unlisted[0], /^generic-forms-kit：頁面檔 DataflowPage\.tsx 沒有登記在頁面清單.*services\/package\/frontend\.mjs 的 KIT_PAGES/);
+  assert.match(unlisted[0], /^generic-forms-kit：頁面檔 DataflowPage\.tsx 沒有登記在頁面清單.*config\/kits\/pages\.json/);
   const ghost = checkRegistration('logs-ops-kit', { pages: { 'logs-ops-kit': [{ file: 'DeveloperLogsPage' }, { file: 'GhostPage' }] } });
   assert.equal(ghost.length, 1);
   assert.match(ghost[0], /登記了 GhostPage，但 kits\/logs-ops-kit\/src\/frontend\/src\/pages\/GhostPage\.tsx 不存在/);

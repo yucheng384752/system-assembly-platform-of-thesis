@@ -1,0 +1,28 @@
+{
+  "format": "composer-kit-pages",
+  "version": 1,
+  "pages": {
+    "upload-validation-kit": [
+      { "id": "upload", "component": "UploadPage", "file": "UploadPage", "label": "upload" }
+    ],
+    "query-traceability-kit": [
+      { "id": "query", "component": "QueryPage", "file": "QueryPage", "label": "query" }
+    ],
+    "analytics-kit": [
+      { "id": "analysis", "component": "AnalyticsPage", "file": "AnalyticsPage", "label": "analysis" }
+    ],
+    "generic-forms-kit": [
+      { "id": "forms", "component": "FormsPage", "file": "FormsPage", "label": "forms" },
+      { "id": "dataflows", "component": "DataflowPage", "file": "DataflowPage", "label": "dataflows" }
+    ],
+    "audit-edit-kit": [
+      { "id": "editReasons", "component": "EditReasonsPage", "file": "EditReasonsPage", "label": "editReasons" }
+    ],
+    "logs-ops-kit": [
+      { "id": "logs", "component": "DeveloperLogsPage", "file": "DeveloperLogsPage", "label": "logs" }
+    ],
+    "analytical-four-kit": [
+      { "id": "analyticalFour", "component": "AnalyticalFourPage", "file": "AnalyticalFourPage", "label": "analyticalFour" }
+    ]
+  }
+}

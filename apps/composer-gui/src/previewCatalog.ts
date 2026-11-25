@@ -1,4 +1,5 @@
 import previews from '../../../config/ui/previews.json';
+import pageData from '../../../config/kits/pages.json';
 import { kits } from './catalog';
 import { resolveKit } from '../../../libs/ui-runtime/resolve';
 import type { Catalog } from '../../../libs/ui-runtime/recipe';
@@ -7,7 +8,7 @@ import type { Definition, Option } from '../../../libs/ui-runtime/types';
 const definitions = previews.definitions as Record<string, Definition>;
 const labels = { label: '名稱', visible: '顯示', order: '順序', width: '欄寬' };
 export const catalog: Catalog = {
-  definitions, sources: previews.sources,
+  definitions, sources: previews.sources, pages: pageData.pages,
   kits: kits.map(kit => ({ ...kit, subfeatures: kit.subfeatures.map(sub => ({ ...sub,
     options: definitions[kit.id]?.components.filter(c => c.subfeature_id === sub.id).flatMap((c): Option[] => c.type === 'table'
       ? c.columns.flatMap(column => (['label', 'visible', 'order', 'width'] as const).map(property => ({
