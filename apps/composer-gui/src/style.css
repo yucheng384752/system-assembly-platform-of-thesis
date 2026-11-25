@@ -318,7 +318,8 @@ dd { margin: 0 0 0 var(--space); }
   .step-content > .integrated-columns, .step-content > .production-columns { height: 100%; margin: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); padding-bottom: var(--space); }
   .integrated-columns > .column, .production-columns > .column { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; position: static; max-height: none; }
   .integrated-columns { grid-template-columns: minmax(13rem, .9fr) minmax(0, 1.5fr) minmax(15rem, 1fr); }
-  .integrated-columns.output-columns { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); }
+  /* Three columns, like the three it holds (D114): with two, the third formed a second row, which takes the height whenever its content is taller than the space and leaves the first row's track at 0. */
+  .integrated-columns.output-columns { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr) minmax(15rem, 1fr); }
   .production-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, .8fr); }
 }
 @media (max-width: 63.99rem) { .output-columns { grid-template-columns: minmax(0, 1fr); } .simulation-tabs button { white-space: normal; } }
