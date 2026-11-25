@@ -78,7 +78,11 @@ export function importRecipe(text: string, catalog: Catalog): { recipe: Recipe; 
       selectedSubfeatures: recipe.selectedSubfeatures[id] });
   }
   // The same rule the assembler applies, so a list that could not be built is refused here and not at assembly.
-  if (recipe.frontendNavigation) orderPages(catalog.pages ?? {}, recipe.enabledKits, recipe.frontendNavigation);
+  if (recipe.frontendNavigation) {
+    // Without the page list the order cannot be checked; saying its tabs do not exist would blame the file.
+    if (!catalog.pages) throw new Error('功能目錄沒有頁面清單，無法檢查設定檔的分頁順序。');
+    orderPages(catalog.pages, recipe.enabledKits, recipe.frontendNavigation);
+  }
   validateSchema('recipe', recipe);
   return { recipe, notices };
 }

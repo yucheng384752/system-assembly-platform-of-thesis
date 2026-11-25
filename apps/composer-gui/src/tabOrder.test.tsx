@@ -4,7 +4,7 @@
 // reaches the Recipe as a list the assembler accepts, and a list that could not be built is refused on the way in.
 import { useState } from 'react';
 import { afterEach, expect, test } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { tabs } from '../../../services/frontend/base/src/locales/zh-TW/common.json';
 import { exportRecipe, importRecipe } from '../../../libs/ui-runtime/recipe';
 import type { Recipe } from '../../../libs/ui-runtime/types';
@@ -58,17 +58,41 @@ test('the list starts in the order the assembler gives, and a move reaches the R
   expect(JSON.parse(exportRecipe(latest, catalog)).frontendNavigation).toBeUndefined();
 });
 
-test('a feature added after the order was set shows its page last, and one that is removed leaves the file', () => {
-  const order = [{ tab: 'upload', labelKey: 'tabs.upload', kit: 'upload-validation-kit' }, { tab: 'forms', labelKey: 'tabs.forms', kit: 'generic-forms-kit' }];
-  const withLogs: Recipe = { ...initialRecipe, enabledKits: [...initialRecipe.enabledKits, 'logs-ops-kit'], frontendNavigation: [...order, { tab: 'logs', labelKey: 'tabs.logs', kit: 'logs-ops-kit' }] };
-  render(<TabOrder recipe={withLogs} pages={pages} onChange={() => {}} />);
-  expect(shown()).toEqual(['檔案上傳', '通用表格', '日誌', '編輯原因管理', '資料流管理']);
-  cleanup();
-  // logs-ops-kit is no longer selected: its entry must not reach the file, where the assembler would refuse it.
-  const without: Recipe = { ...withLogs, enabledKits: initialRecipe.enabledKits };
-  render(<TabOrder recipe={without} pages={pages} onChange={() => {}} />);
+test('a feature added after the order was set shows its page last; one that is removed leaves the file and comes back where it was', () => {
+  let latest: Recipe = initialRecipe;
+  let select: (kits: string[]) => void = () => {};
+  function Selection() {
+    const [recipe, setRecipe] = useState(initialRecipe);
+    select = kits => setRecipe(current => ({ ...current, enabledKits: kits }));
+    latest = recipe;
+    return <TabOrder recipe={recipe} pages={pages} onChange={setRecipe} />;
+  }
+  const withLogs = [...initialRecipe.enabledKits, 'logs-ops-kit'];
+  render(<Selection />);
+  // The order is set while the log feature is not selected, so the list in the Recipe does not name its page.
+  press('上移：檔案上傳'); press('上移：檔案上傳'); press('上移：檔案上傳');
+  expect(latest.frontendNavigation!.map(item => item.tab)).toEqual(['upload', 'editReasons', 'forms', 'dataflows']);
+  act(() => select(withLogs));
+  expect(shown()).toEqual(['檔案上傳', '編輯原因管理', '通用表格', '資料流管理', '日誌']);
+  // A message about an earlier move does not describe this list any more.
+  expect(screen.getByRole('status').textContent).toBe('');
+  press('上移：日誌'); press('上移：日誌'); press('上移：日誌'); press('上移：日誌');
+  expect(shown()).toEqual(['日誌', '檔案上傳', '編輯原因管理', '通用表格', '資料流管理']);
+  // The feature is removed: its page is neither listed nor written to the file, where the assembler would refuse it.
+  act(() => select(initialRecipe.enabledKits));
+  expect(shown()).toEqual(['檔案上傳', '編輯原因管理', '通用表格', '資料流管理']);
+  expect(JSON.parse(exportRecipe(latest, catalog)).frontendNavigation.map((item: { tab: string }) => item.tab)).toEqual(['upload', 'editReasons', 'forms', 'dataflows']);
+  // Moving another tab meanwhile must not cost the removed feature its place.
+  press('下移：編輯原因管理');
   expect(shown()).toEqual(['檔案上傳', '通用表格', '編輯原因管理', '資料流管理']);
-  expect(JSON.parse(exportRecipe(without, catalog)).frontendNavigation).toEqual(order);
+  act(() => select(withLogs));
+  expect(shown()).toEqual(['日誌', '檔案上傳', '通用表格', '編輯原因管理', '資料流管理']);
+});
+
+test('a file that orders only some tabs shows them first and the rest after, as the assembler builds it', () => {
+  const some: Recipe = { ...initialRecipe, frontendNavigation: [{ tab: 'dataflows', labelKey: 'tabs.dataflows', kit: 'generic-forms-kit' }] };
+  render(<TabOrder recipe={some} pages={pages} onChange={() => {}} />);
+  expect(shown()).toEqual(['資料流管理', '編輯原因管理', '通用表格', '檔案上傳']);
 });
 
 test('a loaded file keeps its order, and one whose order could not be built is refused', () => {
@@ -88,6 +112,10 @@ test('a loaded file keeps its order, and one whose order could not be built is r
   refuse({ tab: 'upload', labelKey: 'tabs.upload', kit: 'generic-forms-kit' }, /屬於 upload-validation-kit/);
   refuse({ tab: 'upload', labelKey: 'tabs.import', kit: 'upload-validation-kit' }, /不能改名/);
   expect(() => importRecipe(JSON.stringify({ ...initialRecipe, frontendNavigation: [order[0], order[0]] }), catalog)).toThrow(/重複/);
+  // A catalog without the page list cannot check an order; it says so and does not blame the tabs of the file.
+  const { pages: _pages, ...bare } = catalog;
+  expect(() => importRecipe(JSON.stringify({ ...initialRecipe, frontendNavigation: order }), bare)).toThrow(/沒有頁面清單/);
+  expect(importRecipe(JSON.stringify(initialRecipe), bare).recipe.enabledKits).toEqual(initialRecipe.enabledKits);
 });
 
 test('on the output step the order is part of the session: it survives leaving the step and is replaced by a loaded file', async () => {
@@ -102,4 +130,6 @@ test('on the output step the order is part of the session: it survives leaving t
   fireEvent.change(screen.getByLabelText('選擇 JSON 檔案'), { target: { files: [file] } });
   expect(await screen.findByDisplayValue('匯入客戶')).toBeTruthy();
   expect(shown()).toEqual(['檔案上傳', '編輯原因管理', '通用表格', '資料流管理']);
+  // The message of the move made before the file was loaded is gone with the order it described.
+  expect(within(screen.getByRole('region', { name: '分頁順序' })).getByRole('status').textContent).toBe('');
 });

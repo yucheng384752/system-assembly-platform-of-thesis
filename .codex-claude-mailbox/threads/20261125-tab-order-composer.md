@@ -14,7 +14,7 @@ D224 只做了組裝端：分頁順序要直接編輯 Recipe 檔才用得到，C
 | 項目 | 內容 |
 |---|---|
 | 頁面清單 | `services/package/frontend.mjs` 的 `KIT_PAGES` 內容搬到 `config/kits/pages.json`。組裝程式仍匯出 `KIT_PAGES`（改為讀這個檔），Kit 檢查（D223）的訊息改指這個檔 |
-| 規則只有一份 | 排序與拒絕的規則搬到 `libs/ui-runtime/navigation.ts`（`orderPages`、`navigationOf`、`assemblyOrder`）。這個檔不匯入任何東西；`frontend.mjs` 載入時以 esbuild 的 `transformSync` 轉譯它來用。esbuild 原本就是組裝端的依賴（`forms.mjs` 的做法相同），沒有新增依賴 |
+| 規則只有一份 | 排序與拒絕的規則搬到 `libs/ui-runtime/navigation.ts`（`orderPages`、`navigationOf`、`assemblyOrder`）。這個檔不匯入任何東西；`frontend.mjs` 載入時以 esbuild 的 `transformSync` 轉譯它來用。esbuild 原本就是組裝端的依賴（`assemble-system.mjs` 經 `forms.mjs` 匯入它），repo 沒有新增依賴；差別是 `forms.mjs` 用到時才打包，這裡是模組載入時就轉譯（頂層 await），所以單獨匯入 `frontend.mjs` 也需要 esbuild，而且它不能以 `require` 載入 |
 | Recipe 匯入匯出 | `libs/ui-runtime/types.ts` 的 `Recipe` 加上 `frontendNavigation`；`recipe.ts` 匯入時保留並以 `orderPages` 檢查，匯出時只帶仍被選用的功能的分頁。`Catalog` 多一個 `pages`（選填） |
 | 畫面 | `apps/composer-gui/src/TabOrder.tsx`，放在輸出步驟「選配摘要」欄最後。名稱取自產出系統的語系檔（`services/frontend/base/src/locales/zh-TW/common.json` 的 `tabs`），不另抄一份 |
 
@@ -50,3 +50,22 @@ D224 只做了組裝端：分頁順序要直接編輯 Recipe 檔才用得到，C
 | 瀏覽器（本機開發伺服器，Chrome） | 輸出步驟出現「分頁順序」；按「下移：編輯原因管理」後順序改變、狀態文字出現、焦點留在同一顆按鈕、按鈕高 44px、主控台沒有錯誤 |
 
 沒有驗證的：以 Composer 下載的設定檔實際組裝並部署到 VM（組裝端對這個欄位的處理已由 D224 在 VM 驗證過，這次沒有改變組裝的輸出）。
+
+## 6. Codex 審查（2026-11-25）與處理
+
+Codex 唯讀審查提交 875bc86，四項發現，都已處理。
+
+| # | 發現 | 處理 |
+|---|---|---|
+| 1 | 取消某功能後移動其他分頁，會把被取消功能的項目從清單刪掉；重新選用時它排到最後，不是原位置（與第 2 節的說法不符，Codex 已重現） | `TabOrder.tsx` 的 `withVisibleOrder`：移動時只改畫面上那些項目的相對順序，沒選用的功能的項目留在原來的位置 |
+| 2 | 「後加的功能排最後」那項測試一開始就把該功能放進清單，沒有測到 | 測試改為同一個元件依序操作：先排序、再加選功能（排最後）、移到最前、取消選用（不顯示、不匯出）、移動別的分頁、重新選用（回到最前）。另加一項只列部分分頁的清單 |
+| 3 | `Catalog.pages` 是選填，但 Recipe 有清單時沒有它就會被說成「分頁不存在」 | 沒有頁面清單而 Recipe 有分頁順序時，明講「功能目錄沒有頁面清單，無法檢查」；沒有分頁順序的 Recipe 不受影響。沒有改成必填：既有測試與呼叫端有多處自建目錄，全部要跟著改 |
+| 4 | 移動後匯入另一份設定檔，狀態文字仍是上一次移動的訊息 | 訊息記下它描述的順序，順序被外部換掉（匯入、選配改變）就不再顯示 |
+
+Codex 另外指出、已採納的：`navigation.ts` 不能有匯入這件事只寫在註解裡，加一項測試直接檢查並說明原因；第 2 節對 `forms.mjs` 的類比不精確，已改寫。
+
+Codex 指出、沒有改的：
+- 單獨匯入 `frontend.mjs` 現在需要 esbuild，而且不能以 `require` 載入（頂層 await）。repo 內沒有這樣的呼叫端；Node 20.19 沒有實跑。
+- `orderPages` 在畫面繪製時丟錯會讓輸出頁壞掉。匯入先驗證過，沒有找到正常操作能造成這種狀態的路徑。
+
+修正後：`tabOrder.test.tsx` 6 項、`tabOrderAssembly.test.mjs` 2 項通過；整個 repo 的結果見提交訊息。
