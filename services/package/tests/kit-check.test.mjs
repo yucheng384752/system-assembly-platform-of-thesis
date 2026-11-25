@@ -5,7 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { catalogData, checkAssembly, checkMetadata, checkRegistration, composerMinimum, selectableKits } from '../kit-check.mjs';
+import { catalogData, checkAssembly, checkKit, checkMetadata, checkRegistration, composerMinimum, selectableKits } from '../kit-check.mjs';
 import { explainTreeFailure, missingKits } from '../assemble-system.mjs';
 import { repository } from '../../preview/assemble.mjs';
 
@@ -94,11 +94,30 @@ test('a Kit that is not in the catalog is reported with where to enter it', () =
 });
 
 test('a page file missing from the page list, and a listed page without its file, are each reported by name', () => {
-  assert.deepEqual(checkRegistration('generic-forms-kit', { pages: { 'generic-forms-kit': [{ file: 'FormsPage' }] } }).map(p => p.replace(/，.*$/, '')),
-    ['generic-forms-kit：頁面檔 DataflowPage.tsx 沒有登記在頁面清單']);
+  const unlisted = checkRegistration('generic-forms-kit', { pages: { 'generic-forms-kit': [{ file: 'FormsPage' }] } });
+  assert.equal(unlisted.length, 1);
+  // The author has to be told which file to change, not only that something is missing.
+  assert.match(unlisted[0], /^generic-forms-kit：頁面檔 DataflowPage\.tsx 沒有登記在頁面清單.*services\/package\/frontend\.mjs 的 KIT_PAGES/);
   const ghost = checkRegistration('logs-ops-kit', { pages: { 'logs-ops-kit': [{ file: 'DeveloperLogsPage' }, { file: 'GhostPage' }] } });
   assert.equal(ghost.length, 1);
-  assert.match(ghost[0], /登記了 GhostPage，但 logs-ops-kit\/src\/frontend\/src\/pages\/GhostPage\.tsx 不存在/);
+  assert.match(ghost[0], /登記了 GhostPage，但 kits\/logs-ops-kit\/src\/frontend\/src\/pages\/GhostPage\.tsx 不存在/);
   // A Kit without pages and without an entry in the list has nothing to report.
   assert.deepEqual(checkRegistration('import-pipeline-kit'), []);
+});
+
+test('a listed page is looked up where the assembler imports it from, with its exact name', () => {
+  const at = file => checkRegistration('logs-ops-kit', { pages: { 'logs-ops-kit': [{ file: 'DeveloperLogsPage' }, { file }] } });
+  // A file that exists but is not named *Page is there: calling it missing would send the author looking for a file they have.
+  assert.deepEqual(checkRegistration('generic-forms-kit', { pages: { 'generic-forms-kit': [{ file: 'FormsPage' }, { file: 'DataflowPage' }, { file: 'PublishCheckPanel' }] } }), []);
+  // Linux tells developerlogspage from DeveloperLogsPage, so the check must as well, even when run on Windows.
+  assert.match(at('developerlogspage').join(), /登記了 developerlogspage，但 .*不存在/);
+  assert.match(at('nowhere/ReportPage').join(), /登記了 nowhere\/ReportPage，但 .*不存在/);
+});
+
+test('the command line runs the registration check with the others', async () => {
+  // Without this the three checks above could pass while `node kit-check.mjs <kit>` never calls the new one.
+  const problems = await checkKit('logs-ops-kit', { pages: { 'logs-ops-kit': [] } });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /DeveloperLogsPage\.tsx 沒有登記在頁面清單/);
+  assert.deepEqual(await checkKit('logs-ops-kit'), []);
 });

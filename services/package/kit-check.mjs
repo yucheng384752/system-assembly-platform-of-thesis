@@ -108,10 +108,21 @@ export function checkRegistration(kit, { dir = kitsDir, data = catalogData(), pa
   for (const name of found.filter(name => !listed.includes(name))) {
     problems.push(`${kit}：頁面檔 ${name}.tsx 沒有登記在頁面清單，產出的系統不會有這一頁的分頁。請在 services/package/frontend.mjs 的 KIT_PAGES 加上它`);
   }
-  for (const name of listed.filter(name => !found.includes(name))) {
-    problems.push(`${kit}：頁面清單（services/package/frontend.mjs 的 KIT_PAGES）登記了 ${name}，但 ${kit}/src/frontend/src/pages/${name}.tsx 不存在`);
+  // A listed page is looked up where the assembler imports it from (`./pages/<file>`), so a page in a folder below or with
+  // another name is not called missing. The name is compared exactly: a difference in case builds on Windows and fails on Linux.
+  for (const name of listed) {
+    const target = path.join(folder, `${name}.tsx`);
+    const present = existsSync(path.dirname(target)) && readdirSync(path.dirname(target)).includes(path.basename(target));
+    if (!present) problems.push(`${kit}：頁面清單（services/package/frontend.mjs 的 KIT_PAGES）登記了 ${name}，但 kits/${kit}/src/frontend/src/pages/${name}.tsx 不存在（大小寫須完全相同）`);
   }
   return problems;
+}
+
+/** Everything the command line checks for one Kit.
+ * @param {string} kit @param {{dir?: string, data?: CatalogData, pages?: Record<string, {file: string}[]>}} [options] @returns {Promise<string[]>} */
+export async function checkKit(kit, options = {}) {
+  const { pages, ...rest } = options;
+  return [...checkMetadata(kit, rest.dir), ...checkRegistration(kit, options), ...await checkAssembly(kit, rest)];
 }
 
 /** Builds what the assembler would build for this Kit plus its declared dependencies plus the Composer minimum, and runs
@@ -145,7 +156,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const unknown = requested.filter(kit => !known.includes(kit));
   if (unknown.length) { console.error(`不是可選入的 Kit：${unknown.join('、')}`); process.exit(1); }
   const problems = [];
-  for (const kit of requested.length ? requested : known) problems.push(...checkMetadata(kit), ...checkRegistration(kit), ...await checkAssembly(kit));
+  for (const kit of requested.length ? requested : known) problems.push(...await checkKit(kit));
   if (problems.length) { console.error(problems.map(p => `- ${p}`).join('\n')); process.exit(1); }
   console.log(`Kit 檢查通過：${(requested.length ? requested : known).join('、')}`);
 }
