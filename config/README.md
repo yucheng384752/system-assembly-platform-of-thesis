@@ -6,5 +6,6 @@
 |---|---|---|
 | `flows.json` | 基線版 `gui/app.js` 的 `const flows`，commit `c4b2b7b`（見 `kits/BASELINE.md`） | 原樣移植；只允許替換 `tenant-auth-kit` 參照（原 flows 無此參照，故未修改）。唯一差異：`query-trace` 加上 `requiresFlows: ["generic-forms"]`（決策 D26） |
 | `kits/overlay.json` | 以檔內 `sourceCommit` 記錄基線 commit | 隱藏 `tenant-auth-kit`、加入 `entry-permission-kit`、覆寫顯示名稱（D03） |
+| `kits/pages.json` | 重構專案新增（D225） | 各 Kit 在產出系統顯示的頁面：分頁代號、元件、檔名、名稱鍵。組裝程式與 Composer 的「分頁順序」讀同一份；新增有頁面的 Kit 時要登記，Kit 檢查會指出漏登記的頁面 |
 | `ui/previews.json` | 重構專案新增 | Composer 預覽用的 UI definition 與模擬資料 |
 | `site/examples/demo-site-{a,b}.site.json` | 重構專案新增（M01 模擬資料） | 在「輸出」匯入場域設定；兩份檔案調整同一資料驗證功能的欄名、欄寬與限制，不含真實製造資料或秘密值 |

@@ -1,24 +1,21 @@
 // Frontend source assembly: shared base + the pages of the selected Kits, nothing else.
+import { readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { transformSync } from 'esbuild';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const base = path.join(repository, 'services/frontend/base');
 
-/** Pages a Kit contributes, in tab order. `label` is an i18n key under `tabs`. */
-export const KIT_PAGES = /** @type {Record<string, {id: string, component: string, file: string, label: string}[]>} */ ({
-  'upload-validation-kit': [{ id: 'upload', component: 'UploadPage', file: 'UploadPage', label: 'upload' }],
-  'query-traceability-kit': [{ id: 'query', component: 'QueryPage', file: 'QueryPage', label: 'query' }],
-  'analytics-kit': [{ id: 'analysis', component: 'AnalyticsPage', file: 'AnalyticsPage', label: 'analysis' }],
-  'generic-forms-kit': [
-    { id: 'forms', component: 'FormsPage', file: 'FormsPage', label: 'forms' },
-    { id: 'dataflows', component: 'DataflowPage', file: 'DataflowPage', label: 'dataflows' },
-  ],
-  'audit-edit-kit': [{ id: 'editReasons', component: 'EditReasonsPage', file: 'EditReasonsPage', label: 'editReasons' }],
-  'logs-ops-kit': [{ id: 'logs', component: 'DeveloperLogsPage', file: 'DeveloperLogsPage', label: 'logs' }],
-  'analytical-four-kit': [{ id: 'analyticalFour', component: 'AnalyticalFourPage', file: 'AnalyticalFourPage', label: 'analyticalFour' }],
-});
+/** Pages a Kit contributes, in tab order. `label` is an i18n key under `tabs`. Kept in config/ so that Composer reads the
+ * same list (D225). */
+export const KIT_PAGES = /** @type {Record<string, {id: string, component: string, file: string, label: string}[]>} */ (
+  JSON.parse(readFileSync(path.join(repository, 'config/kits/pages.json'), 'utf8')).pages);
+
+// The ordering rule is Composer's own TypeScript; compiling that one file here keeps a single implementation (D225).
+const { orderPages } = /** @type {{orderPages: (pages: typeof KIT_PAGES, selected: string[], navigation?: {tab: string, labelKey: string, kit: string}[]) => {kit: string, page: {id: string, component: string, file: string, label: string}}[]}} */ (
+  await import(`data:text/javascript;base64,${Buffer.from(transformSync(readFileSync(path.join(repository, 'libs/ui-runtime/navigation.ts'), 'utf8'), { loader: 'ts', format: 'esm' }).code).toString('base64')}`));
 
 /** @param {string} directory @returns {Promise<string[]>} */
 async function walk(directory) {
@@ -45,19 +42,7 @@ export function selectedPages(selected, navigation = []) {
   if (selected.includes('upload-validation-kit') && !selected.includes('generic-forms-kit')) {
     throw new Error('upload-validation-kit 的檔案上傳頁把 CSV 匯入通用表單（D152、D220），前端無法在沒有 generic-forms-kit 時納入');
   }
-  const pages = selected.flatMap(kit => (KIT_PAGES[kit] ?? []).map(page => ({ kit, page })));
-  /** @type {typeof pages} */
-  const first = [];
-  for (const [index, item] of navigation.entries()) {
-    const at = `frontendNavigation 第 ${index + 1} 項`;
-    const found = pages.find(entry => entry.page.id === item.tab);
-    if (!found) throw new Error(`${at}的分頁「${item.tab}」不是所選 Kit 的頁面；可用的分頁：${pages.map(entry => entry.page.id).join('、')}`);
-    if (found.kit !== item.kit) throw new Error(`${at}的分頁「${item.tab}」屬於 ${found.kit}，不是 ${item.kit}`);
-    if (item.labelKey !== `tabs.${found.page.label}`) throw new Error(`${at}的 labelKey 必須是 tabs.${found.page.label}；分頁名稱由 Kit 決定，這裡不能改名`);
-    if (first.includes(found)) throw new Error(`${at}的分頁「${item.tab}」重複`);
-    first.push(found);
-  }
-  return [...first, ...pages.filter(entry => !first.includes(entry))].map(entry => entry.page);
+  return orderPages(KIT_PAGES, selected, navigation).map(entry => entry.page);
 }
 
 /** @param {{id: string, component: string, file: string, label: string}[]} pages */

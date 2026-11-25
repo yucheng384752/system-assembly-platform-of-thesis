@@ -86,12 +86,15 @@ test('A22, A15: downloads validate, carry no rows, the Recipe checksum matches t
   expect((screen.getByRole('button', { name: '確認本步驟' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('客戶代稱'), { target: { value: '示範客戶' } });
   expect((screen.getByRole('button', { name: '確認本步驟' }) as HTMLButtonElement).disabled).toBe(false);
+  // D225: a tab moved on this step is in the file that is downloaded and in the package.
+  fireEvent.click(screen.getByRole('button', { name: '下移：編輯原因管理' }));
   openAdvancedFiles();
   fireEvent.click(screen.getByRole('button', { name: '下載流程規格' }));
   await waitFor(() => expect((screen.getByRole('button', { name: '下載系統設定檔' }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: '下載系統設定檔' }));
   expect(contents).toHaveLength(2);
   const workflow = JSON.parse(contents[0]); const recipe = JSON.parse(contents[1]);
+  expect(recipe.frontendNavigation.slice(0, 2).map((item: { tab: string }) => item.tab)).toEqual(['forms', 'editReasons']);
   validateSchema('aov', workflow); validateSchema('recipe', recipe);
   expect(workflow.relations).toHaveLength(1);
   expect(workflow.forms.map((f: { name: string }) => f.name)).toEqual(['收料單', '檢驗單']);
