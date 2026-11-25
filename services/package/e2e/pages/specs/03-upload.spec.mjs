@@ -145,10 +145,12 @@ const detectFields = (/** @type {string} */ column) => /** @type {import('../lib
   { name: 'lot', csv: column, type: 'string', required: true, key: true },
   { name: 'qty', csv: '數量', type: 'integer' },
 ]);
+const NONE = '沒有表單的欄位符合這個檔案。請自行選擇表單，並以預覽檢查確認。';
 
 test('choosing a file alone chooses the form its columns belong to; a form the person chose is kept', async ({ page }) => {
   const code = `PTG${runId}`, name = `自動識別 ${runId}`, other = `PTI${runId}`, otherName = `另一張 ${runId}`;
   const file = csvFile('detect.csv', `識別批號${runId},數量\nD${runId}01,3\n`);
+  const chosen = `依檔案的欄位名稱，已選擇表單「${name}（${code}）」。不是這張的話，請在上方改選。`;
   await signIn(page, 'pt_admin');
   await createPublishedForm(page, code, name, detectFields(`識別批號${runId}`));
   await createPublishedForm(page, other, otherName, detectFields(`另一批號${runId}`));
@@ -156,32 +158,65 @@ test('choosing a file alone chooses the form its columns belong to; a form the p
   await expect(formMenu(page)).toHaveValue('');
   await page.getByLabel('CSV 檔案').setInputFiles(file);
   await expect(formMenu(page)).toHaveValue(code);
-  await expect(hint(page)).toHaveText(`依檔案的欄位名稱，已選擇表單「${name}（${code}）」。不是這張的話，請在上方改選。`);
+  await expect(hint(page)).toHaveText(chosen);
   // The form the page chose is used like one chosen by hand: its scopes are asked and the file is checked against it.
   await scopeMenu(page).selectOption('line-a');
   await page.getByRole('button', { name: '預覽檢查' }).click();
   await expect(answer(page)).toContainText('共 1 列，檢查通過，可匯入 1 筆紀錄');
+  // Another file that fits no form: the form the page chose goes with the file it was chosen for, and so does the
+  // answer about that file. Nothing of the first file is left to import.
+  await page.getByLabel('CSV 檔案').setInputFiles(csvFile('none.csv', `沒有這個欄位${runId},其他\nx,y\n`));
+  await expect(hint(page)).toHaveText(NONE);
+  await expect(formMenu(page)).toHaveValue('');
+  await expect(answer(page)).toHaveCount(0);
+  await page.getByLabel('CSV 檔案').setInputFiles(file);
+  await expect(formMenu(page)).toHaveValue(code);
   // The person chooses another form, then the same file again: their choice stands and the page only says what it sees.
   await formMenu(page).selectOption({ label: `${otherName}（${other}）` });
-  await expect(hint(page)).toHaveCount(0);
+  await expect(hint(page)).toHaveText('');
   await page.getByLabel('CSV 檔案').setInputFiles(file);
   await expect(hint(page)).toHaveText(`這個檔案的欄位比較符合「${name}（${code}）」，目前選的是另一張表單；要換的話請在上方改選。`);
   await expect(formMenu(page)).toHaveValue(other);
+  // Choosing "no form" hands the choice back to the page.
+  await formMenu(page).selectOption('');
+  await expect(formMenu(page)).toHaveValue(code);
+  await expect(hint(page)).toHaveText(chosen);
 });
 
-test('a file that two forms fit equally, or that no form fits, chooses nothing and says why', async ({ page }) => {
+test('a file that two forms fit equally, that no form fits, or whose names are not certain chooses nothing and says why', async ({ page }) => {
   const first = `PTJ${runId}`, second = `PTK${runId}`, column = `雙胞批號${runId}`;
   await signIn(page, 'pt_admin');
   await createPublishedForm(page, first, `雙胞一 ${runId}`, detectFields(column));
   await createPublishedForm(page, second, `雙胞二 ${runId}`, detectFields(column));
   await openTab(page, 'upload');
   await page.getByLabel('CSV 檔案').setInputFiles(csvFile('twins.csv', `${column},數量\nT${runId}01,3\n`));
-  await expect(hint(page)).toContainText('有多張表單的欄位都符合這個檔案，請自行選擇：');
-  await expect(hint(page)).toContainText(`雙胞一 ${runId}（${first}）`);
-  await expect(hint(page)).toContainText(`雙胞二 ${runId}（${second}）`);
+  await expect(hint(page)).toHaveText(`有多張表單的欄位都符合這個檔案，請自行選擇：雙胞一 ${runId}（${first}）、雙胞二 ${runId}（${second}）。`);
   await expect(formMenu(page)).toHaveValue('');
   await expect(page.getByRole('button', { name: '預覽檢查' })).toBeDisabled();
   await page.getByLabel('CSV 檔案').setInputFiles(csvFile('none.csv', `沒有這個欄位${runId},其他\nx,y\n`));
-  await expect(hint(page)).toHaveText('沒有表單的欄位符合這個檔案，請自行選擇表單；預覽檢查會說明檔案缺少哪些欄位。');
+  await expect(hint(page)).toHaveText(NONE);
   await expect(formMenu(page)).toHaveValue('');
+  // The same column twice: the server would call the second one by another name, so the page does not choose from it.
+  await page.getByLabel('CSV 檔案').setInputFiles(csvFile('twice.csv', `${column},${column}\nT${runId}02,3\n`));
+  await expect(hint(page)).toContainText('無法只憑欄位名稱判斷這個檔案屬於哪張表單');
+  await expect(formMenu(page)).toHaveValue('');
+});
+
+test('until the page has made up its mind about a file nothing can be checked, so a check never goes to a form it is about to replace', async ({ page }) => {
+  const code = `PTM${runId}`, name = `等待識別 ${runId}`, other = `PTO${runId}`, otherName = `先前那張 ${runId}`;
+  await signIn(page, 'pt_admin');
+  await createPublishedForm(page, code, name, detectFields(`等待批號${runId}`));
+  await createPublishedForm(page, other, otherName, detectFields(`先前批號${runId}`));
+  // The list of forms is held back, so the page cannot yet know which form the file is for.
+  let release = () => {};
+  const held = new Promise(resolve => { release = () => resolve(undefined); });
+  await page.route(url => url.pathname === '/api/forms', async route => { await held; await route.continue(); });
+  await openTab(page, 'upload');
+  await page.getByLabel('CSV 檔案').setInputFiles(csvFile('wait.csv', `等待批號${runId},數量\nW${runId}01,3\n`));
+  await expect(hint(page)).toHaveText('正在讀取檔案的欄位名稱。');
+  await expect(page.getByRole('button', { name: '預覽檢查' })).toBeDisabled();
+  release();
+  await expect(formMenu(page)).toHaveValue(code);
+  await scopeMenu(page).selectOption('line-a');
+  await expect(page.getByRole('button', { name: '預覽檢查' })).toBeEnabled();
 });

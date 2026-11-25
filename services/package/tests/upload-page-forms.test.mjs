@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { csvHeader, detectForm, refusedRows, uploadableForms, writesWhole } from '../../../kits/upload-validation-kit/src/frontend/src/pages/UploadPageForms.ts';
+import { afterDetection, csvHeader, detectForm, refusedRows, uploadableForms, writesWhole } from '../../../kits/upload-validation-kit/src/frontend/src/pages/UploadPageForms.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const base = path.resolve(here, '../../frontend/base/src');
@@ -74,21 +74,37 @@ test('every text the page asks for exists in both languages', () => {
 });
 
 // D226: the page finds the form of a file by its column names. What matters: it chooses only when there is no doubt,
-// it never offers a form the file cannot be written to for lack of a required column, and it reads the names the way
-// the server will.
-const form = (code, record, items = null) => ({ code, name: code, in_use: { fields: record, item_fields: items } });
+// it never offers a form the file lacks a required column of, it reads the names the way the server's reader names
+// them or not at all, and a form the person chose is never replaced.
+const form = (code, record, items = null, more = {}) => ({ code, name: `表單${code}`, in_use: { fields: record, item_fields: items, ...more } });
 const col = (name, more = {}) => ({ fieldKey: `k_${name}`, name, sourceName: name, ...more });
 const codes = result => ({ best: result.best?.code ?? null, fits: result.fits.map(f => f.code) });
 
 test('the column names of a file are its first record, read as a CSV reader reads them', () => {
-  assert.deepEqual(csvHeader('\uFEFF批號,數量,日期\r\nA,1,2026-11-01\r\n'), ['批號', '數量', '日期']);
+  assert.deepEqual(csvHeader('﻿批號,數量,日期\r\nA,1,2026-11-01\r\n'), ['批號', '數量', '日期']);
   assert.deepEqual(csvHeader('"名稱, 含逗號","有""引號""",一般\nx,y,z'), ['名稱, 含逗號', '有"引號"', '一般']);
   assert.deepEqual(csvHeader('"跨\n行",b\n1,2'), ['跨\n行', 'b']);
-  // No line break at all (a file with only its heading), and empty names, which no field can be read from.
-  assert.deepEqual(csvHeader('a,,b,'), ['a', 'b']);
+  // The server's reader skips empty lines before the heading.
+  assert.deepEqual(csvHeader('\r\n\n批號,數量\nA,1\n'), ['批號', '數量']);
+  // A whole file that is only its heading, and an empty file.
+  assert.deepEqual(csvHeader('a,b'), ['a', 'b']);
   assert.deepEqual(csvHeader(''), []);
   // Names are compared exactly by the server, so they are not trimmed here either.
   assert.deepEqual(csvHeader(' a ,b'), [' a ', 'b']);
+});
+
+test('names that cannot be told for certain are not told at all', () => {
+  // The server's reader renames a repeated column "a.1" and an empty one "Unnamed: 1": the names read here would not
+  // be the ones it compares, so a form reading a and a.1 would lose to one reading only a.
+  assert.equal(csvHeader('a,a\n1,2\n'), null);
+  assert.equal(csvHeader('a,,b\n1,2,3\n'), null);
+  assert.equal(csvHeader('a,b,\n1,2,3\n'), null);
+  // Only the beginning of a file, and the heading has not ended: the columns after the cut are unknown.
+  assert.equal(csvHeader('a,很長的欄名', false), null);
+  assert.deepEqual(csvHeader('a,b\n1,', false), ['a', 'b']);
+  // A quote that never closes.
+  assert.equal(csvHeader('"a,b'), null);
+  assert.equal(csvHeader('"a,b\n1,2\n', false), null);
 });
 
 test('one form that fits is chosen; a form missing a required column of the file is never offered', () => {
@@ -97,7 +113,7 @@ test('one form that fits is chosen; a form missing a required column of the file
   assert.deepEqual(codes(detectForm(['批號', '數量'], [qc, ship])), { best: 'QC', fits: ['QC'] });
   // This file has what both forms require; SHIP reads three of its columns and QC two, so SHIP is ahead.
   assert.deepEqual(codes(detectForm(['出貨單號', '批號', '客戶', '數量'], [qc, ship])), { best: 'SHIP', fits: ['SHIP', 'QC'] });
-  // The key column is absent: the rows could not become records, so the form does not fit though two columns match.
+  // The key column is absent, so the form is not offered though two columns match.
   assert.deepEqual(codes(detectForm(['數量', '備註'], [qc, ship])), { best: null, fits: [] });
   assert.deepEqual(codes(detectForm(['無關', '欄位'], [qc, ship])), { best: null, fits: [] });
   assert.deepEqual(codes(detectForm([], [qc, ship])), { best: null, fits: [] });
@@ -107,12 +123,15 @@ test('when several forms fit, the one that reads more of the file is ahead; equa
   const small = form('SMALL', [col('批號', { is_key: true }), col('重量')]);
   const large = form('LARGE', [col('批號', { is_key: true }), col('重量'), col('溫度')]);
   const twin = form('TWIN', [col('批號', { is_key: true }), col('重量')]);
+  const one = form('ONE', [col('批號', { is_key: true })]);
   // LARGE reads three columns of this file, SMALL two.
   assert.deepEqual(codes(detectForm(['批號', '重量', '溫度'], [small, large])), { best: 'LARGE', fits: ['LARGE', 'SMALL'] });
   // Both read two columns; SMALL has no column the file lacks, LARGE has one.
   assert.deepEqual(codes(detectForm(['批號', '重量'], [large, small])), { best: 'SMALL', fits: ['SMALL', 'LARGE'] });
-  // Nothing tells SMALL from TWIN: no guess.
-  assert.deepEqual(codes(detectForm(['批號', '重量'], [small, twin])), { best: null, fits: ['SMALL', 'TWIN'] });
+  // Nothing tells SMALL from TWIN: no guess. The forms to ask about are those two, not ONE, which fits but is behind.
+  const tie = detectForm(['批號', '重量'], [one, small, twin]);
+  assert.deepEqual(codes(tie), { best: null, fits: ['SMALL', 'TWIN', 'ONE'] });
+  assert.deepEqual(tie.tied.map(f => f.code), ['SMALL', 'TWIN']);
 });
 
 test('columns are the ones the server reads: its own column name, not a field switched off, items included', () => {
@@ -128,12 +147,43 @@ test('columns are the ones the server reads: its own column name, not a field sw
   const withItems = form('JOB', [col('工單', { is_key: true })], [col('卷號', { required: true }), col('長度')]);
   assert.deepEqual(codes(detectForm(['工單', '長度'], [withItems])), { best: null, fits: [] });
   assert.deepEqual(codes(detectForm(['工單', '卷號'], [withItems])), { best: 'JOB', fits: ['JOB'] });
+  // A form the system ships names its key in unique_key_fields, by field key, and marks no field is_key.
+  const shipped = form('P9', [{ fieldKey: 'id', sourceName: '編號' }, { fieldKey: 'w', sourceName: '重量' }], [{ fieldKey: 'roll', sourceName: '卷號' }], { unique_key_fields: ['id'] });
+  assert.deepEqual(codes(detectForm(['重量', '卷號'], [shipped])), { best: null, fits: [] });
+  assert.deepEqual(codes(detectForm(['編號', '重量', '卷號'], [shipped])), { best: 'P9', fits: ['P9'] });
   // A list from a server that sends no fields fits nothing and breaks nothing.
   assert.deepEqual(codes(detectForm(['a'], [{ code: 'X', in_use: {} }, { code: 'Y', in_use: null }])), { best: null, fits: [] });
 });
 
-test('the page never replaces a form the person chose, and tells what it made of the file', () => {
+test('the page chooses only when the person chose nothing; their form is kept and only remarked on', () => {
+  const a = form('A', [col('批號', { is_key: true }), col('重量')]);
+  const b = form('B', [col('單號', { is_key: true }), col('客戶')]);
+  const twin = form('A2', [col('批號', { is_key: true }), col('重量')]);
+  // Nothing chosen by hand: the page chooses, and says which.
+  assert.deepEqual(afterDetection(['批號', '重量'], [a, b], ''), { code: 'A', hint: { key: 'detected', form: '表單A（A）' } });
+  // The person chose B and the file is A's: B stays.
+  assert.deepEqual(afterDetection(['批號', '重量'], [a, b], 'B'), { code: 'B', hint: { key: 'detectedOther', form: '表單A（A）' } });
+  // Their form fits and nothing is ahead of it: nothing to say.
+  assert.deepEqual(afterDetection(['批號', '重量'], [a, b], 'A'), { code: 'A', hint: null });
+  assert.deepEqual(afterDetection(['批號', '重量'], [a, twin], 'A2'), { code: 'A2', hint: null });
+  // Their form does not fit and no other is clearly meant.
+  assert.deepEqual(afterDetection(['無關'], [a, b], 'B'), { code: 'B', hint: { key: 'detectedMismatch' } });
+  // No choice by hand and no single answer: nothing is chosen.
+  assert.deepEqual(afterDetection(['批號', '重量'], [a, twin, b], ''), { code: '', hint: { key: 'detectedSeveral', forms: '表單A（A）、表單A2（A2）', more: 0 } });
+  assert.deepEqual(afterDetection(['無關'], [a, b], ''), { code: '', hint: { key: 'detectedNone' } });
+  // Names that could not be told: nothing is chosen from them, and the person's form is left alone.
+  assert.deepEqual(afterDetection(null, [a, b], ''), { code: '', hint: { key: 'detectUnclear' } });
+  assert.deepEqual(afterDetection(null, [a, b], 'B'), { code: 'B', hint: { key: 'detectUnclear' } });
+  // More equal forms than the page lists: the rest are counted, not dropped without a word.
+  const many = Array.from({ length: 7 }, (_, i) => form(`T${i}`, [col('批號', { is_key: true })]));
+  assert.equal(afterDetection(['批號'], many, '').hint.more, 2);
+});
+
+test('nothing can be sent while the names are being read, and every text of the detection exists', () => {
+  // The order of events on the screen is tested in the browser (e2e/pages/specs/03-upload.spec.mjs); here only that the
+  // two guards are still in the page, since without them a check could go to a form the page is about to replace.
   const page = readFileSync(path.join(kit, 'pages/UploadPage.tsx'), 'utf8');
-  assert.match(page, /if \(mine && !byPage\.current\) \{[\s\S]*?return\n\s*\}\n\s*byPage\.current = Boolean\(best\)\n\s*setCode\(best \? best\.code : ''\)/);
-  for (const key of ['detected', 'detectedSeveral', 'detectedNone', 'detectedOther', 'detectedMismatch', 'detectFailed']) assert.ok(page.includes(`'uploadImport.${key}'`), key);
+  assert.match(page, /const ready = Boolean\(file && code\) && !detecting &&/);
+  assert.match(page, /if \(!file \|\| !code \|\| busy \|\| detecting\) return/);
+  for (const key of ['detected', 'detectedSeveral', 'detectedNone', 'detectedOther', 'detectedMismatch', 'detectUnclear', 'detectFailed', 'detecting', 'detectedMore']) assert.ok(page.includes(`'uploadImport.${key}'`), key);
 });

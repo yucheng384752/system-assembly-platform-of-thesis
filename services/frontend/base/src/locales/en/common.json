@@ -1241,9 +1241,12 @@
     "scopesFailed": "The data scopes you may write into could not be read, so the file cannot be checked yet: {{reason}} Choose the form again to retry.",
     "detected": "From the column names of the file, the form \"{{form}}\" was chosen. Change it above if it is another form.",
     "detectedSeveral": "More than one form fits the columns of this file. Please choose: {{forms}}.",
-    "detectedNone": "No form fits the columns of this file. Please choose the form yourself; the check will say which columns are missing.",
+    "detectedNone": "No form fits the columns of this file. Please choose the form yourself and confirm with the check.",
     "detectedOther": "The columns of this file fit \"{{form}}\" better; another form is chosen now. Change it above if you want that one.",
-    "detectedMismatch": "The columns of this file do not fit the chosen form; the check will say which columns are missing.",
-    "detectFailed": "The column names of the file could not be read. Please choose the form yourself."
+    "detectedMore": " {{count}} more not listed.",
+    "detecting": "Reading the column names of the file.",
+    "detectUnclear": "The form cannot be told from the column names alone (a name appears twice, a name is empty, or the heading row is too long). Please choose the form yourself.",
+    "detectedMismatch": "The columns of this file do not seem to fit the chosen form. Please make sure of the form before the check.",
+    "detectFailed": "The column names of the file could not be read (it may not be UTF-8). Please choose the form yourself."
   }
 }
