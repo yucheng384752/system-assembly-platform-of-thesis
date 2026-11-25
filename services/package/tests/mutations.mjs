@@ -26,7 +26,8 @@ const mutations = [
   ['remove-entry-required', 'assemble-system.mjs', "if (!recipe.enabledKits.includes('entry-permission-kit')) throw new Error('必須選入 entry-permission-kit；機器 API key 替代認證尚未提供');", '', 'missing entry-permission Kit'],
   ['remove-startup-secret-check', 'templates/main.py', 'if not os.environ.get(name, "").strip():', 'if False:', '11 Kits'],
   ['remove-T12', 'assemble-system.mjs', 'adapt(name, original)', "(name === 'app/core/db_capabilities.py' ? original : adapt(name, original))", '11 Kits'],
-  ['remove-frontend-tree', 'assemble-system.mjs', "for (const [name, data] of await frontendTree(kits, plan.included)) put(name, data, 'frontend-source');", '', '11 Kits'],
+  ['remove-frontend-tree', 'assemble-system.mjs', "for (const [name, data] of await frontendTree(kits, plan.included, recipe.frontendNavigation ?? [])) put(name, data, 'frontend-source');", '', '11 Kits'],
+  ['remove-navigation', 'assemble-system.mjs', 'frontendTree(kits, plan.included, recipe.frontendNavigation ?? [])', 'frontendTree(kits, plan.included)', 'navigation list'],
   ['remove-notIncluded', 'assemble-system.mjs', 'notIncluded: excluded,', '', '11 Kits'],
 ];
 for (const [name, file, anchor, replacement, testName] of mutations) {

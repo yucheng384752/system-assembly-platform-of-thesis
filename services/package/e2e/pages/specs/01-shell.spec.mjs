@@ -19,8 +19,8 @@ test('a wrong password is refused with a reason and shows no page of the system'
 test('the tabs are the pages of the selected Kits and nothing else, and the first one is open', async ({ page }) => {
   await signIn(page, 'pt_admin');
   const shown = await tabs(page).allTextContents();
-  expect([...shown].sort()).toEqual(pageIds.map(id => TAB_LABELS[id]).sort());
-  // The order itself is not asserted: it is decided at assembly and is about to become a setting.
+  // In order: the Recipe may set it (D224), and a system that shows the right tabs in another order did not apply it.
+  expect(shown).toEqual(pageIds.map(id => TAB_LABELS[id]));
   await expect(tabs(page).first()).toHaveClass(/is-active/);
   await expect(page.locator('.app-main-tabs .is-active')).toHaveCount(1);
 });

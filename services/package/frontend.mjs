@@ -31,15 +31,33 @@ async function walk(directory) {
   return names;
 }
 
-/** @param {string[]} selected @returns {{id: string, component: string, file: string, label: string}[]} */
-export function selectedPages(selected) {
+/**
+ * The pages of the selected Kits, in tab order. Without `navigation` the order is that of `selected`. With it (the
+ * Recipe's `frontendNavigation`, D224) the pages it names come first, in its order, and the pages it leaves out follow
+ * in the order they would have had: a Recipe written before a Kit was added still shows that Kit's page.
+ * An entry that names no page of a selected Kit is refused, so a misspelt tab cannot pass as an order that was applied.
+ * @param {string[]} selected @param {{tab: string, labelKey: string, kit: string}[]} [navigation]
+ * @returns {{id: string, component: string, file: string, label: string}[]} */
+export function selectedPages(selected, navigation = []) {
   if (selected.includes('generic-forms-kit') && !selected.includes('audit-edit-kit')) {
     throw new Error('generic-forms-kit 的通用表格頁在執行期使用 audit-edit-kit 的編輯視窗，前端無法單獨納入');
   }
   if (selected.includes('upload-validation-kit') && !selected.includes('generic-forms-kit')) {
     throw new Error('upload-validation-kit 的檔案上傳頁把 CSV 匯入通用表單（D152、D220），前端無法在沒有 generic-forms-kit 時納入');
   }
-  return selected.flatMap(kit => KIT_PAGES[kit] ?? []);
+  const pages = selected.flatMap(kit => (KIT_PAGES[kit] ?? []).map(page => ({ kit, page })));
+  /** @type {typeof pages} */
+  const first = [];
+  for (const [index, item] of navigation.entries()) {
+    const at = `frontendNavigation 第 ${index + 1} 項`;
+    const found = pages.find(entry => entry.page.id === item.tab);
+    if (!found) throw new Error(`${at}的分頁「${item.tab}」不是所選 Kit 的頁面；可用的分頁：${pages.map(entry => entry.page.id).join('、')}`);
+    if (found.kit !== item.kit) throw new Error(`${at}的分頁「${item.tab}」屬於 ${found.kit}，不是 ${item.kit}`);
+    if (item.labelKey !== `tabs.${found.page.label}`) throw new Error(`${at}的 labelKey 必須是 tabs.${found.page.label}；分頁名稱由 Kit 決定，這裡不能改名`);
+    if (first.includes(found)) throw new Error(`${at}的分頁「${item.tab}」重複`);
+    first.push(found);
+  }
+  return [...first, ...pages.filter(entry => !first.includes(entry))].map(entry => entry.page);
 }
 
 /** @param {{id: string, component: string, file: string, label: string}[]} pages */
@@ -125,11 +143,11 @@ export default App;
 
 /**
  * Files of the frontend source tree, keyed by path under `frontend/`.
- * @param {string} kitsDirectory @param {string[]} selected
+ * @param {string} kitsDirectory @param {string[]} selected @param {{tab: string, labelKey: string, kit: string}[]} [navigation]
  * @returns {Promise<Map<string, Buffer>>}
  */
-export async function frontendTree(kitsDirectory, selected) {
-  const pages = selectedPages(selected);
+export async function frontendTree(kitsDirectory, selected, navigation = []) {
+  const pages = selectedPages(selected, navigation);
   if (!pages.length) throw new Error('所選 Kit 沒有任何前端頁面，無法產生前端');
   /** @type {Map<string, Buffer>} */
   const tree = new Map();

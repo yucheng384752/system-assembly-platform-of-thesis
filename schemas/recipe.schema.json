@@ -401,7 +401,7 @@
       "properties": {
         "tab": {
           "type": "string",
-          "pattern": "^[a-z0-9-]+$"
+          "pattern": "^[A-Za-z0-9-]+$"
         },
         "labelKey": {
           "type": "string"
