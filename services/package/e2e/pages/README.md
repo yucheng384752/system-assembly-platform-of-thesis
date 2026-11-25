@@ -11,7 +11,7 @@ kept on the test machine (mode 0600) and fetched to a folder outside the reposit
 
 | File | Purpose |
 |---|---|
-| `configs.json` | The combinations and the pages each must show (written by hand, not taken from the assembler): `base` (the seven required Kits) and that plus `query`, `analytics`, `logs`, `a4`; `all` is every Kit with a page except analytical-four-kit, whose image does not fit the test machine |
+| `configs.json` | The combinations and the pages each must show (written by hand, not taken from the assembler): `base` (the seven required Kits) and that plus `query`, `analytics`, `logs`, `a4`; `all` is every Kit with a page except analytical-four-kit, which `a4` has on its own: its stack takes about sixteen minutes to bring up (first run on 2026-11-25: 37 passed, 8 skipped, the pages it does not have) |
 | `deploy.sh`, `accounts.py` | Bring one combination up on the test machine with two synthetic accounts, take it down (its header has the details) |
 | `run.sh` | Run the tests against the combination that is up: opens an ssh port forward, fetches the accounts, removes both afterwards |
 | `matrix.sh` | Every combination in turn: up, run, down; writes one line per combination to `matrix-summary.txt` |
@@ -26,7 +26,7 @@ a Python with `jsonschema` in `PREVIEW_PYTHON`. Install once with `npm.cmd ci` i
 (`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`).
 
 ```text
-bash services/package/e2e/pages/deploy.sh up base        # about three minutes
+bash services/package/e2e/pages/deploy.sh up base        # about three minutes; a4 about sixteen
 bash services/package/e2e/pages/run.sh base              # all tests; or: run.sh base specs/02-forms.spec.mjs
 bash services/package/e2e/pages/deploy.sh down base
 bash services/package/e2e/pages/matrix.sh                # all combinations, one after another
