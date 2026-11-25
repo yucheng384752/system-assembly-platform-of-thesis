@@ -1,6 +1,6 @@
 // Mutation check of the assembler: each entry removes one safeguard from a copy of services/package and expects the named
-// test of package.test.mjs to fail. `--list` prints which tests each mutation fails instead of judging them, for finding the
-// new name after a test is renamed.
+// tests of package.test.mjs to fail. `--list` also prints every test each mutation fails, for finding the new name after
+// a test is renamed; it judges the mutations the same way.
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readdir, readFile, writeFile, rm, cp } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
@@ -16,31 +16,13 @@ function run(testFile) {
   assert.ifError(result.error);
   return result;
 }
-const baseline = run(path.join(here, 'package.test.mjs'));
-assert.equal(baseline.status, 0, `baseline must pass before mutation: ${baseline.stdout}\n${baseline.stderr}`);
-console.log('baseline: passed');
-// The test of the whole tree, named without its count of Kits (it was '11 Kits' when this list was written and no longer
-// existed under that name once Kits were added, which is one of the two reasons this check stopped running).
-const TREE = 'Kits: tree, manifest, T12, exclusions and identical output bytes';
-/** @type {Array<[string, string, string, string, string]>} */
-const mutations = [
-  ['remove-required-compose', 'templates/docker-compose.yml', '${DEFAULT_TENANT_ID:?DEFAULT_TENANT_ID is required}', '${DEFAULT_TENANT_ID}', TREE],
-  ['remove-required-webhook', 'deployment.mjs', "...(webhook ? ['MOD_WEBHOOK_SECRET'] : [])", '', TREE],
-  ['remove-preview-exclusion', 'assemble-system.mjs', ".replace('\\nfrom app.preview_gate import require_access\\n', '')", '', TREE],
-  ['remove-entry-directory', 'assemble-system.mjs', "put('permissions/entry_points.json', json(await entryDirectory(kits, plan.included)), 'permission-directory');", '', TREE],
-  ['remove-notProvided-update', 'assemble-system.mjs', "notProvided: ['frontend bundle (built at release by bundle-frontend.mjs)', 'TLS', 'machine API key authentication',", "notProvided: ['formal entry file (WP3)', 'deployment and startup (WP3)',", TREE],
-  ['remove-entry-required', 'assemble-system.mjs', "if (!recipe.enabledKits.includes('entry-permission-kit')) throw new Error('必須選入 entry-permission-kit；機器 API key 替代認證尚未提供');", '', 'missing entry-permission Kit'],
-  ['remove-startup-secret-check', 'templates/main.py', 'if not os.environ.get(name, "").strip():', 'if False:', TREE],
-  ['remove-T12', 'assemble-system.mjs', 'adapt(name, original)', "(name === 'app/core/db_capabilities.py' ? original : adapt(name, original))", TREE],
-  ['remove-frontend-tree', 'assemble-system.mjs', "for (const [name, data] of await frontendTree(kits, plan.included, recipe.frontendNavigation ?? [])) put(name, data, 'frontend-source');", '', TREE],
-  ['remove-navigation', 'assemble-system.mjs', 'frontendTree(kits, plan.included, recipe.frontendNavigation ?? [])', 'frontendTree(kits, plan.included)', 'navigation list'],
-  ['remove-notIncluded', 'assemble-system.mjs', 'notIncluded: excluded,', '', TREE],
-];
-let wrong = 0;
-for (const [name, file, anchor, replacement, testName] of mutations) {
-  // The copy sits beside services/package, at the same depth, so every relative import of the copied modules
-  // ('../preview', '../evaluator', '../..') and of the copied test still points where it did. Nothing is rewritten, and a
-  // module the assembler starts importing later is picked up without a change here.
+/**
+ * A copy of services/package with the test beside it. It sits next to services/package, at the same depth, so every
+ * relative import of the copied modules ('../preview', '../evaluator', '../..') and of the copied test still points where
+ * it did. Nothing is rewritten, and a module the assembler starts importing later is picked up without a change here.
+ * @param {(temp: string) => Promise<void>} use
+ */
+async function withCopy(use) {
   const temp = await mkdtemp(path.join(root, '..', '.mutation-'));
   try {
     for (const entry of await readdir(root, { withFileTypes: true })) {
@@ -49,22 +31,56 @@ for (const [name, file, anchor, replacement, testName] of mutations) {
     await cp(path.join(root, 'templates'), path.join(temp, 'templates'), { recursive: true });
     await mkdir(path.join(temp, 'tests'));
     await cp(path.join(here, 'package.test.mjs'), path.join(temp, 'tests/package.test.mjs'));
+    await use(temp);
+  } finally { await rm(temp, { recursive: true, force: true }); }
+}
+// The baseline is the copy itself, unchanged: if the copy lacked something the assembler reads, every mutation would
+// "fail the tests" for that reason and be counted as caught.
+await withCopy(async temp => {
+  const baseline = run(path.join(temp, 'tests/package.test.mjs'));
+  assert.equal(baseline.status, 0, `the unchanged copy must pass before any mutation: ${baseline.stdout}\n${baseline.stderr}`);
+});
+console.log('baseline (unchanged copy): passed');
+// The two tests of the whole tree, by the part of their names that does not change when Kits are added.
+const ALL = 'all Kits (';
+const MINIMAL = 'minimal Kits (';
+/** Each mutation and the tests that must all fail for it. @type {Array<[string, string, string, string, string[]]>} */
+const mutations = [
+  ['remove-required-compose', 'templates/docker-compose.yml', '${DEFAULT_TENANT_ID:?DEFAULT_TENANT_ID is required}', '${DEFAULT_TENANT_ID}', [ALL, MINIMAL]],
+  // The webhook secret belongs to the subscription Kit, which the minimal selection does not have.
+  ['remove-required-webhook', 'deployment.mjs', "...(webhook ? ['MOD_WEBHOOK_SECRET'] : [])", '', [ALL]],
+  ['remove-preview-exclusion', 'assemble-system.mjs', ".replace('\\nfrom app.preview_gate import require_access\\n', '')", '', [ALL, MINIMAL]],
+  ['remove-entry-directory', 'assemble-system.mjs', "put('permissions/entry_points.json', json(await entryDirectory(kits, plan.included)), 'permission-directory');", '', [ALL, MINIMAL]],
+  ['remove-notProvided-update', 'assemble-system.mjs', "notProvided: ['frontend bundle (built at release by bundle-frontend.mjs)', 'TLS', 'machine API key authentication',", "notProvided: ['formal entry file (WP3)', 'deployment and startup (WP3)',", [ALL, MINIMAL]],
+  ['remove-entry-required', 'assemble-system.mjs', "if (!recipe.enabledKits.includes('entry-permission-kit')) throw new Error('必須選入 entry-permission-kit；機器 API key 替代認證尚未提供');", '', ['missing entry-permission Kit']],
+  ['remove-startup-secret-check', 'templates/main.py', 'if not os.environ.get(name, "").strip():', 'if False:', [ALL, MINIMAL]],
+  ['remove-T12', 'assemble-system.mjs', 'adapt(name, original)', "(name === 'app/core/db_capabilities.py' ? original : adapt(name, original))", [ALL, MINIMAL]],
+  ['remove-frontend-tree', 'assemble-system.mjs', "for (const [name, data] of await frontendTree(kits, plan.included, recipe.frontendNavigation ?? [])) put(name, data, 'frontend-source');", '', [ALL, MINIMAL]],
+  ['remove-navigation', 'assemble-system.mjs', 'frontendTree(kits, plan.included, recipe.frontendNavigation ?? [])', 'frontendTree(kits, plan.included)', ['navigation list']],
+  ['remove-notIncluded', 'assemble-system.mjs', 'notIncluded: excluded,', '', [ALL, MINIMAL]],
+];
+/** @type {string[]} */
+const problems = [];
+for (const [name, file, anchor, replacement, expected] of mutations) {
+  await withCopy(async temp => {
     const target = path.join(temp, file);
     const source = await readFile(target, 'utf8');
     assert.equal(source.split(anchor).length - 1, 1, `mutation anchor: ${name}`);
     await writeFile(target, source.replace(anchor, replacement));
     const result = run(path.join(temp, 'tests/package.test.mjs'));
-    const failed = result.stdout.split(/\r?\n/).filter(line => /^\s*(✖|not ok)/.test(line)).map(line => line.trim());
-    if (list) {
-      const hit = failed.some(line => line.includes(testName));
-      if (!hit) wrong += 1;
-      console.log(`${name}: exit ${result.status}; ${hit ? 'fails' : 'DOES NOT FAIL'} its intended test (${testName})\n${[...new Set(failed)].map(line => `  ${line}`).join('\n')}`);
-      continue;
-    }
-    assert.equal(result.status, 1, `${name} must fail tests: ${result.stdout}\n${result.stderr}`);
-    assert.doesNotMatch(result.stderr, /SyntaxError|ERR_MODULE_NOT_FOUND/);
-    assert.ok(failed.some(line => line.includes(testName)), `${name} must fail its intended test (${testName}); it failed:\n${failed.join('\n')}`);
-    console.log(`${name}: killed (exit ${result.status}; ${testName})`);
-  } finally { await rm(temp, { recursive: true, force: true }); }
+    const failed = [...new Set(result.stdout.split(/\r?\n/).filter(line => /^\s*(✖|not ok)/.test(line)).map(line => line.trim()))];
+    const missed = expected.filter(part => !failed.some(line => line.includes(part)));
+    // A test that fails because the mutated copy no longer loads has caught nothing. The reporter writes such errors to
+    // stdout, so both streams are searched.
+    const broken = /SyntaxError|ERR_MODULE_NOT_FOUND/.test(result.stdout + result.stderr);
+    const reasons = [
+      ...(result.status === 1 ? [] : [`exit ${result.status}, expected 1`]),
+      ...(broken ? ['the copy failed to load (SyntaxError or ERR_MODULE_NOT_FOUND)'] : []),
+      ...missed.map(part => `did not fail the test named "${part}…"`),
+    ];
+    if (list || reasons.length) console.log(`${name} failed:\n${failed.map(line => `  ${line}`).join('\n')}`);
+    if (reasons.length) { problems.push(`${name}: ${reasons.join('; ')}`); console.log(`${name}: NOT killed (${reasons.join('; ')})`); }
+    else console.log(`${name}: killed (${expected.join(' and ')})`);
+  });
 }
-if (wrong) process.exitCode = 1;
+assert.deepEqual(problems, [], 'every mutation must be caught by its intended tests');
