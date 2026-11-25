@@ -1,0 +1,438 @@
+{
+  "checkedOn": "2026-11-25",
+  "commit": "cfc3436",
+  "package": {
+    "file": "my-system-delivery-045d27684216.zip",
+    "sha256": "0481e2f6a7c54d95fe0e5b3d70fb66b2329581206ec4404196723e1246ef0945",
+    "recipeSha256": "c24d4f2fc673a88ef2e5ea245e63ec4ec86aa0f1adb16090e6dadfc76c7bb366",
+    "workflowSha256": "d42f88c8c4fdd4e4cc306b59f8ad04a1790771d948ef671fa652bf1c0a7364c6"
+  },
+  "recipe": {
+    "enabledKits": [
+      "platform-core-kit",
+      "entry-permission-kit",
+      "station-data-link-kit",
+      "audit-edit-kit",
+      "generic-forms-kit",
+      "upload-validation-kit",
+      "query-traceability-kit",
+      "analytical-four-kit",
+      "import-pipeline-kit",
+      "logs-ops-kit"
+    ],
+    "tabs": [
+      "upload",
+      "query",
+      "analyticalFour",
+      "editReasons",
+      "forms",
+      "dataflows",
+      "logs"
+    ],
+    "databaseEngine": "sqlite",
+    "clientName": "client-a"
+  },
+  "workflow": {
+    "productionLogics": 7,
+    "nodes": 66,
+    "nodesWithoutAction": [
+      "未登入時拒絕業務操作",
+      "登入連續失敗時暫時擋下",
+      "登出",
+      "以管理者金鑰解鎖管理者頁籤",
+      "選擇檔案並檢查種類與大小",
+      "依檔名判定表單種類",
+      "在表格中修正內容",
+      "移除清單中的檔案",
+      "查看紀錄的修改歷史",
+      "選擇日期範圍與站別或輸入產品編號",
+      "讀取站點設定",
+      "修改站點設定",
+      "提供攤平的檢測資料",
+      "各分析階段依序執行"
+    ],
+    "relations": 1,
+    "forms": [
+      {
+        "id": "form-1",
+        "name": "P1 擠出紀錄",
+        "fields": 9,
+        "required": 0,
+        "keys": [
+          "LOT NO."
+        ],
+        "types": {
+          "LOT NO.": "text",
+          "Production Date": "date",
+          "Material": "text",
+          "Specification": "text",
+          "Machine NO": "text",
+          "Line Speed(M/min)": "decimal",
+          "Extruder Speed(rpm)": "integer",
+          "Actual Temp_C1(℃)": "integer",
+          "Set Temp_C1(℃)": "integer"
+        }
+      },
+      {
+        "id": "form-2",
+        "name": "P1 擠出紀錄（重複檔）",
+        "fields": 9,
+        "required": 9,
+        "keys": [],
+        "types": {
+          "LOT NO.": "text",
+          "Production Date": "date",
+          "Material": "text",
+          "Specification": "text",
+          "Machine NO": "text",
+          "Line Speed(M/min)": "decimal",
+          "Extruder Speed(rpm)": "integer",
+          "Actual Temp_C1(℃)": "integer",
+          "Set Temp_C1(℃)": "integer"
+        }
+      },
+      {
+        "id": "form-3",
+        "name": "P2 分條檢驗",
+        "fields": 12,
+        "required": 12,
+        "keys": [
+          "Semi-finished productsLOT NO"
+        ],
+        "types": {
+          "Semi-finished productsLOT NO": "text",
+          "Winder number": "integer",
+          "Slitting date": "integer",
+          "Striped Results": "integer",
+          "format": "text",
+          "Material": "text",
+          "Slitting machine": "integer",
+          "Sheet Width(mm)": "decimal",
+          "Thicknessss1(μm)": "integer",
+          "Appearance": "integer",
+          "sheet_width": "decimal",
+          "thickness1": "decimal"
+        }
+      },
+      {
+        "id": "form-4",
+        "name": "P1 擠出紀錄（含錯誤列）",
+        "fields": 9,
+        "required": 8,
+        "keys": [],
+        "types": {
+          "LOT NO.": "text",
+          "Production Date": "date",
+          "Material": "text",
+          "Specification": "text",
+          "Machine NO": "text",
+          "Line Speed(M/min)": "decimal",
+          "Extruder Speed(rpm)": "integer",
+          "Actual Temp_C1(℃)": "integer",
+          "Set Temp_C1(℃)": "integer"
+        }
+      },
+      {
+        "id": "form-5",
+        "name": "P1 擠出紀錄（修正後）",
+        "fields": 9,
+        "required": 9,
+        "keys": [],
+        "types": {
+          "LOT NO.": "text",
+          "Production Date": "date",
+          "Material": "text",
+          "Specification": "text",
+          "Machine NO": "text",
+          "Line Speed(M/min)": "decimal",
+          "Extruder Speed(rpm)": "integer",
+          "Actual Temp_C1(℃)": "integer",
+          "Set Temp_C1(℃)": "integer"
+        }
+      },
+      {
+        "id": "form-6",
+        "name": "P2 分條檢驗（匯入）",
+        "fields": 12,
+        "required": 12,
+        "keys": [],
+        "types": {
+          "Semi-finished productsLOT NO": "text",
+          "Winder number": "integer",
+          "Slitting date": "integer",
+          "Striped Results": "integer",
+          "format": "text",
+          "Material": "text",
+          "Slitting machine": "integer",
+          "Sheet Width(mm)": "decimal",
+          "Thicknessss1(μm)": "integer",
+          "Appearance": "integer",
+          "sheet_width": "decimal",
+          "thickness1": "decimal"
+        }
+      },
+      {
+        "id": "form-7",
+        "name": "P3 沖孔檢驗",
+        "fields": 12,
+        "required": 12,
+        "keys": [],
+        "types": {
+          "LOT NO": "text",
+          "year-month-day": "date",
+          "Machine NO": "text",
+          "Mold NO": "text",
+          "lot": "integer",
+          "Source Winder": "integer",
+          "Specification": "text",
+          "Bottom Tape": "text",
+          "Product ID": "text",
+          "E Value": "decimal",
+          "Burr": "integer",
+          "Finish": "integer"
+        }
+      },
+      {
+        "id": "form-8",
+        "name": "P2 分條檢驗（PDF 保存）",
+        "fields": 11,
+        "required": 11,
+        "keys": [],
+        "types": {
+          "Semi-finished productsLOT NO": "text",
+          "Slitting date": "integer",
+          "Striped Results": "integer",
+          "format": "text",
+          "Material": "text",
+          "Slitting machine": "integer",
+          "Sheet Width(mm)": "decimal",
+          "Thicknessss1(μm)": "integer",
+          "Appearance": "integer",
+          "sheet_width": "decimal",
+          "thickness1": "decimal"
+        }
+      },
+      {
+        "id": "form-9",
+        "name": "P2 分條檢驗（PDF 轉檔）",
+        "fields": 11,
+        "required": 11,
+        "keys": [],
+        "types": {
+          "Semi-finished productsLOT NO": "text",
+          "Slitting date": "integer",
+          "Striped Results": "integer",
+          "format": "text",
+          "Material": "text",
+          "Slitting machine": "integer",
+          "Sheet Width(mm)": "decimal",
+          "Thicknessss1(μm)": "integer",
+          "Appearance": "integer",
+          "sheet_width": "decimal",
+          "thickness1": "decimal"
+        }
+      },
+      {
+        "id": "form-10",
+        "name": "P2 分條檢驗（轉檔進度）",
+        "fields": 11,
+        "required": 11,
+        "keys": [],
+        "types": {
+          "Semi-finished productsLOT NO": "text",
+          "Slitting date": "integer",
+          "Striped Results": "integer",
+          "format": "text",
+          "Material": "text",
+          "Slitting machine": "integer",
+          "Sheet Width(mm)": "decimal",
+          "Thicknessss1(μm)": "integer",
+          "Appearance": "integer",
+          "sheet_width": "decimal",
+          "thickness1": "decimal"
+        }
+      },
+      {
+        "id": "form-11",
+        "name": "P2 分條檢驗（轉出）",
+        "fields": 11,
+        "required": 11,
+        "keys": [],
+        "types": {
+          "Semi-finished productsLOT NO": "text",
+          "Slitting date": "integer",
+          "Striped Results": "integer",
+          "format": "text",
+          "Material": "text",
+          "Slitting machine": "integer",
+          "Sheet Width(mm)": "decimal",
+          "Thicknessss1(μm)": "integer",
+          "Appearance": "integer",
+          "sheet_width": "decimal",
+          "thickness1": "decimal"
+        }
+      },
+      {
+        "id": "form-12",
+        "name": "P2 分條檢驗（轉出後送驗）",
+        "fields": 12,
+        "required": 12,
+        "keys": [],
+        "types": {
+          "Semi-finished productsLOT NO": "text",
+          "Winder number": "integer",
+          "Slitting date": "integer",
+          "Striped Results": "integer",
+          "format": "text",
+          "Material": "text",
+          "Slitting machine": "integer",
+          "Sheet Width(mm)": "decimal",
+          "Thicknessss1(μm)": "integer",
+          "Appearance": "integer",
+          "sheet_width": "decimal",
+          "thickness1": "decimal"
+        }
+      },
+      {
+        "id": "form-13",
+        "name": "P3 沖孔檢驗（取消）",
+        "fields": 11,
+        "required": 11,
+        "keys": [],
+        "types": {
+          "LOT NO": "text",
+          "Machine NO": "text",
+          "Mold NO": "text",
+          "lot": "integer",
+          "Source Winder": "integer",
+          "Specification": "text",
+          "Bottom Tape": "text",
+          "Product ID": "text",
+          "E Value": "decimal",
+          "Burr": "integer",
+          "Finish": "integer"
+        }
+      },
+      {
+        "id": "form-14",
+        "name": "P2 分條檢驗（轉檔直接匯入）",
+        "fields": 12,
+        "required": 12,
+        "keys": [],
+        "types": {
+          "Semi-finished productsLOT NO": "text",
+          "Winder number": "integer",
+          "Slitting date": "integer",
+          "Striped Results": "integer",
+          "format": "text",
+          "Material": "text",
+          "Slitting machine": "integer",
+          "Sheet Width(mm)": "decimal",
+          "Thicknessss1(μm)": "integer",
+          "Appearance": "integer",
+          "sheet_width": "decimal",
+          "thickness1": "decimal"
+        }
+      },
+      {
+        "id": "form-15",
+        "name": "P3 沖孔檢驗（修正）",
+        "fields": 12,
+        "required": 12,
+        "keys": [],
+        "types": {
+          "LOT NO": "text",
+          "year-month-day": "date",
+          "Machine NO": "text",
+          "Mold NO": "text",
+          "lot": "integer",
+          "Source Winder": "integer",
+          "Specification": "text",
+          "Bottom Tape": "text",
+          "Product ID": "text",
+          "E Value": "decimal",
+          "Burr": "integer",
+          "Finish": "integer"
+        }
+      }
+    ]
+  },
+  "deliveryReport": [
+    {
+      "id": "kit-workflows",
+      "status": "not-provided"
+    },
+    {
+      "id": "workflow-schema",
+      "status": "passed"
+    },
+    {
+      "id": "recipe-schema",
+      "status": "passed"
+    },
+    {
+      "id": "workflow-ref",
+      "status": "passed"
+    },
+    {
+      "id": "sensitive-keys",
+      "status": "passed"
+    },
+    {
+      "id": "kit-versions",
+      "status": "passed"
+    },
+    {
+      "id": "manuals",
+      "status": "passed"
+    }
+  ],
+  "assembly": {
+    "command": "node services/package/assemble-system.mjs <out> --recipe <config/system.recipe.json of the package>",
+    "exitCode": 0,
+    "kits": 10,
+    "files": 330,
+    "notSelected": [
+      "analytics-kit",
+      "factory-core-kit",
+      "mod-subscription-kit"
+    ],
+    "notIncluded": [
+      {
+        "kit": "station-admin-kit",
+        "reason": "T2：缺少 routes_stations.py，無可啟動來源"
+      },
+      {
+        "kit": "tenant-auth-kit",
+        "reason": "D03：已廢除"
+      }
+    ],
+    "report": {
+      "recipeValidation": "accepted-by-run-interface",
+      "backendClosure": "accepted-by-run-interface",
+      "optionalImports": [],
+      "warnings": [],
+      "exclusionScan": "passed",
+      "runtime": "not-run",
+      "fieldVerification": "not-run"
+    },
+    "tabsInAppTsx": [
+      "upload",
+      "query",
+      "analyticalFour",
+      "editReasons",
+      "forms",
+      "dataflows",
+      "logs"
+    ],
+    "composeImages": [
+      "postgres:16.6-bookworm",
+      "nginx:1.28.0-bookworm"
+    ]
+  },
+  "kitCheck": {
+    "command": "node services/package/kit-check.mjs",
+    "exitCode": 0,
+    "lastLine": "Kit 檢查通過：analytical-four-kit、analytics-kit、audit-edit-kit、entry-permission-kit、factory-core-kit、generic-forms-kit、import-pipeline-kit、logs-ops-kit、mod-subscription-kit、platform-core-kit、query-traceability-kit、station-data-link-kit、upload-validation-kit"
+  }
+}

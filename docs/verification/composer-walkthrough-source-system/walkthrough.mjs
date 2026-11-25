@@ -32,7 +32,7 @@ async function shot(id, action, { fullPage = false, locator } = {}) {
   const file = `${String(count).padStart(2, '0')}-${id}.png`;
   await (locator ?? page).screenshot({ path: path.join(shots, file), ...(locator ? {} : { fullPage }) });
   const note = page.getByText(/^尚無法確認本步驟/).first();
-  const blocked = await note.isVisible().catch(() => false) ? (await note.innerText()).replace(/\s+/g, ' ').trim() : '';
+  const blocked = await note.isVisible() ? (await note.innerText()).replace(/\s+/g, ' ').trim() : '';
   log.push({ n: count, file, action, blocked });
   console.log(`${file}  ${action}${blocked ? `\n      ${log.at(-1).blocked}` : ''}`);
 }
@@ -41,7 +41,7 @@ const pick = async name => { await page.locator('.step-list').getByRole('button'
 const sample = async file => { await page.locator('#node-sample').setInputFiles(path.join(inputs, file)); await page.locator('#node-form-name').waitFor(); };
 // Scrolls the panel that holds the element, then puts the page itself back at the top.
 const reveal = async locator => { await locator.evaluate(el => el.scrollIntoView({ block: 'start' })); await page.evaluate(() => window.scrollTo(0, 0)); };
-const blockedBy = async () => { const note = page.getByText(/^尚無法確認本步驟/).first(); return await note.isVisible().catch(() => false) ? (await note.innerText()).replace(/\s+/g, ' ').trim() : ''; };
+const blockedBy = async () => { const note = page.getByText(/^尚無法確認本步驟/).first(); return await note.isVisible() ? (await note.innerText()).replace(/\s+/g, ' ').trim() : ''; };
 const must = (condition, message) => { if (!condition) throw new Error(`walkthrough: ${message}`); };
 const finish = async () => { writeFileSync(path.join(here, 'actions.json'), `${JSON.stringify({ url, pageErrors, actions: log }, null, 2)}\n`); await browser.close(); };
 
@@ -189,6 +189,7 @@ await page.getByRole('heading', { name: '節點細項', level: 1 }).or(page.getB
 await shot('details-step', '按「確認並繼續」進入步驟 02 節點細項');
 // The source system moves no material, so the material settings stay empty (the page does not block on them).
 // The form library reads another layout than the sample of a node: the first column must be the form name.
+// The file is rewritten outside Composer (a column in front, the blank row dropped), as a person would in a spreadsheet.
 await page.getByLabel('上傳客戶表單 CSV').setInputFiles(path.join(inputs, 'p1A/P1_9901011_01.csv'));
 await page.getByText('無法讀取這個檔案').waitFor();
 await shot('form-library-refused', '在「表單庫」按「上傳 CSV」，選合成的 P1 檔：被拒絕，原因是第 1 欄的標題必須是「表單名稱」');
@@ -200,7 +201,7 @@ writeFileSync(withName, `\uFEFF${lines.map((line, index) => `${index ? 'P1 擠�
 await page.getByLabel('上傳客戶表單 CSV').setInputFiles(withName);
 await page.getByRole('button', { name: '儲存表單' }).waitFor();
 await reveal(page.getByRole('heading', { name: '表單庫' }));
-await shot('form-library-editor', '在檔案最前面加一欄「表單名稱」後再上傳：開啟「新增表單」，要求表單與每個欄位的英文識別碼，以及這張表單描述哪一種物料');
+await shot('form-library-editor', '在 Composer 之外把檔案改成表單庫要的版面（最前面加一欄「表單名稱」、拿掉空白列）後再上傳：開啟「新增表單」，要求表單與每個欄位的英文識別碼，以及這張表單描述哪一種物料');
 // The form library describes material that moves through a plant, for the plan a factory executes. The source system
 // moves records, not material, so nothing here fits it: the form is not saved and the material settings stay empty.
 await page.locator('section[aria-labelledby="form-library-title"]').getByRole('button', { name: '取消', exact: true }).click();
@@ -246,11 +247,11 @@ await page.getByRole('button', { name: '確認並繼續' }).click();
 // ---- 9. step 05: output
 await page.getByRole('heading', { name: '輸出' }).first().waitFor();
 await shot('output-step', '按「確認並繼續」進入步驟 05 輸出');
-// The order of the tabs of the source system: upload, query, analysis, then the rest.
+// Upload, query and analysis first, as the three business tabs of the source system are ordered.
 for (let i = 0; i < 6; i += 1) await page.getByRole('button', { name: /上移.*檔案上傳/ }).click();
 for (let i = 0; i < 5; i += 1) await page.getByRole('button', { name: /上移.*資料查詢/ }).click();
 await reveal(page.getByRole('heading', { name: '分頁順序' }));
-await shot('tab-order', '在「分頁順序」把「檔案上傳」上移到第一個、「資料查詢」上移到第二個，與來源系統的分頁順序一致');
+await shot('tab-order', '在「分頁順序」把「檔案上傳」上移到第一個、「資料查詢」上移到第二個，讓上傳、查詢、分析排在前三個');
 await page.locator('#client-name').fill('client-a');
 await reveal(page.locator('#client-name'));
 await shot('client-name', '在「設定交付包」填去識別化的客戶代稱「client-a」，下載按鈕變為可按');
