@@ -65,8 +65,10 @@ up)
   rm -rf "$LOCAL" && mkdir -p "$LOCAL"
   node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
     r.name = process.argv[3]; r.enabledKits = process.argv[4].split(',');
+    const navigation = JSON.parse(fs.readFileSync(process.argv[5], 'utf8')).configs[process.argv[6]].navigation;
+    if (navigation) r.frontendNavigation = navigation;
     fs.writeFileSync(process.argv[2], JSON.stringify(r, null, 2) + '\n');" \
-    "$(win "$SLICE/recipe.json")" "$(win "$LOCAL/recipe.json")" "$NAME" "$KITS"
+    "$(win "$SLICE/recipe.json")" "$(win "$LOCAL/recipe.json")" "$NAME" "$KITS" "$(win "$HERE/configs.json")" "${NAME#pt-}"
   say "assemble $NAME: $KITS"
   (cd "$REPO" && PREVIEW_PYTHON="$PREVIEW_PYTHON" node services/package/assemble-system.mjs "$(win "$LOCAL/out")" --recipe "$(win "$LOCAL/recipe.json")" >"$LOCAL/assemble.log" 2>&1 \
     && node services/package/bundle-frontend.mjs "$(win "$LOCAL/out")" >>"$LOCAL/assemble.log" 2>&1) \

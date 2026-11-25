@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appSource, frontendTree, selectedPages } from '../frontend.mjs';
+import { KIT_PAGES, appSource, frontendTree, selectedPages } from '../frontend.mjs';
+import { readFileSync } from 'node:fs';
 import { scanExclusions } from '../assemble-system.mjs';
 
+const recipeSchema = JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../schemas/recipe.schema.json'), 'utf8'));
 const kits = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../kits');
 const MINIMAL = ['platform-core-kit', 'generic-forms-kit', 'audit-edit-kit', 'station-data-link-kit', 'upload-validation-kit', 'import-pipeline-kit', 'entry-permission-kit'];
 
@@ -149,4 +151,42 @@ test('text files carry LF only, whatever the checkout line endings were', async 
   const tree = await frontendTree(kits, MINIMAL);
   const crlf = [...tree].filter(([name, data]) => /\.(tsx?|css|json|html)$/.test(name) && data.includes('\r\n')).map(([name]) => name);
   assert.deepEqual(crlf, []);
+});
+
+const nav = (/** @type {string[]} */ ...tabs) => tabs.map(tab => {
+  const kit = Object.keys(KIT_PAGES).find(id => KIT_PAGES[id].some(page => page.id === tab)) ?? 'no-such-kit';
+  return { tab, kit, labelKey: `tabs.${KIT_PAGES[kit]?.find(page => page.id === tab)?.label ?? tab}` };
+});
+const ids = (/** @type {{id: string}[]} */ pages) => pages.map(page => page.id);
+
+test('the Recipe navigation list sets the tab order, and the first tab it names is the one opened', () => {
+  const usual = ids(selectedPages(MINIMAL));
+  assert.deepEqual(usual, ['forms', 'dataflows', 'editReasons', 'upload']);
+  const pages = selectedPages(MINIMAL, nav('upload', 'forms', 'editReasons', 'dataflows'));
+  assert.deepEqual(ids(pages), ['upload', 'forms', 'editReasons', 'dataflows']);
+  // The order has to reach the generated screen: the tab bar is written in this order and the first is the start page.
+  const source = appSource(pages);
+  const bar = [...source.matchAll(/\{ id: "(\w+)", label:/g)].map(match => match[1]);
+  assert.deepEqual(bar, ['upload', 'forms', 'editReasons', 'dataflows']);
+  assert.match(source, /useState<MainTab>\("upload"\)/);
+});
+
+test('pages the navigation list leaves out keep their place after the listed ones, so none disappears', () => {
+  assert.deepEqual(ids(selectedPages(MINIMAL, nav('upload'))), ['upload', 'forms', 'dataflows', 'editReasons']);
+  assert.deepEqual(ids(selectedPages(MINIMAL, [])), ids(selectedPages(MINIMAL)));
+});
+
+test('a navigation entry that cannot be applied as written is refused instead of being skipped', () => {
+  // A page of a Kit that was not selected, and a name that is no page at all.
+  assert.throws(() => selectedPages(MINIMAL, nav('query')), /第 1 項的分頁「query」不是所選 Kit 的頁面；可用的分頁：forms、dataflows、editReasons、upload/);
+  assert.throws(() => selectedPages(MINIMAL, nav('upload', 'uplaod')), /第 2 項的分頁「uplaod」不是所選 Kit 的頁面/);
+  assert.throws(() => selectedPages(MINIMAL, nav('upload', 'forms', 'upload')), /第 3 項的分頁「upload」重複/);
+  assert.throws(() => selectedPages(MINIMAL, [{ tab: 'upload', kit: 'generic-forms-kit', labelKey: 'tabs.upload' }]), /屬於 upload-validation-kit，不是 generic-forms-kit/);
+  // The name of a tab belongs to its Kit; a Recipe that asks for another name would otherwise look as if it had renamed it.
+  assert.throws(() => selectedPages(MINIMAL, [{ tab: 'upload', kit: 'upload-validation-kit', labelKey: 'tabs.import' }]), /labelKey 必須是 tabs\.upload/);
+});
+
+test('the Recipe schema accepts every page id as a tab', () => {
+  const pattern = new RegExp(recipeSchema.$defs.frontendNavigationItem.properties.tab.pattern);
+  for (const page of Object.values(KIT_PAGES).flat()) assert.match(page.id, pattern);
 });

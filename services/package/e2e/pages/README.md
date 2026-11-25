@@ -48,7 +48,7 @@ These tests are not part of `npm test`: they need a deployed system and take min
 
 | File | Page | What is operated |
 |---|---|---|
-| `01-shell` | every combination | a wrong password; the tabs being exactly the pages of the selected Kits; every page opening without a refused or failed request; the language switch; signing out |
+| `01-shell` | every combination | a wrong password; the tabs being exactly the pages of the selected Kits, in the order the Recipe gives (D224; `logs` sets one); every page opening without a refused or failed request; the language switch; signing out |
 | `02-forms` | 通用表格 | create, save a draft, publish; an upload and its records; a file refused whole; a correction with a reason; a draft changing nothing until it is published (D218) |
 | `03-upload` | 檔案上傳 | which forms are offered; the check that writes nothing, the scope asked for, confirming; a file refused whole at the check (D220) |
 | `04-dataflows` | 資料流管理 | add, change, remove a link; a refusal shown in words |

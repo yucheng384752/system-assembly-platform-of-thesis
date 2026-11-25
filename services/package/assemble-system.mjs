@@ -194,7 +194,7 @@ export async function assembleSystem(output, { recipe: recipeFile, kits = path.j
   // The manual ships inside the package so the engineer has it offline; CRLF checkouts must not change its bytes.
   put('docs/installation-operations-manual.md', Buffer.from((await readFile(path.join(repository, 'docs/installation-operations-manual.md'), 'utf8')).replaceAll('\r\n', '\n')
     .replace(/<!-- MOD_RUNTIME -->\n([\s\S]*?)<!-- END_MOD_RUNTIME -->\n/g, plan.included.includes('mod-subscription-kit') ? '$1' : '')), 'operations-manual');
-  for (const [name, data] of await frontendTree(kits, plan.included)) put(name, data, 'frontend-source');
+  for (const [name, data] of await frontendTree(kits, plan.included, recipe.frontendNavigation ?? [])) put(name, data, 'frontend-source');
   // Schema versions (D213): the newest revision each selected Kit carries. An installation is stamped at these; an
   // upgrade runs up to them. Only additions are allowed in this stage, which the backend checks before running any.
   /** @type {Record<string, string>} */
