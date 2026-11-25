@@ -11,6 +11,7 @@ license.lic
 *.sig.json
 # Temporary directories created by services/package tests (a failed cleanup must never reach a commit).
 services/package/tests/.*/
+services/.mutation-*/
 
 __pycache__/
 *.pyc
