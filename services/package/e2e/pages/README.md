@@ -11,7 +11,7 @@ kept on the test machine (mode 0600) and fetched to a folder outside the reposit
 
 | File | Purpose |
 |---|---|
-| `configs.json` | The combinations and the pages each must show (written by hand, not taken from the assembler): `base` (the seven required Kits) and that plus `query`, `analytics`, `logs`, `a4`; `all` is every Kit with a page except analytical-four-kit, which `a4` has on its own: its stack takes about sixteen minutes to bring up (first run on 2026-11-25: 37 passed, 8 skipped, the pages it does not have) |
+| `configs.json` | The combinations and the pages each must show (written by hand, not taken from the assembler): `base` (the seven required Kits) and that plus `query`, `analytics`, `logs`, `a4`; `all` is every Kit with a page except analytical-four-kit, which `a4` has on its own: its stack takes about sixteen minutes to bring up (first completed test run on 2026-11-25, after a stack that took 941 seconds to bring up: 37 passed, 8 skipped, the pages it does not have) |
 | `deploy.sh`, `accounts.py` | Bring one combination up on the test machine with two synthetic accounts, take it down (its header has the details) |
 | `run.sh` | Run the tests against the combination that is up: opens an ssh port forward, fetches the accounts, removes both afterwards |
 | `matrix.sh` | Every combination in turn: up, run, down; writes one line per combination to `matrix-summary.txt` |

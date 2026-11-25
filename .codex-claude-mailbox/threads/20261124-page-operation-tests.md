@@ -3,7 +3,7 @@
 日期：2026-11-24
 分支：`feature/page-operation-tests`（從 main c76102a 分出），工作樹 `C:\Users\gslab\Desktop\composer-refactor-pagetest-wt`
 決議：D219
-狀態：五個組合實測完成，a4 組合因 VM 空間不足沒有部署成功。未推送、未併入 main。
+狀態：五個組合實測完成，a4 組合因 VM 空間不足沒有部署成功。未推送、未併入 main。（這是 2026-11-24 的狀態；a4 組合已於 2026-11-25 在 main cfc3436 跑完，37 通過、8 略過、0 失敗，見第 9 節。六個組合沒有在同一個提交上一起輪跑。）
 
 ## 1. 目的與 user 的決定
 
