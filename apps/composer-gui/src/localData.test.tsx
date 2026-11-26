@@ -79,3 +79,33 @@ test('D227: the sample reminder shows after an upload, and a key that repeats in
   expect(notes()).not.toContain('有重複的值');
   expect(document.body.textContent).not.toMatch(/L1|300|301/);
 });
+
+// D227, found in review: form and field ids are used again after a deletion, and the dialog hides what is behind it.
+test('D227: what the sample said does not pass to a field or form created after a deletion, and it is shown in the full-screen dialog too', async () => {
+  render(<App />); openFlow(); startLogic();
+  addTool('建立表單');
+  const upload = () => fireEvent.change(screen.getByLabelText('選擇標準 CSV 樣本'), { target: { files: [csv('分條.csv', ' 批號 ,卷號\nL1,1\nL1,2\n')] } });
+  const notes = () => screen.queryByRole('region', { name: '樣本提醒' })?.textContent ?? '';
+  upload();
+  await waitFor(() => expect(screen.getByLabelText('欄位 1 名稱')).toBeTruthy());
+  // in the dialog
+  fireEvent.click(screen.getByRole('button', { name: /展開全螢幕/ }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.textContent).toContain('2 筆資料');
+  expect(screen.getAllByRole('region', { name: '樣本提醒' })).toHaveLength(1);
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // a deleted field's findings do not pass to the field that takes its id
+  expect(notes()).toContain('欄名前後有空白');
+  fireEvent.click(screen.getByLabelText('刪除欄位 1'));
+  fireEvent.click(screen.getByRole('button', { name: '確認刪除表單內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '新增欄位' }));
+  fireEvent.click(screen.getByLabelText('欄位 2 識別欄位'));
+  expect(notes()).not.toContain('欄名前後有空白');
+  expect(notes()).not.toContain('有重複的值');
+  // a deleted form's reminder does not pass to the form that takes its id
+  fireEvent.click(screen.getByRole('button', { name: '刪除此表單' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認刪除表單內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '新增空白表單' }));
+  expect(notes()).toBe('');
+});

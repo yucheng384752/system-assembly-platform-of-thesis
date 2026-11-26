@@ -34,6 +34,8 @@ export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; n
     return id;
   }
   const removedRelations = value.relations.filter(r => [r.from, r.to].some(at => at.formId === form?.id && (deleting === 'form' || at.fieldId === deleting)));
+  // Shown wherever the fields are being edited, the full-screen dialog included: a warning behind a dialog is not read.
+  const renderNotes = (form: FormDraft) => sample?.formId === form.id && <SampleNotes form={form} report={sample.report} />;
   const renderTable = (form: FormDraft) => <div className="field-table-wrap" role="region" aria-label="欄位設定" tabIndex={0}>
   {/* Laid out like the CSV: one column per field with its name on top, one row per setting (D87). */}
   <table className="field-table">
@@ -62,7 +64,12 @@ export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; n
   <button className="danger" onClick={() => {
     // A dataflow line that passed the deleted form stays, back at "not chosen yet" (D208).
     const next = deleting === 'form' ? { ...clearEdgeForms(patchCanvasNode(value, node.id, { formId: null }), new Set([form.id])), forms: value.forms.filter(f => f.id !== form.id) } : { ...value, forms: value.forms.map(f => f.id === form.id ? { ...f, fields: f.fields.filter(x => x.id !== deleting) } : f) };
-    if (onChange({ ...next, relations: value.relations.filter(r => !removedRelations.includes(r)) })) { setDeleting(null); focus.current = 'node-add-field'; }
+    if (onChange({ ...next, relations: value.relations.filter(r => !removedRelations.includes(r)) })) {
+      // Ids are used again by the next form or field: what the sample said about the deleted one must not pass to it.
+      const gone = deleting;
+      setSample(held => !held || gone === 'form' ? null : { ...held, report: { ...held.report, paddedTitles: held.report.paddedTitles.filter(id => id !== gone), repeated: held.report.repeated.filter(id => id !== gone), empty: held.report.empty.filter(id => id !== gone) } });
+      setDeleting(null); focus.current = 'node-add-field';
+    }
   }}>確認刪除表單內容</button><button onClick={() => setDeleting(null)}>取消刪除表單內容</button>
 </section>;
   return <section aria-labelledby="node-form-title"><h3 id="node-form-title">標準表單</h3>
@@ -85,10 +92,9 @@ export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; n
     </fieldset> : <>
       <label htmlFor="node-form-name">表單名稱</label><input id="node-form-name" placeholder={hints ? exampleHints.form : undefined} maxLength={100} value={form.name} onChange={e => changeForm({ ...form, name: e.target.value })} />
       <p role="status">{!form.fields.length ? '尚未建立欄位。' : formError(form)}</p>
-      {sample?.formId === form.id && <SampleNotes form={form} report={sample.report} />}
       {form.fields.length > 0 && <div className="actions"><button ref={openButton} aria-haspopup="dialog" aria-expanded={expanded} onClick={() => setExpanded(true)}><Icon name="expand" />展開全螢幕</button></div>}
-      {!expanded && <>{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</>}
-      {expanded && form.fields.length > 0 && <Modal title="欄位設定" onClose={() => setExpanded(false)} returnFocusTo={openButton}>{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</Modal>}
+      {!expanded && <>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</>}
+      {expanded && form.fields.length > 0 && <Modal title="欄位設定" onClose={() => setExpanded(false)} returnFocusTo={openButton}>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</Modal>}
     </>}
     <p role={error ? 'alert' : undefined}>{error}</p><p role="status">{notice}</p>
   </section>;
