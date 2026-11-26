@@ -21,12 +21,14 @@ for (const [id, folder] of Object.entries(samples)) {
   const keyed = fields.map((field, i) => ({ ...field, isKey: before.fields[i].isKey }));
   const keys = keyed.filter(field => field.isKey);
   // The column titles as the file writes them, for the fields the report says were written with spaces around them.
-  // Read from the title row here, because the report keeps only which fields, not how they were written.
+  // Read from the title row here, because the report keeps only which fields, not how they were written. The row
+  // is split at commas without the quoting rules of the Composer's own reader: a quoted title is not found and the
+  // script stops below instead of writing a wrong one.
   const titles = text.split(/\r?\n/, 1)[0].split(',');
   const writtenAs = Object.fromEntries(report.paddedTitles.map(fieldId => {
     const field = keyed.find(f => f.id === fieldId);
     const title = titles.find(t => t !== field.name && t.trim() === field.name);
-    if (title === undefined) throw new Error(`${id}: no padded title found for a field the report names`);
+    if (title === undefined) throw new Error(`${id}: the title of a field the report names was not found in the title row (quoted titles are not handled)`);
     return [field.name, title];
   }));
   forms.push({
@@ -36,7 +38,7 @@ for (const [id, folder] of Object.entries(samples)) {
       required: keyed.filter((f, i) => f.required !== before.fields[i].required).length,
     },
     reminders: {
-      rows: report.rows, notes: sampleNotes(report, keyed).length, writtenAs,
+      rows: report.rows, notesBesidesKeys: sampleNotes(report, keyed).length, writtenAs,
       empty: report.empty.length,
       // The screen shows this one only when every chosen key field repeats in the sample.
       keysRepeat: keys.length > 0 && keys.every(field => report.repeated.includes(field.id)),

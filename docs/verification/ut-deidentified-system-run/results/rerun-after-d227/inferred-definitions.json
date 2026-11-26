@@ -446,7 +446,7 @@
       },
       "reminders": {
         "rows": 1,
-        "notes": 2,
+        "notesBesidesKeys": 2,
         "writtenAs": {},
         "empty": 27,
         "keysRepeat": false
@@ -618,7 +618,7 @@
       },
       "reminders": {
         "rows": 20,
-        "notes": 2,
+        "notesBesidesKeys": 2,
         "writtenAs": {
           "Qaulity inspecrion": " Qaulity inspecrion"
         },
@@ -806,7 +806,7 @@
       },
       "reminders": {
         "rows": 1,
-        "notes": 1,
+        "notesBesidesKeys": 1,
         "writtenAs": {},
         "empty": 0,
         "keysRepeat": false
