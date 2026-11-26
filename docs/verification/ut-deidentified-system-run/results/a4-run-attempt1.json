@@ -1,0 +1,273 @@
+{
+  "status before": {
+    "http": 200,
+    "body": {
+      "enabledLayers": [
+        "a",
+        "b"
+      ],
+      "mode": "daily",
+      "llmEndpointSet": false,
+      "activeRun": null,
+      "readiness": {
+        "a": {
+          "ready": false,
+          "problems": [
+            {
+              "code": "config",
+              "message": "找不到分析設定檔：config/analysis_config.json"
+            }
+          ]
+        },
+        "b": {
+          "ready": false,
+          "problems": [
+            {
+              "code": "config",
+              "message": "找不到分析設定檔：config/analysis_config.json"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "settings before": {
+    "http": 200,
+    "body": {
+      "schemaVersion": 1,
+      "layers": {
+        "a": true,
+        "b": true,
+        "c": false
+      },
+      "mode": "daily",
+      "analysisConfig": "config/analysis_config.json",
+      "llm": {
+        "endpoint": "",
+        "timeoutSeconds": 120,
+        "apiKeyEnv": ""
+      },
+      "columnMapping": {}
+    }
+  },
+  "settings put": {
+    "http": 200,
+    "body": {
+      "settings": {
+        "schemaVersion": 1,
+        "layers": {
+          "a": true,
+          "b": false,
+          "c": false
+        },
+        "mode": "daily",
+        "analysisConfig": "config/analysis_config.json",
+        "llm": {
+          "endpoint": "",
+          "timeoutSeconds": 120,
+          "apiKeyEnv": ""
+        },
+        "columnMapping": {}
+      },
+      "readiness": {
+        "a": {
+          "ready": false,
+          "problems": [
+            {
+              "code": "config",
+              "message": "找不到分析設定檔：config/analysis_config.json"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "upload analysis-config": {
+    "http": 201,
+    "body": {
+      "uploadId": "4c091e9b13d6c282",
+      "kind": "analysis-config",
+      "filename": "analysis_config.json",
+      "bytes": 3081,
+      "sha256": "6a18f331c2dca229b39e99a7234230be39f377dfc0205934adcc08460eb78988",
+      "createdAt": "2026-11-26T06:41:36.633578+00:00",
+      "createdBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "status": "staged",
+      "target": "config/analysis_config.json",
+      "report": {
+        "ok": true,
+        "errors": [],
+        "warnings": [],
+        "otherIssues": [],
+        "summary": {
+          "numericFeatures": 37,
+          "categoricalColumns": 6,
+          "target": "Finish",
+          "id": "Produce_No."
+        }
+      }
+    }
+  },
+  "accept analysis-config": {
+    "http": 200,
+    "body": {
+      "uploadId": "4c091e9b13d6c282",
+      "kind": "analysis-config",
+      "filename": "analysis_config.json",
+      "bytes": 3081,
+      "sha256": "6a18f331c2dca229b39e99a7234230be39f377dfc0205934adcc08460eb78988",
+      "createdAt": "2026-11-26T06:41:36.633578+00:00",
+      "createdBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "status": "accepted",
+      "target": "config/analysis_config.json",
+      "report": {
+        "ok": true,
+        "errors": [],
+        "warnings": [],
+        "otherIssues": [],
+        "summary": {
+          "numericFeatures": 37,
+          "categoricalColumns": 6,
+          "target": "Finish",
+          "id": "Produce_No."
+        }
+      },
+      "acceptedAt": "2026-11-26T06:41:36.690104+00:00",
+      "acceptedBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "replacedBackup": null
+    }
+  },
+  "upload current-data": {
+    "http": 201,
+    "body": {
+      "uploadId": "66b6decc0759b682",
+      "kind": "current-data",
+      "filename": "current_daily.csv",
+      "bytes": 73601,
+      "sha256": "62adfa977cc7b857d280b2ee92e2abe1850c467e60b26915b125339db99ae024",
+      "createdAt": "2026-11-26T06:41:36.705618+00:00",
+      "createdBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "status": "staged",
+      "target": "data/current_daily.csv",
+      "report": {
+        "ok": false,
+        "errors": [
+          {
+            "layer": "b",
+            "code": "ng-column",
+            "message": "每日模式的不良類型診斷用「P3.NG_code」建立不良特徵分布庫，但這個欄位不在資料中，或沒有列入設定的類別欄位",
+            "source": "current",
+            "key": "ng-column.1",
+            "params": {
+              "ng_column": "P3.NG_code"
+            }
+          }
+        ],
+        "warnings": [
+          {
+            "layer": "a",
+            "code": "baseline-constant",
+            "message": "正常基準中這些特徵的值全部相同，無法判斷偏離：Semi-finished Sheet Width(mm)、Actual Temp_C1(℃)、Actual Temp_C2(℃)、Actual Temp_A bucket(℃)、Frame (cm) 等 11 個",
+            "source": "current",
+            "key": "baseline-constant.1",
+            "params": {
+              "flat": {
+                "items": [
+                  "Semi-finished Sheet Width(mm)",
+                  "Actual Temp_C1(℃)",
+                  "Actual Temp_C2(℃)",
+                  "Actual Temp_A bucket(℃)",
+                  "Frame (cm)"
+                ],
+                "total": 11
+              }
+            }
+          },
+          {
+            "layer": "b",
+            "code": "context-missing",
+            "message": "這些情境欄位不在資料中，或沒有列入設定的類別欄位：P1.Machine_No.。事件的這些欄位會是空的，不良類型的環境分數與相似案例的比對會退化；欄名不同時，請在設定的欄位對照中對到這些名稱",
+            "source": "current",
+            "key": "context-missing.1",
+            "params": {
+              "absent": {
+                "items": [
+                  "P1.Machine_No."
+                ],
+                "total": 1
+              }
+            }
+          }
+        ],
+        "otherIssues": [],
+        "summary": {
+          "numericFeatures": 37,
+          "categoricalColumns": 6,
+          "target": "Finish",
+          "id": "Produce_No.",
+          "currentRows": 334,
+          "cleanedRows": 334,
+          "sampleGroup": 0,
+          "sampleRows": 11,
+          "baselineGroup": 1,
+          "otherGroups": [],
+          "baselineRows": 323
+        }
+      }
+    }
+  },
+  "accept current-data": {
+    "http": 409,
+    "body": {
+      "detail": "這個檔案有錯誤，不能放入：每日模式的不良類型診斷用「P3.NG_code」建立不良特徵分布庫，但這個欄位不在資料中，或沒有列入設定的類別欄位"
+    }
+  },
+  "accept current-data (replace)": {
+    "http": 409,
+    "body": {
+      "detail": "這個檔案有錯誤，不能放入：每日模式的不良類型診斷用「P3.NG_code」建立不良特徵分布庫，但這個欄位不在資料中，或沒有列入設定的類別欄位"
+    }
+  },
+  "data check": {
+    "http": 200,
+    "body": {
+      "ok": true,
+      "errors": [],
+      "warnings": [],
+      "summary": {
+        "numericFeatures": 37,
+        "categoricalColumns": 6,
+        "target": "Finish",
+        "id": "Produce_No."
+      }
+    }
+  },
+  "status ready": {
+    "http": 200,
+    "body": {
+      "enabledLayers": [
+        "a"
+      ],
+      "mode": "daily",
+      "llmEndpointSet": false,
+      "activeRun": null,
+      "readiness": {
+        "a": {
+          "ready": false,
+          "problems": [
+            {
+              "code": "current-data",
+              "message": "找不到待分析資料"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "run create": {
+    "http": 409,
+    "body": {
+      "detail": "尚有項目未就緒：找不到待分析資料"
+    }
+  }
+}

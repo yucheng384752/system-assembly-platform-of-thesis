@@ -1,0 +1,18 @@
+{
+  "events": 11,
+  "t2Outliers": 1,
+  "speOutliers": 1,
+  "eventsWithIqrOutlier": 6,
+  "iqrFeatureCounts": {
+    "paste iron temp": 2,
+    "Actual Temp_Top(℃)": 2,
+    "Actual Temp_Mid(℃)": 2,
+    "Actual Temp_Bottom(℃)": 2,
+    "Board Width(mm)": 1,
+    "Semi-finished Length(M)": 1,
+    "Weight(Kg)": 1,
+    "Meters completed": 1,
+    "first A size": 1,
+    "Burr": 1
+  }
+}

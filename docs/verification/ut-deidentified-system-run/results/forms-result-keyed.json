@@ -1,0 +1,188 @@
+{
+  "relaxed": true,
+  "keyed": true,
+  "forms": [
+    {
+      "walkthroughForm": "form-3",
+      "name": "P2 分條檢驗",
+      "code": "utp2k",
+      "fields": 22,
+      "required": 0,
+      "keys": [
+        "Semi-finished productsLOT NO",
+        "Winder number"
+      ],
+      "create": {
+        "http": 201,
+        "body": null
+      },
+      "schema": {
+        "http": 200,
+        "body": null
+      },
+      "publish": {
+        "http": 200,
+        "body": {
+          "version": 1
+        }
+      },
+      "scopes": {
+        "scopes": [
+          "default",
+          "line-a",
+          "line-b"
+        ]
+      },
+      "scope": "default",
+      "uploads": [
+        {
+          "file": "P2_9900001_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900001_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900002_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900003_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900003_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900004_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900004_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900004_03.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900005_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900005_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900005_03.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900006_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900006_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900006_03.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        }
+      ],
+      "recordsProbe": {
+        "http": 409,
+        "keys": [
+          "detail"
+        ],
+        "total": null
+      }
+    }
+  ]
+}
