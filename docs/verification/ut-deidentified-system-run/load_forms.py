@@ -107,12 +107,11 @@ def main():
                 else:
                     upload['body'] = body
                 entry['uploads'].append(upload)
-        status, records = call('GET', '/api/forms/%s/records?limit=1' % code, token)
-        entry['recordsProbe'] = {'http': status, 'keys': list(records)[:8] if isinstance(records, dict) else None, 'total': records.get('total') if isinstance(records, dict) else None}
         result['forms'].append(entry)
         ok = sum(1 for u in entry['uploads'] if u['http'] == 200 and not u.get('errors'))
         print(code, 'create', entry['create']['http'], 'schema', entry['schema']['http'], 'publish', entry['publish']['http'], 'scope', scope,
               'uploads accepted %d of %d' % (ok, len(entry['uploads'])), 'imported', sum(u.get('imported') or 0 for u in entry['uploads']), flush=True)
+    os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
     json.dump(result, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
 
 

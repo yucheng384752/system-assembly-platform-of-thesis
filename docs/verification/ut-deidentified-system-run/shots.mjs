@@ -5,7 +5,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [pages, base, out] = process.argv.slice(2);
+const [pagesArg, base, outArg] = process.argv.slice(2);
+const pages = path.resolve(pagesArg), out = path.resolve(outArg);
 const require = createRequire(path.join(pages, 'package.json'));
 const { chromium } = require('@playwright/test');
 const { openTab } = await import(pathToFileURL(path.join(pages, 'lib/stack.mjs')).href);
@@ -15,6 +16,7 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const page = await (await browser.newContext({ viewport: { width: 1680, height: 1100 }, locale: 'zh-TW', baseURL: base })).newPage();
 const bad = [];
 page.on('response', r => { if (r.status() >= 400 && r.url().includes('/api/')) bad.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
+page.on('requestfailed', r => { if (r.url().includes('/api/')) bad.push(`failed ${r.method()} ${new URL(r.url()).pathname}`); });
 const notes = [];
 let n = 0;
 const shot = async (id, note, fullPage = false) => {

@@ -36,12 +36,19 @@ def ymd(value):
     return '%04d%02d%02d' % (1911 + int(match.group(1)), int(match.group(2)), int(match.group(3))) if match else ''
 
 
-p1 = {lot_key(row['LOT NO.'])[0]: row for _, row in rows_of('P1/*.csv')}
-p2 = {}
+# A lot (P1) or a lot and winder (P2) that appears twice would be joined to whichever row was read last: counted.
+p1, p2, repeated = {}, {}, Counter()
+for _, row in rows_of('P1/*.csv'):
+    lot = lot_key(row['LOT NO.'])[0]
+    repeated['P1 lot'] += lot in p1
+    p1[lot] = row
 for _, row in rows_of('P2/*.csv'):
     lot, _ = lot_key(row['Semi-finished productsLOT NO'])
     if lot and re.fullmatch(r'\d+', row['Winder number']):
+        repeated['P2 lot and winder'] += (lot, int(row['Winder number'])) in p2
         p2[(lot, int(row['Winder number']))] = row
+    else:
+        repeated['P2 row without a usable lot and winder'] += 1
 
 # Numeric features: columns that hold a number in the data. Columns that are empty in every P1 file are left out.
 P1_NUM = ['Semi-finished Sheet Width(mm)', 'Semi-finished Length(M)', 'Weight(Kg)'] + ['Actual Temp_C%d(℃)' % i for i in range(1, 9)] + \
@@ -104,6 +111,6 @@ config = {
 }
 json.dump(config, io.open(os.path.join(OUT, 'analysis_config.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
 summary = {'p1Rows': len(p1), 'p2Rows': len(p2), 'p3RowsRead': sum(1 for _ in rows_of('P3/*.csv')), 'rowsWritten': len(out_rows), 'leftOut': dict(why),
-           'finish': dict(Counter(r[-1] for r in out_rows)), 'repeatedProductIds': sum(1 for v in seen.values() if v > 1), 'columns': len(header)}
+           'finish': dict(Counter(r[-1] for r in out_rows)), 'repeatedProductIds': sum(1 for v in seen.values() if v > 1), 'repeatedJoinKeys': {k: v for k, v in repeated.items() if v}, 'columns': len(header)}
 json.dump(summary, io.open(os.path.join(OUT, 'build-summary.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
 print(json.dumps(summary, ensure_ascii=False))

@@ -100,6 +100,7 @@ def main():
             print(table, name, entry.get('final', entry.get('checked', {})).get('status', 'HTTP %s' % entry['create']), flush=True)
             if status == 429:
                 time.sleep(20)
+    os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
     json.dump(results, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
     done = sum(1 for r in results if r.get('final', {}).get('status') == 'COMPLETED')
     print('completed %d of %d' % (done, len(results)))

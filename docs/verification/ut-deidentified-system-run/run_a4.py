@@ -60,6 +60,13 @@ def main():
             accepted = step('accept ' + kind, *call('POST', '/api/analytical-four/uploads/%s/accept' % upload['uploadId'], token, body={'replace': False}))
             if log['accept ' + kind]['http'] == 409:
                 step('accept ' + kind + ' (replace)', *call('POST', '/api/analytical-four/uploads/%s/accept' % upload['uploadId'], token, body={'replace': True}))
+    # A run after a refused file would analyse whatever was in place before: stop instead.
+    placed = all(any(log.get(name, {}).get('http') == 200 for name in ('accept ' + kind, 'accept ' + kind + ' (replace)')) for kind in ('analysis-config', 'current-data'))
+    if not placed:
+        log['stopped'] = 'a file was not accepted; no run was started'
+        print(log['stopped'], flush=True)
+        json.dump(log, open(os.path.join(OUT, 'a4-run.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+        return
     step('data check', *call('GET', '/api/analytical-four/data-check', token))
     step('status ready', *call('GET', '/api/analytical-four/status', token))
     began = time.time()
