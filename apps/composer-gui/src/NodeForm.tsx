@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { fieldTypes, formError, inferForms, MAX_FORMS, type FieldType, type FieldValidation, type FormDraft, type FormField } from './localData';
+import { fieldTypes, formError, inferForms, MAX_FORMS, sampleNotes, type FieldType, type FieldValidation, type FormDraft, type FormField, type SampleReport } from './localData';
 import { describeEndpoint, nextId } from './workflow';
 import { validationError, type AovGraphDocument, type GraphNode } from './workflowGraph';
 import { clearEdgeForms, patchCanvasNode } from './canvasEditing';
@@ -13,6 +13,7 @@ export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; n
   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [sample, setSample] = useState<{ formId: string; report: SampleReport } | null>(null);
   const openButton = useRef<HTMLButtonElement>(null);
   const latest = useRef(value); latest.current = value;
   const mounted = useRef(true);
@@ -27,9 +28,10 @@ export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; n
   function create(draft: Omit<FormDraft, 'id'>) {
     const doc = latest.current;
     const owner = doc.graphs.flatMap(g => g.nodes).find(n => n.id === node.id);
-    if (!owner || owner.formId || doc.forms.length >= MAX_FORMS) { setError('節點已變更或表單數量已達上限，未加入樣本。'); return; }
+    if (!owner || owner.formId || doc.forms.length >= MAX_FORMS) { setError('節點已變更或表單數量已達上限，未加入樣本。'); return ''; }
     const id = nextId('form', doc.forms);
     onChange({ ...patchCanvasNode(doc, node.id, { formId: id }), forms: [...doc.forms, { ...draft, id }] });
+    return id;
   }
   const removedRelations = value.relations.filter(r => [r.from, r.to].some(at => at.formId === form?.id && (deleting === 'form' || at.fieldId === deleting)));
   const renderTable = (form: FormDraft) => <div className="field-table-wrap" role="region" aria-label="欄位設定" tabIndex={0}>
@@ -74,7 +76,7 @@ export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; n
           const result = await inferForms(files, latest.current.forms.length);
           if (!mounted.current) return;
           if (result.failures.length) setError(result.failures.map(f => `${f.file}：${f.message}`).join(' '));
-          else if (result.forms[0]) { create(result.forms[0]); setNotice('已推測欄位，原始資料列已捨棄。'); }
+          else if (result.forms[0]) { const id = create(result.forms[0]); if (id) setSample({ formId: id, report: result.reports[0] }); setNotice('已推測欄位，原始資料列已捨棄。'); }
         } catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : '無法讀取樣本。'); }
         finally { if (mounted.current) setBusy(false); }
       }} /><label htmlFor="node-sample" className="file-button">選擇標準 CSV 樣本</label>
@@ -83,12 +85,24 @@ export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; n
     </fieldset> : <>
       <label htmlFor="node-form-name">表單名稱</label><input id="node-form-name" placeholder={hints ? exampleHints.form : undefined} maxLength={100} value={form.name} onChange={e => changeForm({ ...form, name: e.target.value })} />
       <p role="status">{!form.fields.length ? '尚未建立欄位。' : formError(form)}</p>
+      {sample?.formId === form.id && <SampleNotes form={form} report={sample.report} />}
       {form.fields.length > 0 && <div className="actions"><button ref={openButton} aria-haspopup="dialog" aria-expanded={expanded} onClick={() => setExpanded(true)}><Icon name="expand" />展開全螢幕</button></div>}
       {!expanded && <>{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</>}
       {expanded && form.fields.length > 0 && <Modal title="欄位設定" onClose={() => setExpanded(false)} returnFocusTo={openButton}>{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</Modal>}
     </>}
     <p role={error ? 'alert' : undefined}>{error}</p><p role="status">{notice}</p>
   </section>;
+}
+
+// What the sample said, for as long as this panel stays open: it is not part of the flow document and is gone
+// after a reload, like the rows it was read from (D227).
+function SampleNotes({ form, report }: { form: FormDraft; report: SampleReport }) {
+  const keys = form.fields.filter(f => f.isKey);
+  const weak = keys.filter(f => report.repeated.includes(f.id));
+  return <section aria-labelledby="sample-notes-title"><h4 id="sample-notes-title">樣本提醒</h4>
+    <ul>{sampleNotes(report, form.fields).map(note => <li key={note}>{note}</li>)}
+      {weak.length > 0 && weak.length === keys.length && <li>識別欄位{weak.map(f => `「${f.name}」`).join('、')}在樣本中有重複的值。如果一筆紀錄要靠另一個欄位一起才分得出來（例如同一批號下的每一卷），請把那個欄位也勾為識別欄位。</li>}
+    </ul></section>;
 }
 
 function FieldRules({ field, onChange }: { field: FormField; onChange: (rules: FieldValidation) => void }) {

@@ -59,3 +59,23 @@ test('A20/D23: incomplete and unassigned forms block confirmation and name the f
   expect(document.getElementById('step-status')!.textContent).toContain('表單「待指派表單」尚未指派給任何節點');
   expect((screen.getByRole('button', { name: '確認並繼續' }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+// D227: after a sample is read the panel says what the sample could not tell, and warns when the only chosen key
+// repeats inside the sample (a file of twenty rows of one lot, one per winder, was refused for exactly that).
+test('D227: the sample reminder shows after an upload, and a key that repeats in the sample is called out until a second key is chosen', async () => {
+  render(<App />); openFlow(); startLogic();
+  addTool('建立表單');
+  fireEvent.change(screen.getByLabelText('選擇標準 CSV 樣本'), { target: { files: [csv('分條.csv', ' 批號 ,卷號,厚度\nL1,1,300\nL1,2,301\n')] } });
+  await waitFor(() => expect(screen.getByLabelText('欄位 1 名稱')).toBeTruthy());
+  const notes = () => screen.getByRole('region', { name: '樣本提醒' }).textContent ?? '';
+  expect(notes()).toContain('2 筆資料');
+  expect(notes()).toContain('必填沒有預先勾選');
+  expect(notes()).toMatch(/欄名前後有空白.*「批號」/);
+  for (const index of [1, 2, 3]) expect((screen.getByLabelText(`欄位 ${index} 必填`) as HTMLInputElement).checked).toBe(false);
+  expect(notes()).not.toContain('有重複的值');
+  fireEvent.click(screen.getByLabelText('欄位 1 識別欄位'));
+  expect(notes()).toMatch(/識別欄位「批號」在樣本中有重複的值/);
+  fireEvent.click(screen.getByLabelText('欄位 2 識別欄位'));
+  expect(notes()).not.toContain('有重複的值');
+  expect(document.body.textContent).not.toMatch(/L1|300|301/);
+});
