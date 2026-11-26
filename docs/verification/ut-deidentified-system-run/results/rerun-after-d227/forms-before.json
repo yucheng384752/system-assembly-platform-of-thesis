@@ -1,0 +1,1529 @@
+{
+  "relaxed": false,
+  "keyed": false,
+  "forms": [
+    {
+      "mode": "",
+      "followed": {},
+      "walkthroughForm": "form-1",
+      "name": "P1 擠出紀錄",
+      "code": "utp1",
+      "fields": 62,
+      "required": 35,
+      "keys": [
+        "LOT NO."
+      ],
+      "create": {
+        "http": 201,
+        "body": null
+      },
+      "schema": {
+        "http": 200,
+        "body": null
+      },
+      "publish": {
+        "http": 200,
+        "body": {
+          "version": 1
+        }
+      },
+      "scopes": {
+        "scopes": [
+          "default",
+          "line-a",
+          "line-b"
+        ]
+      },
+      "scope": "default",
+      "uploads": [
+        {
+          "file": "P1_9900001_01.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900001_02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900002_01.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「17.9」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900003_01.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「19.09」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900003_02.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「19.09」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900004_01.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「19.7」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900004_02.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「19.7」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900004_03.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「19.7」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900005_01.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「17.89」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900005_02.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「17.66」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900005_03.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "'Weight(Kg)' 為必填欄位"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900006_01.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「17.9」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900006_02.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「17.89」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P1_9900006_03.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Line Speed(M/min)」的值「17.30」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "mode": "",
+      "followed": {},
+      "walkthroughForm": "form-3",
+      "name": "P2 分條檢驗",
+      "code": "utp2",
+      "fields": 22,
+      "required": 22,
+      "keys": [
+        "Semi-finished productsLOT NO"
+      ],
+      "create": {
+        "http": 201,
+        "body": null
+      },
+      "schema": {
+        "http": 200,
+        "body": null
+      },
+      "publish": {
+        "http": 200,
+        "body": {
+          "version": 1
+        }
+      },
+      "scopes": {
+        "scopes": [
+          "default",
+          "line-a",
+          "line-b"
+        ]
+      },
+      "scope": "default",
+      "uploads": [
+        {
+          "file": "P2_9900001_01.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900001_02.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900002_01.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900003_01.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900003_02.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900004_01.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900004_02.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900004_03.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900005_01.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900005_02.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900005_03.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900006_01.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900006_02.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        },
+        {
+          "file": "P2_9900006_03.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：Qaulity inspecrion"
+          }
+        }
+      ]
+    },
+    {
+      "mode": "",
+      "followed": {},
+      "walkthroughForm": "form-7",
+      "name": "P3 沖孔檢驗",
+      "code": "utp3",
+      "fields": 24,
+      "required": 24,
+      "keys": [],
+      "create": {
+        "http": 201,
+        "body": null
+      },
+      "schema": {
+        "http": 200,
+        "body": null
+      },
+      "publish": {
+        "http": 200,
+        "body": {
+          "version": 1
+        }
+      },
+      "scopes": {
+        "scopes": [
+          "default",
+          "line-a",
+          "line-b"
+        ]
+      },
+      "scope": "default",
+      "uploads": [
+        {
+          "file": "P3_0220_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0220_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0220_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0220_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0220_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M06.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M03.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M03.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M03.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M06.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "4 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "'glue' 為必填欄位"
+                  ]
+                },
+                {
+                  "row": 2,
+                  "errors": [
+                    "'glue' 為必填欄位"
+                  ]
+                },
+                {
+                  "row": 3,
+                  "errors": [
+                    "'glue' 為必填欄位"
+                  ]
+                },
+                {
+                  "row": 4,
+                  "errors": [
+                    "'glue' 為必填欄位"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P3_0301_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0301_M03.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0301_M04.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：operator"
+          }
+        },
+        {
+          "file": "P3_0301_M05.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：operator"
+          }
+        },
+        {
+          "file": "P3_0301_M06.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0301_M06_2.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0302_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0302_M03.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0302_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0302_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M02.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M04.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M05.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M06.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M02.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M03.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M03.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M06.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0308_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0308_M03.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0308_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0308_M05.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "4 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Burr」的值「0.05」不是整數"
+                  ]
+                },
+                {
+                  "row": 2,
+                  "errors": [
+                    "「Burr」的值「0.06」不是整數"
+                  ]
+                },
+                {
+                  "row": 3,
+                  "errors": [
+                    "「Burr」的值「0.06」不是整數"
+                  ]
+                },
+                {
+                  "row": 4,
+                  "errors": [
+                    "「Burr」的值「0.05」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P3_0308_M06.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "4 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Burr」的值「0.06」不是整數"
+                  ]
+                },
+                {
+                  "row": 2,
+                  "errors": [
+                    "「Burr」的值「0.05」不是整數"
+                  ]
+                },
+                {
+                  "row": 3,
+                  "errors": [
+                    "「Burr」的值「0.04」不是整數"
+                  ]
+                },
+                {
+                  "row": 4,
+                  "errors": [
+                    "「Burr」的值「0.06」不是整數"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P3_0309_M02.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0309_M03.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0309_M04.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0309_M05.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0309_M06.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0310_M02.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0310_M03.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "4 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「last A size」的值「0-514」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 2,
+                  "errors": [
+                    "「last A size」的值「0-514」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 3,
+                  "errors": [
+                    "「last A size」的值「0-514」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 4,
+                  "errors": [
+                    "「last A size」的值「0-514」不是數字（可有小數）"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P3_0310_M04.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0310_M05.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0310_M06.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0313_M02.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0313_M03.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "1 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 4,
+                  "errors": [
+                    "'Burr' 為必填欄位"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P3_0313_M04.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0313_M05.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0313_M06.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M04.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M05.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M06.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M02.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M03.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M04.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M05.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M06.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0317_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0317_M03.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0317_M04.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：operator"
+          }
+        },
+        {
+          "file": "P3_0317_M05.csv",
+          "http": 422,
+          "body": {
+            "detail": "檔案缺少必填欄位：operator"
+          }
+        },
+        {
+          "file": "P3_0317_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M02.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M04.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M05.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M06.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "firstErrors": []
+        }
+      ]
+    }
+  ]
+}

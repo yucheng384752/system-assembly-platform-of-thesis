@@ -4,6 +4,9 @@ usage: python load_forms.py <base url> <accounts.json> <workflow.aov.json> <data
 With "relaxed": no field is required, whole numbers become decimals, and the P2 column whose header starts with a
 space is read by that header (second attempt, after the inferred definitions refused files).
 With "keyed": P2 only, as relaxed plus the winder number as a second key and the slitting machine as text.
+With "d227" or "noted" the third argument is the output of infer_defs.mjs (what the Composer infers since D227)
+instead of the walkthrough's flow document. "d227": those definitions as they are. "noted": the same after doing
+what each reminder on the screen says, and nothing else (see NOTED below).
 Passwords are read from the accounts file and never printed. Standard library only."""
 import json
 import os
@@ -15,7 +18,9 @@ import uuid
 BASE, ACCOUNTS, WORKFLOW, DATA, OUT = sys.argv[1].rstrip('/'), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 RELAXED = len(sys.argv) > 6 and sys.argv[6] in ('relaxed', 'keyed')
 KEYED = len(sys.argv) > 6 and sys.argv[6] == 'keyed'
-SUFFIX = 'k' if KEYED else 'r' if RELAXED else ''
+MODE = sys.argv[6] if len(sys.argv) > 6 else ''
+NOTED = MODE == 'noted'
+SUFFIX = {'keyed': 'k', 'relaxed': 'r', 'd227': 'n', 'noted': 'f'}.get(MODE, '')
 # form of the walkthrough -> (code in the system, folder of files)
 FORMS = {'form-1': ('utp1' + SUFFIX, 'P1'), 'form-3': ('utp2' + SUFFIX, 'P2'), 'form-7': ('utp3' + SUFFIX, 'P3')}
 TYPES = {'text': 'string', 'integer': 'integer', 'decimal': 'decimal', 'date': 'date', 'boolean': 'boolean'}
@@ -72,6 +77,26 @@ def main():
                     field['type'] = 'decimal'
                 if field['name'] == 'Qaulity inspecrion':
                     field['sourceName'] = ' Qaulity inspecrion'
+        followed = []
+        if NOTED:
+            # One change per reminder, as a person who does what the reminders say and no more:
+            # 1. "types are guessed, e.g. whole numbers here, decimals elsewhere": every whole number becomes a decimal.
+            # 2. "these titles have spaces around them in the file": the field reads the title as the file writes it.
+            #    The Composer has no place for this; it is set here, in the system's own field definition.
+            # 3. "every key field repeats in the sample; another field may be needed": the winder number becomes a
+            #    second key. Which field to add is the person's knowledge of the form; the reminder does not name it.
+            # Not done, because no reminder asks for it: ticking any field as required, or changing any other type.
+            notes = form['reminders']
+            for field in fields:
+                if field['type'] == 'integer':
+                    field['type'] = 'decimal'
+                    followed.append('decimal')
+                if field['name'] in notes['writtenAs']:
+                    field['sourceName'] = notes['writtenAs'][field['name']]
+                    followed.append('written as')
+                if notes['keysRepeat'] and field['name'] == 'Winder number':
+                    field['is_key'] = True
+                    followed.append('second key')
         if KEYED and form_id == 'form-3':
             # Third attempt, P2 only: a file holds twenty rows of one lot, one per winder, so the lot alone cannot
             # identify a record; and one file writes the slitting machine as text.
@@ -80,9 +105,9 @@ def main():
                     field['is_key'] = True
                 if field['name'] == 'Slitting machine':
                     field['type'] = 'string'
-        entry = {'walkthroughForm': form_id, 'name': form['name'], 'code': code, 'fields': len(fields),
+        entry = {'mode': MODE, 'followed': {k: followed.count(k) for k in sorted(set(followed))}, 'walkthroughForm': form_id, 'name': form['name'], 'code': code, 'fields': len(fields),
                  'required': sum(f['required'] for f in fields), 'keys': [f['name'] for f in fields if f['is_key']]}
-        status, body = call('POST', '/api/forms', token, {'code': code, 'name': form['name'] + ('（不設必填）' if RELAXED else ''), 'sort_order': 0})
+        status, body = call('POST', '/api/forms', token, {'code': code, 'name': form['name'] + ('（不設必填）' if RELAXED else '（D227 原樣）' if MODE == 'd227' else '（照提醒修改）' if NOTED else ''), 'sort_order': 0})
         entry['create'] = {'http': status, 'body': None if status in (200, 201) else body}
         status, body = call('PUT', '/api/forms/%s/schema' % code, token, {'fields': fields, 'reason_id': reason})
         entry['schema'] = {'http': status, 'body': None if status in (200, 201) else body}
