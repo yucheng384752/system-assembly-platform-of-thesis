@@ -1,0 +1,49 @@
+{
+  "notes": [
+    {
+      "file": "01-tabs.png",
+      "note": "登入後的分頁"
+    },
+    {
+      "file": "02-records-utp1r.png",
+      "note": "通用表格：P1 表單（utp1r）的紀錄查詢"
+    },
+    {
+      "file": "03-records-utp2k.png",
+      "note": "通用表格：P2 表單（utp2k）的紀錄查詢"
+    },
+    {
+      "file": "04-records-utp3r.png",
+      "note": "通用表格：P3 表單（utp3r）的紀錄查詢"
+    },
+    {
+      "file": "05-query-lot-underscore.png",
+      "note": "資料查詢：輸入批號 9900001_01（來源系統慣用的底線寫法）"
+    },
+    {
+      "file": "06-query-lot-hyphen.png",
+      "note": "資料查詢：輸入批號 9900001-01（檔案裡的連字號寫法）"
+    },
+    {
+      "file": "07-query-lot-p3.png",
+      "note": "資料查詢：輸入 P3 的批號 9900001_02_10"
+    },
+    {
+      "file": "08-a4-data.png",
+      "note": "製造數據分析：「資料準備」"
+    },
+    {
+      "file": "09-a4-settings.png",
+      "note": "製造數據分析：「分析設定」"
+    },
+    {
+      "file": "10-a4-run.png",
+      "note": "製造數據分析：「執行分析」"
+    },
+    {
+      "file": "11-a4-feedback.png",
+      "note": "製造數據分析：「回饋與案例庫」"
+    }
+  ],
+  "refusedOrFailedRequests": []
+}

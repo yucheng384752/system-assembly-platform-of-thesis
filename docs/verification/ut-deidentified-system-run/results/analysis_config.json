@@ -1,0 +1,135 @@
+{
+  "data_source": {
+    "current_data": {
+      "descriptive": "data/current_daily.csv"
+    },
+    "baseline_data": {
+      "descriptive": "",
+      "diagnostic": "",
+      "prescriptive": "known_base.json",
+      "topology": "",
+      "rag_knowledge": "",
+      "prompts": "",
+      "ng_code": ""
+    },
+    "case_data": {
+      "llm_records": "",
+      "llm_error_records": ""
+    },
+    "llm_setting": {
+      "api_endpoint": ""
+    },
+    "rag_setting": {
+      "builder_type": "builtin-hash",
+      "db_path": "rag/chroma",
+      "collection_name": "ut_deidentified"
+    }
+  },
+  "method": "IQR Thresholds",
+  "mode": "daily",
+  "serializer": "UT",
+  "observer": "All",
+  "feature": {
+    "P1": {
+      "numerical": [
+        "Semi-finished Sheet Width(mm)",
+        "Semi-finished Length(M)",
+        "Weight(Kg)",
+        "Actual Temp_C1(℃)",
+        "Actual Temp_C2(℃)",
+        "Actual Temp_C3(℃)",
+        "Actual Temp_C4(℃)",
+        "Actual Temp_C5(℃)",
+        "Actual Temp_C6(℃)",
+        "Actual Temp_C7(℃)",
+        "Actual Temp_C8(℃)",
+        "Actual Temp_A bucket(℃)",
+        "Actual Temp_Top(℃)",
+        "Actual Temp_Mid(℃)",
+        "Actual Temp_Bottom(℃)",
+        "Line Speed(M/min)",
+        "Current(A)",
+        "Extruder Speed (rpm)",
+        "Frame (cm)"
+      ],
+      "categorical": {
+        "Man": [],
+        "Machine": [],
+        "Material": [
+          "P1.Material"
+        ],
+        "Method": [],
+        "Environment": [],
+        "Measurement": []
+      },
+      "target": "",
+      "id": "Produce_No."
+    },
+    "P2": {
+      "numerical": [
+        "Heat gun temperature",
+        "Rubber wheel gasket thickness (in)",
+        "Rubber wheel gasket thickness (out)",
+        "Rewind torque",
+        "Slitting speed",
+        "Meters completed",
+        "Board Width(mm)",
+        "Thicknessss High(μm)",
+        "Thicknessss Low(μm)",
+        "Thickness diff"
+      ],
+      "categorical": {
+        "Man": [
+          "Quality inspection",
+          "Quality control"
+        ],
+        "Machine": [
+          "Slitting machine",
+          "Winder number"
+        ],
+        "Material": [],
+        "Method": [],
+        "Environment": [],
+        "Measurement": []
+      },
+      "target": "",
+      "id": "Produce_No."
+    },
+    "P3": {
+      "numerical": [
+        "paste iron temp",
+        "blow iron temp",
+        "first A size",
+        "last A size",
+        "first B size",
+        "last B size",
+        "E Value",
+        "Burr"
+      ],
+      "categorical": {
+        "Man": [],
+        "Machine": [
+          "P3.Machine_No."
+        ],
+        "Material": [],
+        "Method": [],
+        "Environment": [],
+        "Measurement": [
+          "P3.NG_code"
+        ]
+      },
+      "target": "Finish",
+      "id": "Produce_No."
+    }
+  },
+  "datetime": [
+    {
+      "name": "timestamp",
+      "format": "%Y%m%d",
+      "components": [
+        "DayOfWeek",
+        "Month"
+      ]
+    }
+  ]
+}

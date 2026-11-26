@@ -1,0 +1,16 @@
+{
+  "p1Rows": 14,
+  "p2Rows": 280,
+  "p3RowsRead": 358,
+  "rowsWritten": 334,
+  "leftOut": {
+    "no P2 row of that lot and winder": 1,
+    "a feature is empty or not a number": 23
+  },
+  "finish": {
+    "1": 323,
+    "0": 11
+  },
+  "repeatedProductIds": 6,
+  "columns": 47
+}

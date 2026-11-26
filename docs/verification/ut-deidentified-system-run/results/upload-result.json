@@ -1,0 +1,1026 @@
+[
+  {
+    "table": "P1",
+    "file": "P1_9900001_01.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900001_02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900002_01.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900003_01.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900003_02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900004_01.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900004_02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900004_03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900005_01.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900005_02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900005_03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900006_01.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900006_02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P1",
+    "file": "P1_9900006_03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P1"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900001_01.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900001_02.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900002_01.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900003_01.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900003_02.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900004_01.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900004_02.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900004_03.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900005_01.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900005_02.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900005_03.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900006_01.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900006_02.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P2",
+    "file": "P2_9900006_03.csv",
+    "create": 422,
+    "detail": {
+      "detail": "請指定資料範圍"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0220_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0220_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0220_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0220_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0220_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0221_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0221_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0221_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0221_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0221_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0222_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0222_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0222_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0222_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0222_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0223_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0223_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0223_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0223_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0223_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0224_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0224_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0224_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0224_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0224_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0227_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0227_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0227_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0227_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0227_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0228_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0228_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0228_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0228_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0228_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0301_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0301_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0301_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0301_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0301_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0301_M06_2.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0302_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0302_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0302_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0302_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0303_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0303_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0303_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0303_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0303_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0306_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0306_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0306_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0306_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0306_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0307_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0307_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0307_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0307_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0307_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0308_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0308_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0308_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0308_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0308_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0309_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0309_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0309_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0309_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0309_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0310_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0310_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0310_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0310_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0310_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0313_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0313_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0313_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0313_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0313_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0315_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0315_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0315_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0315_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0315_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0316_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0316_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0316_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0316_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0316_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0317_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0317_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0317_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0317_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0317_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0321_M02.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0321_M03.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0321_M04.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0321_M05.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  },
+  {
+    "table": "P3",
+    "file": "P3_0321_M06.csv",
+    "create": 400,
+    "detail": {
+      "detail": "Invalid table code: P3"
+    }
+  }
+]

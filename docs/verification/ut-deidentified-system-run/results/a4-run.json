@@ -1,0 +1,517 @@
+{
+  "status before": {
+    "http": 200,
+    "body": {
+      "enabledLayers": [
+        "a"
+      ],
+      "mode": "daily",
+      "llmEndpointSet": false,
+      "activeRun": null,
+      "readiness": {
+        "a": {
+          "ready": false,
+          "problems": [
+            {
+              "code": "current-data",
+              "message": "找不到待分析資料"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "settings before": {
+    "http": 200,
+    "body": {
+      "schemaVersion": 1,
+      "layers": {
+        "a": true,
+        "b": false,
+        "c": false
+      },
+      "mode": "daily",
+      "analysisConfig": "config/analysis_config.json",
+      "llm": {
+        "endpoint": "",
+        "timeoutSeconds": 120,
+        "apiKeyEnv": ""
+      },
+      "columnMapping": {}
+    }
+  },
+  "settings put": {
+    "http": 200,
+    "body": {
+      "settings": {
+        "schemaVersion": 1,
+        "layers": {
+          "a": true,
+          "b": false,
+          "c": false
+        },
+        "mode": "daily",
+        "analysisConfig": "config/analysis_config.json",
+        "llm": {
+          "endpoint": "",
+          "timeoutSeconds": 120,
+          "apiKeyEnv": ""
+        },
+        "columnMapping": {}
+      },
+      "readiness": {
+        "a": {
+          "ready": false,
+          "problems": [
+            {
+              "code": "current-data",
+              "message": "找不到待分析資料"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "upload analysis-config": {
+    "http": 201,
+    "body": {
+      "uploadId": "5af3cc0b4baa3958",
+      "kind": "analysis-config",
+      "filename": "analysis_config.json",
+      "bytes": 3115,
+      "sha256": "ebfcba49b33e60b41258a49a1499bb9bbc0b7c1d4ed22ec04a8ed3124717f39b",
+      "createdAt": "2026-11-26T06:41:49.875909+00:00",
+      "createdBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "status": "staged",
+      "target": "config/analysis_config.json",
+      "report": {
+        "ok": true,
+        "errors": [],
+        "warnings": [],
+        "otherIssues": [],
+        "summary": {
+          "numericFeatures": 37,
+          "categoricalColumns": 7,
+          "target": "Finish",
+          "id": "Produce_No."
+        }
+      }
+    }
+  },
+  "accept analysis-config": {
+    "http": 409,
+    "body": {
+      "detail": "目標檔已存在（config/analysis_config.json）；確認要取代請設定 replace 為 true，原檔會保留在 uploads/replaced/"
+    }
+  },
+  "accept analysis-config (replace)": {
+    "http": 200,
+    "body": {
+      "uploadId": "5af3cc0b4baa3958",
+      "kind": "analysis-config",
+      "filename": "analysis_config.json",
+      "bytes": 3115,
+      "sha256": "ebfcba49b33e60b41258a49a1499bb9bbc0b7c1d4ed22ec04a8ed3124717f39b",
+      "createdAt": "2026-11-26T06:41:49.875909+00:00",
+      "createdBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "status": "accepted",
+      "target": "config/analysis_config.json",
+      "report": {
+        "ok": true,
+        "errors": [],
+        "warnings": [],
+        "otherIssues": [],
+        "summary": {
+          "numericFeatures": 37,
+          "categoricalColumns": 7,
+          "target": "Finish",
+          "id": "Produce_No."
+        }
+      },
+      "acceptedAt": "2026-11-26T06:41:49.988847+00:00",
+      "acceptedBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "replacedBackup": "uploads/replaced/5af3cc0b4baa3958-analysis_config.json"
+    }
+  },
+  "upload current-data": {
+    "http": 201,
+    "body": {
+      "uploadId": "4e37c55d71f48f8b",
+      "kind": "current-data",
+      "filename": "current_daily.csv",
+      "bytes": 74280,
+      "sha256": "3b5e48ae45bcd7ef3b2333a061f8114c2ca9b139188e97ad83684c5920b6fc36",
+      "createdAt": "2026-11-26T06:41:50.016989+00:00",
+      "createdBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "status": "staged",
+      "target": "data/current_daily.csv",
+      "report": {
+        "ok": true,
+        "errors": [],
+        "warnings": [
+          {
+            "layer": "a",
+            "code": "baseline-constant",
+            "message": "正常基準中這些特徵的值全部相同，無法判斷偏離：Semi-finished Sheet Width(mm)、Actual Temp_C1(℃)、Actual Temp_C2(℃)、Actual Temp_A bucket(℃)、Frame (cm) 等 11 個",
+            "source": "current",
+            "key": "baseline-constant.1",
+            "params": {
+              "flat": {
+                "items": [
+                  "Semi-finished Sheet Width(mm)",
+                  "Actual Temp_C1(℃)",
+                  "Actual Temp_C2(℃)",
+                  "Actual Temp_A bucket(℃)",
+                  "Frame (cm)"
+                ],
+                "total": 11
+              }
+            }
+          },
+          {
+            "layer": "b",
+            "code": "context-missing",
+            "message": "這些情境欄位不在資料中，或沒有列入設定的類別欄位：P1.Machine_No.。事件的這些欄位會是空的，不良類型的環境分數與相似案例的比對會退化；欄名不同時，請在設定的欄位對照中對到這些名稱",
+            "source": "current",
+            "key": "context-missing.1",
+            "params": {
+              "absent": {
+                "items": [
+                  "P1.Machine_No."
+                ],
+                "total": 1
+              }
+            }
+          },
+          {
+            "layer": "b",
+            "code": "ng-labels",
+            "message": "待查樣本的「P3.NG_code」沒有任何有效的不良代碼，分布庫會是空的",
+            "source": "current",
+            "key": "ng-labels.1",
+            "params": {
+              "ng_column": "P3.NG_code"
+            }
+          }
+        ],
+        "otherIssues": [],
+        "summary": {
+          "numericFeatures": 37,
+          "categoricalColumns": 7,
+          "target": "Finish",
+          "id": "Produce_No.",
+          "currentRows": 334,
+          "cleanedRows": 334,
+          "sampleGroup": 0,
+          "sampleRows": 11,
+          "baselineGroup": 1,
+          "otherGroups": [],
+          "baselineRows": 323,
+          "labelledSamples": 0
+        }
+      }
+    }
+  },
+  "accept current-data": {
+    "http": 200,
+    "body": {
+      "uploadId": "4e37c55d71f48f8b",
+      "kind": "current-data",
+      "filename": "current_daily.csv",
+      "bytes": 74280,
+      "sha256": "3b5e48ae45bcd7ef3b2333a061f8114c2ca9b139188e97ad83684c5920b6fc36",
+      "createdAt": "2026-11-26T06:41:50.016989+00:00",
+      "createdBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "status": "accepted",
+      "target": "data/current_daily.csv",
+      "report": {
+        "ok": true,
+        "errors": [],
+        "warnings": [
+          {
+            "layer": "a",
+            "code": "baseline-constant",
+            "message": "正常基準中這些特徵的值全部相同，無法判斷偏離：Semi-finished Sheet Width(mm)、Actual Temp_C1(℃)、Actual Temp_C2(℃)、Actual Temp_A bucket(℃)、Frame (cm) 等 11 個",
+            "source": "current",
+            "key": "baseline-constant.1",
+            "params": {
+              "flat": {
+                "items": [
+                  "Semi-finished Sheet Width(mm)",
+                  "Actual Temp_C1(℃)",
+                  "Actual Temp_C2(℃)",
+                  "Actual Temp_A bucket(℃)",
+                  "Frame (cm)"
+                ],
+                "total": 11
+              }
+            }
+          },
+          {
+            "layer": "b",
+            "code": "context-missing",
+            "message": "這些情境欄位不在資料中，或沒有列入設定的類別欄位：P1.Machine_No.。事件的這些欄位會是空的，不良類型的環境分數與相似案例的比對會退化；欄名不同時，請在設定的欄位對照中對到這些名稱",
+            "source": "current",
+            "key": "context-missing.1",
+            "params": {
+              "absent": {
+                "items": [
+                  "P1.Machine_No."
+                ],
+                "total": 1
+              }
+            }
+          },
+          {
+            "layer": "b",
+            "code": "ng-labels",
+            "message": "待查樣本的「P3.NG_code」沒有任何有效的不良代碼，分布庫會是空的",
+            "source": "current",
+            "key": "ng-labels.1",
+            "params": {
+              "ng_column": "P3.NG_code"
+            }
+          }
+        ],
+        "otherIssues": [],
+        "summary": {
+          "numericFeatures": 37,
+          "categoricalColumns": 7,
+          "target": "Finish",
+          "id": "Produce_No.",
+          "currentRows": 334,
+          "cleanedRows": 334,
+          "sampleGroup": 0,
+          "sampleRows": 11,
+          "baselineGroup": 1,
+          "otherGroups": [],
+          "baselineRows": 323,
+          "labelledSamples": 0
+        }
+      },
+      "acceptedAt": "2026-11-26T06:41:50.050013+00:00",
+      "acceptedBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "replacedBackup": null
+    }
+  },
+  "data check": {
+    "http": 200,
+    "body": {
+      "ok": true,
+      "errors": [],
+      "warnings": [
+        {
+          "layer": "a",
+          "code": "baseline-constant",
+          "message": "正常基準中這些特徵的值全部相同，無法判斷偏離：Semi-finished Sheet Width(mm)、Actual Temp_C1(℃)、Actual Temp_C2(℃)、Actual Temp_A bucket(℃)、Frame (cm) 等 11 個",
+          "source": "current",
+          "key": "baseline-constant.1",
+          "params": {
+            "flat": {
+              "items": [
+                "Semi-finished Sheet Width(mm)",
+                "Actual Temp_C1(℃)",
+                "Actual Temp_C2(℃)",
+                "Actual Temp_A bucket(℃)",
+                "Frame (cm)"
+              ],
+              "total": 11
+            }
+          }
+        }
+      ],
+      "summary": {
+        "numericFeatures": 37,
+        "categoricalColumns": 7,
+        "target": "Finish",
+        "id": "Produce_No.",
+        "currentRows": 334,
+        "cleanedRows": 334,
+        "sampleGroup": 0,
+        "sampleRows": 11,
+        "baselineGroup": 1,
+        "otherGroups": [],
+        "baselineRows": 323
+      }
+    }
+  },
+  "status ready": {
+    "http": 200,
+    "body": {
+      "enabledLayers": [
+        "a"
+      ],
+      "mode": "daily",
+      "llmEndpointSet": false,
+      "activeRun": null,
+      "readiness": {
+        "a": {
+          "ready": true,
+          "problems": []
+        }
+      }
+    }
+  },
+  "run create": {
+    "http": 202,
+    "body": {
+      "runId": "20261126T064150Z-9bda5e6b",
+      "state": "queued",
+      "createdAt": "2026-11-26T06:41:50+00:00",
+      "startedAt": null,
+      "finishedAt": null,
+      "createdBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "mode": "daily",
+      "layers": {
+        "a": true,
+        "b": false,
+        "c": false
+      },
+      "stages": [
+        {
+          "id": "read-data",
+          "layer": "a",
+          "name": "讀取並整理資料",
+          "state": "pending",
+          "detail": ""
+        },
+        {
+          "id": "descriptive",
+          "layer": "a",
+          "name": "描述性分析",
+          "state": "pending",
+          "detail": ""
+        },
+        {
+          "id": "diagnostic",
+          "layer": "a",
+          "name": "診斷性分析",
+          "state": "pending",
+          "detail": ""
+        }
+      ],
+      "error": null,
+      "warnings": [
+        {
+          "layer": "a",
+          "code": "baseline-constant",
+          "message": "正常基準中這些特徵的值全部相同，無法判斷偏離：Semi-finished Sheet Width(mm)、Actual Temp_C1(℃)、Actual Temp_C2(℃)、Actual Temp_A bucket(℃)、Frame (cm) 等 11 個",
+          "source": "current",
+          "key": "baseline-constant.1",
+          "params": {
+            "flat": {
+              "items": [
+                "Semi-finished Sheet Width(mm)",
+                "Actual Temp_C1(℃)",
+                "Actual Temp_C2(℃)",
+                "Actual Temp_A bucket(℃)",
+                "Frame (cm)"
+              ],
+              "total": 11
+            }
+          }
+        }
+      ],
+      "llm": {
+        "endpointSet": false,
+        "apiKeyEnv": ""
+      }
+    }
+  },
+  "run end": {
+    "http": 200,
+    "seconds": 2.1,
+    "body": {
+      "runId": "20261126T064150Z-9bda5e6b",
+      "state": "succeeded",
+      "createdAt": "2026-11-26T06:41:50+00:00",
+      "startedAt": "2026-11-26T06:41:50+00:00",
+      "finishedAt": "2026-11-26T06:41:50+00:00",
+      "createdBy": "c43e8f0c-f7f7-4772-b5be-c94da07d1502",
+      "mode": "daily",
+      "layers": {
+        "a": true,
+        "b": false,
+        "c": false
+      },
+      "stages": [
+        {
+          "id": "read-data",
+          "layer": "a",
+          "name": "讀取並整理資料",
+          "state": "done",
+          "detail": "待分析 11 筆，基準 323 筆"
+        },
+        {
+          "id": "descriptive",
+          "layer": "a",
+          "name": "描述性分析",
+          "state": "done",
+          "detail": ""
+        },
+        {
+          "id": "diagnostic",
+          "layer": "a",
+          "name": "診斷性分析",
+          "state": "done",
+          "detail": "事件 11 件"
+        }
+      ],
+      "error": null,
+      "warnings": [
+        {
+          "layer": "a",
+          "code": "baseline-constant",
+          "message": "正常基準中這些特徵的值全部相同，無法判斷偏離：Semi-finished Sheet Width(mm)、Actual Temp_C1(℃)、Actual Temp_C2(℃)、Actual Temp_A bucket(℃)、Frame (cm) 等 11 個",
+          "source": "current",
+          "key": "baseline-constant.1",
+          "params": {
+            "flat": {
+              "items": [
+                "Semi-finished Sheet Width(mm)",
+                "Actual Temp_C1(℃)",
+                "Actual Temp_C2(℃)",
+                "Actual Temp_A bucket(℃)",
+                "Frame (cm)"
+              ],
+              "total": 11
+            }
+          }
+        }
+      ],
+      "llm": {
+        "endpointSet": false,
+        "apiKeyEnv": ""
+      }
+    }
+  },
+  "results": {
+    "http": 200,
+    "body": {
+      "runId": "20261126T064150Z-9bda5e6b",
+      "results": [
+        "baseline.json",
+        "categorical_statistics.json",
+        "compare_outliers_result.json",
+        "correlation_comparison.json",
+        "pca_loadings.json",
+        "pca_spe_t2.json",
+        "serialized_events/event_0161cd7e-3f57-424b-8ae2-e3642df7e6ad.json",
+        "serialized_events/event_01f78ee4-e520-4b84-9d2d-9a4ce50039e7.json",
+        "serialized_events/event_1dda1e8b-6999-4f37-a3e8-3b65b4802b31.json",
+        "serialized_events/event_399395c2-35f2-4e6b-a96f-093157c5e6c2.json",
+        "serialized_events/event_4fc2b6b6-7651-4e12-9efd-637db3d7d023.json",
+        "serialized_events/event_69154b47-0813-4083-8899-acd651af91dd.json",
+        "serialized_events/event_77228663-5fcd-4fdb-8ed3-2d239bf16fb3.json",
+        "serialized_events/event_8070b1d3-37aa-439e-a8ea-b35f3e875b0a.json",
+        "serialized_events/event_9346202e-2896-4ac1-87c2-a9ccc6525adc.json",
+        "serialized_events/event_cd060e11-ad87-41cb-a92d-b323ba7149b7.json",
+        "serialized_events/event_d55a995c-6abd-4067-be9c-72378289514c.json",
+        "ut_bou_spe_t2_extraction_result.json",
+        "ut_corr_pca_extraction_result.json",
+        "weighted_contributions.json"
+      ]
+    }
+  },
+  "results saved": 20
+}
