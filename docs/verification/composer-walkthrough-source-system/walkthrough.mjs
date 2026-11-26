@@ -167,13 +167,11 @@ await shot('a4-logic-created', '按取消，改按「建立生產邏輯」，回
 await page.getByRole('button', { name: /開啟.*製造數據分析/ }).click();
 await page.locator('.react-flow__node').first().waitFor();
 while (await page.locator('.tool-group h3 button[aria-expanded="false"]').count()) await page.locator('.tool-group h3 button[aria-expanded="false"]').first().click();
-const added = [];
 const addTool = async (tool, after, rename) => {
   await page.getByRole('button', { name: `加入到畫布：${tool}`, exact: true }).click();
   await page.locator('#node-name').waitFor();
   if (rename) await page.locator('#node-name').fill(rename);
   await page.getByRole('group', { name: '接續在哪些節點之後' }).getByLabel(after, { exact: true }).check();
-  added.push(rename ?? tool);
 };
 await addTool('載入分析示範資料', '開始');
 await reveal(page.getByRole('group', { name: '接續在哪些節點之後' }));
@@ -198,7 +196,8 @@ await page.getByRole('heading', { name: '節點細項', level: 1 }).or(page.getB
 await shot('details-step', '按「確認並繼續」進入步驟 02 節點細項');
 // The source system moves no material, so the material settings stay empty (the page does not block on them).
 // The form library reads another layout than the sample of a node: the first column must be the form name.
-// The file is rewritten outside Composer (a column in front), as a person would in a spreadsheet.
+// The file is rewritten outside Composer (a column in front; rows without any value would be dropped, this file has none),
+// as a person would in a spreadsheet.
 await page.getByLabel('上傳客戶表單 CSV').setInputFiles(path.join(inputs, p1A));
 await page.getByText('無法讀取這個檔案').waitFor();
 await shot('form-library-refused', '在「表單庫」按「上傳 CSV」，選同一份 P1 檔：被拒絕，原因是第 1 欄的標題必須是「表單名稱」');

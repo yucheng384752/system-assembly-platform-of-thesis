@@ -20,17 +20,22 @@ if (existsSync(outDir) && readdirSync(outDir).length > 0) throw new Error(`輸�
 // ---------- CSV ----------
 function parseCsv(text) {
   const rows = [];
-  let row = [], cell = '', quoted = false;
+  let row = [], cell = '', quoted = false, closed = false; // closed：這一格的引號已經結束
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (quoted) {
       if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (ch === '"') quoted = false;
+      else if (ch === '"') { quoted = false; closed = true; }
       else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ',') { row.push(cell); cell = ''; }
-    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
-    else if (ch !== '\r') cell += ch;
+    } else if (ch === '"') {
+      // 引號只能出現在欄位開頭；其他位置的引號代表檔案不是標準 CSV，不猜測怎麼讀
+      if (cell !== '' || closed) throw new Error('CSV 的引號位置不合規則');
+      quoted = true;
+    } else if (ch === ',') { row.push(cell); cell = ''; closed = false; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; closed = false; }
+    else if (ch === '\r') continue;
+    else if (closed) throw new Error('CSV 的引號結束後還有文字');
+    else cell += ch;
   }
   if (quoted) throw new Error('CSV 的引號沒有結束');
   if (cell !== '' || row.length > 0) { row.push(cell); rows.push(row); }
@@ -43,7 +48,9 @@ const toCsv = (rows, eol) => '﻿' + rows.map(r => r.map(csvCell).join(',')).joi
 const temps = kind => Array.from({ length: 16 }, (_, i) => `${kind} Temp_C${i + 1}(℃)`);
 const col = (rule, ...names) => names.map(name => [name, rule]);
 const scale = group => ({ type: 'scale', group });
-const KEEP = { type: 'keep' };
+// 原樣保留的欄位只接受指定寫法的值（預設是數字），其他文字會讓程式停下，避免識別資訊從這些欄位流出
+const NUMBER = /^-?\d+(\.\d+)?$/;
+const KEEP = { type: 'keep', allow: NUMBER };
 const P1_COLUMNS = new Map([
   ...col({ type: 'lot' }, 'LOT NO.'),
   ...col({ type: 'date' }, 'Production Date'),
@@ -71,7 +78,9 @@ const P2_COLUMNS = new Map([
   ...col({ type: 'code', kind: 'material', prefix: 'MA' }, 'Material'),
   ...col({ type: 'lot' }, 'Semi-finished productsLOT NO'),
   ...col({ type: 'date' }, '分條時間'),
-  ...col(KEEP, 'Slitting machine', 'Semi-finished products impedance', 'Winder number', 'Appearance', 'rough edge', 'Striped Results'),
+  ...col({ type: 'keep', allow: /^\d+( Points)?$/ }, 'Slitting machine'),
+  ...col({ type: 'keep', allow: /^10\^\d+$/ }, 'Semi-finished products impedance'),
+  ...col(KEEP, 'Winder number', 'Appearance', 'rough edge', 'Striped Results'),
   ...col(scale('p2-heat-gun'), 'Heat gun temperature'),
   ...col(scale('p2-gasket'), 'Rubber wheel gasket thickness (in)', 'Rubber wheel gasket thickness (out)'),
   ...col(scale('p2-torque'), 'Rewind torque'),
@@ -103,15 +112,17 @@ function readSet(sub, pattern, columns, optional = []) {
   const dir = path.join(srcDir, sub);
   const files = readdirSync(dir).filter(n => pattern.test(n)).sort();
   if (files.length === 0) throw new Error(`${dir} 裡沒有符合 ${pattern} 的檔案`);
-  return files.map(name => {
+  return files.map((name, index) => {
     const text = readFileSync(path.join(dir, name), 'utf8').replace(/^﻿/, '');
-    const [header, ...rows] = parseCsv(text);
+    let parsed;
+    try { parsed = parseCsv(text); } catch (error) { throw new Error(`${sub} 第 ${index + 1} 個檔案（依檔名排序）：${error.message}`); }
+    const [header, ...rows] = parsed;
     const unknown = header.filter(h => !columns.has(h));
     const missing = [...columns.keys()].filter(h => !header.includes(h) && !optional.includes(h));
-    if (unknown.length || missing.length) throw new Error(`${sub}/${name} 的欄位與預期不同：多出 ${JSON.stringify(unknown)}，缺少 ${JSON.stringify(missing)}`);
+    if (unknown.length || missing.length) throw new Error(`${sub} 第 ${index + 1} 個檔案（依檔名排序）的欄位與預期不同：多出 ${JSON.stringify(unknown)}，缺少 ${JSON.stringify(missing)}`);
     const ragged = rows.findIndex(r => r.length !== header.length);
-    if (ragged >= 0) throw new Error(`${sub}/${name} 第 ${ragged + 2} 列的欄數與表頭不同`);
-    return { name, header, rows, eol: text.includes('\r\n') ? '\r\n' : '\n' };
+    if (ragged >= 0) throw new Error(`${sub} 第 ${index + 1} 個檔案（依檔名排序）第 ${ragged + 2} 列的欄數與表頭不同`);
+    return { name, index: index + 1, header, rows, eol: text.includes('\r\n') ? '\r\n' : '\n' };
   });
 }
 const sets = {
@@ -130,24 +141,27 @@ const DAY = 86400000;
 const utc = (y, m, d) => {
   const t = Date.UTC(y, m - 1, d);
   const back = new Date(t);
-  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) throw new Error(`不是有效日期：${y}-${m}-${d}`);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) throw new Error('不是有效日期');
   return t;
 };
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 // 回傳 { t, format }；format 用來把位移後的日期寫回原本的寫法
 function parseDate(value) {
   let m;
-  if ((m = /^(\d{2})(\d{2})(\d{2})$/.exec(value))) return { t: utc(2000 + +m[1], +m[2], +m[3]), format: d => pad(d.getUTCFullYear() % 100) + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) };
+  if ((m = /^(\d{2})(\d{2})(\d{2})$/.exec(value))) return { t: utc(2000 + +m[1], +m[2], +m[3]), format: d => { if (d.getUTCFullYear() > 2099) throw new Error('平移後超過 2099 年，六碼日期寫不下'); return pad(d.getUTCFullYear() % 100) + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()); } };
   if ((m = /^(\d{4})(\d{2})(\d{2})$/.exec(value))) return { t: utc(+m[1], +m[2], +m[3]), format: d => d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) };
   if ((m = /^(\d{2,3})年(\s*)(\d{1,2})月(\s*)(\d{1,2})日(.*)$/.exec(value))) {
-    const padded = m[3].length === 2 && m[5].length === 2 && (+m[3] < 10 || +m[5] < 10);
-    const p = n => (padded ? pad(n) : String(n));
-    if (m[6] && !/^\d{1,2}:\d{2}$/.test(m[6])) throw new Error(`日期後面的文字看不懂：${value}`);
+    // 月與日各自判斷原本有沒有補零；兩位數而看不出來時（例如 11 月），跟另一個的寫法走
+    const zeroM = m[3][0] === '0', zeroD = m[5][0] === '0';
+    const padM = zeroM || (m[3].length === 2 && (zeroD || m[5].length === 2));
+    const padD = zeroD || (m[5].length === 2 && (zeroM || m[3].length === 2));
+    const time = /^(\d{1,2}):(\d{2})$/.exec(m[6]);
+    if (m[6] && !(time && +time[1] < 24 && +time[2] < 60)) throw new Error('日期後面的文字不是「時:分」');
     // 民國年只寫兩位數（少了開頭的 1）視為筆誤，補回後再換算；輸出一律寫完整年份
     const roc = +m[1] < 100 ? +m[1] + 100 : +m[1];
-    return { t: utc(1911 + roc, +m[3], +m[5]), format: d => `${d.getUTCFullYear() - 1911}年${m[2]}${p(d.getUTCMonth() + 1)}月${m[4]}${p(d.getUTCDate())}日${m[6]}` };
+    return { t: utc(1911 + roc, +m[3], +m[5]), format: d => `${d.getUTCFullYear() - 1911}年${m[2]}${padM ? pad(d.getUTCMonth() + 1) : d.getUTCMonth() + 1}月${m[4]}${padD ? pad(d.getUTCDate()) : d.getUTCDate()}日${m[6]}` };
   }
-  throw new Error(`看不懂的日期寫法：${value}`);
+  throw new Error('看不懂的日期寫法');
 }
 
 // ---------- 第一輪：收集要置換的值 ----------
@@ -161,7 +175,7 @@ const problems = [];
 for (const cell of eachCell()) {
   const { rule, value } = cell;
   if (value === '') continue;
-  const where = `${cell.form}/${cell.file.name} 第 ${cell.r + 2} 列「${cell.header}」`;
+  const where = `${cell.form} 第 ${cell.file.index} 個檔案（依檔名排序）第 ${cell.r + 2} 列「${cell.header}」`;
   try {
     if (rule.type === 'lot') {
       const m = lotParts(value);
@@ -177,6 +191,8 @@ for (const cell of eachCell()) {
       people.get(rule.role).add(value.toLowerCase());
     } else if (rule.type === 'scale' || rule.type === 'diff') {
       if (!/^-?\d+([.-]\d+)?$/.test(value)) throw new Error('不是數字');
+    } else if (rule.type === 'keep') {
+      if (!rule.allow.test(value)) throw new Error('原樣保留的欄位出現不在允許寫法內的值');
     }
   } catch (error) { problems.push(`${where}：${error.message}`); }
 }
@@ -210,11 +226,15 @@ const factorOf = group => {
   }
   return factors.get(group);
 };
-function scaleNumber(value, group) {
+// 有些數字的小數點被寫成連字號；sep 是原本用的小數符號
+const readNumber = value => {
   const sep = value.includes('.') ? '.' : value.slice(1).includes('-') ? '-' : '';
-  const decimals = sep ? value.length - value.lastIndexOf(sep) - 1 : 0;
-  const n = Number(sep === '-' ? value.replace(/(?<=\d)-/, '.') : value);
-  return (n * factorOf(group)).toFixed(decimals).replace('.', sep || '.');
+  return { sep, decimals: sep ? value.length - value.lastIndexOf(sep) - 1 : 0, n: Number(sep === '-' ? value.replace(/(?<=\d)-/, '.') : value) };
+};
+const writeNumber = (n, { sep, decimals }) => n.toFixed(decimals).replace('.', sep || '.');
+function scaleNumber(value, group) {
+  const parsed = readNumber(value);
+  return writeNumber(parsed.n * factorOf(group), parsed);
 }
 
 // ---------- 第二輪：轉換 ----------
@@ -224,14 +244,13 @@ function convert(cell, row, file) {
   if (rule.type === 'lot') { const m = lotParts(value); return lotMap.get(m[1]) + m[2] + m[3]; }
   if (rule.type === 'date') return shiftDate(value);
   if (rule.type === 'code') return codeMaps.get(rule.kind).get(normCode(value));
-  if (rule.type === 'person') return personMaps.get(rule.role).get(value.toLowerCase()) ?? value;
+  if (rule.type === 'person') return personMaps.get(rule.role)?.get(value.toLowerCase()) ?? value; // 對照表裡沒有的只會是與欄名相同的值
   if (rule.type === 'scale') return scaleNumber(value, rule.group);
   if (rule.type === 'diff') {
     // 差值欄：原本等於兩欄相減時，用轉換後的兩欄重算，否則照倍率縮放
     const a = row[file.header.indexOf(rule.minuend)].trim(), b = row[file.header.indexOf(rule.subtrahend)].trim();
-    if (a !== '' && b !== '' && Math.abs(Number(a) - Number(b) - Number(value)) < 1e-9) {
-      const decimals = value.includes('.') ? value.length - value.indexOf('.') - 1 : 0;
-      return (Number(scaleNumber(a, rule.group)) - Number(scaleNumber(b, rule.group))).toFixed(decimals);
+    if (a !== '' && b !== '' && Math.abs(readNumber(a).n - readNumber(b).n - readNumber(value).n) < 1e-9) {
+      return writeNumber(readNumber(scaleNumber(a, rule.group)).n - readNumber(scaleNumber(b, rule.group)).n, readNumber(value));
     }
     return scaleNumber(value, rule.group);
   }
@@ -242,7 +261,7 @@ function newName(form, name) {
   // P3 檔名是「月日_機台」；年份取自檔案內第一個日期
   const m = /^P3_(\d{2})(\d{2})_([A-Za-z0-9]+)((?:_\d+)?)\.csv$/.exec(name);
   const machine = codeMaps.get('machine')?.get(normCode(m[3]));
-  if (!machine) throw new Error(`P3 檔名裡的機台不在資料欄位出現過：${name.replace(/\d/g, 'N')}`);
+  if (!machine) throw new Error(`P3 第 ${sets.P3.files.findIndex(f => f.name === name) + 1} 個檔案（依檔名排序）：檔名裡的機台不在資料欄位出現過`);
   const file = sets.P3.files.find(f => f.name === name);
   const first = file.rows.map(r => r[file.header.indexOf('year-month-day')].trim()).find(Boolean);
   if (!first) throw new Error('P3 檔案裡沒有日期，無法換算檔名');
@@ -253,7 +272,7 @@ function newName(form, name) {
 const outputs = [];
 for (const [form, set] of Object.entries(sets)) for (const file of set.files) {
   const rows = file.rows.map((row, r) => row.map((value, c) => convert({ rule: set.columns.get(file.header[c]), value: value.trim() }, row, file)));
-  outputs.push({ form, source: file.name, name: newName(form, file.name), data: toCsv([file.header, ...rows], file.eol), body: toCsv(rows, file.eol), header: file.header, cells: rows, columns: set.columns, rows: rows.length });
+  outputs.push({ form, source: file.name, name: newName(form, file.name), data: toCsv([file.header, ...rows], file.eol), header: file.header, cells: rows, columns: set.columns, rows: rows.length });
 }
 const names = outputs.map(o => `${o.form}/${o.name}`);
 const clash = names.find((n, i) => names.indexOf(n) !== i);
@@ -266,14 +285,19 @@ const originals = [
   ...[...codes].flatMap(([kind, s]) => [...s].filter(v => v.length >= 4).map(v => ({ label: `代碼(${kind})`, value: v }))),
 ];
 const leaks = [];
+// 逐格比對（不是比對序列化後的文字），並用與收集時相同的正規化：去掉空白、不分大小寫
 for (const o of outputs) {
-  const haystack = (o.name + '\n' + o.body).toUpperCase(); // 只看檔名與資料列，表頭是欄位名稱
-  for (const { label, value } of originals) if (haystack.includes(value.toUpperCase())) leaks.push(`${o.form}/${o.name}：${label}`);
+  const cells = [o.name, ...o.cells.flat()].map(normCode);
+  for (const { label, value } of originals) if (cells.some(cell => cell.includes(normCode(value)))) leaks.push(`${o.form}/${o.name}：${label}`);
 }
-// 短代碼（例如兩三個字元）用子字串比對會誤判，改成逐格比對代碼欄
+// 短代碼（兩三個字元）用子字串比對會誤判，改成整格比對。代碼欄一律比；
+// 其他欄只比不是數字的格子，因為數字寫成的短代碼與量測值、判定值分不出來（README 的限制一節）
+const shortCodes = new Set([...codes.values()].flatMap(set => [...set]).filter(v => v.length < 4));
 for (const o of outputs) for (const row of o.cells) for (const [c, value] of row.entries()) {
   const rule = o.columns.get(o.header[c]);
-  if (rule.type === 'code' && value !== '' && codes.get(rule.kind).has(normCode(value))) leaks.push(`${o.form}/${o.name}：代碼(${rule.kind})`);
+  if (value === '') continue;
+  if (rule.type === 'code' && codes.get(rule.kind).has(normCode(value))) leaks.push(`${o.form}/${o.name}：代碼(${rule.kind})`);
+  else if (rule.type !== 'code' && !NUMBER.test(value) && shortCodes.has(normCode(value))) leaks.push(`${o.form}/${o.name}：短代碼出現在「${o.header[c]}」`);
 }
 if (leaks.length) {
   console.error(`外洩檢查沒過，沒有寫出任何檔案（${leaks.length} 處）：`);
