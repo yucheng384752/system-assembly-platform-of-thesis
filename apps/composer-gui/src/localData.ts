@@ -3,7 +3,16 @@ export type FieldType = keyof typeof fieldTypes;
 // isKey marks a shared identifier (e.g. lot number) that may link forms (spec 4.2, D19).
 // Field rules (D72); which rule applies depends on the type. Dates are ISO 8601 calendar dates, YYYY-MM-DD.
 export interface FieldValidation { minimum?: number; maximum?: number; maxLength?: number; allowedValues?: string[]; minimumDate?: string; maximumDate?: string }
-export interface FormField { id: string; name: string; type: FieldType; required: boolean; isKey: boolean; validation?: FieldValidation }
+// sourceName (D228): the column title as the files write it, only when it is not the name. The name is what people
+// read; the title is what an upload is matched by, spaces at either end included.
+export interface FormField { id: string; name: string; type: FieldType; required: boolean; isKey: boolean; sourceName?: string; validation?: FieldValidation }
+export const MAX_SOURCE_NAME = 200;
+// What the schema accepts as a column title: something, no line breaks or other control characters. Length in
+// characters as the schema counts them (code points), not UTF-16 units.
+export const sourceNameOk = (title: string) => title.length > 0 && [...title].length <= MAX_SOURCE_NAME && !/[\u0000-\u001f\u007f]/.test(title);
+// The title a field is matched by in a file: the name exactly as the document carries it, not trimmed, because
+// that is what the system compares with the file.
+export const sourceOf = (field: FormField) => field.sourceName ?? field.name;
 export interface FormDraft { id: string; name: string; fields: FormField[] }
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 // Multi-file limits per selection and per Workflow (D25).
@@ -27,7 +36,8 @@ function inferType(value: string): FieldType {
 export interface SampleReport {
   /** Data rows that held at least one value. */
   rows: number;
-  /** Fields whose column title had spaces before or after it in the file; the field name is the title without them. */
+  /** Fields whose column title had spaces before or after it in the file; the field name is the title without them,
+   *  and the title as written is the field's sourceName where it can be one (D228). */
   paddedTitles: string[];
   /** Fields that hold the same value in more than one row: on its own such a field cannot tell records apart. */
   repeated: string[];
@@ -56,8 +66,10 @@ export function inferSample(text: string, separator: ',' | '\t'): { fields: Form
       const headers = row.map(v => v.trim());
       if (headers.some(v => !v || v.length > 100) || new Set(headers).size !== headers.length) throw new Error('第一列須為不重複且非空白的欄位名稱，每個名稱最多 100 字。');
       // Not required until the person says so (D227): a sample shows what some rows hold, not what every file must.
-      fields = headers.map((name, index) => ({ id: `field-${index + 1}`, name, type: 'text', required: false, isKey: false }));
-      padded = row.map((title, index) => title !== headers[index]); seen = headers.map(() => new Set<string>()); repeats = headers.map(() => false);
+      padded = row.map((title, index) => title !== headers[index]);
+      // The title as the file writes it is kept beside the name (D228): it is a column title, not a data value.
+      fields = headers.map((name, index) => ({ id: `field-${index + 1}`, name, type: 'text', required: false, isKey: false, ...(padded[index] && sourceNameOk(row[index]) ? { sourceName: row[index] } : {}) }));
+      seen = headers.map(() => new Set<string>()); repeats = headers.map(() => false);
     } else {
       if (row.length !== fields.length) throw new Error(`第 ${rowCount + 1} 列的欄位數與標題不一致。`);
       row.forEach((value, index) => {
@@ -104,7 +116,13 @@ export function sampleNotes(report: SampleReport, fields: FormField[]): string[]
   const list = (ids: string[]) => { const names = fields.filter(f => ids.includes(f.id)).map(f => f.name); return names.length ? `${names.slice(0, 5).map(name => `「${name}」`).join('、')}${names.length > 5 ? ` 等 ${names.length} 個` : ''}` : ''; };
   const notes = [`型別依這份樣本的 ${report.rows} 筆資料推測，其他檔案的內容可能不同（例如這裡是整數、別的檔案帶小數），請逐欄確認。必填沒有預先勾選，請自行勾選。`];
   if (list(report.empty)) notes.push(`這些欄位在樣本中沒有任何值，型別先設為文字：${list(report.empty)}。`);
-  if (list(report.paddedTitles)) notes.push(`這些欄位在檔案裡的欄名前後有空白，欄位名稱已去掉空白；之後上傳資料的檔案若保留空白，欄名會對不上：${list(report.paddedTitles)}。`);
+  // Told apart by what the field holds now. The report does not keep how the title was written, so a title the
+  // person has since replaced by one without spaces is their decision and gets no note.
+  const titleOf = (id: string) => fields.find(f => f.id === id)?.sourceName;
+  const kept = report.paddedTitles.filter(id => { const title = titleOf(id); return title !== undefined && title !== title.trim(); });
+  const lost = report.paddedTitles.filter(id => titleOf(id) === undefined);
+  if (list(kept)) notes.push(`這些欄位在檔案裡的欄名前後有空白。欄位名稱已去掉空白，檔案裡的寫法記在「檔案中的欄名」，上傳資料時依那個寫法對應；如果之後的檔案寫法不同，請把那一格改成檔案裡的寫法：${list(kept)}。`);
+  if (list(lost)) notes.push(`這些欄位在檔案裡的欄名前後有空白，欄位名稱已去掉空白，「檔案中的欄名」沒有記下檔案裡的寫法；之後上傳資料的檔案若保留空白，欄名會對不上：${list(lost)}。`);
   return notes;
 }
 
@@ -112,6 +130,9 @@ export function formError(form: FormDraft): string {
   if (!form.name.trim()) return '請填寫表單名稱。';
   if (form.fields.some(f => !f.name.trim())) return '請填寫每個欄位的名稱。';
   if (new Set(form.fields.map(f => f.name.trim())).size !== form.fields.length) return '欄位名稱不能重複。';
+  if (form.fields.some(f => f.sourceName !== undefined && !sourceNameOk(f.sourceName))) return `檔案中的欄名最多 ${MAX_SOURCE_NAME} 字，不可換行。`;
+  // Two fields matched by one column of a file would both take its value.
+  if (new Set(form.fields.map(sourceOf)).size !== form.fields.length) return '兩個欄位對應到檔案中的同一個欄名。';
   return '';
 }
 

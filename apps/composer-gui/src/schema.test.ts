@@ -48,6 +48,22 @@ test('Workflow v2 carries forms and confirmed relations only; v1 stays importabl
   expect(invalid(doc => { Object.assign(doc.steps[0], { formId: 'form-1' }); })).toBe(false);
   expect(invalid(doc => { doc.steps[0].formIds = ['form-1', 'form-1']; })).toBe(false);
 });
+// D228: the column title as files write it. Kept exactly, so spaces at the ends are allowed; a line break or an
+// empty title is not a title. Versions 2 and 3 do not have it.
+test('a form field may carry the column title of the files (sourceName), on one line and not empty', () => {
+  const doc = (sourceName: unknown) => ({
+    format: 'composer-aov-list', version: 6, factories: [{ id: 'factory-1', name: '廠', logicGraphIds: ['graph-1'] }],
+    graphs: [{ id: 'graph-1', name: '主流程', nodes: [{ id: 'start', kind: 'start', name: '開始', when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null }, { id: 'end', kind: 'end', name: '結束', when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null }], edges: [] }],
+    layout: {}, relations: [],
+    forms: [{ id: 'form-1', name: '檢驗', fields: [{ id: 'field-1', name: '檢驗員', type: 'text', required: false, isKey: false, ...(sourceName === undefined ? {} : { sourceName }) }] }],
+  });
+  expect(schemas.aov(doc(undefined))).toBe(true);
+  expect(schemas.aov(doc(' 檢驗員 '))).toBe(true);
+  expect(schemas.aov(doc('\u{20000}'.repeat(200)))).toBe(true);
+  expect(schemas.aov(doc('\u{20000}'.repeat(201)))).toBe(false);
+  for (const bad of ['', '檢\n驗', '檢\t驗', 'x'.repeat(201), 3]) expect(schemas.aov(doc(bad)), JSON.stringify(bad)).toBe(false);
+  expect(schemas.aov({ ...workflowV2, forms: workflowV2.forms.map(f => ({ ...f, fields: f.fields.map(x => ({ ...x, sourceName: ' 批號' })) })) })).toBe(false);
+});
 test('Recipe accepts an optional workflowRef and rejects malformed references (D29)', () => {
   const recipe = { recipeVersion: '0.3.0', name: 'mock', sourceManifest: 'mock', database: { engine: 'sqlite' }, enabledKits: ['records-kit'] };
   const sha256 = 'a'.repeat(64);

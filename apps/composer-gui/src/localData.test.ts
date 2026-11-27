@@ -1,7 +1,7 @@
 // Reading field names and types out of a sample text. No screen is involved, so this file runs without a DOM;
 // the upload on the screen is in localData.test.tsx.
 import { expect, test } from 'vitest';
-import { inferFields, inferSample, sampleNotes } from './localData';
+import { formError, inferFields, inferSample, sampleNotes } from './localData';
 test('CSV/TSV inference handles BOM, quoted separators, newlines and escaped quotes without returning rows', () => {
   const fields = inferFields('\uFEFF名稱,數量,日期,備註\r\n"示範,資料",2,2026-09-30,"換行\n文字"\r\n"另一""筆",2.5,2026-09-29,\r\n', ',');
   expect(fields.map(f => f.type)).toEqual(['text', 'decimal', 'date', 'text']);
@@ -41,4 +41,41 @@ test('D227: the notes name fields by their present name and leave out a field th
   expect(sampleNotes(report, renamed.filter(f => f.id !== 'field-2')).join('\n')).not.toContain('沒有任何值');
   const many = inferSample(`${Array.from({ length: 7 }, (_, i) => `c${i}`).join(',')}\n,,,,,,\n`, ',');
   expect(sampleNotes(many.report, many.fields).join('\n')).toContain('等 7 個');
+});
+
+// D228. A file was refused whole because its title began with a space and the field name did not (the upload matches
+// a column by its title, character for character). The name people read and the title files carry are two things.
+test('D228: a title with spaces around it is kept as written beside the trimmed name, and only for such a title', () => {
+  const { fields } = inferSample(' 檢驗員,批號\n甲,L1\n', ',');
+  expect(fields[0]).toMatchObject({ name: '檢驗員', sourceName: ' 檢驗員' });
+  expect('sourceName' in fields[1]).toBe(false);                 // nothing to keep: the file is matched by the name
+  expect(sampleNotes(inferSample(' 檢驗員\n甲\n', ',').report, [fields[0]]).join('\n')).toMatch(/記在「檔案中的欄名」.*「檢驗員」/);
+});
+
+test('D228: a title that cannot be kept is not cut to fit, and the note says it was not kept', () => {
+  const long = `${' '.repeat(120)}${'欄'.repeat(100)}`;           // the name fits, the title as written does not
+  const { fields, report } = inferSample(`${long},"\n換行"\n1,2\n`, ',');
+  expect(fields.map(f => f.sourceName)).toEqual([undefined, undefined]);
+  expect(sampleNotes(report, fields).join('\n')).toMatch(/沒有記下檔案裡的寫法/);
+  // cleared by the person afterwards: the note follows what the field holds now
+  const kept = inferSample(' 批號\nL1\n', ',');
+  expect(sampleNotes(kept.report, kept.fields.map(f => ({ ...f, sourceName: undefined }))).join('\n')).toMatch(/沒有記下檔案裡的寫法/);
+  // replaced by the person with a title without spaces: neither note is true any more
+  expect(sampleNotes(kept.report, kept.fields.map(f => ({ ...f, sourceName: '半成品批號' }))).join('\n')).not.toContain('空白');
+});
+
+test('D228: two fields may not be matched by one column of a file, and a title must fit on one line', () => {
+  const field = (id: string, name: string, sourceName?: string) => ({ id, name, type: 'text' as const, required: false, isKey: false, ...(sourceName !== undefined ? { sourceName } : {}) });
+  const form = (...fields: ReturnType<typeof field>[]) => ({ id: 'form-1', name: '檢驗', fields });
+  expect(formError(form(field('a', '批號'), field('b', '舊批號', '批號')))).toBe('兩個欄位對應到檔案中的同一個欄名。');
+  expect(formError(form(field('a', '批號'), field('b', '檢驗員', ' 批號')))).toBe('');   // the file has both columns
+  // the name counts as it is written into the document, spaces included: that is what a file is compared with
+  expect(formError(form(field('a', ' 批號'), field('b', '檢驗員', ' 批號')))).toBe('兩個欄位對應到檔案中的同一個欄名。');
+  expect(formError(form(field('a', ' 批號'), field('b', '檢驗員', '批號')))).toBe('');
+  expect(formError(form(field('a', '批號', '批號')))).toBe('');                        // its own name, written out
+  expect(formError(form(field('a', '批號', '批\n號')))).toContain('不可換行');
+  // 200 characters as the schema counts them: a character outside the basic plane is one, not two
+  expect(formError(form(field('a', '批號', '\u{20000}'.repeat(200))))).toBe('');
+  expect(formError(form(field('a', '批號', '\u{20000}'.repeat(201))))).toContain('最多 200 字');
+  expect(formError(form(field('a', '批號', 'x'.repeat(201))))).toContain('最多 200 字');
 });
