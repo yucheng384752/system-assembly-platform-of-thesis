@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { validateAovBundle, type AovBundle } from '../../../libs/aov-integration';
+import { contentSha256, validateAovBundle, type AovBundle } from '../../../libs/aov-integration';
+import { emptyFormLibrary } from '../../../libs/aov-integration/formLibrary';
+import { emptyProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { App as StandaloneCanvas } from './AovCanvasApp';
 import { CanvasCaseSave } from './CanvasCaseSave';
 import { canvasToBundle } from './canvasBundle';
@@ -129,5 +131,54 @@ test('the import button loads a bundle from the case library and lists what it d
   const tampered = structuredClone(made.bundle); tampered.platform.graphs[0].name = '被改掉';
   change('流程 JSON', JSON.stringify(tampered)); fireEvent.click(button('匯入流程 JSON'));
   expect((await screen.findByRole('alert')).textContent).toBe('整合包未通過檢查：整合包內容與保存時的紀錄不符。原流程已保留。');
+  expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+async function seal(bundle: AovBundle) {
+  const parts: [string, unknown][] = [['platform.json', bundle.platform], ['aov.json', bundle.aov], ['bindings.json', bundle.bindings], ['migration-report.json', bundle.migrationReport]];
+  bundle.manifest = await Promise.all(parts.map(async ([path, part]) => ({ path, sha256: await contentSha256(part), sourceProject: 'synthetic', sourceVersion: '1' })));
+  return JSON.stringify(bundle);
+}
+function choose(text: string, name = 'version.json') {
+  const file = new File([text], name, { type: 'application/json' });
+  Object.defineProperty(file, 'text', { value: async () => text });
+  fireEvent.change(screen.getByLabelText('選擇流程規格檔'), { target: { files: [file] } });
+  return file;
+}
+
+// Why: the screens look node details up by node identifier. The import entry therefore always hands the details and the form
+// library over together with a bundle's flow, empty when they cannot be restored, so a host replaces what the previous flow
+// left behind instead of applying it to the new flow's nodes; and the person is told the old settings are gone.
+test('a bundle whose project cannot be restored replaces node details with empty ones and says so', async () => {
+  const made = await canvasToBundle(bundleInput());
+  if (!made.ok) throw new Error(made.issues.join('；'));
+  (made.bundle.aov.nodes[0] as { category: string }).category = 'transform';
+  const onChange = vi.fn();
+  render(<WorkflowTransfer onChange={onChange} />);
+  fireEvent.click(button('匯入流程規格'));
+  change('流程 JSON', await seal(made.bundle)); fireEvent.click(button('匯入流程 JSON'));
+  await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+  expect(onChange.mock.calls[0][1]).toEqual({ details: emptyProjectDetails, forms: emptyFormLibrary });
+  expect(screen.getByRole('status').textContent).toContain('節點細項與表單庫已清空，原本畫布上的設定不再套用，請重新設定。');
+  expect(screen.getByRole('status').textContent).not.toContain('維持原狀');
+});
+
+// Why: a version of up to 10,000,000 bytes can be stored and downloaded, so the same file must be accepted by the file
+// button, not only by pasting; files of the other formats keep their 2 MB limit and are refused with the reason.
+test('a bundle file larger than 2 MB is loaded through the file button; a flow file of that size is still refused', async () => {
+  const made = await canvasToBundle(bundleInput());
+  if (!made.ok) throw new Error(made.issues.join('；'));
+  made.bundle.migrationReport = Array.from({ length: 1000 }, (_, i) => ({ sourcePath: `/note/${i}`, summary: '紀'.repeat(1000), suggestedAction: '無。' }));
+  const text = await seal(made.bundle);
+  const onChange = vi.fn();
+  render(<WorkflowTransfer onChange={onChange} />);
+  fireEvent.click(button('匯入流程規格'));
+  expect(choose(text).size).toBeGreaterThan(2 * 1024 * 1024);
+  await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(exportAovGraph(onChange.mock.calls[0][0]))).toEqual(made.bundle.platform);
+  choose(exportAovGraph(bundleCanvas().doc) + ' '.repeat(2 * 1024 * 1024), 'flow.json');
+  expect((await screen.findByRole('alert')).textContent).toBe('流程規格與專案檔不可超過 2 MB；只有整合包可以到 10 MB。原流程已保留。');
+  choose(text + ' '.repeat(10_000_000));
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('檔案不可超過 10 MB。'));
   expect(onChange).toHaveBeenCalledTimes(1);
 });

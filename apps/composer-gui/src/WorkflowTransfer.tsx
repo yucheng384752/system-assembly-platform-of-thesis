@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { integrityErrors, type AovGraphDocument } from './workflowGraph';
 import { importAnyFile, type importAny } from './importAny';
 import { readJsonFile } from './fileTransfer';
+import { MAX_BUNDLE_BYTES } from '../../../libs/aov-integration';
 import type { ProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import type { FormLibrary } from '../../../libs/aov-integration/formLibrary';
 
@@ -36,7 +37,7 @@ export function WorkflowTransfer({ onChange }: { onChange: (doc: AovGraphDocumen
     <fieldset disabled={busy}><legend className="visually-hidden">流程規格檔</legend>
       <input id="workflow-file" className="file-input" type="file" accept=".json,application/json" onChange={async e => {
         const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; setBusy(true);
-        try { const input = await readJsonFile(file); if (mounted.current) await accept(input); }
+        try { const input = await readJsonFile(file, MAX_BUNDLE_BYTES); if (mounted.current) await accept(input); }
         catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : '無法讀取流程規格。'); }
         finally { if (mounted.current) setBusy(false); }
       }} /><label htmlFor="workflow-file" className="file-button">選擇流程規格檔</label>

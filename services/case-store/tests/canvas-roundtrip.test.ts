@@ -5,7 +5,8 @@ import { bundleInput } from '../../../apps/composer-gui/src/canvasBundle.fixture
 import { exportAovGraph } from '../../../apps/composer-gui/src/workflowGraph';
 import legacyBundle from '../../../fixtures/aov-merge/bundle/v1.valid.json';
 import cProject from '../../../fixtures/aov-merge/c/project.valid.json';
-import { canonicalJson, contentSha256, type AovBundle } from '../../../libs/aov-integration';
+import { canonicalJson, contentSha256, validateAovBundle, type AovBundle } from '../../../libs/aov-integration';
+import { emptyProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { openCaseStore, type FlowCase, type FlowVersion } from '../../../libs/case-store';
 import { handle } from '../src/handler';
 
@@ -76,22 +77,30 @@ it('案例庫裡的第 5 版整合包照舊可存可讀，下載後可以匯回�
 
   const loaded = await bundleToCanvas(stored.content);
   expect({ ...loaded.value, version: 5 }).toEqual(legacyBundle.platform);
-  expect(loaded.details, '不是畫布產生的專案不被猜成節點細項').toBeUndefined();
-  expect(loaded.notices.some(n => n.includes('只匯入流程；節點細項與表單庫維持原狀。'))).toBe(true);
+  expect(loaded.details, '不是畫布產生的專案不被猜成節點細項').toEqual(emptyProjectDetails);
+  expect(loaded.notices.some(n => n.includes('只匯入流程；節點細項與表單庫已清空，原本畫布上的設定不再套用'))).toBe(true);
 });
 
-// Why it matters: the threshold for a version is the server's own verification (D180). A canvas whose project breaks a rule
-// must be refused there even if the browser was bypassed, and nothing may be stored.
-it('繞過瀏覽器檢查、專案不合規則的整合包被伺服器拒絕，案例沒有多出版本', async () => {
+// Why it matters: the threshold for a version is the server's own verification (D180), and it has two gates: the bundle
+// contract and the core rule compile. This bundle passes the first gate on purpose (asserted below), so the test fails if the
+// server ever stops running the compile: a flow that breaks a rule would then be stored as a verified version.
+it('整合包檢查通過但規則編譯不過的內容被伺服器拒絕，案例沒有多出版本', async () => {
   const call = service();
   const made = await canvasToBundle(bundleInput());
   if (!made.ok) throw new Error(made.issues.join('；'));
   const broken = structuredClone(made.bundle);
-  broken.aov.nodes.push(structuredClone(broken.aov.nodes[0])); // two nodes with one identifier
+  // A line to a node that does not exist: the bundle contract does not look inside the project, the core rules do.
+  const flows = broken.aov.flows as { id: string; from: { node: string; port: string }; to: { node: string; port: string } }[];
+  flows.push({ ...structuredClone(flows[0]), id: 'to-nowhere', to: { node: 'no-such-node', port: 'in' } });
   const parts: [string, unknown][] = [['platform.json', broken.platform], ['aov.json', broken.aov], ['bindings.json', broken.bindings], ['migration-report.json', broken.migrationReport]];
   broken.manifest = await Promise.all(parts.map(async ([path, part]) => ({ path, sha256: await contentSha256(part), sourceProject: 'synthetic', sourceVersion: '1' })));
   const flowCase = (await call('POST', '/cases', { name: '案例' })).body as FlowCase;
+  expect((await validateAovBundle(JSON.stringify(broken))).ok, '整合包檢查本身是通過的').toBe(true);
   const refused = await call('POST', `/cases/${flowCase.case_id}/versions`, save(JSON.stringify(broken), null));
   expect(refused.status).toBe(422);
+  const body = refused.body as { errors: { code: string }[]; report: { passed: boolean; steps: { name: string; ok: boolean }[] } };
+  expect(body.errors.map(e => e.code)).toEqual(['E-NOT-VERIFIED']);
+  expect(body.report.passed).toBe(false);
+  expect(body.report.steps).toEqual([{ name: 'bundle', ok: true }, { name: 'compile', ok: false }]);
   expect((await call('GET', `/cases/${flowCase.case_id}/versions`)).body).toEqual([]);
 });

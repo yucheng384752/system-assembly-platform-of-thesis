@@ -1,19 +1,21 @@
 import type { ProjectFile } from '../../../libs/aov-core';
 import { contentSha256, validateAovBundle, type AovBundle } from '../../../libs/aov-integration';
 import { convertCanvas } from '../../../libs/aov-integration/canvasToProject';
-import type { FormLibrary } from '../../../libs/aov-integration/formLibrary';
-import { materialTypeId, type ProjectDetails } from '../../../libs/aov-integration/projectDetails';
+import { emptyFormLibrary, type FormLibrary } from '../../../libs/aov-integration/formLibrary';
+import { emptyProjectDetails, materialTypeId, type ProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { preparePlan, type PrepInput } from '../../../libs/aov-integration/publishPrep';
 import { explanations } from './CaseProblems';
 import { projectToCanvas } from './projectToCanvas';
-import { exportAovGraph, graphErrors, importWorkflow, integrityErrors, logicRoots, type AovGraphDocument } from './workflowGraph';
+import { exportAovGraph, graphErrors, integrityErrors, logicRoots, type AovGraphDocument } from './workflowGraph';
 
 // D230: the canvas and the case library exchange one file, the bundle. Its flow document is the whole canvas; its project
 // is one production logic. Node details and the form library are not fields of the bundle, so what the project cannot
 // carry is written into the bundle's report when it is made and shown again when it is read: nothing is dropped silently.
 export type CanvasBundleInput = Required<Pick<PrepInput, 'forms'>> & Omit<PrepInput, 'forms' | 'mapping'>;
 export type CanvasBundleResult = { ok: true; text: string; bundle: AovBundle } | { ok: false; issues: string[] };
-export interface BundleImport { value: AovGraphDocument; notices: string[]; details?: ProjectDetails; forms?: FormLibrary }
+// Details and forms always come with the flow: node details are looked up by node identifier, so settings left over from the
+// flow that was on the canvas would be applied to nodes of the loaded flow that happen to share an identifier.
+export interface BundleImport { value: AovGraphDocument; notices: string[]; details: ProjectDetails; forms: FormLibrary }
 
 const SELF_CHECK: Record<string, string> = {
   secret: '流程、物料或表單裡有看起來像密碼、金鑰或連線字串的名稱或內容，請改名或移除後再保存。',
@@ -71,21 +73,28 @@ export async function canvasToBundle(input: CanvasBundleInput): Promise<CanvasBu
   return self.ok ? { ok: true, text, bundle } : { ok: false, issues: reasons(self.errors) };
 }
 
-/** A candidate only: the caller keeps its canvas until this returns. */
+/** A candidate only: the caller keeps its canvas until this returns.
+ *  The check covers the four content blocks and every action library against the checksums in the bundle's content list;
+ *  the source project and source version written in that list are not covered by any checksum. */
 export async function bundleToCanvas(text: string): Promise<BundleImport> {
-  const checked = await validateAovBundle(text.replace(/^﻿/, ''));
+  const checked = await validateAovBundle(text.replace(/^\uFEFF/, ''));
   if (!checked.ok) throw new Error(`整合包未通過檢查：${reasons(checked.errors).join('')}原流程已保留。`);
   const bundle = checked.value;
-  const flow = importWorkflow(JSON.stringify(bundle.platform));
-  const notices = [...flow.notices];
-  let restored: Pick<BundleImport, 'details' | 'forms'> = {};
+  // The check above validated the embedded document against its own version (5 or 6); a version 5 document is a version 6
+  // document as it stands. The bundle's size limit applies, not the smaller one of a flow file on its own.
+  const value: AovGraphDocument = { ...bundle.platform, version: 6 };
+  const [broken] = integrityErrors(value);
+  if (broken) throw new Error(`${broken}原流程已保留。`);
+  const notices: string[] = [];
+  const cleared = '節點細項與表單庫已清空，原本畫布上的設定不再套用，請重新設定。';
+  let restored: Pick<BundleImport, 'details' | 'forms'> = { details: emptyProjectDetails, forms: emptyFormLibrary };
   try {
     // Only the details are taken; the flow comes from the bundle's own flow document. The project identifier plays no part in them.
     const project = projectToCanvas({ ...(bundle.aov as unknown as ProjectFile), meta: { ...(bundle.aov.meta as ProjectFile['meta']), id: 'bundle' } });
     const onCanvas = new Map(bundle.bindings.nodes.map(b => [b.aovNodeId, b.platformNodeId]));
     const placed = Object.entries(project.details.nodes).flatMap(([id, behavior]) => onCanvas.has(id) ? [[onCanvas.get(id)!, behavior] as const] : []);
     const unplaced = Object.keys(project.details.nodes).length - placed.length;
-    if (!placed.length) notices.push('整合包的專案內容沒有對應到畫布上的節點，只匯入流程；節點細項與表單庫維持原狀。');
+    if (!placed.length) notices.push(`整合包的專案內容沒有對應到畫布上的節點，只匯入流程；${cleared}`);
     else {
       restored = { details: { ...project.details, nodes: Object.fromEntries(placed) }, forms: project.forms };
       notices.push(`已還原 ${project.details.materials.length} 個物料型別、${placed.length} 個節點的物料流設定與 ${project.forms.forms.length} 張表單，取代目前的節點細項與表單庫。`);
@@ -93,10 +102,10 @@ export async function bundleToCanvas(text: string): Promise<BundleImport> {
       if (placed.some(([, behavior]) => behavior.kind === 'fill')) notices.push('填單節點「流程會用到的欄位」不在整合包內，已留空。');
     }
   } catch (failure) {
-    notices.push(`整合包的專案內容無法還原成節點細項（${failure instanceof Error ? failure.message : '內容不合法。'}），只匯入流程；節點細項與表單庫維持原狀。`);
+    notices.push(`整合包的專案內容無法還原成節點細項（${failure instanceof Error ? failure.message : '內容不合法。'}），只匯入流程；${cleared}`);
   }
   const unused = bundle.libraries.length + bundle.bindings.actions.length + bundle.bindings.forms.length;
   if (unused) notices.push(`整合包附帶的動作庫 ${bundle.libraries.length} 個、動作對應 ${bundle.bindings.actions.length} 筆、表單對應 ${bundle.bindings.forms.length} 筆是畫布用不到的內容，沒有匯入。`);
   for (const item of bundle.migrationReport) notices.push(`保存時的紀錄：${item.summary}${item.suggestedAction}`);
-  return { value: flow.value, notices, ...restored };
+  return { value, notices, ...restored };
 }

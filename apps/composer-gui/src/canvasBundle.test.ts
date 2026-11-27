@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import legacyBundle from '../../../fixtures/aov-merge/bundle/v1.valid.json';
-import { canonicalJson, validateAovBundle } from '../../../libs/aov-integration';
+import { canonicalJson, contentSha256, validateAovBundle, type AovBundle } from '../../../libs/aov-integration';
+import { emptyFormLibrary } from '../../../libs/aov-integration/formLibrary';
+import { emptyProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { convertCanvas } from '../../../libs/aov-integration/canvasToProject';
 import { bundleToCanvas, canvasToBundle } from './canvasBundle';
 import { bundleCanvas, bundleInput } from './canvasBundle.fixture';
@@ -79,8 +81,8 @@ test('既有的第 5 版整合包可以匯回畫布：流程完整，專案無�
   expect(result.value.version).toBe(6);
   expect(integrityErrors(result.value)).toEqual([]);
   expect({ ...result.value, version: 5 }).toEqual(legacyBundle.platform);
-  expect(result.details).toBeUndefined(); expect(result.forms).toBeUndefined();
-  expect(result.notices.some(n => n.startsWith('整合包的專案內容無法還原成節點細項（') && n.endsWith('只匯入流程；節點細項與表單庫維持原狀。'))).toBe(true);
+  expect(result.details, '還原不出來就清空，不猜').toEqual(emptyProjectDetails); expect(result.forms).toEqual(emptyFormLibrary);
+  expect(result.notices.some(n => n.startsWith('整合包的專案內容無法還原成節點細項（') && n.endsWith('只匯入流程；節點細項與表單庫已清空，原本畫布上的設定不再套用，請重新設定。'))).toBe(true);
   expect(result.notices).toContain(`整合包附帶的動作庫 ${legacyBundle.libraries.length} 個、動作對應 ${legacyBundle.bindings.actions.length} 筆、表單對應 ${legacyBundle.bindings.forms.length} 筆是畫布用不到的內容，沒有匯入。`);
 });
 
@@ -102,13 +104,59 @@ test('畫布產生的整合包匯回時還原節點細項與表單庫，並列�
   ]);
 });
 
-// Why: a file changed after it left the case library is not the saved version any more. Loading it as if it were would put an
-// unverified flow on the canvas under a version's name; it is refused and the canvas keeps what it had.
-test('被改動過的整合包不匯入，說明原因且保留原流程', async () => {
+// Why: a file whose flow, project, bindings or report was changed after it left the case library is not the saved version any
+// more. Loading it as if it were would put an unverified flow on the canvas under a version's name; it is refused and the canvas
+// keeps what it had. The limit of this check is stated too: the source project and source version written in the content list
+// are not covered by any checksum (an existing boundary of the bundle contract, not widened here).
+test('內容區塊與檢查碼不符的整合包不匯入，說明原因且保留原流程；內容清單的來源資訊不在檢查範圍內', async () => {
   const { bundle } = await made();
   bundle.platform.graphs[0].nodes[1].name = '被改掉的名稱';
   await expect(bundleToCanvas(JSON.stringify(bundle))).rejects.toThrow('整合包未通過檢查：整合包內容與保存時的紀錄不符。原流程已保留。');
   await expect(bundleToCanvas('{"format":"composer-aov-bundle","version":2}')).rejects.toThrow(/^整合包未通過檢查：.*原流程已保留。$/);
+  const relabelled = (await made()).bundle;
+  relabelled.manifest[0].sourceProject = 'someone-else'; relabelled.manifest[0].sourceVersion = '99';
+  expect((await bundleToCanvas(JSON.stringify(relabelled))).value.graphs).toHaveLength(3);
+});
+
+async function seal(bundle: AovBundle) {
+  const parts: [string, unknown][] = [['platform.json', bundle.platform], ['aov.json', bundle.aov], ['bindings.json', bundle.bindings], ['migration-report.json', bundle.migrationReport]];
+  bundle.manifest = await Promise.all(parts.map(async ([path, part]) => ({ path, sha256: await contentSha256(part), sourceProject: 'synthetic', sourceVersion: '1' })));
+  return JSON.stringify(bundle);
+}
+
+// Why: node details are looked up by node identifier, and two flows often share identifiers (n0, node-1). If loading flow B
+// kept the details of flow A that was on the canvas, saving B afterwards would write A's warehouse and material into B's
+// version: a verified-looking record of settings nobody chose for that flow.
+test('匯入整合包時節點細項跟著流程替換：還原不出來就清空，原畫布同識別碼節點的設定不會進到之後保存的整合包', async () => {
+  const canvasA = bundleCanvas();
+  expect(canvasA.details.nodes.n0).toEqual({ kind: 'pick', material: 'tin', location: 'raw' });
+  // Flow B: the same node identifiers, but a project the canvas cannot turn back into node details.
+  const other = (await made()).bundle;
+  (other.aov.nodes[0] as { category: string }).category = 'transform';
+  const loaded = await bundleToCanvas(await seal(other));
+  expect(loaded.value.graphs[0].nodes.map(n => n.id)).toContain('n0');
+  expect(loaded.details).toEqual(emptyProjectDetails); expect(loaded.forms).toEqual(emptyFormLibrary);
+  expect(loaded.notices.filter(n => n.includes('已清空，原本畫布上的設定不再套用'))).toHaveLength(1);
+  // What a host does with the result: details and forms are replaced together with the flow, never merged with canvas A's.
+  const afterImport = { doc: loaded.value, details: loaded.details, forms: loaded.forms };
+  const saved = await canvasToBundle(bundleInput(afterImport));
+  expect(saved.ok, '沒有細項就存不成，而不是拿 A 的設定存').toBe(false);
+  expect(saved.ok ? [] : saved.issues).toContain('節點「領料」還沒有設定物料流類別（領料、入庫或出庫）。');
+  expect(JSON.stringify(saved)).not.toContain('"raw"');
+});
+
+// Why: the bundle contract allows 10,000,000 bytes, and the case library stores bundles of that size. An import entry that
+// stops at the 2 MB of a flow file would let people save a version they can never load back.
+test('超過 2 MB 的合法整合包可以匯回；其他格式維持 2 MB，超過 10 MB 的一律拒絕', async () => {
+  const big = (await made()).bundle;
+  big.migrationReport = Array.from({ length: 1000 }, (_, i) => ({ sourcePath: `/note/${i}`, summary: '紀'.repeat(1000), suggestedAction: '無。' }));
+  const text = await seal(big);
+  expect(new TextEncoder().encode(text).length).toBeGreaterThan(2 * 1024 * 1024);
+  const loaded = await importAnyFile(text);
+  expect(loaded.value.graphs).toHaveLength(3); expect(loaded.notices.filter(n => n.startsWith('保存時的紀錄：'))).toHaveLength(1000);
+  const flow = exportAovGraph(bundleCanvas().doc);
+  expect(() => importAnyFile(flow + ' '.repeat(2 * 1024 * 1024))).toThrow('流程規格與專案檔不可超過 2 MB；只有整合包可以到 10 MB。原流程已保留。');
+  expect(() => importAnyFile(text + ' '.repeat(10_000_000))).toThrow('檔案不可超過 10 MB。原流程已保留。');
 });
 
 // Why: people use one import button for every file. A bundle must be recognised there, and the files that worked before must be
