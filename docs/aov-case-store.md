@@ -149,3 +149,4 @@
 - 畫布可以組出整合包並保存為版本（`apps/composer-gui/src/canvasBundle.ts`）：`platform` 是整張畫布的流程文件，`aov` 是所選的一個生產邏輯轉出的專案，`bindings.nodes` 逐一對回畫布節點，`libraries`、`bindings.forms`、`bindings.actions` 為空。整合包沒有帶走的內容寫在 `migrationReport`：其他生產邏輯的節點細項、沒用到的物料型別與表單、填單節點「流程會用到的欄位」。
 - 服務的路由、驗證範圍（D180）與回應格式都沒有改。保存的門檻仍是伺服器自己跑的整合包檢查與規則編譯；瀏覽器先驗一次只是為了把原因用業務語言告訴使用者，不算數。
 - 往返測試在 `services/case-store/tests/canvas-roundtrip.test.ts`，「相同」的定義寫在該檔與 `docs/decision-log.md` 的 D230。
+- 匯回畫布時的檢查範圍就是 `validateAovBundle` 的範圍：`platform`、`aov`、`bindings`、`migrationReport` 四個區塊與每個動作庫的內容對內容清單的 sha256。內容清單裡的 `sourceProject`、`sourceVersion` 不受任何檢查碼保護，只改這兩欄仍會通過；第 7 節「`content_hash` 只偵測損壞，不是簽章」同樣適用。
