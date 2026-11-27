@@ -9,8 +9,9 @@ export function downloadBlob(blob: Blob, filename: string): void {
   try { link.click(); }
   finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
-export async function readJsonFile(file: File): Promise<string> {
-  if (file.size > 2 * 1024 * 1024) throw new Error('設定檔不可超過 2 MB。');
+export const MAX_JSON_FILE_BYTES = 2 * 1024 * 1024;
+export async function readJsonFile(file: File, maxBytes = MAX_JSON_FILE_BYTES): Promise<string> {
+  if (file.size > maxBytes) throw new Error(maxBytes === MAX_JSON_FILE_BYTES ? '設定檔不可超過 2 MB。' : '檔案不可超過 10 MB。');
   if (!/\.json$/i.test(file.name)) throw new Error('請選擇 JSON 設定檔。');
   return (await file.text()).replace(/^\uFEFF/, '');
 }

@@ -186,6 +186,10 @@ A 只有在修改其格式或程式碼時才需執行該專案 npm.cmd test、np
 2. B 表單沒有版本欄位，bindings 的 `sourceVersion` 一律為「表單內容的 sha256」（以鍵排序的正規化 JSON 計算）；表單內容一變，對應即標為失效。
 3. manifest 的 sha256 只用於發現損壞或被改動，不是簽章，不證明來源；簽章留待之後以既有安全工具處理。文件與 schema 說明須明寫此限制。
 
+### 10.1.2 補充（2026-11-27，D230）
+
+`platform` 可以是第 5 版或第 6 版的 `composer-aov-list`（第 6 版多了資料流連線，D208），以文件自帶的版本判斷；整合包的 `version` 仍是 1。畫布組出的整合包其 `libraries`、`bindings.forms`、`bindings.actions` 為空，`migrationReport` 用來列出整合包沒有帶走的節點細項與表單庫內容。
+
 ### 10.3 表單欄位型別映射（草案）
 
 | B 欄位型別 | C `AttrValueType` | 補充要求 |

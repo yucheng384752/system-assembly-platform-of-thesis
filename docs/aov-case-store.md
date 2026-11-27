@@ -1,7 +1,7 @@
 # AoV 管理系統：案例庫資料契約
 
 日期：2026-11-04
-決議：D175 至 D179。本文件為批一（儲存層）的唯一契約；批二、批三沿用，不得另行改欄位。
+決議：D175 至 D179；2026-11-27 以 D230 補充第 2、4 節與第 8 節。本文件為批一（儲存層）的唯一契約；批二、批三沿用，不得另行改欄位。
 
 ## 1. 目的與邊界
 
@@ -13,10 +13,10 @@
 
 | 用語 | 定義 |
 |---|---|
-| node | 工具箱動作，以平台 v5 流程節點的 `actionId` 識別（`kind` 為 `node` 且 `actionId` 非 null）。start、end 不算 |
-| 組合 | 同一張 graph 內，至少兩個 node 以邊直接相連的有向序列，例如 `[a, b]` 或 `[a, b, c]`。中間隔了其他 node 不算命中 |
+| node | 工具箱動作，以平台流程文件（第 5 或第 6 版）節點的 `actionId` 識別（`kind` 為 `node` 且 `actionId` 非 null）。start、end 不算 |
+| 組合 | 同一張 graph 內，至少兩個 node 以先後連線直接相連的有向序列，例如 `[a, b]` 或 `[a, b, c]`。中間隔了其他 node 不算命中；第 6 版的資料流連線（`kind: dataflow`）不是先後連線，不算相連（D230） |
 | 案例 | 一條流程的身分，下有多個版本 |
-| 版本 | 通過驗證的一次存檔，內容為整合包 JSON（`composer-aov-bundle` v1），存入後永不變更 |
+| 版本 | 通過驗證的一次存檔，內容為整合包 JSON（`composer-aov-bundle` v1，內嵌的流程文件為第 5 或第 6 版，D230），存入後永不變更 |
 
 ## 3. 資料表
 
@@ -141,3 +141,12 @@
 - 作者與原因為自填，無法證明是誰改的。
 - `content_hash` 只偵測損壞，不是簽章。
 - `verified_report` 由呼叫端提供，儲存層只確認 `passed` 為 true；是否真的跑過驗證與模擬，由批二的服務層在伺服器端自己執行來保證，不信任瀏覽器送來的報告。
+
+## 8. 補充：第 6 版流程文件與畫布（2026-11-27，D230）
+
+- 整合包外殼與版本號不變。`validateAovBundle` 接受內嵌第 5 版或第 6 版的流程文件，以文件自帶的 `version` 判斷；其他版本拒絕。儲存層沒有改欄位、沒有 migration：已保存的第 5 版內容照舊可讀，讀取永遠回原文，不改寫成第 6 版。
+- 第 3 節的大小上限、第 4 節的四項檢查都不變。第 4 節第 3 項比對組合時只沿先後連線；`scanUsage` 相同。
+- 畫布可以組出整合包並保存為版本（`apps/composer-gui/src/canvasBundle.ts`）：`platform` 是整張畫布的流程文件，`aov` 是所選的一個生產邏輯轉出的專案，`bindings.nodes` 逐一對回畫布節點，`libraries`、`bindings.forms`、`bindings.actions` 為空。整合包沒有帶走的內容寫在 `migrationReport`：其他生產邏輯的節點細項、沒用到的物料型別與表單、填單節點「流程會用到的欄位」。
+- 服務的路由、驗證範圍（D180）與回應格式都沒有改。保存的門檻仍是伺服器自己跑的整合包檢查與規則編譯；瀏覽器先驗一次只是為了把原因用業務語言告訴使用者，不算數。
+- 往返測試在 `services/case-store/tests/canvas-roundtrip.test.ts`，「相同」的定義寫在該檔與 `docs/decision-log.md` 的 D230。
+- 匯回畫布時的檢查範圍就是 `validateAovBundle` 的範圍：`platform`、`aov`、`bindings`、`migrationReport` 四個區塊與每個動作庫的內容對內容清單的 sha256。內容清單裡的 `sourceProject`、`sourceVersion` 不受任何檢查碼保護，只改這兩欄仍會通過；第 7 節「`content_hash` 只偵測損壞，不是簽章」同樣適用。

@@ -53,7 +53,16 @@ export function HomePage({ aov, enabledKits, onNavigate }: { aov: AovGraphDocume
     <section className="column" aria-labelledby="home-summary">
       <h2 id="home-summary">設定概況</h2>
       <dl className="summary-grid">{counts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <div className="actions"><button className="primary" onClick={() => onNavigate('flow')}>前往流程</button></div>
+    </section>
+    <section className="column" aria-labelledby="home-routes">
+      <h2 id="home-routes">兩條工作路線</h2>
+      <ul className="home-routes">
+        <li><h3>設定流程</h3><p>建立工廠與流程、填寫節點細項、選配功能與參數，最後輸出設定交付包。</p>
+          <div className="actions"><button className="primary" onClick={() => onNavigate('flow')}>前往流程</button></div></li>
+        <li><h3>AoV 管理</h3><p>在案例庫保存流程的歷次版本與修改原因，並管理工具節點；或在獨立的 AoV 畫布上只編輯流程。兩邊都可以把畫布上的流程保存為案例的新版本。</p>
+          <div className="actions"><button onClick={() => onNavigate('cases')}>前往案例庫</button><a className="file-button" href="aov-canvas.html" target="_blank" rel="noopener">開啟 AoV 畫布（新分頁）</a></div>
+          <p>AoV 畫布在新分頁開啟，與這裡的流程各自獨立；這個分頁的內容不受影響。</p></li>
+      </ul>
     </section>
     <p className="note"><Icon name="info" /><span>目前只做設定期，系統尚無執行紀錄與待處理事項；這些數字只來自本次工作階段，關閉頁面後不保留。</span></p>
   </main>;

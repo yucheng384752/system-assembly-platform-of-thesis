@@ -294,6 +294,28 @@ describe('批一資料契約', () => {
     value(await store.saveVersion(input(flow.case_id, await content(['a', 'b']), 3)));
   });
 
+  // D230. Why it matters: a dataflow line only says which form's data passes between two steps (D208). If it counted as
+  // "directly connected", retiring the sequence a then b would refuse flows where b never follows a, and people would have to
+  // delete a correct data line to save. A flow where b really follows a must still be refused.
+  it('第 6 版流程：資料流連線不構成組合，先後連線照舊命中；存入的內容原樣可讀', async () => {
+    const store = open(), flow = value(store.createCase('案例'));
+    value(store.deprecateCombo(['a', 'b'], '過時'));
+    const sixth = async (sequence: boolean) => {
+      const bundle = JSON.parse(await content(['a', 'c', 'b'])) as AovBundle;
+      Object.assign(bundle.platform, { version: 6 });
+      const edges = bundle.platform.graphs[0].edges;
+      edges.push({ id: 'data-a-b', from: 'node-0', to: 'node-2', kind: 'dataflow', formId: null });
+      if (sequence) edges.push({ id: 'seq-a-b', from: 'node-0', to: 'node-2' });
+      return seal(bundle);
+    };
+    const text = await sixth(false);
+    const row = value(await store.saveVersion(input(flow.case_id, text)));
+    expect(value(store.getVersion(flow.case_id, row.version)).content).toBe(text);
+    expect(value(store.scanUsage(['a', 'b']))).toEqual([]);
+    const errors = code(await store.saveVersion(input(flow.case_id, await sixth(true), 1)), 'E-DEPRECATED');
+    expect(errors[0]).toMatchObject({ combo: ['a', 'b'], graph: 'example-graph' });
+  });
+
   it('三節點組合不能用分支湊成，兩側別名正規化後仍命中', async () => {
     const store = open(), flow = value(store.createCase('案例'));
     value(store.deprecateCombo(['old-a', 'old-b', 'c'], '過時'));
