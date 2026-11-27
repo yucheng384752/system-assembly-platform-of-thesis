@@ -71,6 +71,10 @@ async def initialize(upgrade=False):
         # tables above exist (contract 3.3). Running the installation again publishes nothing twice.
         from app.form_data.bundled import publish_bundled
         await publish_bundled(database.get_db_context, tenant_id)
+        # Forms of the Composer flow document the system was delivered with (D229), after the Kits' own forms. A form
+        # changed on site is never overwritten: a conflict fails the installation and names the forms.
+        from app.form_data.delivered import publish_delivered
+        await publish_delivered(database.get_db_context, tenant_id)
     finally:
         await database.close_db()
 @@FACTORY_INIT@@

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { deliveredForms } from './delivered-forms.mjs';
 
 /** @param {Buffer | string} data */
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -39,6 +40,8 @@ export async function mergeDelivery(dir, delivery) {
   /** @type {{path: string, sha256: string, bytes: number, role: string}[]} */
   const added = [];
   const existing = new Set(manifest.files.map(/** @param {{path: string}} f */ f => f.path));
+  /** @type {ReturnType<typeof deliveredForms> | undefined} */
+  let delivered;
   for (const artifact of source.artifacts) {
     const data = await readFile(path.join(delivery, artifact.path));
     if (sha256(data) !== artifact.sha256 || data.length !== artifact.bytes) throw new Error(`設定交付包檔案與 manifest 不符：${artifact.path}`);
@@ -53,13 +56,27 @@ export async function mergeDelivery(dir, delivery) {
     if (existing.has(placement.to) || incoming.has(placement.to)) throw new Error(`系統包已有同名檔案：${placement.to}`);
     incoming.set(placement.to, data);
     added.push({ path: placement.to, sha256: artifact.sha256, bytes: artifact.bytes, role: placement.role });
+    if (artifact.path === 'aov/workflow.aov.json') {
+      // The forms of the flow document become forms of the installed system (D229): one definition each, published at
+      // installation. Checked in full here, before anything is written, so a package never carries a form the
+      // installation would refuse.
+      delivered = deliveredForms(data);
+      for (const [name, bytes] of delivered.entries) {
+        if (existing.has(name) || incoming.has(name)) throw new Error(`系統包已有同名檔案：${name}`);
+        incoming.set(name, bytes);
+        added.push({ path: name, sha256: sha256(bytes), bytes: bytes.length, role: 'delivered-form' });
+      }
+    }
   }
   for (const [name, data] of incoming) {
     await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
     await writeFile(path.join(dir, name), data);
   }
   const updated = { ...manifest,
-    delivery: { source: 'composer-delivery-package', manifestSha256: sha256(await readFile(path.join(delivery, 'package-manifest.json'))), clientName: source.clientName },
+    delivery: { source: 'composer-delivery-package', manifestSha256: sha256(await readFile(path.join(delivery, 'package-manifest.json'))), clientName: source.clientName,
+      // Only when the flow document has forms, so a package without any is the same as before D229.
+      ...(delivered?.forms.length ? { forms: delivered.forms } : {}),
+      ...(delivered?.notCarried.length ? { notCarried: delivered.notCarried } : {}) },
     files: [...manifest.files, ...added].sort((a, b) => compare(a.path, b.path)) };
   await writeFile(manifestFile, Buffer.from(JSON.stringify(updated, null, 2) + '\n'));
   return updated;
