@@ -11,16 +11,21 @@ import copy
 import json
 import secrets
 import tempfile
+import uuid
 from pathlib import Path
 
 from sqlalchemy import text
 
+from app.api import deps, routes_generic_forms
 from app.form_data import bundled, delivered
 from app.form_data.definition import Rejected
 from app.form_data.publish import lock_key, publish
+from app.models.core.edit_reason import EditReason
+from app.models.core.tenant import Tenant
 from app.models.station import StationSchema
 
 from support import DbCase
+from test_scopes import HttpCase
 
 
 def field(key, label, kind="string", **extra):
@@ -164,13 +169,17 @@ class DeliveredFormTests(DbCase):
         # Why: "nothing written" must hold even when the refusal comes from the publish itself, after an earlier form of
         # the same delivery was already saved; otherwise a failed installation leaves half a delivery in the database.
         self.deliver(self.P2, self.P3)
-        real, calls = delivered.publish, []
+        real, calls, made = delivered.publish, [], {}
 
         async def second_fails(db, **options):
             calls.append(options["schema_id"])
             if len(calls) == 2:
                 raise Rejected("模擬的發布拒絕")
-            return await real(db, **options)
+            done = await real(db, **options)
+            # What the first publish made inside the transaction, to look for after the rollback.
+            made["table"] = await db.scalar(text("select record_table from form_tables f join stations s on s.id = f.station_id "
+                                                 "where s.code = :c"), {"c": self.c2})
+            return done
         delivered.publish = second_fails
         try:
             with self.assertRaises(Rejected) as raised:
@@ -180,6 +189,52 @@ class DeliveredFormTests(DbCase):
         self.assertIn(f"表單「P3 檢驗」（{self.c3}）", str(raised.exception))   # the form that failed is named
         self.assertEqual((await self.versions(self.c2), await self.versions(self.c3)), ([], []))
         self.assertEqual(await self.sql("select 1 from stations where tenant_id = :t", t=self.tenant_id), [])
+        # Nor anything the first publish made: its table, its import registration (table_registry, schema_versions).
+        self.assertTrue(made["table"])
+        self.assertFalse((await self.sql("select to_regclass(:t) is not null as there", t=made["table"]))[0].there)
+        self.assertEqual(await self.sql("select 1 from table_registry where table_code = :c", c=self.c2), [])
+        self.assertEqual(await self.sql("select 1 from schema_versions where schema_json->>'station_schema_id' = :s",
+                                        s=str(calls[0])), [])
+
+    async def test_a_form_held_too_long_fails_naming_it_and_writes_nothing(self):
+        # Why: an installation waits only so long for a form someone else is working on (another installation on the
+        # code, a person on the forms screen). When the wait runs out, the person running it must learn which form, that
+        # nothing was written and to try again; not get a raw database error.
+        self.deliver(self.P2)
+        await self.install()
+        station_id = await self.station(self.c2)
+        newer = copy.deepcopy(self.P2)
+        newer["recordFields"].append(field("field_4", "Production Date", "date"))
+        p3 = {**self.P3, "code": "f9-" + secrets.token_hex(4)}   # sorts after P2: planned after the held form is looked at
+        # The code of a form not yet in the system (held by another installation), and the publish lock of a form that is
+        # (held by the forms screen); each time the other form of the delivery is harmless and must not be written either.
+        cases = (("code", delivered.code_lock(self.c3), self.P3, (newer, self.P3)),
+                 ("form", lock_key(station_id), newer, (newer, p3)))
+        for what, key, form, delivery in cases:
+            with self.subTest(what):
+                holding, release = asyncio.Event(), asyncio.Event()
+
+                async def someone():
+                    async with self.Session() as db:
+                        await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+                        holding.set()
+                        await release.wait()
+                        await db.rollback()
+
+                held = asyncio.create_task(someone())
+                await holding.wait()
+                self.deliver(*delivery)
+                try:
+                    with self.assertRaises(delivered.Busy) as raised:
+                        await delivered.publish_delivered(self.Session, self.tenant_id, self.folder, lock_timeout_ms=200)
+                finally:
+                    release.set()
+                    await held
+                said = str(raised.exception)
+                self.assertIn(f"表單「{form['name']}」（{form['code']}）正在被使用", said)
+                self.assertIn("這次沒有寫入任何表單，請稍後再執行一次", said)
+                self.assertEqual(len(await self.versions(self.c2)), 1)
+                self.assertEqual((await self.versions(self.c3), await self.versions(p3["code"])), ([], []))
 
     async def test_a_code_held_by_a_published_form_of_another_tenant_is_a_conflict_before_anything_is_written(self):
         # Why: a code is unique across the deployment; finding that out in the middle of writing is what left half a
@@ -267,6 +322,98 @@ class DeliveredFormTests(DbCase):
         self.assertIn("名稱改為「現場取的名稱」", str(raised.exception))
         self.assertEqual((await self.sql("select name from stations where id = :s", s=await self.station(self.c2)))[0].name, "現場取的名稱")
 
+    async def test_a_rename_made_while_the_installation_waits_is_seen_and_kept(self):
+        # Why: the name is decided on like the fields. A form read before its lock was had keeps the name it had then, so
+        # a rename committed while the installation waited would be taken for "not changed on site" and overwritten.
+        self.deliver(self.P2)
+        await self.install()
+        station_id = await self.station(self.c2)
+        holding, release = asyncio.Event(), asyncio.Event()
+
+        async def person():
+            async with self.Session() as db:
+                await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key(station_id)})
+                holding.set()
+                await release.wait()
+                await db.execute(text("update stations set name = '現場取的名稱' where id = :s"), {"s": station_id})
+                await db.commit()
+
+        site = asyncio.create_task(person())
+        await holding.wait()
+        self.deliver({**self.P2, "recordFields": [*self.P2["recordFields"], field("field_4", "Production Date", "date")]})
+        installing = asyncio.create_task(self.install())
+        await asyncio.sleep(0.5)          # the installation has read the form and waits for its lock
+        self.assertFalse(installing.done())
+        release.set()
+        await site
+        with self.assertRaises(Rejected) as raised:
+            await installing
+        self.assertIn("名稱改為「現場取的名稱」", str(raised.exception))
+        self.assertEqual(len(await self.versions(self.c2)), 1)
+        self.assertEqual((await self.sql("select name from stations where id = :s", s=station_id))[0].name, "現場取的名稱")
+
     async def sql_write(self, query, **parameters):
         async with self.engine.begin() as connection:
             await connection.execute(text(query), parameters)
+
+
+class DeliveredFormScreenTests(HttpCase):
+    """The forms screen, over HTTP on this database, while an installation publishes a delivered form."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.app.include_router(routes_generic_forms.router, prefix="/api")
+        tenant_id = self.tenant_id
+
+        async def this_tenant():
+            async with self.Session() as db:
+                return await db.get(Tenant, tenant_id)
+        self.app.dependency_overrides[deps.get_current_tenant] = this_tenant
+        async with self.Session() as db:
+            reason = EditReason(id=uuid.uuid4(), tenant_id=self.tenant_id, code="fix-" + self.tag, label="輸入錯誤", is_active=True)
+            db.add(reason)
+            await db.commit()
+            self.reason = str(reason.id)
+        self.admin = await self.headers(self.builtin["admin"])
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.shipped = {**P3, "code": "f7-" + secrets.token_hex(4)}
+
+    def deliver(self, form):
+        for old in self.folder.glob("*.json"):
+            old.unlink()
+        (self.folder / f"{form['code']}.json").write_text(json.dumps(form, ensure_ascii=False), encoding="utf-8")
+
+    async def test_a_draft_saved_on_the_screen_while_the_installation_writes_comes_after_it(self):
+        # Why: the installation decides "no draft waiting, publish the new definition" and then writes. A draft a person
+        # saves in between would be left behind a delivered version published over it, the person's work silently
+        # outdated. Saving a draft takes the form's publish lock, so it waits until the installation has committed and
+        # is saved as the version after the delivered one.
+        self.deliver(self.shipped)
+        await delivered.publish_delivered(self.Session, self.tenant_id, self.folder)
+        self.deliver({**self.shipped, "recordFields": [*self.shipped["recordFields"], field("field_2", "Production Date", "date")]})
+        decided, go_on = asyncio.Event(), asyncio.Event()
+        real = delivered._write
+
+        async def write_later(*arguments):
+            decided.set()             # every form decided on, its locks held, nothing written yet
+            await go_on.wait()
+            return await real(*arguments)
+        delivered._write = write_later
+        try:
+            installing = asyncio.create_task(delivered.publish_delivered(self.Session, self.tenant_id, self.folder))
+            await decided.wait()
+            saving = asyncio.create_task(self.client.put(
+                f"/api/forms/{self.shipped['code']}/schema", headers=self.admin,
+                json={"fields": [{"name": "lot no", "type": "string"}], "reason_id": self.reason}))
+            await asyncio.sleep(0.5)
+            self.assertFalse(saving.done())        # the draft waits for the installation
+            go_on.set()
+            self.assertEqual(await installing, [self.shipped["code"]])
+            saved = await saving
+        finally:
+            delivered._write = real
+        self.assertEqual(saved.status_code, 200, saved.text)
+        rows = await self.sql("select v.version, v.status, v.created_by from station_schemas v join stations s on s.id = v.station_id "
+                              "where s.tenant_id = :t and s.code = :c order by v.version", t=self.tenant_id, c=self.shipped["code"])
+        self.assertEqual([(r.version, r.status) for r in rows], [(1, "retired"), (2, "published"), (3, "draft")])
+        self.assertEqual([r.created_by for r in rows][:2], ["composer-delivery", "composer-delivery"])

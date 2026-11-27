@@ -19,9 +19,10 @@ function flowSchema() {
 }
 /** Names Windows will not take as a file name, whatever the extension: a package must unpack on any machine. */
 const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
-/** A code that is also a safe file name: lowercase letters, digits and hyphens, not starting or ending with a hyphen
- * (what the flow document's schema allows for an id, minus what a file system may treat specially). */
-const SAFE_CODE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+/** What the flow document's schema allows for an id (schemas/aov.schema.json $defs/id): lowercase letters, digits and
+ * hyphens, a hyphen at either end included. Such a name has no separator, dot or other character a file system treats
+ * specially; the reserved names above and the check that the file lands in its directory (merge-delivery.mjs) cover the rest. */
+const SAFE_CODE = /^[a-z0-9-]+$/;
 
 /** Where the system package carries the forms of the Composer flow document (D229). Under backend/ because the
  * installation step runs in the backend image, which copies backend/ only. */
@@ -78,7 +79,7 @@ export function deliveredForms(workflowBytes, kitForms = new Map()) {
     const at = `表單「${form?.name ?? code}」（${code}）`;
     if (!code || code.length > CODE_MAX) problems.push(`${at}的識別碼須為 1 到 ${CODE_MAX} 個字元，系統以它當表單代碼`);
     else if (!SAFE_CODE.test(code) || RESERVED.test(code)) {
-      problems.push(`${at}的識別碼不能當作檔案名稱（只能用小寫英文字母、數字與中間的連字號，不能是 con、nul 等系統保留名稱），系統以它當表單代碼與定義檔名`);
+      problems.push(`${at}的識別碼不能當作檔案名稱（只能用小寫英文字母、數字與連字號，不能是 con、nul 等系統保留名稱），系統以它當表單代碼與定義檔名`);
     }
     if (codes.has(code)) problems.push(`${at}的識別碼重複`);
     codes.add(code);

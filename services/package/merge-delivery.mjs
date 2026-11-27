@@ -9,7 +9,12 @@ import { DELIVERED_DIR, deliveredForms } from './delivered-forms.mjs';
 /** code -> name of the forms the selected Kits ship with, as the assembled system carries them (D209 app/form_definitions). */
 async function kitForms(dir) {
   const folder = path.join(dir, 'backend/app/form_definitions');
-  const names = await readdir(folder).catch(() => []);
+  // No such folder: the selected Kits ship no forms. Anything else (a file in its place, no permission) is not "none":
+  // the overlap check could not be made, so the merge stops and says where and why.
+  const names = await readdir(folder).catch(error => {
+    if (error?.code === 'ENOENT') return [];
+    throw new Error(`無法讀取所選功能內附的表單定義（${folder}）：${error?.code ?? ''} ${error?.message ?? error}`);
+  });
   const found = new Map();
   for (const name of names.filter(n => n.endsWith('.json')).sort()) {
     const form = JSON.parse((await readFile(path.join(folder, name), 'utf8')).replace(/^﻿/, ''));

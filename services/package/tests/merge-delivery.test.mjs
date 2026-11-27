@@ -182,6 +182,27 @@ for (const [what, id, said] of [
   }, { workflow: flow([{ id, name: 'Odd', fields: [field('field-1', 'a', 'text')] }]) }));
 }
 
+test('an identifier the flow document allows, a hyphen at either end included, becomes the form code unchanged', () => fixture(async (system, delivery) => {
+  // Why: the Composer accepts these ids (aov.schema $defs/id); a package refusing a form the Composer let the person
+  // make would leave no way to deliver it short of renaming the form, and with it every reference to it.
+  const manifest = await mergeDelivery(system, delivery);
+  for (const code of ['-form', 'form-']) {
+    assert.equal(JSON.parse(await readFile(path.join(system, DIR, `${code}.json`), 'utf8')).code, code);
+  }
+  assert.deepEqual(manifest.delivery.forms.map(f => f.code), ['-form', 'form-']);
+}, { workflow: flow([{ id: '-form', name: 'Leading', fields: [field('field-1', 'a', 'text')] },
+  { id: 'form-', name: 'Trailing', fields: [field('field-1', 'a', 'text')] }]) }));
+
+test('Kit forms that cannot be read stop the merge naming the folder, instead of counting as none', () => fixture(async (system, delivery) => {
+  // Why: "the selected Kits ship no forms" is only true when their folder is absent. Taking an unreadable one for
+  // none would skip the overlap check and let the installation publish one definition over another.
+  await write(system, 'backend/app/form_definitions', 'a file where the folder should be');
+  const error = await refusal(system, delivery);
+  assert.match(error, /無法讀取所選功能內附的表單定義（.*form_definitions）：ENOTDIR/);
+  assert.equal(await stat(path.join(system, DIR)).catch(() => null), null);
+  assert.equal(JSON.parse(await readFile(path.join(system, 'system-manifest.json'), 'utf8')).delivery, undefined);
+}, { workflow: FLOW_WITH_FORMS }));
+
 test('a delivered form may not take the code of a form a selected Kit ships with', () => fixture(async (system, delivery) => {
   // Why: the installation would publish one definition over the other, the Kit form or the delivered one, without
   // anyone being told; so the package is not built.

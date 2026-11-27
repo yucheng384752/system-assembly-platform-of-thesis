@@ -12,7 +12,7 @@ from typing import Any
 import pandas as pd
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete as sql_delete, func, or_, select
+from sqlalchemy import delete as sql_delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_tenant
@@ -26,7 +26,7 @@ from app.services.audit_events import write_audit_event_best_effort
 from app.form_data import entry
 from app.form_data.access import NoAccess, request_access
 from app.form_data.definition import Conflict, NotFound, Rejected, read_definition
-from app.form_data.publish import Busy, Held, check as publish_check, publish
+from app.form_data.publish import Busy, Held, check as publish_check, lock_key, publish
 from app.form_data.rows import active, former_names, plan, renamed, stored_only
 
 router = APIRouter(tags=["Generic Forms"])
@@ -741,6 +741,9 @@ async def set_schema(
     reason = await DB_CAPABILITIES["db.edit-reasons.validate"](
         db=db, tenant_id=tenant.id, reason_id=body.reason_id
     )
+    # The form's publish lock before its versions are read (D229): an installation publishing a delivered definition
+    # holds it while it decides and writes, so a draft saved meanwhile is either seen by it or saved after it.
+    await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key(station.id)})
     earlier = (await db.execute(select(StationSchema).where(StationSchema.station_id == station.id))).scalars().all()
     max_ver = max((version.version for version in earlier), default=0)
 

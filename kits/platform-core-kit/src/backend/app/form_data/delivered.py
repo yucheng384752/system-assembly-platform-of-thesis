@@ -30,10 +30,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
 
 from .bundled import DIRECTORY as BUNDLED, read_bundled
 from .definition import NotFound, Rejected
-from .publish import LOCK_TIMEOUT_MS, lock_key, publish
+from .publish import LOCK_NOT_AVAILABLE, LOCK_TIMEOUT_MS, Busy, lock_key, publish
 from .tiers import classify, describe, tier_of
 
 DIRECTORY = Path(__file__).resolve().parent.parent / "form_definitions_delivered"
@@ -94,8 +95,12 @@ async def _plan(db, tenant_id, form):
         return None, f"{named}：這個代碼已被同一套系統裡另一個租戶的已發布表單使用"
     if station is None:
         return "create", None
-    # The lock the forms screen's publish takes: no one publishes this form until the installation has decided.
+    # The lock the forms screen takes to save a draft or publish: no one changes this form until the installation has
+    # decided and written. Everything about the form is read again once it is held (a rename committed while the
+    # installation waited included).
     await _lock(db, lock_key(station.id))
+    station = (await db.execute(select(Station).where(Station.id == station.id)
+                                .execution_options(populate_existing=True))).scalar_one()
     versions = (await db.execute(select(StationSchema).where(StationSchema.station_id == station.id)
                                  .order_by(StationSchema.version).execution_options(populate_existing=True))).scalars().all()
     delivered = [version for version in versions if version.created_by == DELIVERED]
@@ -123,12 +128,16 @@ async def _plan(db, tenant_id, form):
     return "update", None
 
 
-async def _write(db, tenant_id, form):
+async def _write(db, tenant_id, form, action):
     """Save and publish one delivered form inside the caller's transaction (its locks are already held)."""
     from app.models.station import Station, StationSchema
 
     station = (await db.execute(select(Station).where(
         Station.tenant_id == tenant_id, Station.code == form["code"]))).scalar_one_or_none()
+    if action == "create" and station is not None:
+        # Made on the screen after the installation looked (creating a form takes no publish lock): it is not the
+        # delivery's, and a delivered version is never put on it.
+        raise Rejected("系統裡剛建立了這個代碼的表單，不是由設定交付包建立的，交付包的定義沒有套用")
     if station is None:
         station = Station(tenant_id=tenant_id, code=form["code"], name=form["name"], has_items=form["itemFields"] is not None)
         db.add(station)
@@ -151,25 +160,35 @@ async def publish_delivered(sessions, tenant_id, directory=DIRECTORY, lock_timeo
     forms = sorted(_read(directory), key=lambda form: form["code"])   # one lock order for every installation
     if not forms:
         return []
+    current = None   # the form being looked at, named when its lock cannot be had in time
     async with sessions() as db:
         try:
             await db.execute(text(f"SET LOCAL lock_timeout = {int(lock_timeout_ms)}"))
             plans, conflicts = [], []
             for form in forms:
+                current = form
                 action, conflict = await _plan(db, tenant_id, form)
                 if conflict:
                     conflicts.append(conflict)
                 elif action:
-                    plans.append(form)
+                    plans.append((form, action))
             if conflicts:
                 raise Rejected("設定交付包的表單無法套用，這次沒有寫入任何表單：" + "；".join(conflicts))
-            for form in plans:
+            for form, action in plans:
+                current = form
                 try:
-                    await _write(db, tenant_id, form)
+                    await _write(db, tenant_id, form, action)
                 except (Rejected, NotFound) as error:
                     raise Rejected(f"設定交付包的表單無法套用，這次沒有寫入任何表單：{_named(form)}：{error}") from None
             await db.commit()
+        except (DBAPIError, Busy) as error:
+            await db.rollback()
+            code = getattr(getattr(error, "orig", None), "sqlstate", None) or getattr(getattr(error, "orig", None), "pgcode", None)
+            if isinstance(error, Busy) or code == LOCK_NOT_AVAILABLE:
+                raise Busy(f"{_named(current)}正在被使用（例如有人正在表單畫面上儲存或發布，或另一次安裝正在進行），"
+                           "等候逾時；這次沒有寫入任何表單，請稍後再執行一次") from None
+            raise
         except BaseException:
             await db.rollback()
             raise
-    return [form["code"] for form in plans]
+    return [form["code"] for form, _ in plans]
