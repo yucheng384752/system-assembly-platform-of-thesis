@@ -6,7 +6,9 @@ space is read by that header (second attempt, after the inferred definitions ref
 With "keyed": P2 only, as relaxed plus the winder number as a second key and the slitting machine as text.
 With "d227" or "noted" the third argument is the output of infer_defs.mjs (what the Composer infers since D227)
 instead of the walkthrough's flow document. "d227": those definitions as they are. "noted": the same after doing
-what each reminder on the screen says, and nothing else (see NOTED below).
+what each reminder on the screen says, and nothing else (see NOTED below). "titled": as noted, and every field
+that carries a column title of its own (sourceName) is required, so that a file is accepted only if that column
+was found and held a value in every row.
 Passwords are read from the accounts file and never printed. Standard library only."""
 import json
 import os
@@ -19,8 +21,8 @@ BASE, ACCOUNTS, WORKFLOW, DATA, OUT = sys.argv[1].rstrip('/'), sys.argv[2], sys.
 RELAXED = len(sys.argv) > 6 and sys.argv[6] in ('relaxed', 'keyed')
 KEYED = len(sys.argv) > 6 and sys.argv[6] == 'keyed'
 MODE = sys.argv[6] if len(sys.argv) > 6 else ''
-NOTED = MODE == 'noted'
-SUFFIX = {'keyed': 'k', 'relaxed': 'r', 'd227': 'n', 'noted': 'f'}.get(MODE, '')
+NOTED = MODE in ('noted', 'titled')
+SUFFIX = {'keyed': 'k', 'relaxed': 'r', 'd227': 'n', 'noted': 'f', 'titled': 't'}.get(MODE, '')
 # form of the walkthrough -> (code in the system, folder of files)
 FORMS = {'form-1': ('utp1' + SUFFIX, 'P1'), 'form-3': ('utp2' + SUFFIX, 'P2'), 'form-7': ('utp3' + SUFFIX, 'P3')}
 TYPES = {'text': 'string', 'integer': 'integer', 'decimal': 'decimal', 'date': 'date', 'boolean': 'boolean'}
@@ -74,6 +76,9 @@ def main():
             if source.get('sourceName') is not None:
                 field['sourceName'] = source['sourceName']
         carried = sum('sourceName' in field for field in fields)
+        if MODE == 'titled':
+            for field in fields:
+                field['required'] = 'sourceName' in field
         if RELAXED:
             # What a person would correct after the first attempt: whole numbers become decimals (other files hold
             # decimals in the same column), and the one column whose header starts with a space is read by that header.
@@ -133,7 +138,8 @@ def main():
                 if status == 200 and isinstance(body, dict):
                     upload.update({k: body.get(k) for k in ('total', 'imported', 'imported_records', 'skipped')})
                     upload['errors'] = len(body.get('errors') or [])
-                    # Columns of the file kept beside the record because no field is matched by them.
+                    # Columns kept beside the record because their field was switched off or renamed. A column no
+                    # field is matched by is not listed here, so an empty list does not show that every column matched.
                     upload['storedOnly'] = body.get('stored_only')
                     upload['firstErrors'] = (body.get('errors') or [])[:2]
                 else:

@@ -60,6 +60,8 @@ test('D228: a title that cannot be kept is not cut to fit, and the note says it 
   // cleared by the person afterwards: the note follows what the field holds now
   const kept = inferSample(' 批號\nL1\n', ',');
   expect(sampleNotes(kept.report, kept.fields.map(f => ({ ...f, sourceName: undefined }))).join('\n')).toMatch(/沒有記下檔案裡的寫法/);
+  // replaced by the person with a title without spaces: neither note is true any more
+  expect(sampleNotes(kept.report, kept.fields.map(f => ({ ...f, sourceName: '半成品批號' }))).join('\n')).not.toContain('空白');
 });
 
 test('D228: two fields may not be matched by one column of a file, and a title must fit on one line', () => {
@@ -67,6 +69,13 @@ test('D228: two fields may not be matched by one column of a file, and a title m
   const form = (...fields: ReturnType<typeof field>[]) => ({ id: 'form-1', name: '檢驗', fields });
   expect(formError(form(field('a', '批號'), field('b', '舊批號', '批號')))).toBe('兩個欄位對應到檔案中的同一個欄名。');
   expect(formError(form(field('a', '批號'), field('b', '檢驗員', ' 批號')))).toBe('');   // the file has both columns
+  // the name counts as it is written into the document, spaces included: that is what a file is compared with
+  expect(formError(form(field('a', ' 批號'), field('b', '檢驗員', ' 批號')))).toBe('兩個欄位對應到檔案中的同一個欄名。');
+  expect(formError(form(field('a', ' 批號'), field('b', '檢驗員', '批號')))).toBe('');
+  expect(formError(form(field('a', '批號', '批號')))).toBe('');                        // its own name, written out
   expect(formError(form(field('a', '批號', '批\n號')))).toContain('不可換行');
+  // 200 characters as the schema counts them: a character outside the basic plane is one, not two
+  expect(formError(form(field('a', '批號', '\u{20000}'.repeat(200))))).toBe('');
+  expect(formError(form(field('a', '批號', '\u{20000}'.repeat(201))))).toContain('最多 200 字');
   expect(formError(form(field('a', '批號', 'x'.repeat(201))))).toContain('最多 200 字');
 });

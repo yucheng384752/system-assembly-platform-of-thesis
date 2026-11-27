@@ -1,0 +1,1675 @@
+{
+  "relaxed": false,
+  "keyed": false,
+  "forms": [
+    {
+      "mode": "titled",
+      "sourceNamesFromDefinition": 0,
+      "followed": {
+        "decimal": 29
+      },
+      "walkthroughForm": "form-1",
+      "name": "P1 擠出紀錄",
+      "code": "utp1t",
+      "fields": 62,
+      "required": 0,
+      "keys": [
+        "LOT NO."
+      ],
+      "create": {
+        "http": 201,
+        "body": null
+      },
+      "schema": {
+        "http": 200,
+        "body": null
+      },
+      "publish": {
+        "http": 200,
+        "body": {
+          "version": 1
+        }
+      },
+      "scopes": {
+        "scopes": [
+          "default",
+          "line-a",
+          "line-b"
+        ]
+      },
+      "scope": "default",
+      "uploads": [
+        {
+          "file": "P1_9900001_01.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900001_02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900002_01.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900003_01.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900003_02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900004_01.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900004_02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900004_03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900005_01.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900005_02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900005_03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900006_01.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900006_02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P1_9900006_03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        }
+      ]
+    },
+    {
+      "mode": "titled",
+      "sourceNamesFromDefinition": 1,
+      "followed": {
+        "decimal": 12,
+        "second key": 1
+      },
+      "walkthroughForm": "form-3",
+      "name": "P2 分條檢驗",
+      "code": "utp2t",
+      "fields": 22,
+      "required": 1,
+      "keys": [
+        "Semi-finished productsLOT NO",
+        "Winder number"
+      ],
+      "create": {
+        "http": 201,
+        "body": null
+      },
+      "schema": {
+        "http": 200,
+        "body": null
+      },
+      "publish": {
+        "http": 200,
+        "body": {
+          "version": 1
+        }
+      },
+      "scopes": {
+        "scopes": [
+          "default",
+          "line-a",
+          "line-b"
+        ]
+      },
+      "scope": "default",
+      "uploads": [
+        {
+          "file": "P2_9900001_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900001_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900002_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900003_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900003_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900004_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900004_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900004_03.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900005_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900005_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900005_03.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900006_01.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900006_02.csv",
+          "http": 200,
+          "total": 20,
+          "imported": 20,
+          "imported_records": 20,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P2_9900006_03.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "20 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 2,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 3,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 4,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 5,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 6,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 7,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 8,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 9,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 10,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 11,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 12,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 13,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 14,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 15,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 16,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 17,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 18,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 19,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 20,
+                  "errors": [
+                    "「Slitting machine」的值「1 Points」不是數字（可有小數）"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "mode": "titled",
+      "sourceNamesFromDefinition": 0,
+      "followed": {
+        "decimal": 13
+      },
+      "walkthroughForm": "form-7",
+      "name": "P3 沖孔檢驗",
+      "code": "utp3t",
+      "fields": 24,
+      "required": 0,
+      "keys": [],
+      "create": {
+        "http": 201,
+        "body": null
+      },
+      "schema": {
+        "http": 200,
+        "body": null
+      },
+      "publish": {
+        "http": 200,
+        "body": {
+          "version": 1
+        }
+      },
+      "scopes": {
+        "scopes": [
+          "default",
+          "line-a",
+          "line-b"
+        ]
+      },
+      "scope": "default",
+      "uploads": [
+        {
+          "file": "P3_0220_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0220_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0220_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0220_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0220_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0221_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0222_M06.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0223_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M03.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0224_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M03.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0227_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M03.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0228_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0301_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0301_M03.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0301_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0301_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0301_M06.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0301_M06_2.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0302_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0302_M03.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0302_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0302_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M02.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M04.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M05.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0303_M06.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M02.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M03.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0306_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M03.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0307_M06.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0308_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0308_M03.csv",
+          "http": 200,
+          "total": 3,
+          "imported": 3,
+          "imported_records": 3,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0308_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0308_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0308_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0309_M02.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0309_M03.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0309_M04.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0309_M05.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0309_M06.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0310_M02.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0310_M03.csv",
+          "http": 422,
+          "body": {
+            "detail": {
+              "message": "4 列無法匯入，整個檔案都沒有寫入",
+              "errors": [
+                {
+                  "row": 1,
+                  "errors": [
+                    "「last A size」的值「0-514」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 2,
+                  "errors": [
+                    "「last A size」的值「0-514」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 3,
+                  "errors": [
+                    "「last A size」的值「0-514」不是數字（可有小數）"
+                  ]
+                },
+                {
+                  "row": 4,
+                  "errors": [
+                    "「last A size」的值「0-514」不是數字（可有小數）"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "file": "P3_0310_M04.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0310_M05.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0310_M06.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0313_M02.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0313_M03.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0313_M04.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0313_M05.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0313_M06.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M02.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M04.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M05.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0315_M06.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M02.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M03.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M04.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M05.csv",
+          "http": 200,
+          "total": 6,
+          "imported": 6,
+          "imported_records": 6,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0316_M06.csv",
+          "http": 200,
+          "total": 5,
+          "imported": 5,
+          "imported_records": 5,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0317_M02.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0317_M03.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0317_M04.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0317_M05.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0317_M06.csv",
+          "http": 200,
+          "total": 4,
+          "imported": 4,
+          "imported_records": 4,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M02.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M03.csv",
+          "http": 200,
+          "total": 1,
+          "imported": 1,
+          "imported_records": 1,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M04.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M05.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        },
+        {
+          "file": "P3_0321_M06.csv",
+          "http": 200,
+          "total": 2,
+          "imported": 2,
+          "imported_records": 2,
+          "skipped": 0,
+          "errors": 0,
+          "storedOnly": [],
+          "firstErrors": []
+        }
+      ]
+    }
+  ]
+}

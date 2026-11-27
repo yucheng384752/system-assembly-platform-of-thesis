@@ -130,6 +130,10 @@ test('D228: the title read from the sample is shown as the column title of the f
   fireEvent.change(title(1), { target: { value: '' } });
   expect(screen.queryByText('前後含空白')).toBeNull();
   expect(notes()).toContain('沒有記下檔案裡的寫法');
+  // a title written by hand without spaces: the person has decided, and no note about spaces is left
+  fireEvent.change(title(1), { target: { value: 'Inspector' } });
+  expect(notes()).not.toContain('空白');
+  fireEvent.change(title(1), { target: { value: '' } });
   // by hand, and two fields on one column are refused where the person is looking
   fireEvent.change(title(2), { target: { value: '檢驗人員' } });
   expect(screen.getByText('兩個欄位對應到檔案中的同一個欄名。')).toBeTruthy();

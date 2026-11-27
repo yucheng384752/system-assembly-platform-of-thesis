@@ -7,10 +7,12 @@ export interface FieldValidation { minimum?: number; maximum?: number; maxLength
 // read; the title is what an upload is matched by, spaces at either end included.
 export interface FormField { id: string; name: string; type: FieldType; required: boolean; isKey: boolean; sourceName?: string; validation?: FieldValidation }
 export const MAX_SOURCE_NAME = 200;
-// What the schema accepts as a column title: something, no line breaks or other control characters.
-export const sourceNameOk = (title: string) => title.length > 0 && title.length <= MAX_SOURCE_NAME && !/[\u0000-\u001f\u007f]/.test(title);
-// The title a field is matched by in a file.
-export const sourceOf = (field: FormField) => field.sourceName ?? field.name.trim();
+// What the schema accepts as a column title: something, no line breaks or other control characters. Length in
+// characters as the schema counts them (code points), not UTF-16 units.
+export const sourceNameOk = (title: string) => title.length > 0 && [...title].length <= MAX_SOURCE_NAME && !/[\u0000-\u001f\u007f]/.test(title);
+// The title a field is matched by in a file: the name exactly as the document carries it, not trimmed, because
+// that is what the system compares with the file.
+export const sourceOf = (field: FormField) => field.sourceName ?? field.name;
 export interface FormDraft { id: string; name: string; fields: FormField[] }
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 // Multi-file limits per selection and per Workflow (D25).
@@ -114,10 +116,12 @@ export function sampleNotes(report: SampleReport, fields: FormField[]): string[]
   const list = (ids: string[]) => { const names = fields.filter(f => ids.includes(f.id)).map(f => f.name); return names.length ? `${names.slice(0, 5).map(name => `「${name}」`).join('、')}${names.length > 5 ? ` 等 ${names.length} 個` : ''}` : ''; };
   const notes = [`型別依這份樣本的 ${report.rows} 筆資料推測，其他檔案的內容可能不同（例如這裡是整數、別的檔案帶小數），請逐欄確認。必填沒有預先勾選，請自行勾選。`];
   if (list(report.empty)) notes.push(`這些欄位在樣本中沒有任何值，型別先設為文字：${list(report.empty)}。`);
-  // Told apart by what the field holds now: a title kept as written needs no action, one that is not kept does.
-  const kept = report.paddedTitles.filter(id => fields.find(f => f.id === id)?.sourceName !== undefined);
-  const lost = report.paddedTitles.filter(id => !kept.includes(id));
-  if (list(kept)) notes.push(`這些欄位在檔案裡的欄名前後有空白。欄位名稱已去掉空白，檔案裡的寫法記在「檔案中的欄名」，上傳資料時依那個寫法對應；如果之後的檔案不帶空白，請清空那一格：${list(kept)}。`);
+  // Told apart by what the field holds now. The report does not keep how the title was written, so a title the
+  // person has since replaced by one without spaces is their decision and gets no note.
+  const titleOf = (id: string) => fields.find(f => f.id === id)?.sourceName;
+  const kept = report.paddedTitles.filter(id => { const title = titleOf(id); return title !== undefined && title !== title.trim(); });
+  const lost = report.paddedTitles.filter(id => titleOf(id) === undefined);
+  if (list(kept)) notes.push(`這些欄位在檔案裡的欄名前後有空白。欄位名稱已去掉空白，檔案裡的寫法記在「檔案中的欄名」，上傳資料時依那個寫法對應；如果之後的檔案寫法不同，請把那一格改成檔案裡的寫法：${list(kept)}。`);
   if (list(lost)) notes.push(`這些欄位在檔案裡的欄名前後有空白，欄位名稱已去掉空白，「檔案中的欄名」沒有記下檔案裡的寫法；之後上傳資料的檔案若保留空白，欄名會對不上：${list(lost)}。`);
   return notes;
 }
