@@ -23,6 +23,9 @@
 #   PT_EDGE      first three numbers of the edge network     default 10.255.80
 #   PT_WORK      local folder for builds and throwaway keys  default ${TMPDIR:-/tmp}/pt-deploy (outside the repository)
 #   PREVIEW_PYTHON  Python with jsonschema, for the assembler (services/preview/requirements.txt)
+#   PT_DELIVERY  optional: an unzipped Composer configuration delivery package for this combination (its recipe name
+#                pt-<combination>); it is merged into the system before shipping, and the forms of its flow
+#                document are published at installation (D229)
 set -eu -o pipefail
 # No restrictive umask here: the package is shipped with the modes of the files as they are made, and the backend's
 # user in the container must be able to read them (with umask 077 the image has no readable app and the installation
@@ -63,16 +66,31 @@ up)
     if docker network ls --format '{{.Name}}' | xargs -r docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' | grep -q '^$EDGE\\.\\| $EDGE\\.'; then
       echo 'a network already uses $EDGE.x'; exit 1; fi" || { echo "refused: see above" >&2; exit 1; }
   rm -rf "$LOCAL" && mkdir -p "$LOCAL"
+  if [ -n "${PT_DELIVERY:-}" ]; then
+    # A Composer configuration delivery package (unzipped): the system is built from its recipe, which must be this
+    # combination's, and the package is merged into the system before it is shipped (D124, D229).
+    cp "$PT_DELIVERY/config/system.recipe.json" "$LOCAL/recipe.json"
+    node -e "const r = require(process.argv[1]); const want = process.argv[3].split(',');
+      if (r.name !== process.argv[2]) { console.error('the delivery package is for ' + r.name + ', not ' + process.argv[2]); process.exit(1); }
+      if ([...r.enabledKits].sort().join() !== [...want].sort().join()) { console.error('the delivery package selects other Kits than ' + process.argv[2]); process.exit(1); }" \
+      "$(win "$LOCAL/recipe.json")" "$NAME" "$KITS" || exit 1
+  else
   node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
     r.name = process.argv[3]; r.enabledKits = process.argv[4].split(',');
     const navigation = JSON.parse(fs.readFileSync(process.argv[5], 'utf8')).configs[process.argv[6]].navigation;
     if (navigation) r.frontendNavigation = navigation; else delete r.frontendNavigation;
     fs.writeFileSync(process.argv[2], JSON.stringify(r, null, 2) + '\n');" \
     "$(win "$SLICE/recipe.json")" "$(win "$LOCAL/recipe.json")" "$NAME" "$KITS" "$(win "$HERE/configs.json")" "${NAME#pt-}"
+  fi
   say "assemble $NAME: $KITS"
   (cd "$REPO" && PREVIEW_PYTHON="$PREVIEW_PYTHON" node services/package/assemble-system.mjs "$(win "$LOCAL/out")" --recipe "$(win "$LOCAL/recipe.json")" >"$LOCAL/assemble.log" 2>&1 \
     && node services/package/bundle-frontend.mjs "$(win "$LOCAL/out")" >>"$LOCAL/assemble.log" 2>&1) \
     || { tail -15 "$LOCAL/assemble.log" >&2; echo "assembly failed; log: $LOCAL/assemble.log" >&2; exit 1; }
+  if [ -n "${PT_DELIVERY:-}" ]; then
+    say "merge the delivery package $PT_DELIVERY"
+    (cd "$REPO" && node services/package/merge-delivery.mjs "$(win "$LOCAL/out")" --delivery "$(win "$PT_DELIVERY")") \
+      || { echo "merging the delivery package failed" >&2; exit 1; }
+  fi
   say "ship to $VM:~/$NAME"
   remote "mkdir -p \$HOME/$NAME/pkg \$HOME/$NAME/engine \$HOME/$NAME/e2e \$HOME/$NAME/trust"
   # Every image that is on the machine before this stack builds anything: down removes the untagged images that are

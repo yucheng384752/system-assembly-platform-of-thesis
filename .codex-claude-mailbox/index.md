@@ -6,6 +6,7 @@
 
 | ID | Title | Status | Owner | Reviewer | Updated |
 | --- | --- | --- | --- | --- | --- |
+| [20261127-system-forms-from-composer](threads/20261127-system-forms-from-composer.md) | Composer 的表單自動建立到產出的系統（D229） | ready_for_review | claude | coordinator | 2026-11-27 |
 | [20261112-thesis-form-analysis-reproduction](threads/20261112-thesis-form-analysis-reproduction.md) | 論文主案例：用 Composer 復現 Form-analysis（畫布、產出系統、轉接層、S1 至 S6 量測） | in_progress | claude | user | 2026-11-16 |
 | [20261112-dual-account-handoff](threads/20261112-dual-account-handoff.md) | 雙帳號輪流工作：用量上限自動交棒與 session 互相發現（D206） | ready_for_user | claude | user | 2026-11-12 |
 | [20261109-aov-small-model](threads/20261109-aov-small-model.md) | AoV 小模型：節點動作與型別建議、合理性提示；先補 Kit 認證資料（D194 至 D198） | in_progress | claude | user | 2026-11-09 |

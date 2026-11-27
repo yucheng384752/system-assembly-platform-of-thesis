@@ -3,6 +3,25 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { readdir } from 'node:fs/promises';
+import { DELIVERED_DIR, deliveredForms } from './delivered-forms.mjs';
+
+/** code -> name of the forms the selected Kits ship with, as the assembled system carries them (D209 app/form_definitions). */
+async function kitForms(dir) {
+  const folder = path.join(dir, 'backend/app/form_definitions');
+  // No such folder: the selected Kits ship no forms. Anything else (a file in its place, no permission) is not "none":
+  // the overlap check could not be made, so the merge stops and says where and why.
+  const names = await readdir(folder).catch(error => {
+    if (error?.code === 'ENOENT') return [];
+    throw new Error(`無法讀取所選功能內附的表單定義（${folder}）：${error?.code ?? ''} ${error?.message ?? error}`);
+  });
+  const found = new Map();
+  for (const name of names.filter(n => n.endsWith('.json')).sort()) {
+    const form = JSON.parse((await readFile(path.join(folder, name), 'utf8')).replace(/^﻿/, ''));
+    found.set(form.code, form.name);
+  }
+  return found;
+}
 
 /** @param {Buffer | string} data */
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -39,6 +58,8 @@ export async function mergeDelivery(dir, delivery) {
   /** @type {{path: string, sha256: string, bytes: number, role: string}[]} */
   const added = [];
   const existing = new Set(manifest.files.map(/** @param {{path: string}} f */ f => f.path));
+  /** @type {ReturnType<typeof deliveredForms> | undefined} */
+  let delivered;
   for (const artifact of source.artifacts) {
     const data = await readFile(path.join(delivery, artifact.path));
     if (sha256(data) !== artifact.sha256 || data.length !== artifact.bytes) throw new Error(`設定交付包檔案與 manifest 不符：${artifact.path}`);
@@ -53,13 +74,35 @@ export async function mergeDelivery(dir, delivery) {
     if (existing.has(placement.to) || incoming.has(placement.to)) throw new Error(`系統包已有同名檔案：${placement.to}`);
     incoming.set(placement.to, data);
     added.push({ path: placement.to, sha256: artifact.sha256, bytes: artifact.bytes, role: placement.role });
+    if (artifact.path === 'aov/workflow.aov.json') {
+      // The forms of the flow document become forms of the installed system (D229): one definition each, published at
+      // installation. Checked in full here, before anything is written, so a package never carries a form the
+      // installation would refuse.
+      delivered = deliveredForms(data, await kitForms(dir));
+      const root = path.resolve(dir, DELIVERED_DIR);
+      // Compared as the file system will see them: normalized, and without case (Windows and macOS ignore it).
+      const taken = new Set([...existing, ...incoming.keys()].map(name => path.posix.normalize(name).toLowerCase()));
+      for (const [name, bytes] of delivered.entries) {
+        // The codes were checked to be plain file names; this stays a check of where the file lands, whatever passes them.
+        const target = path.resolve(dir, name);
+        if (path.dirname(target) !== root) throw new Error(`表單定義檔的位置不在 ${DELIVERED_DIR} 內：${name}`);
+        const key = path.posix.normalize(name).toLowerCase();
+        if (taken.has(key)) throw new Error(`系統包已有同名檔案：${name}`);
+        taken.add(key);
+        incoming.set(name, bytes);
+        added.push({ path: name, sha256: sha256(bytes), bytes: bytes.length, role: 'delivered-form' });
+      }
+    }
   }
   for (const [name, data] of incoming) {
     await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
     await writeFile(path.join(dir, name), data);
   }
   const updated = { ...manifest,
-    delivery: { source: 'composer-delivery-package', manifestSha256: sha256(await readFile(path.join(delivery, 'package-manifest.json'))), clientName: source.clientName },
+    delivery: { source: 'composer-delivery-package', manifestSha256: sha256(await readFile(path.join(delivery, 'package-manifest.json'))), clientName: source.clientName,
+      // Only when the flow document has forms, so a package without any is the same as before D229.
+      ...(delivered?.forms.length ? { forms: delivered.forms } : {}),
+      ...(delivered?.notCarried.length ? { notCarried: delivered.notCarried } : {}) },
     files: [...manifest.files, ...added].sort((a, b) => compare(a.path, b.path)) };
   await writeFile(manifestFile, Buffer.from(JSON.stringify(updated, null, 2) + '\n'));
   return updated;
