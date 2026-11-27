@@ -416,3 +416,37 @@ test('the bundle file stays available as the other source, and an empty canvas s
   expect(client.saveVersion.mock.calls[0][1].content).toBe('{"bundle":"test"}');
   expect(screen.queryByText('這個版本沒有包含下列內容：')).toBeNull();
 });
+
+// ---- D231: finding a case, filtering tool nodes ----
+// Why: the library is meant to be used for years; with dozens of cases a person must reach one by its name. Filtering only
+// narrows the list: the case being worked on stays open, and "no match" is said in words instead of an empty list.
+test('the case list is searched by name without losing the selected case', async () => {
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([caseA, caseB, { case_id: 'c', name: 'Tin Bar 入庫', created_at: '2026-11-05' }]));
+  await ready(client);
+  const names = () => within(screen.getByRole('region', { name: '案例清單' })).getAllByRole('button').map(b => b.textContent).filter(t => t !== '建立案例');
+  expect(names()).toEqual(['案例甲', '案例乙', 'Tin Bar 入庫']);
+  change('搜尋案例名稱', ' tin '); expect(names()).toEqual(['Tin Bar 入庫']);
+  expect(screen.getByText('符合 1 個，共 3 個案例。').getAttribute('role')).toBe('status');
+  expect(button('版本 2'), '篩選不會關掉正在看的案例').toBeTruthy();
+  change('搜尋案例名稱', '不存在'); expect(names()).toEqual([]);
+  expect(screen.getByText('沒有名稱符合的案例，共 3 個案例。')).toBeTruthy();
+  change('搜尋案例名稱', ''); expect(names()).toHaveLength(3);
+});
+
+// Why: retired and merged nodes pile up over the years; the person deciding what to retire next needs to see only the ones
+// still in use, or only the retired ones to bring one back.
+test('tool nodes are filtered by their current state', async () => {
+  const client = clientMock(); client.lifecycle.mockResolvedValue(ok({ nodes: [...nodeLife('deprecated').nodes, ...nodeLife('merged', 'trace-records').nodes], combos: [] }));
+  await ready(client);
+  const tools = () => [...document.querySelectorAll('.case-tools h3')].map(h => h.textContent);
+  expect(tools()).toHaveLength(actionCatalog.actions.length);
+  change('顯示的節點現況', 'deprecated'); expect(tools()).toEqual(['建立表單']);
+  change('顯示的節點現況', 'merged'); expect(tools()).toEqual(['查詢追溯']);
+  change('顯示的節點現況', 'active'); expect(tools()).toHaveLength(actionCatalog.actions.length - 2); expect(tools()).not.toContain('建立表單');
+});
+
+test('a state no node is in says so instead of showing an empty list', async () => {
+  await ready();
+  change('顯示的節點現況', 'merged');
+  expect(screen.getByText('沒有這個現況的節點。').getAttribute('role')).toBe('status');
+});

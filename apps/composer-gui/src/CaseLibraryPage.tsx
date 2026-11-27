@@ -122,6 +122,8 @@ function LifecycleManagement({ client, lifecycle, cases, onRefresh, onOffline }:
   const [failure, setFailure] = useState<Failure>();
   const [notice, setNotice] = useState('');
   const state = (id: string) => lifecycle.nodes.find(n => n.node_id === id)?.state ?? 'active';
+  const [show, setShow] = useState<'all' | 'active' | 'deprecated' | 'merged'>('all');
+  const listed = actionCatalog.actions.filter(a => show === 'all' || state(a.id) === show);
   function failed(result: Failure) { setFailure(result); if (isOffline(result)) onOffline(); }
   async function begin(target: ManagementTarget, operation: Pending['operation']) {
     setReason(''); setFailure(undefined); setNotice(''); setPending({ target, operation });
@@ -145,7 +147,9 @@ function LifecycleManagement({ client, lifecycle, cases, onRefresh, onOffline }:
   const retiredCombos = lifecycle.combos.filter(c => c.state === 'deprecated');
   return <section className="column case-management" aria-label="工具節點與組合管理">
     <h2>工具節點管理</h2>
-    <ul className="case-tools">{actionCatalog.actions.map(action => {
+    <label>顯示的節點現況<select value={show} onChange={e => setShow(e.target.value as typeof show)}><option value="all">全部</option><option value="active">使用中</option><option value="deprecated">已淘汰</option><option value="merged">已合併</option></select></label>
+    {listed.length === 0 && <p role="status">沒有這個現況的節點。</p>}
+    <ul className="case-tools">{listed.map(action => {
       const current = lifecycle.nodes.find(n => n.node_id === action.id);
       return <li key={action.id}><h3>{action.name}</h3><p className="badge">{current?.state === 'merged' ? `已合併為${actionName(current.replaced_by ?? '')}` : current?.state === 'deprecated' ? '已淘汰' : '使用中'}</p>
         {current && <p>原因：{current.reason}</p>}
@@ -184,8 +188,12 @@ export function CaseLibraryPage({ client = caseStoreClient, onLifecycle, canvas 
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState('');
   const [name, setName] = useState('');
+  const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>();
+  // Cases have a name and nothing else to filter by: no state, no retirement (flow_case, D175).
+  const wanted = query.trim().toLocaleLowerCase();
+  const shown = cases.filter(c => c.name.toLocaleLowerCase().includes(wanted));
   function offline() { setStatus('offline'); onLifecycle?.(undefined); }
   useEffect(() => {
     let current = true;
@@ -208,7 +216,7 @@ export function CaseLibraryPage({ client = caseStoreClient, onLifecycle, canvas 
     setBusy(true); setFailure(undefined);
     const result = await client.createCase(name);
     setBusy(false);
-    if (result.ok) { setCases([...cases, result.value]); setSelected(result.value.case_id); setName(''); }
+    if (result.ok) { setCases([...cases, result.value]); setSelected(result.value.case_id); setName(''); setQuery(''); }
     else { setFailure(result); if (isOffline(result)) offline(); }
   }
   return <main id="main-content" tabIndex={-1} className="case-library"><div className="page-head"><h1>案例庫</h1></div><p className="lead">保存流程的歷次版本與修改原因，管理工具節點及組合。</p>
@@ -216,7 +224,9 @@ export function CaseLibraryPage({ client = caseStoreClient, onLifecycle, canvas 
       <div className="case-columns"><section className="column" aria-label="案例清單"><h2>建立案例</h2><form onSubmit={e => { e.preventDefault(); void create(); }}><label>案例名稱<input value={name} disabled={busy} onChange={e => setName(e.target.value)} /></label><button disabled={busy || !validText(name, 300)}>建立案例</button></form>
         {busy && <p role="status">正在建立案例。</p>}<Problems failure={failure} />
         <h2>案例清單</h2>{cases.length === 0 && <p role="status">尚無案例，請先建立案例。</p>}
-        <ul className="case-list">{cases.map(c => <li key={c.case_id}><button aria-current={selected === c.case_id ? 'true' : undefined} onClick={() => setSelected(c.case_id)}>{c.name}</button></li>)}</ul>
+        {cases.length > 0 && <label>搜尋案例名稱<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>}
+        {wanted && <p role="status">{shown.length ? `符合 ${shown.length} 個，共 ${cases.length} 個案例。` : `沒有名稱符合的案例，共 ${cases.length} 個案例。`}</p>}
+        <ul className="case-list">{shown.map(c => <li key={c.case_id}><button aria-current={selected === c.case_id ? 'true' : undefined} onClick={() => setSelected(c.case_id)}>{c.name}</button></li>)}</ul>
       </section>{selected ? <CaseVersions key={selected} caseId={selected} client={client} onOffline={offline} canvas={canvas} /> : <section className="column"><p role="status">建立案例後即可保存版本。</p></section>}</div>
       {lifecycle && <LifecycleManagement client={client} lifecycle={lifecycle} cases={cases} onRefresh={refreshLifecycle} onOffline={offline} />}
     </>}
