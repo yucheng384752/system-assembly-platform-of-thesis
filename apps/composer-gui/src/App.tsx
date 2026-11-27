@@ -84,7 +84,7 @@ export function App() {
       }} />} />;
   return <AppShell page={page} onNavigate={setPage}>
     {page === 'home' && <HomePage aov={graph} enabledKits={recipe.enabledKits.length} onNavigate={setPage} />}
-    {page === 'cases' && <CaseLibraryPage onLifecycle={setCaseLifecycle} />}
+    {page === 'cases' && <CaseLibraryPage onLifecycle={setCaseLifecycle} canvas={{ graph, details, forms: formLibrary }} />}
     <div hidden={page !== 'flow'}>{steps}</div>
     <div hidden={page !== 'publish'}><PublishPrepPage graph={graph} details={details} forms={formLibrary} /></div>
     {page === 'datasets' && <PlaceholderPage title="資料集" lead="集中管理設定用與執行用資料集。" items={['資料集列表與版本', 'CSV 匯入與欄位對應', '引用此資料集的系統清單']} />}
