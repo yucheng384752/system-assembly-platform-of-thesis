@@ -11,6 +11,9 @@ import { emptyGraph, type AovGraphDocument } from './workflowGraph';
 import { addCanvasNode, addFactory, addLogic } from './canvasEditing';
 import { openToolGroups, startLogic } from './testNav';
 import * as transfers from './fileTransfer';
+import { validateAovBundle, type AovBundle } from '../../../libs/aov-integration';
+import { bundleCanvas } from './canvasBundle.fixture';
+import { exportAovGraph } from './workflowGraph';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const ok = <T,>(value: T): CaseResult<T> => ({ ok: true, value });
@@ -112,7 +115,8 @@ test('timeline is newest first, shows attribution, selects and downloads exact s
   expect(within(panel).queryAllByRole('button', { name: /編輯|刪除/ })).toHaveLength(0);
   expect(container.querySelectorAll('input[value="修改 1"],textarea[value="修改 1"]')).toHaveLength(0);
   expect(screen.getByText('已保存的版本不能修改，要改請保存新版本。')).toBeTruthy();
-  expect(screen.getByText(/目前畫布上的流程不能直接保存為版本/)).toBeTruthy();
+  // Without a canvas handed to the page there is nothing to save from, so only the file is offered (D230).
+  expect(screen.getByText('請選擇既有整合包檔。')).toBeTruthy(); expect(screen.queryByRole('radiogroup', { name: '版本內容的來源' })).toBeNull();
   expect(screen.getByText(/無法驗證身分/)).toBeTruthy();
   expect(screen.getByText(/未重跑瀏覽器內的互動模擬/)).toBeTruthy();
 });
@@ -349,4 +353,66 @@ test('App wires lifecycle into the canvas and an offline refresh restores origin
   online = false; click('流程');
   await waitFor(() => expect(button('加入到畫布：建立表單').disabled).toBe(false));
   click('加入到畫布：建立表單'); expect(button('建立表單')).toBeTruthy();
+});
+
+// ---- D230: a version made from the canvas ----
+function canvasSource() { const { doc, details, forms } = bundleCanvas(); return { graph: doc, details, forms }; }
+async function readyWithCanvas(canvas = canvasSource(), client = clientMock()) {
+  render(<CaseLibraryPage client={client} canvas={canvas} />);
+  await screen.findByRole('button', { name: '版本 2' });
+  return { client, canvas };
+}
+function fillCanvasSave() {
+  change('要保存節點細項的生產邏輯', 'g/g'); change(/版本內的專案識別碼/, 'tin-bar');
+  change(/修改原因（必填/, '由畫布保存'); change(/作者（必填/, '測試者');
+}
+
+// Why: before D230 a person had to produce a bundle file somewhere else to keep a version, so in practice the flow on the
+// canvas could not be kept. What is sent must be the canvas itself, built on the version the person was looking at.
+test('with a canvas, the flow on it is saved as the next version and what the version leaves out is listed', async () => {
+  const { client, canvas } = await readyWithCanvas();
+  const source = screen.getByRole('radiogroup', { name: '版本內容的來源' });
+  expect(within(source).getByRole<HTMLInputElement>('radio', { name: '目前畫布上的流程' }).checked).toBe(true);
+  expect(screen.queryByLabelText('選擇整合包檔')).toBeNull();
+  expect(button('保存新版本').disabled).toBe(true);
+  fillCanvasSave();
+  expect((screen.getByLabelText('版本內的專案名稱') as HTMLInputElement).value).toBe('測試流程');
+  click('保存新版本');
+  await screen.findByText('已保存版本 3。');
+  const [caseId, sent] = client.saveVersion.mock.calls[0];
+  expect([caseId, sent.expectedParent, sent.changeReason, sent.author]).toEqual(['a', 2, '由畫布保存', '測試者']);
+  expect((await validateAovBundle(sent.content)).ok).toBe(true);
+  const bundle = JSON.parse(sent.content) as AovBundle;
+  expect(bundle.platform).toEqual(JSON.parse(exportAovGraph(canvas.graph)));
+  expect(bundle.aov.meta).toEqual({ id: 'tin-bar', name: '測試流程', version: 1, status: 'published' });
+  const losses = screen.getByText('這個版本沒有包含下列內容：').closest('[role=status]')!;
+  expect(within(losses as HTMLElement).getAllByRole('listitem').map(li => li.textContent)).toEqual(bundle.migrationReport.map(r => r.summary));
+  expect(losses.textContent).toContain('備用料');
+});
+
+// Why: a version is the record of a verified flow. A canvas that cannot make a complete bundle must not reach the case
+// library at all, and the person needs every missing piece named so one pass over the canvas fixes them.
+test('an unfinished canvas is not sent: every reason is listed and nothing is saved', async () => {
+  const canvas = canvasSource();
+  const { n2: _removed, ...nodes } = canvas.details.nodes;
+  const broken = { ...canvas, graph: { ...canvas.graph, graphs: canvas.graph.graphs.map(g => g.id === 'g2' ? { ...g, edges: [] } : g) }, details: { ...canvas.details, nodes } };
+  const { client } = await readyWithCanvas(broken);
+  fillCanvasSave(); click('保存新版本');
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('未保存');
+  expect(within(alert).getAllByRole('listitem').map(li => li.textContent)).toEqual(['流程尚未完成：節點「領料二」尚未接到開始與結束。', '節點「入庫」還沒有設定物料流類別（領料、入庫或出庫）。']);
+  expect(client.saveVersion).not.toHaveBeenCalled(); expect(screen.queryByText(/已保存版本/)).toBeNull();
+  change('要保存節點細項的生產邏輯', 'g/g2'); expect(screen.queryByRole('alert')).toBeNull();
+});
+
+// Why: bundles made elsewhere (and the ones downloaded from this library) must still be storable; adding the canvas as a
+// source must not take the file away. An empty canvas offers nothing to choose and says so.
+test('the bundle file stays available as the other source, and an empty canvas says there is no flow', async () => {
+  const { client } = await readyWithCanvas({ ...canvasSource(), graph: emptyGraph });
+  expect(screen.getByText('目前畫布上沒有流程，請先在流程畫布建立工廠與生產邏輯。')).toBeTruthy();
+  change(/修改原因（必填/, '原因'); change(/作者（必填/, '作者'); expect(button('保存新版本').disabled).toBe(true);
+  fireEvent.click(screen.getByRole('radio', { name: '整合包檔' }));
+  upload(); click('保存新版本'); await screen.findByText('已保存版本 3。');
+  expect(client.saveVersion.mock.calls[0][1].content).toBe('{"bundle":"test"}');
+  expect(screen.queryByText('這個版本沒有包含下列內容：')).toBeNull();
 });

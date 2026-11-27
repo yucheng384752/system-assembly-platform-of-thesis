@@ -3,6 +3,7 @@ import { kits } from './catalog';
 import { parseKitWorkflow } from './kitWorkflows';
 import { kitWorkflowToCanvas } from './kitExamples';
 import { projectToCanvas } from './projectToCanvas';
+import { bundleToCanvas } from './canvasBundle';
 import type { ProjectFile } from '../../../libs/aov-core';
 import type { ProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import type { FormLibrary } from '../../../libs/aov-integration/formLibrary';
@@ -31,4 +32,13 @@ export function importAny(text: string): { value: AovGraphDocument; notices: str
     throw new Error('無法辨識的檔案格式。原流程已保留。');
   }
   return importWorkflow(text);
+}
+
+// The entry the screen uses (D230). A bundle from the case library is checked against its own checksums first, which takes
+// time, so it is the one file that is answered later; every other file is answered at once by importAny, as before.
+export function importAnyFile(text: string): ReturnType<typeof importAny> | Promise<ReturnType<typeof importAny>> {
+  let input: unknown;
+  try { input = JSON.parse(text.replace(/^﻿/, '')); } catch { return importAny(text); }
+  if (typeof input === 'object' && input !== null && 'format' in input && input.format === 'composer-aov-bundle') return bundleToCanvas(text);
+  return importAny(text);
 }

@@ -16,6 +16,7 @@
 .case-library pre, .case-library dd { white-space: pre-wrap; overflow-wrap: anywhere; }
 .case-library dd { margin-inline: 0; }
 .case-versions > button { margin-top: var(--space); }
+.canvas-case-save form { display: grid; gap: var(--space-sm); margin-block: var(--space); }
 @media (min-width: 64rem) { .case-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } }
 .workflow-canvas { min-width: 0; border: 1px solid var(--border); }
 .business-node { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--border); background: var(--surface); color: var(--ink); display: grid; place-items: center; padding: 4px; font-size: .75rem; line-height: 1.2; text-align: center; }

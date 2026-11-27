@@ -1,5 +1,6 @@
 import { NodeDetailsStep } from './NodeDetailsStep';
 import { ProjectFileDownload } from './ProjectFileDownload';
+import { CanvasCaseSave } from './CanvasCaseSave';
 import { emptyProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { emptyFormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { useState } from 'react';
@@ -39,5 +40,6 @@ export function App() {
       </>} />
     <section className="project-file-section" aria-label="節點細項"><h2>節點細項</h2><NodeDetailsStep graph={graph} details={details} forms={forms} onChange={setDetails} onFormsChange={setForms} /></section>
     <ProjectFileDownload graph={graph} details={details} forms={forms} />
+    <CanvasCaseSave canvas={{ graph, details, forms }} />
   </main>;
 }
