@@ -69,6 +69,11 @@ def main():
             continue
         form = next(f for f in workflow['forms'] if f['id'] == form_id)
         fields = [{'name': f['name'], 'type': TYPES[f['type']], 'required': bool(f.get('required')) and not RELAXED, 'is_key': bool(f.get('isKey'))} for f in form['fields']]
+        # The column title of the files, where the definition carries one (D228).
+        for field, source in zip(fields, form['fields']):
+            if source.get('sourceName') is not None:
+                field['sourceName'] = source['sourceName']
+        carried = sum('sourceName' in field for field in fields)
         if RELAXED:
             # What a person would correct after the first attempt: whole numbers become decimals (other files hold
             # decimals in the same column), and the one column whose header starts with a space is read by that header.
@@ -91,7 +96,7 @@ def main():
                 if field['type'] == 'integer':
                     field['type'] = 'decimal'
                     followed.append('decimal')
-                if field['name'] in notes['writtenAs']:
+                if field['name'] in notes['writtenAs'] and 'sourceName' not in field:
                     field['sourceName'] = notes['writtenAs'][field['name']]
                     followed.append('written as')
                 if notes['keysRepeat'] and field['name'] == 'Winder number':
@@ -105,7 +110,7 @@ def main():
                     field['is_key'] = True
                 if field['name'] == 'Slitting machine':
                     field['type'] = 'string'
-        entry = {'mode': MODE, 'followed': {k: followed.count(k) for k in sorted(set(followed))}, 'walkthroughForm': form_id, 'name': form['name'], 'code': code, 'fields': len(fields),
+        entry = {'mode': MODE, 'sourceNamesFromDefinition': carried, 'followed': {k: followed.count(k) for k in sorted(set(followed))}, 'walkthroughForm': form_id, 'name': form['name'], 'code': code, 'fields': len(fields),
                  'required': sum(f['required'] for f in fields), 'keys': [f['name'] for f in fields if f['is_key']]}
         status, body = call('POST', '/api/forms', token, {'code': code, 'name': form['name'] + ('（不設必填）' if RELAXED else '（D227 原樣）' if MODE == 'd227' else '（照提醒修改）' if NOTED else ''), 'sort_order': 0})
         entry['create'] = {'http': status, 'body': None if status in (200, 201) else body}
@@ -128,6 +133,8 @@ def main():
                 if status == 200 and isinstance(body, dict):
                     upload.update({k: body.get(k) for k in ('total', 'imported', 'imported_records', 'skipped')})
                     upload['errors'] = len(body.get('errors') or [])
+                    # Columns of the file kept beside the record because no field is matched by them.
+                    upload['storedOnly'] = body.get('stored_only')
                     upload['firstErrors'] = (body.get('errors') or [])[:2]
                 else:
                     upload['body'] = body

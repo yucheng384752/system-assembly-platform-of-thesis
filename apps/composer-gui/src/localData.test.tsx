@@ -109,3 +109,31 @@ test('D227: what the sample said does not pass to a field or form created after 
   fireEvent.click(screen.getByRole('button', { name: '新增空白表單' }));
   expect(notes()).toBe('');
 });
+
+// D228: the person sees the title the files carry, can clear it when later files will not have the spaces, and can
+// write one by hand for a file whose title differs from the name they want to read.
+test('D228: the title read from the sample is shown as the column title of the files, and can be cleared or written by hand', async () => {
+  render(<App />); openFlow(); startLogic();
+  addTool('建立表單');
+  fireEvent.change(screen.getByLabelText('選擇標準 CSV 樣本'), { target: { files: [csv('分條.csv', ' 檢驗員,卷號\n甲,1\n')] } });
+  await waitFor(() => expect(screen.getByLabelText('欄位 1 名稱')).toBeTruthy());
+  const title = (index: number) => screen.getByLabelText(`欄位 ${index} 檔案中的欄名`) as HTMLInputElement;
+  const notes = () => screen.getByRole('region', { name: '樣本提醒' }).textContent ?? '';
+  expect((screen.getByLabelText('欄位 1 名稱') as HTMLInputElement).value).toBe('檢驗員');
+  expect(title(1).value).toBe(' 檢驗員');
+  expect(title(2).value).toBe('');
+  expect(screen.getByText('前後含空白')).toBeTruthy();
+  expect(notes()).toContain('記在「檔案中的欄名」');
+  // renaming the field does not change what the files are matched by
+  fireEvent.change(screen.getByLabelText('欄位 1 名稱'), { target: { value: '檢驗人員' } });
+  expect(title(1).value).toBe(' 檢驗員');
+  fireEvent.change(title(1), { target: { value: '' } });
+  expect(screen.queryByText('前後含空白')).toBeNull();
+  expect(notes()).toContain('沒有記下檔案裡的寫法');
+  // by hand, and two fields on one column are refused where the person is looking
+  fireEvent.change(title(2), { target: { value: '檢驗人員' } });
+  expect(screen.getByText('兩個欄位對應到檔案中的同一個欄名。')).toBeTruthy();
+  fireEvent.change(title(2), { target: { value: 'Winder number' } });
+  expect(screen.queryByText('兩個欄位對應到檔案中的同一個欄名。')).toBeNull();
+  expect(document.body.textContent).not.toContain('甲');
+});

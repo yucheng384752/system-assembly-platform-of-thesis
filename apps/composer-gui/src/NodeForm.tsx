@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { fieldTypes, formError, inferForms, MAX_FORMS, sampleNotes, type FieldType, type FieldValidation, type FormDraft, type FormField, type SampleReport } from './localData';
+import { fieldTypes, formError, inferForms, MAX_FORMS, MAX_SOURCE_NAME, sampleNotes, type FieldType, type FieldValidation, type FormDraft, type FormField, type SampleReport } from './localData';
 import { describeEndpoint, nextId } from './workflow';
 import { validationError, type AovGraphDocument, type GraphNode } from './workflowGraph';
 import { clearEdgeForms, patchCanvasNode } from './canvasEditing';
@@ -50,6 +50,11 @@ export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; n
       </td>)}</tr>
       <tr><th scope="row">必填</th>{form.fields.map((f, index) => <td key={f.id} className="check-cell"><input type="checkbox" aria-label={`欄位 ${index + 1} 必填`} checked={f.required} onChange={e => field(f.id, { required: e.target.checked })} /></td>)}</tr>
       <tr><th scope="row">識別欄位</th>{form.fields.map((f, index) => <td key={f.id} className="check-cell"><input type="checkbox" aria-label={`欄位 ${index + 1} 識別欄位`} checked={f.isKey} onChange={e => field(f.id, { isKey: e.target.checked })} /></td>)}</tr>
+      {/* Empty means the files use the field name. Not trimmed: the spaces are the reason to write one (D228). */}
+      <tr><th scope="row">檔案中的欄名</th>{form.fields.map((f, index) => <td key={f.id}>
+        <input aria-label={`欄位 ${index + 1} 檔案中的欄名`} placeholder="與欄位名稱相同" maxLength={MAX_SOURCE_NAME} value={f.sourceName ?? ''} onChange={e => field(f.id, { sourceName: e.target.value === '' ? undefined : e.target.value })} />
+        {f.sourceName !== undefined && f.sourceName !== f.sourceName.trim() && <small>前後含空白</small>}
+      </td>)}</tr>
       <tr><th scope="row">驗證</th>{form.fields.map(f => <td key={f.id}><FieldRules field={f} onChange={validation => field(f.id, { validation })} /></td>)}</tr>
       <tr><th scope="row">操作</th>{form.fields.map((f, index) => <td key={f.id}><button className="danger" aria-label={`刪除欄位 ${index + 1}`} onClick={() => setDeleting(f.id)}>刪除</button></td>)}</tr>
     </tbody>

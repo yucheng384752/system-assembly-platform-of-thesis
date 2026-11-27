@@ -394,7 +394,7 @@ function projectAovGraph(doc: AovGraphDocument): string {
       edges: g.edges.map(({ id, from, to, transferMin, kind, formId }) => ({ id, from, to, ...(transferMin !== undefined ? { transferMin } : {}), ...(kind ? { kind } : {}), ...(formId !== undefined ? { formId } : {}) })),
     })),
     layout: Object.fromEntries(Object.entries(doc.layout).map(([graphId, nodes]) => [graphId, Object.fromEntries(Object.entries(nodes).map(([id, { x, y }]) => [id, { x, y }]))])),
-    forms: doc.forms.map(({ id, name, fields }) => ({ id, name, fields: fields.map(({ id, name, type, required, isKey, validation }) => ({ id, name, type, required, isKey, ...(validation ? { validation: { ...validation } } : {}) })) })),
+    forms: doc.forms.map(({ id, name, fields }) => ({ id, name, fields: fields.map(({ id, name, type, required, isKey, sourceName, validation }) => ({ id, name, type, required, isKey, ...(sourceName !== undefined ? { sourceName } : {}), ...(validation ? { validation: { ...validation } } : {}) })) })),
     relations: doc.relations.map(({ id, from, to, origin }) => ({ id, kind: 'shared-key', from: { ...from }, to: { ...to }, origin, confirmed: true })),
   };
   validateSchema('aov', value);

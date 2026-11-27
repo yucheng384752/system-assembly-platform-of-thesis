@@ -343,8 +343,12 @@ describe('匯入與匯出', () => {
     const doc = twoFactories();
     doc.forms[0].fields[1].validation = { minimum: 0, maximum: 999 };
     doc.forms[0].fields.push({ ...field('field-3', '到貨日', 'date'), validation: { minimumDate: '2026-01-01', maximumDate: '2026-12-31' } });
+    // D228: the title as the files write it travels with the document, its spaces included; a field without one
+    // carries no such key, so documents written before are unchanged.
+    doc.forms[0].fields.push({ ...field('field-4', '檢驗員'), sourceName: ' 檢驗員 ' });
     const text = exportAovGraph(doc);
     expect(importAovGraph(text).value).toEqual(doc);
+    expect(JSON.parse(text).forms[0].fields.map((f: object) => 'sourceName' in f)).toEqual([false, false, false, true]);
     expect(JSON.parse(text).version).toBe(6);
     expect(text).not.toMatch(/Kit|capability|requires/i);
   });
