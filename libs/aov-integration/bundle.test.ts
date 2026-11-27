@@ -43,6 +43,26 @@ describe('WP2 整合包的候選驗證', () => {
     result.value.aov.meta.name = '候選修改';
     expect(draft).toEqual(before);
   });
+  // D230. Why it matters: the canvas writes version 6 since D208, so a bundle that could only carry version 5 could never hold
+  // what people draw today; and every version already in the case store is a version 5 bundle that must keep opening.
+  it('內嵌的流程文件可以是第 5 版或第 6 版（含資料流連線），各依自己的版本檢查；其他版本拒絕', async () => {
+    expect((await validateAovBundle(JSON.stringify(fixture))).ok, '既有的第 5 版整合包照舊可讀').toBe(true);
+    const sixth = fresh();
+    Object.assign(sixth.platform, { version: 6 });
+    const [from, to] = sixth.platform.graphs[0].nodes.filter(n => n.kind === 'node');
+    sixth.platform.graphs[0].edges.push({ id: 'example-dataflow', from: from.id, to: to.id, kind: 'dataflow', formId: null });
+    await seal(sixth);
+    const accepted = await validateAovBundle(JSON.stringify(sixth));
+    expect(accepted.ok, JSON.stringify(accepted)).toBe(true);
+    expect(accepted.ok && accepted.value.platform.graphs[0].edges.at(-1)).toEqual({ id: 'example-dataflow', from: from.id, to: to.id, kind: 'dataflow', formId: null });
+    // A version 5 document has no dataflow lines: saying "5" while carrying one is a broken file, not a version 6 file.
+    const mislabelled = structuredClone(sixth); Object.assign(mislabelled.platform, { version: 5 }); await seal(mislabelled);
+    expect((await validateAovBundle(JSON.stringify(mislabelled))).ok).toBe(false);
+    for (const version of [4, 7]) {
+      const other = fresh(); Object.assign(other.platform, { version });
+      await rejected(JSON.stringify(other), '/platform/version', 'version');
+    }
+  });
   it('正規化遞迴排序所有鍵（含數字字樣與 __proto__），保留陣列順序且與獨立 sha256 一致', async () => {
     const value = JSON.parse('{"z":{"b":2,"a":1},"2":2,"10":10,"__proto__":{"b":1},"a":[2,1]}');
     const expected = '{"10":10,"2":2,"__proto__":{"b":1},"a":[2,1],"z":{"a":1,"b":2}}';
