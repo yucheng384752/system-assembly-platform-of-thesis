@@ -1,4 +1,27 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+
+const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+/** @type {import('ajv').ValidateFunction | undefined} */
+let checkFlow;
+/** The flow document is checked against the Composer's own schema before anything is read from it, as the Composer
+ * checks it before exporting: a document that is not one is refused, never partly read. */
+function flowSchema() {
+  if (!checkFlow) {
+    const ajv = new Ajv2020({ allErrors: true, strict: false, allowUnionTypes: true });
+    ajv.addFormat('email', /^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+    checkFlow = ajv.compile(JSON.parse(readFileSync(path.join(repository, 'schemas/aov.schema.json'), 'utf8')));
+  }
+  return checkFlow;
+}
+/** Names Windows will not take as a file name, whatever the extension: a package must unpack on any machine. */
+const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
+/** A code that is also a safe file name: lowercase letters, digits and hyphens, not starting or ending with a hyphen
+ * (what the flow document's schema allows for an id, minus what a file system may treat specially). */
+const SAFE_CODE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 /** Where the system package carries the forms of the Composer flow document (D229). Under backend/ because the
  * installation step runs in the backend image, which copies backend/ only. */
@@ -26,14 +49,21 @@ const limitText = value => (typeof value === 'number' && Number.isFinite(value) 
  * Every problem of every form is listed before anything is returned, so a package is never built with some forms only.
  * A flow document without forms gives no file at all.
  * @param {Buffer | string} workflowBytes the flow document as the delivery package carries it
+ * @param {Map<string, string>} [kitForms] code -> name of the forms the selected Kits ship with; a delivered form may
+ *   not share a code with one of them, or the installation would publish one definition over the other
  * @returns {{entries: Map<string, Buffer>, forms: {code: string, sha256: string}[], notCarried: {form: string, field: string, rule: string, value: unknown, message: string}[]}}
  */
-export function deliveredForms(workflowBytes) {
+export function deliveredForms(workflowBytes, kitForms = new Map()) {
   /** @type {any} */
   let workflow;
   try { workflow = JSON.parse(String(workflowBytes).replace(/^﻿/, '')); }
   catch (error) { throw new Error(`流程規格無法讀取：${error instanceof Error ? error.message : error}`); }
   const forms = Array.isArray(workflow?.forms) ? workflow.forms : [];
+  // A document without forms is left as it was before D229 (an empty "{}" included); one with forms must be a flow
+  // document, since its ids become file names and codes.
+  if (forms.length && !flowSchema()(workflow)) {
+    throw new Error(`流程規格不符合格式，表單無法帶進系統：${(flowSchema().errors ?? []).slice(0, 5).map(e => `${e.instancePath || '/'} ${e.message}`).join('；')}`);
+  }
   /** @type {string[]} */
   const problems = [];
   /** @type {Map<string, Buffer>} */
@@ -47,8 +77,12 @@ export function deliveredForms(workflowBytes) {
     const code = typeof form?.id === 'string' ? form.id : '';
     const at = `表單「${form?.name ?? code}」（${code}）`;
     if (!code || code.length > CODE_MAX) problems.push(`${at}的識別碼須為 1 到 ${CODE_MAX} 個字元，系統以它當表單代碼`);
+    else if (!SAFE_CODE.test(code) || RESERVED.test(code)) {
+      problems.push(`${at}的識別碼不能當作檔案名稱（只能用小寫英文字母、數字與中間的連字號，不能是 con、nul 等系統保留名稱），系統以它當表單代碼與定義檔名`);
+    }
     if (codes.has(code)) problems.push(`${at}的識別碼重複`);
     codes.add(code);
+    if (kitForms.has(code)) problems.push(`${at}的識別碼與所選功能內附的表單「${kitForms.get(code)}」相同，安裝時兩者會互相覆蓋`);
     /** @type {Record<string, unknown>[]} */
     const recordFields = [];
     /** @type {string[]} */

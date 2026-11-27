@@ -3,7 +3,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { deliveredForms } from './delivered-forms.mjs';
+import { readdir } from 'node:fs/promises';
+import { DELIVERED_DIR, deliveredForms } from './delivered-forms.mjs';
+
+/** code -> name of the forms the selected Kits ship with, as the assembled system carries them (D209 app/form_definitions). */
+async function kitForms(dir) {
+  const folder = path.join(dir, 'backend/app/form_definitions');
+  const names = await readdir(folder).catch(() => []);
+  const found = new Map();
+  for (const name of names.filter(n => n.endsWith('.json')).sort()) {
+    const form = JSON.parse((await readFile(path.join(folder, name), 'utf8')).replace(/^﻿/, ''));
+    found.set(form.code, form.name);
+  }
+  return found;
+}
 
 /** @param {Buffer | string} data */
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -60,9 +73,17 @@ export async function mergeDelivery(dir, delivery) {
       // The forms of the flow document become forms of the installed system (D229): one definition each, published at
       // installation. Checked in full here, before anything is written, so a package never carries a form the
       // installation would refuse.
-      delivered = deliveredForms(data);
+      delivered = deliveredForms(data, await kitForms(dir));
+      const root = path.resolve(dir, DELIVERED_DIR);
+      // Compared as the file system will see them: normalized, and without case (Windows and macOS ignore it).
+      const taken = new Set([...existing, ...incoming.keys()].map(name => path.posix.normalize(name).toLowerCase()));
       for (const [name, bytes] of delivered.entries) {
-        if (existing.has(name) || incoming.has(name)) throw new Error(`系統包已有同名檔案：${name}`);
+        // The codes were checked to be plain file names; this stays a check of where the file lands, whatever passes them.
+        const target = path.resolve(dir, name);
+        if (path.dirname(target) !== root) throw new Error(`表單定義檔的位置不在 ${DELIVERED_DIR} 內：${name}`);
+        const key = path.posix.normalize(name).toLowerCase();
+        if (taken.has(key)) throw new Error(`系統包已有同名檔案：${name}`);
+        taken.add(key);
         incoming.set(name, bytes);
         added.push({ path: name, sha256: sha256(bytes), bytes: bytes.length, role: 'delivered-form' });
       }

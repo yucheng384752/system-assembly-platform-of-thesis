@@ -57,6 +57,11 @@ async def publish_bundled(sessions, tenant_id, directory=DIRECTORY):
                                   has_items=form["itemFields"] is not None)
                 db.add(station)
                 await db.flush()
+            # A form the Composer delivered under this code is the site's (D229, app.form_data.delivered): a Kit's
+            # definition is never published over it.
+            if await db.scalar(select(StationSchema.id).where(StationSchema.station_id == station.id,
+                                                              StationSchema.created_by == "composer-delivery").limit(1)) is not None:
+                raise Rejected(f"內附表單「{form['name']}」（{form['code']}）的代碼已被設定交付包建立的表單使用，沒有發布")
             current = (await db.execute(select(StationSchema).where(
                 StationSchema.station_id == station.id, StationSchema.status == "published"))).scalar_one_or_none()
             if current is not None and (current.record_fields, current.item_fields, current.unique_key_fields) == (

@@ -153,7 +153,7 @@ async def _register_for_import(db, station_id, schema, first):
         version.schema_hash, version.schema_json = digest, schema_json
 
 
-async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS, tiered=False, confirm=None):
+async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS, tiered=False, confirm=None, commit=True):
     """Make a draft version the form's current version, creating or extending its table.
 
     tiered: a client's change on the screen (D214, contract 13.4): a change an engineer must make is refused, a link a
@@ -164,6 +164,10 @@ async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS, 
     Returns {"station_id", "record_table", "item_table", "added", "stamp", "check"} (check: the impact check at the
     moment of publishing, or None). Raises NotFound, Rejected, Held or Busy; after any of them the database is exactly
     as it was.
+
+    commit=False: the caller owns the transaction (D229: the forms of a delivery are published together, once). Nothing
+    is committed or rolled back here; the form's lock is held until the caller ends the transaction, and after an
+    exception the caller must roll back.
     """
     from app.models.core.form_table import FormTable
     from app.models.station import Station, StationSchema
@@ -237,14 +241,17 @@ async def publish(db, *, tenant_id, schema_id, lock_timeout_ms=LOCK_TIMEOUT_MS, 
         await db.flush()
         result = {"station_id": station_id, "record_table": form.record_table, "item_table": form.item_table,
                   "added": added, "stamp": form.version, "check": assessed}
-        await db.commit()
+        if commit:
+            await db.commit()
         return result
     except DBAPIError as error:
-        await db.rollback()
+        if commit:
+            await db.rollback()
         code = getattr(error.orig, "sqlstate", None) or getattr(error.orig, "pgcode", None)
         if code == LOCK_NOT_AVAILABLE:
             raise Busy("表單正在被另一個發布或長時間的作業使用，這次沒有變更任何東西，請稍後再試") from None
         raise
     except BaseException:
-        await db.rollback()
+        if commit:
+            await db.rollback()
         raise

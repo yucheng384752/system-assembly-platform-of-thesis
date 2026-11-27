@@ -6,14 +6,19 @@ under it; an upgrade that quietly put the delivered definition back would undo t
 skipped it would leave the site believing the new definition was in. Every case below is what an installation decides
 by the mark each delivered version carries (created_by composer-delivery, the fingerprint of its definition).
 """
+import asyncio
 import copy
 import json
 import secrets
 import tempfile
 from pathlib import Path
 
-from app.form_data import delivered
+from sqlalchemy import text
+
+from app.form_data import bundled, delivered
 from app.form_data.definition import Rejected
+from app.form_data.publish import lock_key, publish
+from app.models.station import StationSchema
 
 from support import DbCase
 
@@ -152,3 +157,116 @@ class DeliveredFormTests(DbCase):
     async def test_a_system_delivered_without_forms_does_nothing(self):
         self.assertEqual(await delivered.publish_delivered(self.Session, self.tenant_id, self.folder / "missing"), [])
         self.assertEqual(await delivered.publish_delivered(self.Session, self.tenant_id, self.folder), [])
+
+    # ── what the scan of 2026-11-27 asked for ─────────────────────────────────────────────────────────────────────────
+
+    async def test_when_a_later_form_fails_to_publish_the_earlier_one_is_not_left_behind(self):
+        # Why: "nothing written" must hold even when the refusal comes from the publish itself, after an earlier form of
+        # the same delivery was already saved; otherwise a failed installation leaves half a delivery in the database.
+        self.deliver(self.P2, self.P3)
+        real, calls = delivered.publish, []
+
+        async def second_fails(db, **options):
+            calls.append(options["schema_id"])
+            if len(calls) == 2:
+                raise Rejected("模擬的發布拒絕")
+            return await real(db, **options)
+        delivered.publish = second_fails
+        try:
+            with self.assertRaises(Rejected) as raised:
+                await self.install()
+        finally:
+            delivered.publish = real
+        self.assertIn(f"表單「P3 檢驗」（{self.c3}）", str(raised.exception))   # the form that failed is named
+        self.assertEqual((await self.versions(self.c2), await self.versions(self.c3)), ([], []))
+        self.assertEqual(await self.sql("select 1 from stations where tenant_id = :t", t=self.tenant_id), [])
+
+    async def test_a_code_held_by_a_published_form_of_another_tenant_is_a_conflict_before_anything_is_written(self):
+        # Why: a code is unique across the deployment; finding that out in the middle of writing is what left half a
+        # delivery behind. The check comes first and names the form.
+        other = await self.new_tenant()
+        _, schema_id = await self.draft([field("field_1", "x")], code=self.c3, tenant_id=other)
+        await self.publish(schema_id, tenant_id=other)
+        self.deliver(self.P2, self.P3)
+        with self.assertRaises(Rejected) as raised:
+            await self.install()
+        self.assertIn(f"（{self.c3}）：這個代碼已被同一套系統裡另一個租戶的已發布表單使用", str(raised.exception))
+        self.assertEqual(await self.versions(self.c2), [])
+
+    async def test_a_site_change_made_while_the_installation_waits_is_seen_and_not_overwritten(self):
+        # Why: what the installation decides must be what is true when it writes. A person publishing on the forms
+        # screen holds the form's lock; the installation waits for it, reads the form again, finds the change and
+        # refuses, instead of publishing the delivered definition over the version just published.
+        self.deliver(self.P2)
+        await self.install()
+        station_id = await self.station(self.c2)
+        renamed = copy.deepcopy(self.P2["recordFields"])
+        renamed[1]["label"] = "卷號"
+        holding, release = asyncio.Event(), asyncio.Event()
+
+        async def person():
+            async with self.Session() as db:
+                await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key(station_id)})
+                holding.set()
+                await release.wait()
+                version = await db.scalar(text("select max(version) from station_schemas where station_id = :s"), {"s": station_id})
+                draft = StationSchema(station_id=station_id, version=version + 1, status="draft", is_active=False,
+                                      record_fields=renamed, item_fields=None, unique_key_fields=P2["uniqueKeyFields"], created_by="site-user")
+                db.add(draft)
+                await db.flush()
+                await publish(db, tenant_id=self.tenant_id, schema_id=draft.id, commit=False)
+                await db.commit()
+
+        site = asyncio.create_task(person())
+        await holding.wait()
+        newer = copy.deepcopy(self.P2)
+        newer["recordFields"].append(field("field_4", "Production Date", "date"))
+        self.deliver(newer)
+        installing = asyncio.create_task(self.install())
+        await asyncio.sleep(0.5)          # the installation is now waiting for the form's lock
+        self.assertFalse(installing.done())
+        release.set()
+        await site
+        with self.assertRaises(Rejected) as raised:
+            await installing
+        self.assertIn("現場已改過", str(raised.exception))
+        rows = await self.versions(self.c2)
+        self.assertEqual([(r.version, r.status, r.created_by) for r in rows],
+                         [(1, "retired", "composer-delivery"), (2, "published", "site-user")])
+
+    async def test_a_delivered_form_and_a_kit_form_never_take_each_other_over(self):
+        # Why: one code, two owners. A Kit's definition published over a delivered form undoes the delivery (and any
+        # site change) while the installation reports success; so both directions are refused, naming the form.
+        kit = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (kit / "p.json").write_text(json.dumps({**self.P3, "name": "內附的表單"}, ensure_ascii=False), encoding="utf-8")
+        self.deliver(self.P3)
+        with self.assertRaises(Rejected) as raised:
+            delivered.check_overlap(kit, self.folder)
+        self.assertIn(f"表單「P3 檢驗」（{self.c3}） 與內附的「內附的表單」", str(raised.exception))
+        await self.install()                               # delivered first (an older package had no such Kit form)
+        with self.assertRaises(Rejected) as raised:
+            await bundled.publish_bundled(self.Session, self.tenant_id, kit)
+        self.assertIn(f"（{self.c3}）的代碼已被設定交付包建立的表單使用", str(raised.exception))
+        self.assertEqual(len(await self.versions(self.c3)), 1)
+
+    async def test_a_new_name_of_a_delivered_form_is_taken_and_a_name_changed_on_site_is_kept(self):
+        # Why: the name is part of what the Composer delivers. An upgrade that only renames the form must rename it
+        # (not report success and leave the old name), and a name a person changed on site is the site's, like a field.
+        self.deliver(self.P2)
+        await self.install()
+        self.deliver({**self.P2, "name": "P2 分條檢驗（新名稱）"})
+        self.assertEqual(await self.install(), [self.c2])
+        self.assertEqual((await self.sql("select name from stations where id = :s", s=await self.station(self.c2)))[0].name, "P2 分條檢驗（新名稱）")
+        self.assertEqual(await self.install(), [])
+        await self.sql_write("update stations set name = '現場取的名稱' where id = :s", s=await self.station(self.c2))
+        self.assertEqual(await self.install(), [])        # the delivery did not change: the site's name stays
+        newer = {**self.P2, "name": "P2 分條檢驗（新名稱）", "recordFields": [*self.P2["recordFields"], field("field_4", "Production Date", "date")]}
+        self.deliver(newer)
+        with self.assertRaises(Rejected) as raised:
+            await self.install()
+        self.assertIn("名稱改為「現場取的名稱」", str(raised.exception))
+        self.assertEqual((await self.sql("select name from stations where id = :s", s=await self.station(self.c2)))[0].name, "現場取的名稱")
+
+    async def sql_write(self, query, **parameters):
+        async with self.engine.begin() as connection:
+            await connection.execute(text(query), parameters)
