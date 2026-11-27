@@ -1,7 +1,7 @@
 ---
 id: 20261127-system-forms-from-composer
 title: Composer 的表單自動建立到產出的系統（D229）
-status: in_progress
+status: ready_for_review
 owner: claude
 reviewer: coordinator
 updated: 2026-11-27
@@ -90,3 +90,77 @@ updated: 2026-11-27
 
 1. 系統沒有對應的三種驗證規則（`maxLength`、`minimumDate`、`maximumDate`）。暫定組裝時拒絕。另一個做法是照樣發布、在系統包裡列出未帶入的規則。要哪一種？若要系統支援這三種規則，是另一件事（改契約 13.2）。
 2. 在 `kits/platform-core-kit/.../form_data/` 新增 `delivered.py`：這個資料夾是 D209 為本專案新增的，不是基線原有的檔案，我判斷不算「修改基線 Kit 副本」，請確認。
+
+## 2026-11-27 協調者對計畫的回覆（摘要）
+
+- 問題 1：照暫定做法，組裝時拒絕；寫成容易換成「發布並列出未帶入規則」的單一位置。讓系統支援這三種規則不在 D229 內，列為後續。
+- 問題 2：`form_data/delivered.py` 不算修改基線 Kit 副本（`form_data/` 是 56c61f4、D209 新增的）；在 `kits/BASELINE.md` 補一行。
+- (a) 第三級以上的差異不可強行發布，與衝突同樣處理，要有測試。
+- (b) 確認顯示名稱有帶進定義；欄位鍵顯示在畫面的問題（TODO.md 第 13 項）不在 D229 內，寫進未驗證或後續項目。
+- (c) 確認流程文件實際的 id 符合代碼的限制，不符合時不得靜默改寫。
+
+## 2026-11-27 結果
+
+### 做了什麼
+
+- `services/package/delivered-forms.mjs`（新）：流程文件的表單轉成系統的表單定義，對應規則同計畫。
+  - 所有問題一次列出才拒絕。
+  - 不支援的規則由 `UNSUPPORTED_RULES`（目前 `'refuse'`）決定；改成 `'list'` 時，表單照樣帶出，規則記在 `system-manifest.json` 的 `delivery.notCarried`。這是唯一要改的地方（問題 1）。
+- `services/package/merge-delivery.mjs`：併入交付包時呼叫上面的轉換。
+  - 定義檔放在 `backend/app/form_definitions_delivered/<代碼>.json`，角色 `delivered-form`，代碼與 SHA-256 記在 `delivery.forms`。
+  - 沒有表單時不加任何檔案或欄位。
+  - 所有檢查都在寫入任何檔案之前做完。
+- `kits/platform-core-kit/src/backend/app/form_data/delivered.py`（新）：`publish_delivered`，規則同計畫。
+  - 交付的定義變了、現場沒改時，以 D214 的 `classify` 判斷等級，只有全屬第一級才發布；第二級（例如改為必填、收緊上下限）與工程師級（刪欄位、改型別、改唯一鍵）都當衝突，並以 `describe` 寫出差異（要求 (a)）。
+  - 第二級也擋下是 Claude 的判斷：安裝時沒有人能看與確認影響檢查，強行發布等於跳過 D214 的保護。若要放行第二級，改 `_plan` 的 `tier_of(changes) != 1` 一處即可。
+- `services/package/templates/system_init.py`：在 `publish_bundled` 之後呼叫 `publish_delivered`。
+- `services/package/e2e/pages/deploy.sh`：選用的 `PT_DELIVERY`。Recipe 取自交付包，必須是 `pt-<組合>` 而且 Kit 相同；打包前端後先併入交付包再送上測試機。
+- `docs/verification/system-forms-from-composer/`：`make_delivery.py`（產生驗證用的交付包）、`upload_only.py`（只檢查與上傳，不建立任何表單）、`results/upload.json`。
+- `kits/BASELINE.md` 一行（問題 2）、`docs/decision-log.md` D229、`docs/project-spec.md` §12。
+- 要求 (c)：系統對表單代碼沒有字元格式的限制，只有 1 到 20 字、前後不可有空白（`bundled.read_bundled` 與 `stations.code` 的長度）。`form-1` 這種含連字號的 id 可以用，測試機上實際以 `form-1`、`form-3`、`form-7` 上傳成功。超過 20 字的 id 在組裝時拒絕並指出表單，不改寫。
+- 要求 (b)：顯示名稱帶進定義的 `label`。測試機上被拒絕的檔案，訊息顯示的是「Slitting machine」「last A size」，不是欄位鍵；其他畫面是否顯示欄位鍵沒有逐頁看過（見未驗證）。
+
+### 驗證
+
+| 項目 | 結果 |
+|---|---|
+| `services/package/tests/merge-delivery.test.mjs` | 12 通過（新 5 項：轉換與清單、沒有表單時不變、不支援的規則、不能用的代碼或欄位鍵、上下限與可選值的限制） |
+| `services/dbtests/test_delivered_forms.py`（測試機，PostgreSQL 16.6） | 8 通過：第一次發布、重跑不重複、現場改過且交付未變時保留、現場改過且交付變了時失敗且整批不寫、代碼被占用、只加欄位會發布新版本、第二級與工程師級的變更會失敗並寫出差異、沒有表單時不做事 |
+| 變異檢查 | 拿掉「現場改過」的判斷，或拿掉等級判斷，各自讓對應的測試失敗 |
+| 資料庫測試全套 | 第一次完整執行 180 項中 176 通過，失敗的 4 項都是交付表單的測試：表單代碼在整個部署須唯一，測試卻共用同一個代碼。改成每個測試用自己的代碼後，交付表單的 8 項通過。併入 main 70b45c4 後重跑全套：180 通過、0 失敗、0 略過 |
+| typecheck（併入 main 70b45c4 後） | 通過 |
+| `npm.cmd test`（併入 main 後） | exit 0：vitest 86 檔 1183 通過、1 略過，其餘 node 測試全過 |
+| 系統包測試逐檔（併入 main 後） | 13 檔 154 通過 |
+| platform-core-kit、generic-forms-kit 的 Python 測試 | 198、5 通過 |
+
+端對端（完成條件 1 至 3），測試機 base 組合：
+- 交付包由 `make_delivery.py` 產生：流程文件取自走查交付包，15 張表單；form-1、form-3、form-7 為第 9 節「照提醒修改」的定義。
+- 以 `PT_DELIVERY` 部署：組裝、打包前端、併入交付包、部署，共 178 秒。
+- 沒有執行任何建立表單的腳本。
+
+| 項目 | 結果 |
+|---|---|
+| 系統裡的表單 | 流程文件 15 張全部已發布，欄位名稱、型別、必填、識別欄位、檔案中的欄名與流程文件一致（`upload_only.py` 逐欄比對，差異 0） |
+| P1 → form-1 | 14 檔中 14 檔被接受（14 筆） |
+| P2 → form-3 | 14 檔中 13 檔（260 筆）；被拒的 1 檔是分條機的值為文字（「1 Points」） |
+| P3 → form-7 | 100 檔中 99 檔（354 筆）；被拒的 1 檔是「last A size」的筆誤（「0-514」） |
+| 合計 | 126 檔（628 筆），與 `docs/verification/ut-deidentified-system-run/README.md` 第 9 節「照提醒修改」相同；被拒的原因也與第 8.2 節相同 |
+| 第二次執行安裝步驟（`python -m app.system_init`） | 結束碼 0；15 張交付表單仍各只有 1 個版本（`created_by composer-delivery`），`form_tables` 16 筆（15 張加 Kit 內附的 P2） |
+
+- 用完已拆除：容器、資料卷、網路、映像與 `~/pt-base` 都不在了，沒有新的無標籤映像。
+- ssh 轉埠已關閉。停止背景工作時 ssh 本身沒有結束，已另外結束 pid 2548，確認 18090 沒有程序在聽。
+- 取回的帳號檔已刪除。測試機只剩停止狀態的 s4-baseline。
+
+### 沒有驗證的事
+
+- 交付包不是由 Composer 的畫面產生的：`make_delivery.py` 依交付包格式組成。流程文件通過 `schemas/aov.schema.json` 的檢查，但沒有經過 Composer 的輸出頁。
+- 在部署上沒有重現「現場改過再升級」與「第二級以上的變更」：這兩種情況只在 PostgreSQL 的資料庫測試中驗證；部署上只驗證了重跑安裝步驟不新增版本。
+- 表單畫面與紀錄清單是否顯示欄位鍵（`field_3` 這類）沒有逐頁看過；這是 TODO.md 第 13 項的畫面問題，不在 D229 內。
+- 交付的表單之後在畫面上修改、再上傳，沒有實測。
+
+### 後續項目
+
+1. 讓系統支援 `maxLength`、`minimumDate`、`maximumDate`（改契約 13.2）。之後 `UNSUPPORTED_RULES` 的拒絕就可以移除。
+2. 第二級變更在升級時要不要放行：需要一個能在安裝時看到並確認影響檢查的方式，或由 user 決定直接放行。
+3. TODO.md 第 13 項：畫面顯示欄位鍵的問題。交付的表單欄位鍵是 `field_N`，人看不懂。
+4. 由 Composer 畫面產生交付包後，再走一次端對端。
