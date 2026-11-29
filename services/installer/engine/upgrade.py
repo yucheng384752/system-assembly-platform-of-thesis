@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 import re
 import time
-from common import Failure, canonical, file_digest, plan_hash, seal
+from common import Failure, canonical, file_digest, plan_hash, run_init, seal
 from install import BACKEND_UID, deployment_names
 from license import checked_license
 from detect import current_sources
@@ -250,7 +250,7 @@ class Upgrader:
             if same.returncode:
                 self.journal.event(step, 'warn', '現場的 endpoint_permissions.json 與新版預設內容不同；已保留現場的版本，請工程師比對')
         elif step == 'u-migrate':
-            self.compose(self.new, INIT + ['upgrade'])
+            run_init(lambda args, **kwargs: self.compose(self.new, args, **kwargs), INIT + ['upgrade'])
         elif step == 'u-license':
             try:
                 raw, info = checked_license(self.runner, self.license_path,

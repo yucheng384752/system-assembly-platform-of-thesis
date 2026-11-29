@@ -5,6 +5,7 @@ version of every Kit. An upgrade runs the revisions the database has not had ins
 the models, because the revisions create the new ones themselves. Everything after the tables is the same.
 """
 import asyncio
+import json
 import os
 import sys
 from uuid import UUID
@@ -12,9 +13,21 @@ from uuid import UUID
 from app.secret_files import load_secret_files
 
 
+REASON_MARK = "SYSTEM_INIT_REASON "
+
+
+def report_reason(kind, reason):
+    """One line on stdout that says why the initialization stops, for the installation engine to show (D232).
+
+    The engine throws away everything this process prints, because it can hold credentials; this line is the one thing
+    it reads. So only a message written for the person at the site goes through here (the forms that cannot be
+    published, by name and code, and why), never an exception of the database or of the system itself.
+    """
+    print(REASON_MARK + json.dumps({"version": 1, "kind": kind, "reason": str(reason)}, sort_keys=True), flush=True)
+
+
 async def versions():
     """Prints, as one JSON line, the schema versions the database is at and the ones this package carries. Changes nothing."""
-    import json
     load_secret_files()
     from app.core import database
     from app.schema_migrations import runner
@@ -70,13 +83,21 @@ async def initialize(upgrade=False):
         # Forms that ship with the selected Kits are published by the same service as any other form, after the
         # tables above exist (contract 3.3). Running the installation again publishes nothing twice.
         from app.form_data.bundled import publish_bundled
+        from app.form_data.definition import Rejected
         from app.form_data.delivered import check_overlap, publish_delivered
-        # Before any form is published: a delivered form may not share a code with a form a Kit ships with (D229).
-        check_overlap()
-        await publish_bundled(database.get_db_context, tenant_id)
-        # Forms of the Composer flow document the system was delivered with (D229), after the Kits' own forms, in one
-        # transaction. A form changed on site is never overwritten: a conflict fails the installation and names the forms.
-        await publish_delivered(database.get_db_context, tenant_id)
+        from app.form_data.publish import Busy
+        try:
+            # Before any form is published: a delivered form may not share a code with a form a Kit ships with (D229).
+            check_overlap()
+            await publish_bundled(database.get_db_context, tenant_id)
+            # Forms of the Composer flow document the system was delivered with (D229), after the Kits' own forms, in
+            # one transaction. A form changed on site is never overwritten: a conflict fails the installation and
+            # names the forms.
+            await publish_delivered(database.get_db_context, tenant_id)
+        except (Rejected, Busy) as error:
+            # These two are written for a person and name forms only; the installation still fails (D232).
+            report_reason("forms", error)
+            raise
     finally:
         await database.close_db()
 @@FACTORY_INIT@@

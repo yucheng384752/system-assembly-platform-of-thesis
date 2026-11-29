@@ -7,12 +7,16 @@ skipped it would leave the site believing the new definition was in. Every case 
 by the mark each delivered version carries (created_by composer-delivery, the fingerprint of its definition).
 """
 import asyncio
+import contextlib
 import copy
+import io
 import json
+import os
 import secrets
 import tempfile
 import uuid
 from pathlib import Path
+from unittest import mock
 
 from sqlalchemy import text
 
@@ -117,6 +121,53 @@ class DeliveredFormTests(DbCase):
         # Nothing at all: the site's version is untouched and the other, harmless form was not created either.
         self.assertEqual(len(await self.versions(self.c2)), 2)
         self.assertEqual(await self.versions(p1["code"]), [])
+
+    async def initialize(self, publish_delivered):
+        """The installation step itself (app.system_init) for this test's tenant, with what it prints. The Kits' own
+        forms are left out: their code is registered once per deployment, and another test installs them."""
+        from app import system_init
+
+        settings = {"DEFAULT_TENANT_ID": str(self.tenant_id), "SYSTEM_ID": "dbtests-" + secrets.token_hex(4)}
+        printed = io.StringIO()
+        with mock.patch.dict(os.environ, settings), mock.patch.object(bundled, "publish_bundled", mock.AsyncMock()), \
+                mock.patch.object(delivered, "publish_delivered", publish_delivered), contextlib.redirect_stdout(printed):
+            try:
+                await system_init.initialize()
+            except Exception as error:
+                return error, printed.getvalue()
+        return None, printed.getvalue()
+
+    async def test_the_installation_step_says_in_one_line_which_forms_it_could_not_publish(self):
+        # The installation engine throws away what this step prints (it can hold credentials) and, after an upgrade
+        # is undone, nothing is left to run again. The one line it reads must carry the forms and the reason (D232).
+        self.deliver(self.P2)
+        await self.install()
+        renamed = copy.deepcopy(self.P2["recordFields"])
+        renamed[1]["label"] = "卷號"
+        await self.change_on_site(self.c2, renamed)
+        newer = copy.deepcopy(self.P2)
+        newer["recordFields"].append(field("field_4", "Production Date", "date"))
+        self.deliver(newer)
+        real = delivered.publish_delivered
+        error, printed = await self.initialize(lambda sessions, tenant: real(sessions, tenant, self.folder))
+        self.assertIsInstance(error, Rejected, "the installation still fails")
+        marked = [line for line in printed.splitlines() if line.startswith("SYSTEM_INIT_REASON ")]
+        self.assertEqual(len(marked), 1, printed)
+        said = json.loads(marked[0][len("SYSTEM_INIT_REASON "):])
+        self.assertEqual((set(said), said["version"], said["kind"]), ({"version", "kind", "reason"}, 1, "forms"))
+        self.assertEqual(said["reason"], str(error))
+        self.assertIn(f"表單「P2 分條檢驗」（{self.c2}）", said["reason"])
+        self.assertIn("現場已改過", said["reason"])
+        self.assertEqual(len(await self.versions(self.c2)), 2, "and nothing was written")
+
+    async def test_the_installation_step_says_nothing_of_a_failure_that_is_not_about_forms(self):
+        # An error of the database or of the system can carry a connection string: it never goes on that line.
+        async def broken(sessions, tenant):
+            raise RuntimeError("could not connect to postgresql://app:not-a-real-password@postgres/app")
+        error, printed = await self.initialize(broken)
+        self.assertIsInstance(error, RuntimeError)
+        self.assertNotIn("SYSTEM_INIT_REASON", printed)
+        self.assertNotIn("not-a-real-password", printed)
 
     async def test_a_code_taken_by_a_form_that_was_not_delivered_is_a_conflict(self):
         # A form made on the forms screen (or shipped by a Kit) under the same code is the site's, not the delivery's.

@@ -16,7 +16,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engine'))
-from common import Failure, Journal, Lock, Runner, canonical, check_plan, digest, seal, write_json
+from common import Failure, Journal, Lock, Runner, canonical, check_plan, digest, init_reason, seal, write_json
 import cli
 import fsops
 from detect import detect, fingerprint, universe_enabled
@@ -612,6 +612,114 @@ class EngineTests(unittest.TestCase):
             self.assertEqual(self.installer.apply(self.root, self.body), 13)
             self.assertNotIn('現場自檢', self.failed_message())
             self.setUp()
+
+    # ---- why the initialization stopped (D232)
+    INIT_SECRET = 'postgresql://app:db$private@postgres/app'
+
+    def failing_init(self, stdout):
+        """The system's initialization exits 1 having printed `stdout`; its stderr holds a credential, as a traceback can."""
+        original = self.runner.run
+
+        def run(args, **kwargs):
+            if args[:2] == ['docker', 'compose'] and args[-1] == 'app.system_init':
+                self.runner.commands.append(list(args))
+                return subprocess.CompletedProcess(args, 1, stdout, ('Traceback\n' + self.INIT_SECRET).encode())
+            return original(args, **kwargs)
+        self.runner.run = run
+
+    def init_message(self):
+        message = next(e['message'] for e in self.events if e.get('status') == 'failed' and e.get('step') == 'migration')
+        self.assertTrue(message.endswith('；正在還原此步驟'), message)
+        return message[:-len('；正在還原此步驟')]
+
+    @staticmethod
+    def reason_line(value):
+        return ('SYSTEM_INIT_REASON ' + (value if isinstance(value, str) else json.dumps(value)) + '\n').encode()
+
+    def test_an_initialization_that_says_which_forms_it_could_not_publish_is_shown_to_the_engineer(self):
+        # "docker failed" sends the engineer to rerun the step by hand, and after an upgrade there is nothing left to
+        # rerun. The one line the initialization writes for this is the only output that reaches the event log.
+        reason = '設定交付包的表單無法套用，這次沒有寫入任何表單：表單「P2 分條檢驗」（form-3）：這張表單在現場已改過'
+        noise = ('connecting to ' + self.INIT_SECRET + '\n').encode()
+        self.failing_init(noise + self.reason_line({'version': 1, 'kind': 'forms', 'reason': reason}) + noise)
+        self.assertEqual(self.installer.apply(self.root, self.body), 14)  # the database may hold data: kept for a person
+        self.assertEqual(self.init_message(), '初始化未完成：' + reason)
+        journal = (self.state_dir / 'events.jsonl').read_text(encoding='utf-8')
+        self.assertIn('form-3', journal)
+        self.assertNotIn('db$private', journal + json.dumps(self.events), 'the rest of the output is still thrown away')
+
+    def test_only_a_line_of_the_agreed_shape_is_shown(self):
+        # Anything else the child printed may be an exception with a connection string in it: it keeps the plain message.
+        secret = self.INIT_SECRET
+        for printed in (
+            b'',
+            (secret + '\n').encode(),
+            self.reason_line('not json ' + secret),
+            self.reason_line([secret]),
+            self.reason_line({'version': 1, 'kind': 'database', 'reason': secret}),
+            self.reason_line({'version': 2, 'kind': 'forms', 'reason': secret}),
+            self.reason_line({'version': True, 'kind': 'forms', 'reason': secret}),
+            self.reason_line({'version': 1.0, 'kind': 'forms', 'reason': secret}),
+            self.reason_line({'version': '1', 'kind': 'forms', 'reason': secret}),
+            self.reason_line({'version': 1, 'kind': 'forms', 'reason': secret, 'detail': secret}),
+            self.reason_line({'version': 1, 'kind': 'forms'}),
+            self.reason_line({'version': 1, 'kind': 'forms', 'reason': ['a', secret]}),
+            self.reason_line({'version': 1, 'kind': 'forms', 'reason': '   '}),
+            self.reason_line({'version': 1, 'kind': 'forms', 'reason': 'line one\nTraceback ' + secret}),
+            (' SYSTEM_INIT_REASON ' + json.dumps({'version': 1, 'kind': 'forms', 'reason': secret}) + '\n').encode(),
+            b'\xff\xfe' + self.reason_line({'version': 1, 'kind': 'forms', 'reason': secret}),
+        ):
+            with self.subTest(printed=printed[:40]):
+                self.failing_init(printed)
+                self.assertEqual(self.installer.apply(self.root, self.body), 14)  # the database may hold data: kept for a person
+                self.assertEqual(self.init_message(), '外部命令失敗：docker')
+                self.assertNotIn('db$private', json.dumps(self.events))
+            self.setUp()
+
+    def test_a_name_with_characters_that_break_a_line_cannot_damage_the_event_log_or_stop_the_rollback(self):
+        # A form's name is typed by people. A line separator written into events.jsonl would cut the event in two for
+        # every later reader (status, the next run); an unpaired surrogate cannot be written at all, and the failure
+        # event comes before the rollback.
+        reason = '表單「甲\u2028乙\u0085丙\u202e丁\ud800戊\u3000己\u2029庚」（form-3）：這張表單在現場已改過'
+        self.failing_init(self.reason_line({'version': 1, 'kind': 'forms', 'reason': reason}))
+        self.assertEqual(self.installer.apply(self.root, self.body), 14, 'the step is still rolled back')
+        self.assertEqual(self.init_message(), '初始化未完成：表單「甲\ufffd乙\ufffd丙\ufffd丁\ufffd戊\u3000己\ufffd庚」（form-3）：這張表單在現場已改過')
+        lines = (self.state_dir / 'events.jsonl').read_text(encoding='utf-8').splitlines()
+        self.assertEqual([json.loads(line)['seq'] for line in lines], list(range(1, len(lines) + 1)), 'every line is one event')
+        self.assertEqual(Journal(self.state_dir).seq, len(lines), 'and the log can be opened again')
+        self.assertTrue(any(e.get('step') == 'rollback' or e.get('status') == 'rolled-back' for e in self.events), self.events[-3:])
+
+    def test_the_last_reason_is_the_one_shown_and_a_long_one_is_cut(self):
+        long = '表' * 5000
+        self.failing_init(self.reason_line({'version': 1, 'kind': 'forms', 'reason': 'first'})
+                          + self.reason_line({'version': 1, 'kind': 'forms', 'reason': long}))
+        self.assertEqual(self.installer.apply(self.root, self.body), 14)  # the database may hold data: kept for a person
+        self.assertEqual(self.init_message(), '初始化未完成：' + '表' * 2000)
+
+    def test_an_initialization_that_succeeds_shows_nothing_of_what_it_printed(self):
+        original = self.runner.run
+
+        def run(args, **kwargs):
+            if args[:2] == ['docker', 'compose'] and args[-1] == 'app.system_init':
+                self.runner.commands.append(list(args))
+                return subprocess.CompletedProcess(args, 0, self.reason_line({'version': 1, 'kind': 'forms', 'reason': 'stale'}), b'')
+            return original(args, **kwargs)
+        self.runner.run = run
+        self.assertEqual(self.installer.apply(self.root, self.body), 0)
+        self.assertNotIn('stale', json.dumps(self.events))
+
+    def test_the_line_the_initialization_writes_is_the_line_the_engine_reads(self):
+        # The two sides are separate programs (the template runs in the system's container): this holds them together.
+        template = (Path(__file__).resolve().parents[2] / 'package/templates/system_init.py').read_text(encoding='utf-8')
+        source = template[template.index('REASON_MARK ='):template.index('async def versions')]
+        scope = {'json': json}
+        exec(compile(source, 'system_init.py', 'exec'), scope)
+        reason = '表單「P1 擠出紀錄」（form-1）：名稱改為「現場的 "名稱"」'
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            scope['report_reason']('forms', ValueError(reason))
+        self.assertEqual(printed.getvalue().count('\n'), 1, 'one line')
+        self.assertEqual(init_reason(subprocess.CompletedProcess([], 1, printed.getvalue().encode('utf-8'), b'')), reason)
 
     def test_fingerprint_drift_before_license_install(self):
         original = self.runner.run

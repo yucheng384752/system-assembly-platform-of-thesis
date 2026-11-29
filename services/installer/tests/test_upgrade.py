@@ -106,6 +106,7 @@ class Site(FakeRunner):
         self.in_container = None   # the dump file inside the database container
         self.fail_when = None      # callable(args, directory) -> True to fail this command
         self.migration_breaks_after_writing = False
+        self.migration_prints = b''  # what the schema step of an upgrade writes to stdout
         self.downtime = []         # every moment a request would not be answered: the commands that stopped a service
         self.backend_output = {}   # install directory -> what its backend container printed; gone once it is removed
         self.scratch = None        # the database a backup is restored into before it replaces the real one
@@ -141,6 +142,7 @@ class Site(FakeRunner):
             elif mode == 'upgrade':
                 self.database = {'versions': dict(heads), 'rows': self.database['rows'] + ['written by the upgrade']}
                 code = 1 if self.migration_breaks_after_writing else 0
+                out = self.migration_prints
             else:
                 self.database['versions'] = dict(heads)
         elif args[:2] == ['docker', 'compose'] and 'exec' in args and 'postgres' in args:
@@ -534,6 +536,24 @@ class FailureTests(UpgradeCase):
         self.site.migration_breaks_after_writing = True
         self.fail_at('u-migrate')
         self.assertIn('pg_restore', ' '.join(' '.join(c) for c in self.site.commands))
+
+    def test_a_schema_step_that_says_which_forms_it_could_not_publish_is_shown_after_the_restore(self):
+        # After an upgrade is undone the new version is gone: there is nothing left to run again to see why (D232).
+        reason = '設定交付包的表單無法套用，這次沒有寫入任何表單：表單「P2 分條檢驗」（form-3）：這張表單在現場已改過'
+        self.site.migration_breaks_after_writing = True
+        self.site.migration_prints = (SECRET_IN_OUTPUT + '\nSYSTEM_INIT_REASON ' + json.dumps({'version': 1, 'kind': 'forms', 'reason': reason}) + '\n').encode()
+        self.fail_at('u-migrate')
+        failed = [e['message'] for e in self.events if e['status'] == 'failed' and e['step'] == 'u-migrate']
+        self.assertEqual(failed, ['初始化未完成：' + reason + '；正在還原到升級前的版本'])
+        journal = (self.state_dir / 'events.jsonl').read_text(encoding='utf-8') + (self.state_dir / 'state.json').read_text(encoding='utf-8')
+        self.assertIn('form-3', journal)
+        self.assertNotIn(SECRET_IN_OUTPUT, journal + json.dumps(self.events))
+
+    def test_a_schema_step_that_fails_without_a_reason_keeps_the_plain_message(self):
+        self.site.migration_breaks_after_writing = True
+        self.site.migration_prints = (SECRET_IN_OUTPUT + '\n').encode()
+        self.fail_at('u-migrate')
+        self.assertEqual([e['message'] for e in self.events if e['status'] == 'failed' and e['step'] == 'u-migrate'], ['外部命令失敗：docker；正在還原到升級前的版本'])
 
     def test_a_license_for_another_package_is_refused_and_the_migrated_database_is_put_back(self):
         write_json(self.license_2, fake_license('0' * 64))
