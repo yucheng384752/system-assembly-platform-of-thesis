@@ -4,6 +4,9 @@
 # looks at the system in a browser (look.mjs).
 # usage: check.sh <name> <workflow.aov.json of the package> <folder of de-identified UT forms> [look]
 #   look: only the browser part (the files are not uploaded a second time)
+# EXPECT: accepted files and records the upload must give, per folder, as folder=accepted/files/records; default: the
+#   counts of the de-identified UT files (126 of 128 files, section 9 of ../ut-deidentified-system-run/README.md).
+#   Any other count fails the check.
 # The accounts are fetched to a private folder outside the repository; the folder and the port forward are removed
 # when the run ends, however it ends. Passwords are never printed.
 set -eu -o pipefail
@@ -11,6 +14,8 @@ umask 077
 NAME=${1:?usage: check.sh <name> <workflow.aov.json> <data folder>}
 WORKFLOW=${2:?usage: check.sh <name> <workflow.aov.json> <data folder>}
 DATA=${3:?usage: check.sh <name> <workflow.aov.json> <data folder>}
+case "$NAME" in *[!a-z0-9-]*) echo "the name '$NAME' may hold only a-z, 0-9 and -" >&2; exit 2 ;; esac
+EXPECT=${EXPECT:-P1=14/14/14 P2=13/14/260 P3=99/100/354}
 VM=${PT_VM:-gslab@192.168.200.63}
 PORT=${PT_PORT:-18090}
 PYTHON=${PYTHON:-python}
@@ -42,7 +47,15 @@ done
 
 mkdir -p "$HERE/results"
 status=0
-[ "${4:-}" = look ] || "$PYTHON" "$(win "$HERE/../system-forms-from-composer/upload_only.py")" "http://127.0.0.1:$PORT" "$(win "$ACCOUNTS")" "$(win "$WORKFLOW")" \
-  "$(win "$DATA")" "$(win "$HERE/results/upload.json")" || status=$?
+if [ "${4:-}" != look ]; then
+  "$PYTHON" "$(win "$HERE/../system-forms-from-composer/upload_only.py")" "http://127.0.0.1:$PORT" "$(win "$ACCOUNTS")" "$(win "$WORKFLOW")" \
+    "$(win "$DATA")" "$(win "$HERE/results/upload.json")" || status=$?
+  # upload_only.py fails only on the form definitions: the uploads are held against EXPECT here.
+  node -e "const got = Object.fromEntries(require(process.argv[1]).uploads.map(u => [u.folder, u.accepted + '/' + u.files + '/' + u.records]));
+    const want = Object.fromEntries(process.argv[2].split(' ').map(pair => pair.split('=')));
+    const wrong = [...new Set([...Object.keys(want), ...Object.keys(got)])].filter(folder => got[folder] !== want[folder]);
+    for (const folder of wrong) console.error('uploads of ' + folder + ': ' + got[folder] + ' (accepted/files/records), expected ' + want[folder]);
+    process.exit(wrong.length ? 1 : 0)" "$(win "$HERE/results/upload.json")" "$EXPECT" || status=$?
+fi
 node "$(win "$HERE/look.mjs")" "http://127.0.0.1:$PORT" "$(win "$ACCOUNTS")" "$(win "$HERE/results/look.json")" "$(win "$HERE/shots")" || status=$?
 exit $status

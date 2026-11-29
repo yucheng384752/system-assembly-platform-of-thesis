@@ -46,6 +46,8 @@ PT_DELIVERY=<解開的交付包> PREVIEW_PYTHON=<有 jsonschema 的 Python> bash
 - `../system-forms-from-composer/upload_only.py`：逐欄比對 15 張表單的使用中版本與流程文件，再把 P1、P2、P3 資料夾的檔案上傳到 form-1、form-3、form-7。不建立、不修改任何表單。結果在 `results/upload.json`。
 - `look.mjs`：以合成的管理者帳號登入，記下分頁，在「通用表格」頁看三張表單的欄位定義與紀錄清單。結果在 `results/look.json`，截圖在 `shots/05` 至 `07`。
 
+`check.sh` 以 `EXPECT` 核對上傳的檔數與筆數（預設是上表的數字），不符就失敗；這項核對與 `look.mjs` 對紀錄清單的嚴格檢查是 Codex 掃描後加的，加了之後沒有再對部署的系統執行一次，只以這次的結果檔離線檢查過。
+
 帳號檔取到 repo 之外的暫存資料夾，結束時連同 ssh 轉埠一起移除；密碼沒有印出。
 
 ## 4. 這次看到的事

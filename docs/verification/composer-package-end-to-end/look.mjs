@@ -42,9 +42,11 @@ for (const code of ['form-1', 'form-3', 'form-7']) {
   await page.getByRole('button', { name: '紀錄查詢', exact: true }).click();
   const response = await answered;
   const status = response.status();
-  const served = status === 200 ? (await response.json()).total : null;
-  // The page shows "共 0 筆" until it has drawn the answer: wait for the count the server gave.
-  if (served !== null) await page.getByText(`共 ${served} 筆`, { exact: true }).waitFor({ timeout: 10000 }).catch(() => {});
+  if (status !== 200) throw new Error(`look: the record list of ${code} answered HTTP ${status}`);
+  const served = (await response.json()).total;
+  if (!Number.isInteger(served)) throw new Error(`look: the record list of ${code} gave no count`);
+  // The page shows "共 0 筆" until it has drawn the answer: wait for the count the server gave (fails if it never shows).
+  await page.getByText(`共 ${served} 筆`, { exact: true }).waitFor({ timeout: 10000 });
   const total = await page.getByText(/^共 \d+ 筆$/).innerText();
   const headings = await page.locator('table').filter({ hasText: '建立時間' }).locator('thead th').allTextContents();
   await page.screenshot({ path: path.join(shots, `07-${code}-records.png`) });
