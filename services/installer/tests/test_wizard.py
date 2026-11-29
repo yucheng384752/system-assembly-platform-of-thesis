@@ -105,6 +105,8 @@ class WizardTests(unittest.TestCase):
         script = (wizard.STATIC / 'app.js').read_text(encoding='utf-8')
         # Why a step failed is in the event's message (D232); a table of step names alone tells the engineer nothing.
         self.assertIn("el('td', event.message || '')", script)
+        # A message can be 2000 characters without a space (a form's name): it wraps instead of widening the page.
+        self.assertIn('overflow-wrap: anywhere', (wizard.STATIC / 'style.css').read_text(encoding='utf-8'))
         self.assertNotIn('<script>', page)
         self.assertNotIn(' style=', page)
         self.assertIn('id="e-MOD_API_BASE_URL" type="url"', page)

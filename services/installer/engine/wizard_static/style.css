@@ -29,6 +29,6 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .result.ok { border-left: .5rem solid var(--primary); }
 .result ul { margin: .5rem 0 0; padding-left: 1.5rem; }
 table { width: 100%; border-collapse: collapse; margin-top: .5rem; }
-th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--card); vertical-align: top; }
+th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--card); vertical-align: top; overflow-wrap: anywhere; }
 code { background: var(--soft); padding: 0 .25rem; border-radius: .25rem; word-break: break-all; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
