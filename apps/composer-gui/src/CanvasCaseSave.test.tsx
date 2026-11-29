@@ -18,7 +18,7 @@ const version = (n: number): FlowVersion => ({ case_id: 'a', version: n, parent_
 function clientMock() {
   return {
     ...createCaseStoreClient(async () => { throw new Error('not used'); }),
-    listCases: vi.fn<CaseStoreClient['listCases']>().mockResolvedValue(ok([{ case_id: 'a', name: '錫棒入庫', created_at: '2026-11-27' }])),
+    listCases: vi.fn<CaseStoreClient['listCases']>().mockResolvedValue(ok([{ case_id: 'a', name: '錫棒入庫', created_at: '2026-11-27', state: 'active' as const, state_reason: null, state_at: null }])),
     listVersions: vi.fn<CaseStoreClient['listVersions']>().mockResolvedValue(ok([version(1), version(2)])),
     saveVersion: vi.fn<CaseStoreClient['saveVersion']>().mockResolvedValue(ok(version(3))),
   };
@@ -181,4 +181,42 @@ test('a bundle file larger than 2 MB is loaded through the file button; a flow f
   choose(text + ' '.repeat(10_000_000));
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('檔案不可超過 10 MB。'));
   expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+// Why (D233): a retired case takes no new version. Offering it here would let a person fill in everything and be refused
+// at the last step, with no way on this page to restore it.
+test('a retired case is not offered for saving, and the panel says where it went', async () => {
+  const active = { case_id: 'a', name: '錫棒入庫', created_at: '2026-11-27', state: 'active' as const, state_reason: null, state_at: null };
+  const retired = { case_id: 'r', name: '舊流程', created_at: '2026-11-01', state: 'retired' as const, state_reason: '停用', state_at: '2026-11-20' };
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([active, retired]));
+  const view = render(<CanvasCaseSave canvas={source()} client={client} />);
+  fireEvent.click(button('保存到案例庫'));
+  const select = await screen.findByLabelText<HTMLSelectElement>('案例');
+  expect([...select.options].map(option => option.textContent)).toEqual(['請選擇', '錫棒入庫']);
+  expect(screen.getByText('已淘汰的案例（1 個）不在清單內，還原後才能保存新版本。')).toBeTruthy();
+  view.unmount();
+  client.listCases.mockResolvedValue(ok([retired]));
+  render(<CanvasCaseSave canvas={source()} client={client} />);
+  fireEvent.click(button('保存到案例庫'));
+  expect((await screen.findByText('案例庫裡的案例都已淘汰，請先到 Composer 的「案例庫」還原案例或建立新案例。')).getAttribute('role')).toBe('status');
+  expect(screen.queryByLabelText('案例')).toBeNull();
+});
+
+test('a case retired after it was chosen is no longer chosen once the panel reads the list again', async () => {
+  const active = { case_id: 'a', name: '錫棒入庫', created_at: '2026-11-27', state: 'active' as const, state_reason: null, state_at: null };
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([active]));
+  client.saveVersion.mockResolvedValue({ ok: false, errors: [{ code: 'E-CASE-RETIRED', message: '原始說明' }] });
+  render(<CanvasCaseSave canvas={source()} client={client} />);
+  fireEvent.click(button('保存到案例庫'));
+  await screen.findByLabelText('案例');
+  change('案例', 'a');
+  await screen.findByText('此案例目前最新是版本 2，保存後是版本 3。');
+  fill(); change(/修改原因（必填/, '由畫布保存'); change(/作者（必填/, '測試者');
+  fireEvent.click(button('保存為新版本'));
+  await screen.findByRole('alert'); // refused: the case was retired by someone else meanwhile
+  client.listCases.mockResolvedValue(ok([{ ...active, state: 'retired' as const, state_reason: '停用', state_at: '2026-11-29' }, { ...active, case_id: 'b', name: '另一個案例' }]));
+  fireEvent.click(button('重新載入'));
+  await waitFor(() => expect([...screen.getByLabelText<HTMLSelectElement>('案例').options].map(option => option.textContent)).toEqual(['請選擇', '另一個案例']));
+  expect(screen.getByLabelText<HTMLSelectElement>('案例').value).toBe('');
+  expect(button('保存為新版本').disabled).toBe(true);
 });

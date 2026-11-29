@@ -97,7 +97,7 @@ describe('批一資料契約', () => {
     },
   );
 
-  it('舊版檔經測試 v1→v2 migration 後內容逐位元組相同，正式 schema 仍為 v1', async () => {
+  it('舊版檔經測試 migration 後內容逐位元組相同，新建的資料庫是目前的 schema 版本', async () => {
     const path = databaseFile(), db = raw(path);
     // Construct the old file by SQL, not by the current store opener.
     db.exec(`CREATE TABLE schema_meta(id INTEGER PRIMARY KEY, version INTEGER NOT NULL, migrated_at TEXT NOT NULL);
@@ -115,7 +115,7 @@ describe('批一資料契約', () => {
     const reader = new (await import('./index')).CaseStore(db);
     expect(value(reader.getVersion('old', 1)).content).toBe(text);
     const freshPath = databaseFile(); open(freshPath);
-    expect(raw(freshPath).prepare('SELECT version FROM schema_meta').get()!.version).toBe(1);
+    expect(raw(freshPath).prepare('SELECT version FROM schema_meta').get()!.version).toBe(migrations.length);
   });
 
   it('未知較新資料庫拒絕開啟，檔內資料不被修改', () => {
@@ -129,7 +129,7 @@ describe('批一資料契約', () => {
     const db = raw(databaseFile()); migrate(db);
     db.exec("CREATE TABLE probe(value TEXT); INSERT INTO probe VALUES ('original')");
     const before = db.prepare('SELECT * FROM schema_meta').get();
-    expect(() => migrate(db, [migrations[0], connection => {
+    expect(() => migrate(db, [...migrations, connection => {
       connection.exec("UPDATE probe SET value='changed'; CREATE TABLE incomplete(value TEXT)");
       throw new Error('injected migration failure');
     }])).toThrow('injected migration failure');
@@ -141,13 +141,13 @@ describe('批一資料契約', () => {
   it('migration 每一步獨立提交：後步失敗保留前步，重試只跑尚未完成步驟', () => {
     const db = raw(databaseFile()); migrate(db);
     const second = (connection: DatabaseSync) => connection.exec("CREATE TABLE second(value TEXT); INSERT INTO second VALUES ('kept')");
-    expect(() => migrate(db, [migrations[0], second, connection => {
+    expect(() => migrate(db, [...migrations, second, connection => {
       connection.exec("UPDATE second SET value='lost'"); throw new Error('third failed');
     }])).toThrow('third failed');
-    expect(db.prepare('SELECT version FROM schema_meta').get()!.version).toBe(2);
+    expect(db.prepare('SELECT version FROM schema_meta').get()!.version).toBe(migrations.length + 1);
     expect(db.prepare('SELECT value FROM second').get()!.value).toBe('kept');
-    migrate(db, [migrations[0], second, connection => connection.exec('CREATE TABLE third(value TEXT)')]);
-    expect(db.prepare('SELECT version FROM schema_meta').get()!.version).toBe(3);
+    migrate(db, [...migrations, second, connection => connection.exec('CREATE TABLE third(value TEXT)')]);
+    expect(db.prepare('SELECT version FROM schema_meta').get()!.version).toBe(migrations.length + 2);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='third'").get()!.name).toBe('third');
   });
 
@@ -407,5 +407,103 @@ describe('批一資料契約', () => {
     code(await store.saveVersion(input('missing', text)), 'E-NOT-FOUND');
     expect(value(store.listVersions(flow.case_id))).toEqual([]);
     value(await store.saveVersion({ ...input(flow.case_id, text), author: '人'.repeat(100), changeReason: '因'.repeat(2000) }));
+  });
+});
+
+// D233. Why: a case that is no longer wanted must be able to leave the everyday list, but the version history is the
+// evidence of what was delivered (D177): nothing may be deleted or changed to get there, and the way back must exist.
+describe('案例的淘汰與還原（D233）', () => {
+  it('淘汰與還原都只新增事件：案例與版本原樣留著，清單帶出目前狀態、原因與時間', async () => {
+    const store = open(), text = await content();
+    const first = value(await store.saveVersion(input(value(store.createCase('甲')).case_id, text)));
+    const other = value(store.createCase('乙'));
+    expect(value(store.listCases()).map(c => [c.name, c.state, c.state_reason, c.state_at])).toEqual([['甲', 'active', null, null], ['乙', 'active', null, null]]);
+    value(store.retireCase(first.case_id, '客戶已不使用'));
+    const [retired, untouched] = value(store.listCases());
+    expect([retired.state, retired.state_reason, untouched.state]).toEqual(['retired', '客戶已不使用', 'active']);
+    expect(retired.state_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    // what was saved is still read back byte for byte
+    expect(value(store.getVersion(first.case_id, 1))).toEqual(first);
+    expect(value(store.listVersions(first.case_id))).toHaveLength(1);
+    value(store.restoreCase(first.case_id, '客戶恢復使用'));
+    expect(value(store.listCases())[0]).toMatchObject({ state: 'active', state_reason: '客戶恢復使用' });
+    expect(value(store.listCases())[1]).toEqual({ ...other });
+  });
+
+  it('已淘汰的案例不能保存新版本，還原後接著原來的版本號', async () => {
+    const store = open(), text = await content();
+    const first = await saved(store, text);
+    value(store.retireCase(first.case_id, '停用'));
+    code(await store.saveVersion(input(first.case_id, text, 1)), 'E-CASE-RETIRED');
+    expect(value(store.listVersions(first.case_id))).toHaveLength(1);
+    value(store.restoreCase(first.case_id, '恢復'));
+    expect(value(await store.saveVersion(input(first.case_id, text, 1))).version).toBe(2);
+  });
+
+  it('原因必填、案例要存在、狀態沒有變就拒絕，都不留下事件', async () => {
+    const path = databaseFile(), store = open(path);
+    const flow = value(store.createCase('甲'));
+    code(store.retireCase(flow.case_id, '  '), 'E-INVALID-INPUT');
+    code(store.retireCase(flow.case_id, '因'.repeat(2001)), 'E-INVALID-INPUT');
+    code(store.retireCase('no-such-case', '停用'), 'E-NOT-FOUND');
+    code(store.restoreCase(flow.case_id, '本來就沒有淘汰'), 'E-CASE-STATE');
+    value(store.retireCase(flow.case_id, '停用'));
+    code(store.retireCase(flow.case_id, '再淘汰一次'), 'E-CASE-STATE');
+    expect(raw(path).prepare('SELECT state, reason FROM case_lifecycle ORDER BY seq').all()).toEqual([{ state: 'retired', reason: '停用' }]);
+  });
+
+  it('資料庫自己拒絕修改、刪除或取代淘汰事件，也拒絕不存在的案例與其他狀態', () => {
+    const path = databaseFile(), store = open(path);
+    const flow = value(store.createCase('甲'));
+    value(store.retireCase(flow.case_id, '停用'));
+    const db = raw(path);
+    db.exec('PRAGMA foreign_keys = ON');
+    expect(() => db.exec("UPDATE case_lifecycle SET state = 'active'")).toThrow('append only');
+    expect(() => db.exec('DELETE FROM case_lifecycle')).toThrow('append only');
+    expect(() => db.exec("INSERT OR REPLACE INTO case_lifecycle(seq, case_id, state, reason, at) SELECT seq, case_id, 'active', 'x', at FROM case_lifecycle")).toThrow('append only');
+    expect(() => db.prepare("INSERT INTO case_lifecycle(case_id, state, reason, at) VALUES (?, 'deleted', 'x', 'now')").run(flow.case_id)).toThrow();
+    expect(() => db.exec("INSERT INTO case_lifecycle(case_id, state, reason, at) VALUES ('no-such-case', 'retired', 'x', 'now')")).toThrow();
+    expect(() => db.exec('DELETE FROM flow_case')).toThrow('append only');
+    expect(value(store.listCases())[0].state).toBe('retired');
+  });
+
+  it('上一版 schema 的資料庫開啟後升到目前版本，原有的案例與版本不變，之後可以淘汰', async () => {
+    const path = databaseFile(), old = raw(path), text = await content();
+    migrate(old, [migrations[0]]);
+    old.prepare('INSERT INTO flow_case VALUES (?, ?, ?)').run('old-case', '舊案例', '2026-01-01T00:00:00.000Z');
+    old.prepare('INSERT INTO flow_version VALUES (?, 1, NULL, ?, ?, ?, ?, ?, ?)')
+      .run('old-case', text, createHash('sha256').update(text).digest('hex'), '{"passed":true}', '初版', '作者', '2026-01-01T00:00:00.000Z');
+    expect(old.prepare("SELECT 1 FROM sqlite_master WHERE name = 'case_lifecycle'").get()).toBeUndefined();
+    const store = open(path);
+    expect(old.prepare('SELECT version FROM schema_meta').get()!.version).toBe(migrations.length);
+    expect(value(store.listCases())).toEqual([{ case_id: 'old-case', name: '舊案例', created_at: '2026-01-01T00:00:00.000Z', state: 'active', state_reason: null, state_at: null }]);
+    expect(value(store.getVersion('old-case', 1)).content).toBe(text);
+    value(store.retireCase('old-case', '停用'));
+    expect(value(store.listCases())[0].state).toBe('retired');
+  });
+
+  it('備份帶著淘汰事件往返；上一版 schema 的備份照樣讀得進來，偽稱舊版卻帶淘汰事件的被拒絕', async () => {
+    const source = open(), text = await content();
+    const first = await saved(source, text);
+    value(source.retireCase(first.case_id, '停用'));
+    const backup = value(source.exportBackup());
+    expect(backup.schemaVersion).toBe(migrations.length);
+    const target = open();
+    value(await target.importBackup(backup));
+    expect(value(target.listCases())[0]).toMatchObject({ state: 'retired', state_reason: '停用' });
+    expect(value(target.exportBackup())).toEqual(backup);
+
+    // a backup taken before D233: schema version 1, no case_lifecycle
+    const { case_lifecycle: _events, ...tables } = backup.tables;
+    const older = { ...backup, schemaVersion: 1, tables, sha256: createHash('sha256').update(canonicalJson(tables)).digest('hex') };
+    const fromOlder = open();
+    value(await fromOlder.importBackup(older));
+    expect(value(fromOlder.listCases())[0].state).toBe('active');
+    expect(value(fromOlder.getVersion(first.case_id, 1)).content).toBe(first.content);
+
+    const pretending = { ...backup, schemaVersion: 1 };
+    code(await open().importBackup(pretending), 'E-BAD-BACKUP');
+    code(await open().importBackup({ ...backup, schemaVersion: migrations.length + 1 }), 'E-BAD-BACKUP');
+    code(await open().importBackup({ ...backup, schemaVersion: 0 }), 'E-BAD-BACKUP');
   });
 });

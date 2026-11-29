@@ -28,7 +28,11 @@ function SavePanel({ canvas, client }: { canvas: CanvasSource; client: CaseStore
     setStatus('loading'); setFailure(undefined);
     void client.listCases().then(result => {
       if (!current) return;
-      if (result.ok) { setCases(result.value); setStatus('ready'); } else { setFailure(result); setStatus('offline'); }
+      if (result.ok) {
+        setCases(result.value); setStatus('ready');
+        // A case chosen before the reload may have been retired meanwhile: it is no longer among the options, so it is no longer chosen.
+        setCaseId(chosen => result.value.some(c => c.case_id === chosen && c.state === 'active') ? chosen : '');
+      } else { setFailure(result); setStatus('offline'); }
     });
     return () => { current = false; };
   }, [client, reload]);
@@ -65,10 +69,14 @@ function SavePanel({ canvas, client }: { canvas: CanvasSource; client: CaseStore
   if (status === 'offline') return <div role="alert"><p>案例庫服務尚未啟動，無法保存版本；畫布上的流程沒有變動。</p><p>請聯絡管理人員啟動案例庫後重試。</p>
     <details><summary>進階：啟動方式</summary><p>在專案根目錄執行：</p><pre>npm.cmd run case-store</pre>{failure && <pre>{JSON.stringify(failure.errors, null, 2)}</pre>}</details>
     <button onClick={() => setReload(n => n + 1)}>重新連線</button></div>;
+  // A retired case takes no new version (D233): it is not offered here; restoring it is done on the case library page.
+  const open = cases.filter(c => c.state === 'active');
   if (!cases.length) return <p role="status">案例庫裡還沒有案例，請先到 Composer 的「案例庫」建立案例。</p>;
+  if (!open.length) return <p role="status">案例庫裡的案例都已淘汰，請先到 Composer 的「案例庫」還原案例或建立新案例。</p>;
   return <form onSubmit={e => { e.preventDefault(); void save(); }}>
     <label>案例<select value={caseId} disabled={busy} onChange={e => { setCaseId(e.target.value); setFailure(undefined); setNotice(''); setLosses([]); }}>
-      <option value="">請選擇</option>{cases.map(c => <option key={c.case_id} value={c.case_id}>{c.name}</option>)}</select></label>
+      <option value="">請選擇</option>{open.map(c => <option key={c.case_id} value={c.case_id}>{c.name}</option>)}</select></label>
+    {open.length < cases.length && <p>已淘汰的案例（{cases.length - open.length} 個）不在清單內，還原後才能保存新版本。</p>}
     {caseId && latest !== undefined && <p role="status">{latest === null ? '此案例尚無版本，保存後是版本 1。' : `此案例目前最新是版本 ${latest}，保存後是版本 ${latest + 1}。`}</p>}
     <CanvasVersionFields canvas={canvas} value={fields} disabled={busy} onChange={next => { setFields(next); setIssues([]); }} />
     <label>修改原因（必填，1 至 2000 字）<textarea value={reason} disabled={busy} onChange={e => setReason(e.target.value)} /></label>

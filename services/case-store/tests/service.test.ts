@@ -197,3 +197,33 @@ describe('批二服務', () => {
     expect((await call('GET', '/cases')).status).toBe(200);
   });
 });
+
+// D233. Why: retiring is how a case leaves the list without anything being deleted; over HTTP it must behave as the
+// store does, and a retired case must not take new versions until it is restored.
+describe('案例的淘汰與還原（D233）', () => {
+  interface Listed { case_id: string; state: string; state_reason: string | null }
+  it('淘汰後清單帶出狀態與原因、不能保存新版本、版本仍可讀；還原後可以保存', async () => {
+    const { call } = await start(); const id = await newCase(call);
+    expect((await save(call, id, await content(), null)).status).toBe(201);
+    expect((await call('POST', `/cases/${id}/retire`, { reason: '客戶已不使用' })).status).toBe(200);
+    expect(as<Listed[]>(await call('GET', '/cases'))).toMatchObject([{ case_id: id, state: 'retired', state_reason: '客戶已不使用' }]);
+    const refused = await save(call, id, await content(), 1);
+    expect([refused.status, as<Failure>(refused).errors[0].code]).toEqual([409, 'E-CASE-RETIRED']);
+    expect((await call('GET', `/cases/${id}/versions/1`)).status).toBe(200);
+    expect((await call('POST', `/cases/${id}/restore`, { reason: '恢復使用' })).status).toBe(200);
+    expect((await save(call, id, await content(), 1)).status).toBe(201);
+  });
+
+  it('缺原因、案例不存在、狀態沒有變各有可辨識的回覆', async () => {
+    const { call } = await start(); const id = await newCase(call);
+    const reply = async (path: string, body: unknown) => { const r = await call('POST', path, body); return [r.status, as<Failure>(r).errors[0].code]; };
+    expect(await reply(`/cases/${id}/retire`, {})).toEqual([400, 'E-INVALID-INPUT']);
+    // a body that is not an object is a bad request to this route, not a route that does not exist
+    for (const body of [null, [], 'text']) expect(await reply(`/cases/${id}/retire`, body), JSON.stringify(body)).toEqual([400, 'E-INVALID-INPUT']);
+    expect(await reply(`/cases/${id}/restore`, [])).toEqual([400, 'E-INVALID-INPUT']);
+    expect(await reply('/cases/no-such-case/retire', { reason: '停用' })).toEqual([404, 'E-NOT-FOUND']);
+    expect(await reply(`/cases/${id}/restore`, { reason: '沒有淘汰過' })).toEqual([409, 'E-CASE-STATE']);
+    expect((await call('DELETE', `/cases/${id}`)).status).not.toBe(200); // there is still no way to delete a case
+    expect(as<Listed[]>(await call('GET', '/cases'))).toMatchObject([{ case_id: id, state: 'active' }]);
+  });
+});

@@ -18,8 +18,8 @@ import { exportAovGraph } from './workflowGraph';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const ok = <T,>(value: T): CaseResult<T> => ({ ok: true, value });
 const fail = (code: string): CaseResult<never> => ({ ok: false, errors: [{ code, message: '原始說明' }] });
-const caseA = { case_id: 'a', name: '案例甲', created_at: '2026-11-04' };
-const caseB = { case_id: 'b', name: '案例乙', created_at: '2026-11-04' };
+const caseA = { case_id: 'a', name: '案例甲', created_at: '2026-11-04', state: 'active' as const, state_reason: null, state_at: null };
+const caseB = { case_id: 'b', name: '案例乙', created_at: '2026-11-04', state: 'active' as const, state_reason: null, state_at: null };
 const version = (n: number, caseId = 'a'): FlowVersion => ({ case_id: caseId, version: n, parent_version: n === 1 ? null : n - 1, change_reason: `修改 ${n}`, author: `作者 ${n}`, created_at: `2026-11-0${n}`, content: `{"saved":${n}}`, content_hash: `hash-${n}`, verified_report: '{"passed":true}' });
 const initialLife: Lifecycle = { nodes: [], combos: [] };
 function clientMock() {
@@ -34,6 +34,8 @@ function clientMock() {
     merge: vi.fn<CaseStoreClient['merge']>().mockResolvedValue(ok(null)),
     setCombo: vi.fn<CaseStoreClient['setCombo']>().mockResolvedValue(ok(null)),
     usage: vi.fn<CaseStoreClient['usage']>().mockResolvedValue(ok([])),
+    retireCase: vi.fn<CaseStoreClient['retireCase']>().mockResolvedValue(ok(null)),
+    restoreCase: vi.fn<CaseStoreClient['restoreCase']>().mockResolvedValue(ok(null)),
   };
 }
 function deferred<T>() {
@@ -421,7 +423,7 @@ test('the bundle file stays available as the other source, and an empty canvas s
 // Why: the library is meant to be used for years; with dozens of cases a person must reach one by its name. Filtering only
 // narrows the list: the case being worked on stays open, and "no match" is said in words instead of an empty list.
 test('the case list is searched by name without losing the selected case', async () => {
-  const client = clientMock(); client.listCases.mockResolvedValue(ok([caseA, caseB, { case_id: 'c', name: 'Tin Bar 入庫', created_at: '2026-11-05' }]));
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([caseA, caseB, { case_id: 'c', name: 'Tin Bar 入庫', created_at: '2026-11-05', state: 'active' as const, state_reason: null, state_at: null }]));
   await ready(client);
   const names = () => within(screen.getByRole('region', { name: '案例清單' })).getAllByRole('button').map(b => b.textContent).filter(t => t !== '建立案例');
   expect(names()).toEqual(['案例甲', '案例乙', 'Tin Bar 入庫']);
@@ -449,4 +451,135 @@ test('a state no node is in says so instead of showing an empty list', async () 
   await ready();
   change('顯示的節點現況', 'merged');
   expect(screen.getByText('沒有這個現況的節點。').getAttribute('role')).toBe('status');
+});
+
+// ---- D233: retiring and restoring a case ----
+// Why: a case nobody uses any more must be able to leave the list, but the versions are the record of what was delivered:
+// nothing is deleted, the reason is kept, and the way back is always on the screen.
+const retiredB = { ...caseB, state: 'retired' as const, state_reason: '客戶已不使用', state_at: '2026-11-20T00:00:00.000Z' };
+const listedNames = () => within(screen.getByRole('region', { name: '案例清單' })).getAllByRole('button').map(b => b.textContent).filter(t => t !== '建立案例');
+test('a retired case is out of the list until asked for, and is marked when shown', async () => {
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([caseA, retiredB]));
+  await ready(client);
+  expect(listedNames()).toEqual(['案例甲']);
+  change('搜尋案例名稱', '案例'); expect(screen.getByText('符合 1 個，共 1 個案例。')).toBeTruthy(); change('搜尋案例名稱', '');
+  fireEvent.click(screen.getByLabelText('顯示已淘汰的案例（1 個）'));
+  expect(listedNames()).toEqual(['案例甲', '案例乙（已淘汰）']);
+});
+
+test('retiring needs a reason, tells the store, and the case stays open with the way back', async () => {
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([caseA, caseB]));
+  await ready(client);
+  const region = () => within(screen.getByRole('region', { name: '淘汰案例' }));
+  expect(region().getByRole<HTMLButtonElement>('button', { name: '淘汰此案例' }).disabled).toBe(true);
+  expect(region().getByText('淘汰後案例不再出現在清單，也不能保存新版本。案例與版本都不會刪除，之後可以還原。')).toBeTruthy();
+  fireEvent.change(region().getByLabelText(/^淘汰原因/), { target: { value: '客戶已不使用' } });
+  client.listCases.mockResolvedValue(ok([{ ...caseA, state: 'retired' as const, state_reason: '客戶已不使用', state_at: '2026-11-29T00:00:00.000Z' }, caseB]));
+  fireEvent.click(region().getByRole('button', { name: '淘汰此案例' }));
+  await waitFor(() => expect(client.retireCase).toHaveBeenCalledExactlyOnceWith('a', '客戶已不使用'));
+  expect(await screen.findByText('已淘汰案例「案例甲」，版本仍保留，可以還原。')).toBeTruthy();
+  // the case that was just retired is still on the screen: its versions, the reason, and the restore form
+  const restore = within(await screen.findByRole('region', { name: '還原案例' }));
+  expect(restore.getByText(/此案例已淘汰（2026-11-29T00:00:00.000Z）：客戶已不使用。/)).toBeTruthy();
+  expect(await screen.findByRole('button', { name: '版本 2' })).toBeTruthy();
+  fillSave(); // everything a save needs is there: only the retirement holds it back
+  expect(button('保存新版本').disabled).toBe(true);
+  expect(screen.getByText('此案例已淘汰，還原後才能保存新版本。')).toBeTruthy();
+  expect(listedNames()).toEqual(['案例乙']);
+  fireEvent.change(restore.getByLabelText(/^還原原因/), { target: { value: '恢復使用' } });
+  client.listCases.mockResolvedValue(ok([caseA, caseB]));
+  fireEvent.click(restore.getByRole('button', { name: '還原此案例' }));
+  await waitFor(() => expect(client.restoreCase).toHaveBeenCalledExactlyOnceWith('a', '恢復使用'));
+  expect(await screen.findByText('已還原案例「案例甲」。')).toBeTruthy();
+  await waitFor(() => expect(listedNames()).toEqual(['案例甲', '案例乙']));
+  await screen.findByRole('button', { name: '版本 2' });
+  fillSave();
+  expect(button('保存新版本').disabled).toBe(false);
+});
+
+test('a refusal from the store is shown and nothing changes', async () => {
+  const client = clientMock(); client.retireCase.mockResolvedValue(fail('E-BUSY'));
+  await ready(client);
+  const region = within(screen.getByRole('region', { name: '淘汰案例' }));
+  fireEvent.change(region.getByLabelText(/^淘汰原因/), { target: { value: '停用' } });
+  fireEvent.click(region.getByRole('button', { name: '淘汰此案例' }));
+  expect(await region.findByRole('alert')).toBeTruthy();
+  expect(client.listCases).toHaveBeenCalledTimes(1);
+  expect(listedNames()).toEqual(['案例甲']);
+});
+
+test('when every case is retired the page says so instead of showing an empty list', async () => {
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([retiredB]));
+  render(<CaseLibraryPage client={client} />);
+  expect(await screen.findByText('所有案例都已淘汰。勾選下方選項可以查看與還原。')).toBeTruthy();
+  expect(screen.getByText('請從清單選擇案例。')).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('顯示已淘汰的案例（1 個）'));
+  click('案例乙（已淘汰）');
+  expect(await screen.findByRole('region', { name: '還原案例' })).toBeTruthy();
+});
+
+// Why: two people can have the page open. What one of them sees must not stay wrong after the other retired the case.
+test('a case retired by someone else is read again when this page is refused', async () => {
+  const client = clientMock(); client.retireCase.mockResolvedValue(fail('E-CASE-STATE'));
+  await ready(client);
+  const region = within(screen.getByRole('region', { name: '淘汰案例' }));
+  fireEvent.change(region.getByLabelText(/^淘汰原因/), { target: { value: '停用' } });
+  client.listCases.mockResolvedValue(ok([{ ...caseA, state: 'retired' as const, state_reason: '別人先淘汰了', state_at: '2026-11-29T00:00:00.000Z' }]));
+  fireEvent.click(region.getByRole('button', { name: '淘汰此案例' }));
+  expect(await screen.findByText('案例「案例甲」的狀態已被其他人變更，已重新讀取。')).toBeTruthy();
+  expect(within(await screen.findByRole('region', { name: '還原案例' })).getByText(/別人先淘汰了/)).toBeTruthy();
+});
+
+test('a save refused because the case was retired meanwhile says so and shows the way back', async () => {
+  const client = clientMock(); client.saveVersion.mockResolvedValue(fail('E-CASE-RETIRED'));
+  await ready(client);
+  fillSave();
+  client.listCases.mockResolvedValue(ok([{ ...caseA, state: 'retired' as const, state_reason: '別人先淘汰了', state_at: '2026-11-29T00:00:00.000Z' }]));
+  click('保存新版本');
+  await waitFor(() => expect(client.listCases).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole('region', { name: '還原案例' })).toBeTruthy();
+  // the list is read again, which redraws the page: what happened must still be said afterwards
+  expect(screen.getByText('案例「案例甲」已被其他人淘汰，這次沒有保存；還原後才能保存新版本。').getAttribute('role')).toBe('status');
+});
+
+test('an answer the page cannot read is not blamed only on a service that is down', async () => {
+  const client = createCaseStoreClient(async input => new Response(JSON.stringify(String(input).endsWith('/lifecycle') ? initialLife : [{ case_id: 'a', name: '舊服務的案例', created_at: '2026-11-04' }])));
+  render(<CaseLibraryPage client={client} />);
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('案例庫服務尚未啟動，或服務的版本與這個畫面不符。');
+  expect(alert.textContent).toContain('若已啟動，請更新後重新啟動再重試。');
+});
+
+// Why: the answer to a retire can arrive after the person opened another case. It must not redraw the page under them.
+test('a late refusal for a case that is no longer open does not reload the page', async () => {
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([caseA, caseB]));
+  const late = deferred<CaseResult<null>>(); client.retireCase.mockReturnValue(late.promise);
+  await ready(client);
+  const region = within(screen.getByRole('region', { name: '淘汰案例' }));
+  fireEvent.change(region.getByLabelText(/^淘汰原因/), { target: { value: '停用' } });
+  fireEvent.click(region.getByRole('button', { name: '淘汰此案例' }));
+  click('案例乙');
+  await screen.findByRole('button', { name: '版本 2' });
+  late.resolve(fail('E-CASE-STATE'));
+  await new Promise(done => setTimeout(done, 20));
+  expect(client.listCases).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/狀態已被其他人變更/)).toBeNull();
+});
+
+test('what was said about a refused save is gone once a later save goes through', async () => {
+  const client = clientMock(); client.saveVersion.mockResolvedValueOnce(fail('E-CASE-RETIRED'));
+  await ready(client);
+  fillSave(); click('保存新版本');
+  // restored by someone else before the page read the list again: the case is active, the notice is still there
+  expect(await screen.findByText(/已被其他人淘汰，這次沒有保存/)).toBeTruthy();
+  await screen.findByRole('button', { name: '版本 2' });
+  fillSave(); click('保存新版本');
+  await screen.findByText('已保存版本 3。');
+  expect(screen.queryByText(/已被其他人淘汰，這次沒有保存/)).toBeNull();
+});
+
+test('an unreadable answer to a later request is also not blamed only on a stopped service', async () => {
+  const client = clientMock(); client.listVersions.mockResolvedValue(fail('E-RESPONSE'));
+  render(<CaseLibraryPage client={client} />);
+  expect((await screen.findByRole('alert')).textContent).toContain('案例庫服務尚未啟動，或服務的版本與這個畫面不符。');
 });

@@ -9,6 +9,7 @@ D176、D180。契約見 `docs/aov-case-store.md`。只綁 127.0.0.1，需 Node 2
 | 方法與路徑 | 用途 |
 |---|---|
 | GET、POST `/cases` | 列出、建立案例 `{ name }` |
+| POST `/cases/:id/retire`、`/cases/:id/restore` | 淘汰、還原案例 `{ reason }`（D233）；不刪除任何東西，已淘汰的案例不能存新版本 |
 | GET `/cases/:id/versions`、`/cases/:id/versions/:n` | 版本摘要、單一版本（讀取時重算雜湊） |
 | POST `/cases/:id/versions` | 存版本 `{ expectedParent, content, changeReason, author }`；伺服器自己驗證，驗證不過回 422 與報告 |
 | GET `/lifecycle` | 一次取得全部現況。回應 `{ nodes: [{ node_id, state: 'active' \| 'deprecated' \| 'merged', reason, replaced_by: string \| null, at }], combos: [{ combo: string[], state: 'active' \| 'deprecated', reason, at }] }`；每個 node 與組合只回最新一筆事件，沒有紀錄的 node 即為使用中 |
@@ -25,8 +26,9 @@ D176、D180。契約見 `docs/aov-case-store.md`。只綁 127.0.0.1，需 Node 2
 
 | 路由 | 成功回應 |
 |---|---|
-| GET `/cases` | `[{ case_id, name, created_at }]` |
-| POST `/cases`（201） | `{ case_id, name, created_at }` |
+| GET `/cases` | `[{ case_id, name, created_at, state: 'active' \| 'retired', state_reason: string \| null, state_at: string \| null }]` |
+| POST `/cases`（201） | 同上的單一案例（`state` 為 `active`） |
+| POST `/cases/:id/retire`、`/restore` | 成功回 `null`；案例不存在回 404 `E-NOT-FOUND`，狀態沒有變回 409 `E-CASE-STATE`；對已淘汰的案例存版本回 409 `E-CASE-RETIRED` |
 | GET `/cases/:id/versions` | `[{ version, parent_version: number \| null, change_reason, author, created_at }]`，由舊到新 |
 | GET `/cases/:id/versions/:n` | 上列欄位加 `case_id`、`content`（整合包 JSON 文字）、`content_hash`、`verified_report`（JSON 文字） |
 | POST `/cases/:id/versions`（201） | 同上（單一版本）。驗證未通過回 422：`{ errors: [{ code: 'E-NOT-VERIFIED', message }], report }`，`report` 含 `passed`、`scope`、`steps: [{ name, ok }]`、`diagnostics: [{ severity, code, message }]`、`notRun: string[]`。版本過期回 409 `E-VERSION-CONFLICT`；內容含已淘汰或已合併的 node 或組合回 409 `E-DEPRECATED`，每筆錯誤帶 `graph`，以及 `nodeId`（可再帶 `replacement` 表示應改用的節點）或 `combo` |

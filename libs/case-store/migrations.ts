@@ -51,6 +51,20 @@ export const migrations: readonly Migration[] = [db => {
       SELECT RAISE(ABORT, 'append only') WHERE EXISTS
         (SELECT 1 FROM ${table} WHERE ${keys.map(key => `${key} = NEW.${key}`).join(' AND ')}); END;`);
   }
+}, db => {
+  // D233: a case is retired and restored by events, like nodes and combinations (D178); nothing is deleted or changed.
+  // The newest event of a case is its state; a case without events is active.
+  db.exec(`
+    CREATE TABLE case_lifecycle (seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      case_id TEXT NOT NULL REFERENCES flow_case(case_id),
+      state TEXT NOT NULL CHECK (state IN ('active', 'retired')),
+      reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 2000), at TEXT NOT NULL);
+    CREATE INDEX case_lifecycle_latest ON case_lifecycle(case_id, seq);
+    CREATE TRIGGER case_lifecycle_no_update BEFORE UPDATE ON case_lifecycle BEGIN SELECT RAISE(ABORT, 'append only'); END;
+    CREATE TRIGGER case_lifecycle_no_delete BEFORE DELETE ON case_lifecycle BEGIN SELECT RAISE(ABORT, 'append only'); END;
+    CREATE TRIGGER case_lifecycle_no_replace BEFORE INSERT ON case_lifecycle BEGIN
+      SELECT RAISE(ABORT, 'append only') WHERE EXISTS (SELECT 1 FROM case_lifecycle WHERE seq = NEW.seq); END;
+  `);
 }];
 
 // Each step owns its transaction; test-only migrations never enter the production list.
