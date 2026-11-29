@@ -538,6 +538,8 @@ test('a save refused because the case was retired meanwhile says so and shows th
   click('保存新版本');
   await waitFor(() => expect(client.listCases).toHaveBeenCalledTimes(2));
   expect(await screen.findByRole('region', { name: '還原案例' })).toBeTruthy();
+  // the list is read again, which redraws the page: what happened must still be said afterwards
+  expect(screen.getByText('案例「案例甲」已被其他人淘汰，這次沒有保存；還原後才能保存新版本。').getAttribute('role')).toBe('status');
 });
 
 test('an answer the page cannot read is not blamed only on a service that is down', async () => {

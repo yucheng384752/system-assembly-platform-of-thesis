@@ -28,7 +28,11 @@ function SavePanel({ canvas, client }: { canvas: CanvasSource; client: CaseStore
     setStatus('loading'); setFailure(undefined);
     void client.listCases().then(result => {
       if (!current) return;
-      if (result.ok) { setCases(result.value); setStatus('ready'); } else { setFailure(result); setStatus('offline'); }
+      if (result.ok) {
+        setCases(result.value); setStatus('ready');
+        // A case chosen before the reload may have been retired meanwhile: it is no longer among the options, so it is no longer chosen.
+        setCaseId(chosen => result.value.some(c => c.case_id === chosen && c.state === 'active') ? chosen : '');
+      } else { setFailure(result); setStatus('offline'); }
     });
     return () => { current = false; };
   }, [client, reload]);

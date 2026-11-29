@@ -249,7 +249,7 @@ export function CaseLibraryPage({ client = caseStoreClient, onLifecycle, canvas 
         {wanted && <p role="status">{shown.length ? `符合 ${shown.length} 個，共 ${listed.length} 個案例。` : `沒有名稱符合的案例，共 ${listed.length} 個案例。`}</p>}
         <ul className="case-list">{shown.map(c => <li key={c.case_id}><button aria-current={selected === c.case_id ? 'true' : undefined} onClick={() => { setSelected(c.case_id); setNotice(''); }}>{c.name}{c.state === 'retired' ? '（已淘汰）' : ''}</button></li>)}</ul>
         {notice && <p role="status">{notice}</p>}
-      </section>{current ? <CaseVersions key={selected} caseId={selected} client={client} onOffline={offline} canvas={canvas} retired={current.state === 'retired'} onRetired={() => setReload(n => n + 1)}>
+      </section>{current ? <CaseVersions key={selected} caseId={selected} client={client} onOffline={offline} canvas={canvas} retired={current.state === 'retired'} onRetired={() => { setNotice(`案例「${current.name}」已被其他人淘汰，這次沒有保存；還原後才能保存新版本。`); setReload(n => n + 1); }}>
         <CaseRetirement key={`${current.case_id}-${current.state}`} item={current} client={client} onOffline={offline} onChanged={text => { setNotice(text); setReload(n => n + 1); }} />
       </CaseVersions> : <section className="column"><p role="status">{cases.length ? '請從清單選擇案例。' : '建立案例後即可保存版本。'}</p></section>}</div>
       {lifecycle && <LifecycleManagement client={client} lifecycle={lifecycle} cases={cases} onRefresh={refreshLifecycle} onOffline={offline} />}
