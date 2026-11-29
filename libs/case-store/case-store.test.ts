@@ -426,8 +426,15 @@ describe('案例的淘汰與還原（D233）', () => {
     // what was saved is still read back byte for byte
     expect(value(store.getVersion(first.case_id, 1))).toEqual(first);
     expect(value(store.listVersions(first.case_id))).toHaveLength(1);
+    const events = () => value(store.exportBackup()).tables.case_lifecycle!.map(row => [row.state, row.reason]);
+    expect(events()).toEqual([['retired', '客戶已不使用']]);
+    const retiredAt = named('甲').state_at!;
     value(store.restoreCase(first.case_id, '客戶恢復使用'));
     expect(named('甲')).toMatchObject({ state: 'active', state_reason: '客戶恢復使用' });
+    // one more event, the earlier one as it was; the version is still what was saved
+    expect(events()).toEqual([['retired', '客戶已不使用'], ['active', '客戶恢復使用']]);
+    expect(named('甲').state_at! >= retiredAt).toBe(true);
+    expect(value(store.getVersion(first.case_id, 1))).toEqual(first);
     expect(named('乙')).toEqual({ ...other });
   });
 
