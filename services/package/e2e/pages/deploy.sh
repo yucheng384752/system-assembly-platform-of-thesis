@@ -23,9 +23,12 @@
 #   PT_EDGE      first three numbers of the edge network     default 10.255.80
 #   PT_WORK      local folder for builds and throwaway keys  default ${TMPDIR:-/tmp}/pt-deploy (outside the repository)
 #   PREVIEW_PYTHON  Python with jsonschema, for the assembler (services/preview/requirements.txt)
-#   PT_DELIVERY  optional: an unzipped Composer configuration delivery package for this combination (its recipe name
-#                pt-<combination>); it is merged into the system before shipping, and the forms of its flow
-#                document are published at installation (D229)
+#   PT_DELIVERY  optional: an unzipped Composer configuration delivery package; it is merged into the system before
+#                shipping, and the forms of its flow document are published at installation (D229). Two uses:
+#                - up <combination of configs.json>: the package must be for that combination (recipe name
+#                  pt-<combination>, the same Kits);
+#                - up <any other name>: the system is the package's own, as the Composer wrote it: its recipe is
+#                  assembled unchanged, whatever its name and Kits. The stack is still pt-<name>; down <name> removes it.
 set -eu -o pipefail
 # No restrictive umask here: the package is shipped with the modes of the files as they are made, and the backend's
 # user in the container must be able to read them (with umask 077 the image has no readable app and the installation
@@ -44,9 +47,21 @@ mkdir -p "$WORK"
 
 combination() {
   [ $# -ge 1 ] && [ -n "$1" ] || { echo "usage: deploy.sh up|down <combination>" >&2; exit 2; }
-  KITS=$(node -e "const c = require(process.argv[1]).configs[process.argv[2]]; if (!c) process.exit(3); console.log(c.enabledKits.join(','))" \
-    "$(win "$HERE/configs.json")" "$1") || { echo "unknown combination '$1'; see configs.json" >&2; exit 2; }
+  case "$1" in *[!a-z0-9-]*) echo "the name '$1' may hold only a-z, 0-9 and -" >&2; exit 2 ;; esac
   NAME=pt-$1
+  RECIPE=$NAME
+  OWN=
+  KITS=$(node -e "const c = require(process.argv[1]).configs[process.argv[2]]; if (!c) process.exit(3); console.log(c.enabledKits.join(','))" \
+    "$(win "$HERE/configs.json")" "$1") || {
+    # Not a combination of configs.json: with a delivery package, the system is the package's own (up); a stack that
+    # is on the machine under this name can be taken down. Anything else is a mistyped combination.
+    if [ "$2" = up ] && [ -n "${PT_DELIVERY:-}" ]; then
+      OWN=1
+      KITS=$(node -e "console.log(require(process.argv[1]).enabledKits.join(','))" "$(win "$PT_DELIVERY/config/system.recipe.json")")
+      RECIPE=$(node -e "console.log(require(process.argv[1]).name)" "$(win "$PT_DELIVERY/config/system.recipe.json")")
+    elif [ "$2" != down ]; then echo "unknown combination '$1'; see configs.json" >&2; exit 2
+    fi
+  }
   LOCAL=$WORK/$1
   # what the machine-side steps of ../vertical-slice need to run under this stack's name
   STACK="SLICE4_ROOT=\$HOME/$NAME SLICE4_PROJECT=$NAME SLICE4_PORT=$PORT SLICE4_EDGE_PREFIX=$EDGE"
@@ -54,7 +69,7 @@ combination() {
 
 case "${1:-}" in
 up)
-  combination "${2:-}"
+  combination "${2:-}" up
   began=$SECONDS
   : "${PREVIEW_PYTHON:?set PREVIEW_PYTHON to a Python that has jsonschema (services/preview/requirements.txt)}"
   # One stack at a time, and never over one that is there: its volumes may hold what a test is looking at.
@@ -70,7 +85,7 @@ up)
     # A Composer configuration delivery package (unzipped): the system is built from its recipe, which must be this
     # combination's, and the package is merged into the system before it is shipped (D124, D229).
     cp "$PT_DELIVERY/config/system.recipe.json" "$LOCAL/recipe.json"
-    node -e "const r = require(process.argv[1]); const want = process.argv[3].split(',');
+    [ -n "$OWN" ] || node -e "const r = require(process.argv[1]); const want = process.argv[3].split(',');
       if (r.name !== process.argv[2]) { console.error('the delivery package is for ' + r.name + ', not ' + process.argv[2]); process.exit(1); }
       if ([...r.enabledKits].sort().join() !== [...want].sort().join()) { console.error('the delivery package selects other Kits than ' + process.argv[2]); process.exit(1); }" \
       "$(win "$LOCAL/recipe.json")" "$NAME" "$KITS" || exit 1
@@ -117,7 +132,7 @@ up)
     && node scripts/security/issue-license.mjs --key "$(win "$LOCAL/sub/subkey.enc.pem")" --certificate "$(win "$LOCAL/sub/subkey.cert.json")" \
          --passphrase-file "$(win "$KEYS/pass.txt")" --root-public-key "$(win "$KEYS/root/signing-public-key.pem")" \
          --fingerprints "$(win "$LOCAL/fingerprints.json")" --manifest "$(win "$LOCAL/out/system-manifest.json")" --client-name "$NAME" \
-         --recipe "$NAME" --enabled-kits "$KITS" --expires-at "$expires" --out-dir "$(win "$LOCAL/license")") >"$LOCAL/license.log" 2>&1 \
+         --recipe "$RECIPE" --enabled-kits "$KITS" --expires-at "$expires" --out-dir "$(win "$LOCAL/license")") >"$LOCAL/license.log" 2>&1 \
     || { cat "$LOCAL/license.log" >&2; exit 1; }
   remote "cat > \$HOME/$NAME/license.lic" < "$LOCAL/license/license.lic"
   remote "cat > \$HOME/$NAME/trust/root.pem" < "$KEYS/root/signing-public-key.pem"
@@ -130,7 +145,7 @@ up)
   say "$NAME is up on port $PORT after $((SECONDS - began)) s; accounts in ~/$NAME/private/browser-accounts.json"
   ;;
 down)
-  combination "${2:-}"
+  combination "${2:-}" down
   began=$SECONDS
   remote "test -d \$HOME/$NAME" || { echo "no ~/$NAME on $VM" >&2; exit 1; }
   # The images of this stack by id, taken before down, so that what down leaves of them can be named afterwards.
