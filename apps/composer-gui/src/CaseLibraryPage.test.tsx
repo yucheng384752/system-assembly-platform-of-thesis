@@ -549,3 +549,37 @@ test('an answer the page cannot read is not blamed only on a service that is dow
   expect(alert.textContent).toContain('案例庫服務尚未啟動，或服務的版本與這個畫面不符。');
   expect(alert.textContent).toContain('若已啟動，請更新後重新啟動再重試。');
 });
+
+// Why: the answer to a retire can arrive after the person opened another case. It must not redraw the page under them.
+test('a late refusal for a case that is no longer open does not reload the page', async () => {
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([caseA, caseB]));
+  const late = deferred<CaseResult<null>>(); client.retireCase.mockReturnValue(late.promise);
+  await ready(client);
+  const region = within(screen.getByRole('region', { name: '淘汰案例' }));
+  fireEvent.change(region.getByLabelText(/^淘汰原因/), { target: { value: '停用' } });
+  fireEvent.click(region.getByRole('button', { name: '淘汰此案例' }));
+  click('案例乙');
+  await screen.findByRole('button', { name: '版本 2' });
+  late.resolve(fail('E-CASE-STATE'));
+  await new Promise(done => setTimeout(done, 20));
+  expect(client.listCases).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/狀態已被其他人變更/)).toBeNull();
+});
+
+test('what was said about a refused save is gone once a later save goes through', async () => {
+  const client = clientMock(); client.saveVersion.mockResolvedValueOnce(fail('E-CASE-RETIRED'));
+  await ready(client);
+  fillSave(); click('保存新版本');
+  // restored by someone else before the page read the list again: the case is active, the notice is still there
+  expect(await screen.findByText(/已被其他人淘汰，這次沒有保存/)).toBeTruthy();
+  await screen.findByRole('button', { name: '版本 2' });
+  fillSave(); click('保存新版本');
+  await screen.findByText('已保存版本 3。');
+  expect(screen.queryByText(/已被其他人淘汰，這次沒有保存/)).toBeNull();
+});
+
+test('an unreadable answer to a later request is also not blamed only on a stopped service', async () => {
+  const client = clientMock(); client.listVersions.mockResolvedValue(fail('E-RESPONSE'));
+  render(<CaseLibraryPage client={client} />);
+  expect((await screen.findByRole('alert')).textContent).toContain('案例庫服務尚未啟動，或服務的版本與這個畫面不符。');
+});
