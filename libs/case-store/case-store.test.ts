@@ -417,17 +417,18 @@ describe('案例的淘汰與還原（D233）', () => {
     const store = open(), text = await content();
     const first = value(await store.saveVersion(input(value(store.createCase('甲')).case_id, text)));
     const other = value(store.createCase('乙'));
-    expect(value(store.listCases()).map(c => [c.name, c.state, c.state_reason, c.state_at])).toEqual([['甲', 'active', null, null], ['乙', 'active', null, null]]);
+    // Looked up by name: two cases made in the same millisecond are listed in the order of their random identifiers.
+    const named = (name: string) => value(store.listCases()).find(c => c.name === name)!;
+    expect(value(store.listCases()).map(c => [c.name, c.state, c.state_reason, c.state_at]).sort()).toEqual([['乙', 'active', null, null], ['甲', 'active', null, null]]);
     value(store.retireCase(first.case_id, '客戶已不使用'));
-    const [retired, untouched] = value(store.listCases());
-    expect([retired.state, retired.state_reason, untouched.state]).toEqual(['retired', '客戶已不使用', 'active']);
-    expect(retired.state_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect([named('甲').state, named('甲').state_reason, named('乙').state]).toEqual(['retired', '客戶已不使用', 'active']);
+    expect(named('甲').state_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     // what was saved is still read back byte for byte
     expect(value(store.getVersion(first.case_id, 1))).toEqual(first);
     expect(value(store.listVersions(first.case_id))).toHaveLength(1);
     value(store.restoreCase(first.case_id, '客戶恢復使用'));
-    expect(value(store.listCases())[0]).toMatchObject({ state: 'active', state_reason: '客戶恢復使用' });
-    expect(value(store.listCases())[1]).toEqual({ ...other });
+    expect(named('甲')).toMatchObject({ state: 'active', state_reason: '客戶恢復使用' });
+    expect(named('乙')).toEqual({ ...other });
   });
 
   it('已淘汰的案例不能保存新版本，還原後接著原來的版本號', async () => {
