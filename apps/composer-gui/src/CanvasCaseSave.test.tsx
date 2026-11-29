@@ -18,7 +18,7 @@ const version = (n: number): FlowVersion => ({ case_id: 'a', version: n, parent_
 function clientMock() {
   return {
     ...createCaseStoreClient(async () => { throw new Error('not used'); }),
-    listCases: vi.fn<CaseStoreClient['listCases']>().mockResolvedValue(ok([{ case_id: 'a', name: '錫棒入庫', created_at: '2026-11-27' }])),
+    listCases: vi.fn<CaseStoreClient['listCases']>().mockResolvedValue(ok([{ case_id: 'a', name: '錫棒入庫', created_at: '2026-11-27', state: 'active' as const, state_reason: null, state_at: null }])),
     listVersions: vi.fn<CaseStoreClient['listVersions']>().mockResolvedValue(ok([version(1), version(2)])),
     saveVersion: vi.fn<CaseStoreClient['saveVersion']>().mockResolvedValue(ok(version(3))),
   };

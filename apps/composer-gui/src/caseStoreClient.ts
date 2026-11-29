@@ -7,7 +7,8 @@ export type CaseResult<T> = { ok: true; value: T } | { ok: false; errors: StoreE
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
 const textFields = (v: Record<string, unknown>, keys: string[]) => keys.every(key => typeof v[key] === 'string');
-const caseRow = (v: unknown): v is FlowCase => record(v) && textFields(v, ['case_id', 'name', 'created_at']);
+const caseRow = (v: unknown): v is FlowCase => record(v) && textFields(v, ['case_id', 'name', 'created_at']) &&
+  (v.state === 'active' || v.state === 'retired') && [v.state_reason, v.state_at].every(x => x === null || typeof x === 'string');
 const summary = (v: unknown): v is VersionSummary => record(v) && Number.isSafeInteger(v.version) && Number(v.version) > 0 &&
   (v.parent_version === null || (Number.isSafeInteger(v.parent_version) && Number(v.parent_version) > 0)) && textFields(v, ['change_reason', 'author', 'created_at']);
 const version = (v: unknown): v is FlowVersion => summary(v) && record(v) && textFields(v, ['case_id', 'content', 'content_hash', 'verified_report']);
@@ -44,6 +45,8 @@ export function createCaseStoreClient(fetcher: Fetcher = (input, init) => global
   return {
     listCases: () => request('/cases', arrayOf(caseRow)),
     createCase: (name: string) => request('/cases', caseRow, { name }),
+    retireCase: (caseId: string, reason: string) => request(`/cases/${id(caseId)}/retire`, nothing, { reason }),
+    restoreCase: (caseId: string, reason: string) => request(`/cases/${id(caseId)}/restore`, nothing, { reason }),
     listVersions: (caseId: string) => request(`/cases/${id(caseId)}/versions`, arrayOf(summary)),
     getVersion: (caseId: string, n: number) => request(`/cases/${id(caseId)}/versions/${n}`, version),
     saveVersion: (caseId: string, input: { expectedParent: number | null; content: string; changeReason: string; author: string }) => request(`/cases/${id(caseId)}/versions`, version, input),

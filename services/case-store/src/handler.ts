@@ -7,7 +7,7 @@ export interface ApiResponse { status: number; body: unknown }
 
 const STATUS: Record<string, number> = {
   'E-INVALID-INPUT': 400, 'E-BAD-CONTENT': 400, 'E-BAD-BACKUP': 400, 'E-NOT-VERIFIED': 422, 'E-DEPRECATED': 409,
-  'E-NOT-FOUND': 404, 'E-VERSION-CONFLICT': 409, 'E-NOT-EMPTY': 409, 'E-ALIAS-CYCLE': 409, 'E-BUSY': 503, 'E-CORRUPT': 500,
+  'E-NOT-FOUND': 404, 'E-VERSION-CONFLICT': 409, 'E-CASE-RETIRED': 409, 'E-CASE-STATE': 409, 'E-NOT-EMPTY': 409, 'E-ALIAS-CYCLE': 409, 'E-BUSY': 503, 'E-CORRUPT': 500,
 };
 const send = <T>(result: Result<T>, success = 200): ApiResponse => result.ok
   ? { status: success, body: result.value }
@@ -27,6 +27,9 @@ export async function handle(store: CaseStore, { method, path, body }: ApiReques
 
   if (method === 'GET' && parts.length === 1 && head === 'cases') return send(store.listCases());
   if (method === 'POST' && parts.length === 1 && head === 'cases') return b ? send(store.createCase(str(b.name)), 201) : bad('需要 JSON 物件。');
+  if (head === 'cases' && a && (tail === 'retire' || tail === 'restore') && parts.length === 3 && method === 'POST' && b) {
+    return send(tail === 'retire' ? store.retireCase(a, str(b.reason)) : store.restoreCase(a, str(b.reason)));
+  }
   if (head === 'cases' && a && tail === 'versions') {
     if (method === 'GET' && parts.length === 3) return send(store.listVersions(a));
     if (method === 'GET' && parts.length === 4) return send(store.getVersion(a, Number(c)));

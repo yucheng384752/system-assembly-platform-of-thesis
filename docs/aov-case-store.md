@@ -150,3 +150,25 @@
 - 服務的路由、驗證範圍（D180）與回應格式都沒有改。保存的門檻仍是伺服器自己跑的整合包檢查與規則編譯；瀏覽器先驗一次只是為了把原因用業務語言告訴使用者，不算數。
 - 往返測試在 `services/case-store/tests/canvas-roundtrip.test.ts`，「相同」的定義寫在該檔與 `docs/decision-log.md` 的 D230。
 - 匯回畫布時的檢查範圍就是 `validateAovBundle` 的範圍：`platform`、`aov`、`bindings`、`migrationReport` 四個區塊與每個動作庫的內容對內容清單的 sha256。內容清單裡的 `sourceProject`、`sourceVersion` 不受任何檢查碼保護，只改這兩欄仍會通過；第 7 節「`content_hash` 只偵測損壞，不是簽章」同樣適用。
+
+## 9. 補充：案例的淘汰與還原（2026-11-29，D233）
+
+schema 第 2 版新增一張表，其餘不變。
+
+### case_lifecycle
+
+| 欄位 | 型別與限制 | 說明 |
+|---|---|---|
+| seq | INTEGER PRIMARY KEY AUTOINCREMENT | 事件順序 |
+| case_id | TEXT NOT NULL REFERENCES flow_case(case_id) | |
+| state | TEXT NOT NULL CHECK IN ('active','retired') | `retired` 是淘汰，`active` 是還原 |
+| reason | TEXT NOT NULL，1 至 2000 字 | |
+| at | TEXT NOT NULL | ISO 時間 |
+
+- 只增不改：UPDATE、DELETE 與 REPLACE 都由觸發器拒絕，與其他表相同。
+- 案例最新一筆事件是它的狀態；沒有事件的案例是使用中。
+- 已淘汰的案例不能保存新版本（`E-CASE-RETIRED`）；讀取版本、下載、使用處掃描與備份不受影響。
+- `retireCase(caseId, reason)`、`restoreCase(caseId, reason)`：案例不存在回 `E-NOT-FOUND`；狀態沒有變回 `E-CASE-STATE`；原因不合規則回 `E-INVALID-INPUT`。
+- `listCases` 的每一筆多三個欄位：`state`、`state_reason`、`state_at`（沒有事件時後兩者為 null）。
+- 備份：第 2 版的備份多 `case_lifecycle`；第 1 版的備份可以匯入第 2 版的資料庫（沒有這張表，案例都是使用中），schema 版本高於資料庫或宣稱舊版卻帶這張表的拒絕。
+- 仍然沒有刪除案例的操作。

@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { createCaseStoreClient, type CaseStoreClient, type FlowVersion } from './caseStoreClient';
 import type { Fetcher } from './previewBackend';
 
-const row = { case_id: 'case/一', name: '收料', created_at: '2026-11-04' };
+const row = { case_id: 'case/一', name: '收料', created_at: '2026-11-04', state: 'active', state_reason: null, state_at: null };
 const version: FlowVersion = { ...row, version: 1, parent_version: null, change_reason: '首次', author: '測試者', content: '{}', content_hash: 'abc', verified_report: '{}' };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 afterEach(() => vi.useRealTimers());
@@ -22,6 +22,8 @@ test('probe rejects successful non-array bodies and malformed rows, including HT
 const routes: { name: string; call: (c: CaseStoreClient) => Promise<unknown>; path: string; body?: unknown; value: unknown }[] = [
   { name: 'list cases', call: c => c.listCases(), path: '/cases', value: [row] },
   { name: 'create case', call: c => c.createCase('收料'), path: '/cases', body: { name: '收料' }, value: row },
+  // D233: retiring and restoring a case carry a reason and answer with nothing
+  ...(['retire', 'restore'] as const).map(op => ({ name: `${op} case`, call: (c: CaseStoreClient) => (op === 'retire' ? c.retireCase(row.case_id, '原因') : c.restoreCase(row.case_id, '原因')), path: `/cases/case%2F%E4%B8%80/${op}`, body: { reason: '原因' }, value: null })),
   { name: 'list versions', call: c => c.listVersions(row.case_id), path: '/cases/case%2F%E4%B8%80/versions', value: [version] },
   { name: 'get version', call: c => c.getVersion(row.case_id, 1), path: '/cases/case%2F%E4%B8%80/versions/1', value: version },
   { name: 'save version', call: c => c.saveVersion(row.case_id, { expectedParent: null, content: '{}', changeReason: '首次', author: '測試者' }), path: '/cases/case%2F%E4%B8%80/versions', body: { expectedParent: null, content: '{}', changeReason: '首次', author: '測試者' }, value: version },
@@ -68,6 +70,10 @@ test('malformed success and failure bodies are rejected instead of supplying usa
     { call: c => c.lifecycle(), body: { nodes: [], combos: [{ combo: ['a'], state: 'deprecated', reason: '', at: '' }] } },
     { call: c => c.usage({ nodeId: 'n' }), body: [{ case_id: 'c', version: '1', graph: 'g' }] },
     { call: c => c.setNode('n', 'deprecate', 'r'), body: {} },
+    // a case row without its state, or with a state the page does not know (D233): not taken as an active case
+    { call: c => c.listCases(), body: [{ case_id: 'a', name: 'n', created_at: 't' }] },
+    { call: c => c.listCases(), body: [{ case_id: 'a', name: 'n', created_at: 't', state: 'deleted', state_reason: null, state_at: null }] },
+    { call: c => c.retireCase('a', 'r'), body: {} },
   ];
   for (const { call, body } of invalid) expect(await call(createCaseStoreClient(async () => json(body)))).toMatchObject({ ok: false, errors: [{ code: 'E-RESPONSE' }] });
   for (const body of [{ errors: [] }, { errors: [{ code: 4 }] }, { errors: [{ code: 'x', message: 'x', combo: [8] }] }]) {

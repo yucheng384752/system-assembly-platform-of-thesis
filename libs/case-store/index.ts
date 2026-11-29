@@ -7,7 +7,8 @@ import { migrate } from './migrations';
 
 export interface StoreError { code: string; message: string; graph?: string; nodeId?: string; combo?: string[]; replacement?: string }
 export type Result<T> = { ok: true; value: T } | { ok: false; errors: StoreError[] };
-export interface FlowCase { case_id: string; name: string; created_at: string }
+/** state: the newest retire or restore event of the case (D233); a case without one is active and has no reason. */
+export interface FlowCase { case_id: string; name: string; created_at: string; state: 'active' | 'retired'; state_reason: string | null; state_at: string | null }
 export interface VersionSummary { version: number; parent_version: number | null; change_reason: string; author: string; created_at: string }
 export interface FlowVersion extends VersionSummary { case_id: string; content: string; content_hash: string; verified_report: string }
 export interface SaveVersionInput {
@@ -57,7 +58,7 @@ export class CaseStore {
 
   createCase(name: string): Result<FlowCase> {
     if (!text(name, 300)) return fail('E-INVALID-INPUT', '名稱須為 1 至 300 字。');
-    const value = { case_id: randomUUID(), name, created_at: new Date().toISOString() };
+    const value: FlowCase = { case_id: randomUUID(), name, created_at: new Date().toISOString(), state: 'active', state_reason: null, state_at: null };
     return this.transaction(() => {
       this.db.prepare('INSERT INTO flow_case VALUES (?, ?, ?)').run(value.case_id, name, value.created_at);
       return ok(value);
@@ -65,8 +66,30 @@ export class CaseStore {
   }
 
   listCases(): Result<FlowCase[]> {
-    return ok(this.db.prepare('SELECT case_id, name, created_at FROM flow_case ORDER BY created_at, case_id').all() as unknown as FlowCase[]);
+    return ok(this.db.prepare(`SELECT c.case_id, c.name, c.created_at, COALESCE(l.state, 'active') AS state,
+        l.reason AS state_reason, l.at AS state_at
+      FROM flow_case c LEFT JOIN case_lifecycle l ON l.seq = (SELECT MAX(seq) FROM case_lifecycle WHERE case_id = c.case_id)
+      ORDER BY c.created_at, c.case_id`).all() as unknown as FlowCase[]);
   }
+
+  private caseState(caseId: string): 'active' | 'retired' {
+    const row = this.db.prepare('SELECT state FROM case_lifecycle WHERE case_id = ? ORDER BY seq DESC LIMIT 1').get(caseId);
+    return row?.state === 'retired' ? 'retired' : 'active';
+  }
+
+  private caseEvent(caseId: string, reason: string, state: 'active' | 'retired'): Result<null> {
+    if (!id(caseId) || !text(reason, 2000)) return fail('E-INVALID-INPUT', '案例識別碼與原因（1 至 2000 字）必填。');
+    return this.transaction(() => {
+      if (!this.db.prepare('SELECT 1 FROM flow_case WHERE case_id = ?').get(caseId)) return fail('E-NOT-FOUND', '案例不存在。');
+      if (this.caseState(caseId) === state) return fail('E-CASE-STATE', state === 'retired' ? '案例已經是淘汰狀態。' : '案例沒有被淘汰。');
+      this.db.prepare('INSERT INTO case_lifecycle(case_id, state, reason, at) VALUES (?, ?, ?, ?)').run(caseId, state, reason, new Date().toISOString());
+      return ok(null);
+    });
+  }
+
+  /** Retiring hides a case from everyday work and stops new versions; its versions stay readable and nothing is deleted (D233). */
+  retireCase(caseId: string, reason: string): Result<null> { return this.caseEvent(caseId, reason, 'retired'); }
+  restoreCase(caseId: string, reason: string): Result<null> { return this.caseEvent(caseId, reason, 'active'); }
 
   private state(nodeId: string): State {
     const row = this.db.prepare('SELECT state FROM node_lifecycle WHERE node_id = ? ORDER BY seq DESC LIMIT 1').get(nodeId);
@@ -143,6 +166,7 @@ export class CaseStore {
         return fail('E-INVALID-INPUT', '案例識別碼、修改原因（1 至 2000 字）與作者（1 至 100 字）必填。');
       }
       if (!this.db.prepare('SELECT 1 FROM flow_case WHERE case_id = ?').get(caseId)) return fail('E-NOT-FOUND', '案例不存在。');
+      if (this.caseState(caseId) === 'retired') return fail('E-CASE-RETIRED', '案例已淘汰，還原後才能保存新版本。');
       const latest = this.db.prepare('SELECT MAX(version) AS version FROM flow_version WHERE case_id = ?').get(caseId)!.version;
       if (expectedParent !== latest) return fail('E-VERSION-CONFLICT', '父版本已過期，請重新讀取最新版本。');
       const value: FlowVersion = { case_id: caseId, version: Number(latest ?? 0) + 1, parent_version: expectedParent,
@@ -229,7 +253,7 @@ export class CaseStore {
   async importBackup(file: unknown): Promise<Result<null>> {
     const bad = checkBackup(file, Number(this.db.prepare('SELECT version FROM schema_meta WHERE id = 1').get()?.version));
     if (bad) return fail('E-BAD-BACKUP', bad);
-    for (const row of (file as BackupFile).tables.flow_version) {
+    for (const row of (file as BackupFile).tables.flow_version ?? []) {
       const content = row.content;
       const checked = typeof content === 'string' && Buffer.byteLength(content, 'utf8') <= MAX_BUNDLE_BYTES
         ? await validateAovBundle(content) : undefined;
