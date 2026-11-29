@@ -8,6 +8,7 @@ export type Failure = Extract<CaseResult<never>, { ok: false }>;
 export const isOffline = (failure: Failure) => failure.errors.some(e => e.code === 'E-CONNECTION' || e.code === 'E-RESPONSE');
 export const explanations: Record<string, string> = {
   'E-VERSION-CONFLICT': '其他人已先保存版本，請重新載入後再保存。',
+  'E-CASE-RETIRED': '這個案例已淘汰，還原後才能保存新版本。', 'E-CASE-STATE': '案例的狀態已經是這樣了，可能是其他人先做了同一件事。',
   'E-NOT-VERIFIED': '整合包驗證未通過。', 'E-INVALID-INPUT': '填寫內容不符合要求，請檢查必填欄位與字數。',
   'E-BAD-CONTENT': '整合包內容不完整或超過大小限制。', 'E-NOT-FOUND': '找不到所選案例或版本，請重新載入。',
   'E-BUSY': '案例庫忙碌中，請稍後重試。', 'E-CORRUPT': '保存的內容已損壞，請聯絡管理人員。',

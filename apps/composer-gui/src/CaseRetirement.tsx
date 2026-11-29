@@ -17,6 +17,8 @@ export function CaseRetirement({ item, client, onChanged, onOffline }: {
     const result = await (retired ? client.restoreCase(item.case_id, reason) : client.retireCase(item.case_id, reason));
     setBusy(false);
     if (result.ok) { setReason(''); onChanged(retired ? `已還原案例「${item.name}」。` : `已淘汰案例「${item.name}」，版本仍保留，可以還原。`); }
+    // Someone else retired or restored it first: what this form shows is no longer the case's state, so it is read again.
+    else if (result.errors.some(e => e.code === 'E-CASE-STATE')) onChanged(`案例「${item.name}」的狀態已被其他人變更，已重新讀取。`);
     else { setFailure(result); if (isOffline(result)) onOffline(); }
   }
   return <section aria-label={retired ? '還原案例' : '淘汰案例'}>

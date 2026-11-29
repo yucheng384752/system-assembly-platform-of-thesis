@@ -27,7 +27,8 @@ export async function handle(store: CaseStore, { method, path, body }: ApiReques
 
   if (method === 'GET' && parts.length === 1 && head === 'cases') return send(store.listCases());
   if (method === 'POST' && parts.length === 1 && head === 'cases') return b ? send(store.createCase(str(b.name)), 201) : bad('需要 JSON 物件。');
-  if (head === 'cases' && a && (tail === 'retire' || tail === 'restore') && parts.length === 3 && method === 'POST' && b) {
+  if (head === 'cases' && a && (tail === 'retire' || tail === 'restore') && parts.length === 3 && method === 'POST') {
+    if (!b) return bad('需要 JSON 物件。');
     return send(tail === 'retire' ? store.retireCase(a, str(b.reason)) : store.restoreCase(a, str(b.reason)));
   }
   if (head === 'cases' && a && tail === 'versions') {

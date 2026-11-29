@@ -218,6 +218,9 @@ describe('案例的淘汰與還原（D233）', () => {
     const { call } = await start(); const id = await newCase(call);
     const reply = async (path: string, body: unknown) => { const r = await call('POST', path, body); return [r.status, as<Failure>(r).errors[0].code]; };
     expect(await reply(`/cases/${id}/retire`, {})).toEqual([400, 'E-INVALID-INPUT']);
+    // a body that is not an object is a bad request to this route, not a route that does not exist
+    for (const body of [null, [], 'text']) expect(await reply(`/cases/${id}/retire`, body), JSON.stringify(body)).toEqual([400, 'E-INVALID-INPUT']);
+    expect(await reply(`/cases/${id}/restore`, [])).toEqual([400, 'E-INVALID-INPUT']);
     expect(await reply('/cases/no-such-case/retire', { reason: '停用' })).toEqual([404, 'E-NOT-FOUND']);
     expect(await reply(`/cases/${id}/restore`, { reason: '沒有淘汰過' })).toEqual([409, 'E-CASE-STATE']);
     expect((await call('DELETE', `/cases/${id}`)).status).not.toBe(200); // there is still no way to delete a case

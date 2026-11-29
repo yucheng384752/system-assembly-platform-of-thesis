@@ -6,8 +6,8 @@ import { actionName, isOffline, Problems, validText, type Failure } from './Case
 import { CaseRetirement } from './CaseRetirement';
 import { CanvasIssues, CanvasLosses, CanvasVersionFields, canvasVersionContent, chosenLogic, emptyVersionFields, type CanvasSource } from './CanvasVersionFields';
 
-function CaseVersions({ caseId, client, onOffline, canvas, retired = false, children }: {
-  caseId: string; client: CaseStoreClient; onOffline: () => void; canvas?: CanvasSource; retired?: boolean; children?: ReactNode;
+function CaseVersions({ caseId, client, onOffline, canvas, retired = false, onRetired, children }: {
+  caseId: string; client: CaseStoreClient; onOffline: () => void; canvas?: CanvasSource; retired?: boolean; onRetired?: () => void; children?: ReactNode;
 }) {
   const [versions, setVersions] = useState<VersionSummary[]>([]);
   const [selected, setSelected] = useState<FlowVersion>();
@@ -71,7 +71,11 @@ function CaseVersions({ caseId, client, onOffline, canvas, retired = false, chil
       if (!alive.current) return;
       setNotice('');
       if (result.ok) { setVersions([...versions, result.value]); setSelected(result.value); setNotice(`已保存版本 ${result.value.version}。`); setLosses(lost); }
-      else failed(result);
+      else {
+        failed(result);
+        // Retired by someone else while this page was open: the list is read again so the page shows it and offers the way back.
+        if (result.errors.some(e => e.code === 'E-CASE-RETIRED')) onRetired?.();
+      }
     } catch { if (alive.current) { setNotice(''); setFailure({ ok: false, errors: [{ code: 'E-BAD-CONTENT', message: fromCanvas ? '無法由目前畫布產生版本內容，請確認流程後再試。' : '無法讀取選擇的檔案，請重新選擇。' }] }); } }
     finally { if (alive.current) setBusy(false); }
   }
@@ -231,7 +235,11 @@ export function CaseLibraryPage({ client = caseStoreClient, onLifecycle, canvas 
     else { setFailure(result); if (isOffline(result)) offline(); }
   }
   return <main id="main-content" tabIndex={-1} className="case-library"><div className="page-head"><h1>案例庫</h1></div><p className="lead">保存流程的歷次版本與修改原因，管理工具節點及組合。</p>
-    {status === 'loading' ? <p role="status">正在載入案例庫。</p> : status === 'offline' ? <section className="column" role="alert"><p>案例庫服務尚未啟動，目前只能瀏覽既有流程，無法保存版本。</p><p>請聯絡管理人員啟動案例庫後重試。</p><details><summary>進階：啟動方式</summary><p>在專案根目錄執行：</p><pre>npm.cmd run case-store</pre>{failure && <pre>{JSON.stringify(failure.errors, null, 2)}</pre>}</details><button onClick={() => setReload(n => n + 1)}>重新連線</button></section> : <>
+    {status === 'loading' ? <p role="status">正在載入案例庫。</p> : status === 'offline' ? <section className="column" role="alert">{failure?.errors.some(e => e.code === 'E-RESPONSE')
+      // Something answered, but not in the shape this page reads: no service behind the address, or a service of another
+      // version (an older one does not send the state of a case, D233). Starting it again is not enough for the second.
+      ? <><p>案例庫服務尚未啟動，或服務的版本與這個畫面不符。目前只能瀏覽既有流程，無法保存版本。</p><p>請聯絡管理人員啟動案例庫；若已啟動，請更新後重新啟動再重試。</p></>
+      : <><p>案例庫服務尚未啟動，目前只能瀏覽既有流程，無法保存版本。</p><p>請聯絡管理人員啟動案例庫後重試。</p></>}<details><summary>進階：啟動方式</summary><p>在專案根目錄執行：</p><pre>npm.cmd run case-store</pre>{failure && <pre>{JSON.stringify(failure.errors, null, 2)}</pre>}</details><button onClick={() => setReload(n => n + 1)}>重新連線</button></section> : <>
       <div className="case-columns"><section className="column" aria-label="案例清單"><h2>建立案例</h2><form onSubmit={e => { e.preventDefault(); void create(); }}><label>案例名稱<input value={name} disabled={busy} onChange={e => setName(e.target.value)} /></label><button disabled={busy || !validText(name, 300)}>建立案例</button></form>
         {busy && <p role="status">正在建立案例。</p>}<Problems failure={failure} />
         <h2>案例清單</h2>{cases.length === 0 && <p role="status">尚無案例，請先建立案例。</p>}
@@ -241,7 +249,7 @@ export function CaseLibraryPage({ client = caseStoreClient, onLifecycle, canvas 
         {wanted && <p role="status">{shown.length ? `符合 ${shown.length} 個，共 ${listed.length} 個案例。` : `沒有名稱符合的案例，共 ${listed.length} 個案例。`}</p>}
         <ul className="case-list">{shown.map(c => <li key={c.case_id}><button aria-current={selected === c.case_id ? 'true' : undefined} onClick={() => { setSelected(c.case_id); setNotice(''); }}>{c.name}{c.state === 'retired' ? '（已淘汰）' : ''}</button></li>)}</ul>
         {notice && <p role="status">{notice}</p>}
-      </section>{current ? <CaseVersions key={selected} caseId={selected} client={client} onOffline={offline} canvas={canvas} retired={current.state === 'retired'}>
+      </section>{current ? <CaseVersions key={selected} caseId={selected} client={client} onOffline={offline} canvas={canvas} retired={current.state === 'retired'} onRetired={() => setReload(n => n + 1)}>
         <CaseRetirement key={`${current.case_id}-${current.state}`} item={current} client={client} onOffline={offline} onChanged={text => { setNotice(text); setReload(n => n + 1); }} />
       </CaseVersions> : <section className="column"><p role="status">{cases.length ? '請從清單選擇案例。' : '建立案例後即可保存版本。'}</p></section>}</div>
       {lifecycle && <LifecycleManagement client={client} lifecycle={lifecycle} cases={cases} onRefresh={refreshLifecycle} onOffline={offline} />}

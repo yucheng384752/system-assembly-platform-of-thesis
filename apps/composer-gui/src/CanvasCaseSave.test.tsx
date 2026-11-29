@@ -182,3 +182,22 @@ test('a bundle file larger than 2 MB is loaded through the file button; a flow f
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('檔案不可超過 10 MB。'));
   expect(onChange).toHaveBeenCalledTimes(1);
 });
+
+// Why (D233): a retired case takes no new version. Offering it here would let a person fill in everything and be refused
+// at the last step, with no way on this page to restore it.
+test('a retired case is not offered for saving, and the panel says where it went', async () => {
+  const active = { case_id: 'a', name: '錫棒入庫', created_at: '2026-11-27', state: 'active' as const, state_reason: null, state_at: null };
+  const retired = { case_id: 'r', name: '舊流程', created_at: '2026-11-01', state: 'retired' as const, state_reason: '停用', state_at: '2026-11-20' };
+  const client = clientMock(); client.listCases.mockResolvedValue(ok([active, retired]));
+  const view = render(<CanvasCaseSave canvas={source()} client={client} />);
+  fireEvent.click(button('保存到案例庫'));
+  const select = await screen.findByLabelText<HTMLSelectElement>('案例');
+  expect([...select.options].map(option => option.textContent)).toEqual(['請選擇', '錫棒入庫']);
+  expect(screen.getByText('已淘汰的案例（1 個）不在清單內，還原後才能保存新版本。')).toBeTruthy();
+  view.unmount();
+  client.listCases.mockResolvedValue(ok([retired]));
+  render(<CanvasCaseSave canvas={source()} client={client} />);
+  fireEvent.click(button('保存到案例庫'));
+  expect((await screen.findByText('案例庫裡的案例都已淘汰，請先到 Composer 的「案例庫」還原案例或建立新案例。')).getAttribute('role')).toBe('status');
+  expect(screen.queryByLabelText('案例')).toBeNull();
+});

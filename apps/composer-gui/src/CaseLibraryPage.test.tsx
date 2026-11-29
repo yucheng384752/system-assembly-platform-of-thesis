@@ -498,7 +498,7 @@ test('retiring needs a reason, tells the store, and the case stays open with the
 });
 
 test('a refusal from the store is shown and nothing changes', async () => {
-  const client = clientMock(); client.retireCase.mockResolvedValue(fail('E-CASE-STATE'));
+  const client = clientMock(); client.retireCase.mockResolvedValue(fail('E-BUSY'));
   await ready(client);
   const region = within(screen.getByRole('region', { name: '淘汰案例' }));
   fireEvent.change(region.getByLabelText(/^淘汰原因/), { target: { value: '停用' } });
@@ -516,4 +516,34 @@ test('when every case is retired the page says so instead of showing an empty li
   fireEvent.click(screen.getByLabelText('顯示已淘汰的案例（1 個）'));
   click('案例乙（已淘汰）');
   expect(await screen.findByRole('region', { name: '還原案例' })).toBeTruthy();
+});
+
+// Why: two people can have the page open. What one of them sees must not stay wrong after the other retired the case.
+test('a case retired by someone else is read again when this page is refused', async () => {
+  const client = clientMock(); client.retireCase.mockResolvedValue(fail('E-CASE-STATE'));
+  await ready(client);
+  const region = within(screen.getByRole('region', { name: '淘汰案例' }));
+  fireEvent.change(region.getByLabelText(/^淘汰原因/), { target: { value: '停用' } });
+  client.listCases.mockResolvedValue(ok([{ ...caseA, state: 'retired' as const, state_reason: '別人先淘汰了', state_at: '2026-11-29T00:00:00.000Z' }]));
+  fireEvent.click(region.getByRole('button', { name: '淘汰此案例' }));
+  expect(await screen.findByText('案例「案例甲」的狀態已被其他人變更，已重新讀取。')).toBeTruthy();
+  expect(within(await screen.findByRole('region', { name: '還原案例' })).getByText(/別人先淘汰了/)).toBeTruthy();
+});
+
+test('a save refused because the case was retired meanwhile says so and shows the way back', async () => {
+  const client = clientMock(); client.saveVersion.mockResolvedValue(fail('E-CASE-RETIRED'));
+  await ready(client);
+  fillSave();
+  client.listCases.mockResolvedValue(ok([{ ...caseA, state: 'retired' as const, state_reason: '別人先淘汰了', state_at: '2026-11-29T00:00:00.000Z' }]));
+  click('保存新版本');
+  await waitFor(() => expect(client.listCases).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole('region', { name: '還原案例' })).toBeTruthy();
+});
+
+test('an answer the page cannot read is not blamed only on a service that is down', async () => {
+  const client = createCaseStoreClient(async input => new Response(JSON.stringify(String(input).endsWith('/lifecycle') ? initialLife : [{ case_id: 'a', name: '舊服務的案例', created_at: '2026-11-04' }])));
+  render(<CaseLibraryPage client={client} />);
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('案例庫服務尚未啟動，或服務的版本與這個畫面不符。');
+  expect(alert.textContent).toContain('若已啟動，請更新後重新啟動再重試。');
 });
