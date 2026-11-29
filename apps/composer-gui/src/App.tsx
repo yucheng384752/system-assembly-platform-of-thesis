@@ -31,7 +31,7 @@ export function withSelection(recipe: Recipe, enabledKits: string[]): Recipe {
   } };
 }
 export const initialRecipe = withSelection({
-  recipeVersion: '0.3.0', name: 'my-system', sourceManifest: 'form-analysis.kit-manifest.json', database: { engine: 'sqlite' },
+  recipeVersion: '0.3.0', name: 'my-system', sourceManifest: 'form-analysis.kit-manifest.json', database: { engine: 'postgresql' },
   enabledKits: [], selectedSubfeatures: {}, selectedSubfeatureOptions: {}, uiOverrides: {},
 }, selectKits(catalog.kits, []).enabledKits);
 export function App() {
