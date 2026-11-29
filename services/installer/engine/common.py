@@ -92,6 +92,41 @@ class Runner:
                         privileged=True, data=canonical({'action': action, 'path': str(path), **kwargs}))
 
 
+INIT_REASON_MARK = 'SYSTEM_INIT_REASON '
+
+
+def init_reason(result):
+    """Why the system's initialization stopped, when it said so itself; '' otherwise (D232).
+
+    The initialization prints one line for this (services/package/templates/system_init.py, report_reason): the mark
+    and a JSON object {"version": 1, "kind": "forms", "reason": text}. Nothing else of the child's output is looked at
+    or kept, as before: it can hold credentials. A line of any other shape is not shown either.
+    """
+    try:
+        lines = [line for line in result.stdout.decode('utf-8').splitlines() if line.startswith(INIT_REASON_MARK)]
+        value = json.loads(lines[-1][len(INIT_REASON_MARK):])
+        if not isinstance(value, dict) or set(value) != {'version', 'kind', 'reason'} or value['version'] != 1 or value['kind'] != 'forms':
+            return ''
+        reason = value['reason']
+        if not isinstance(reason, str) or not reason.strip() or any(ord(char) < 32 or ord(char) == 127 for char in reason):
+            return ''
+        return reason[:INIT_REASON_LIMIT]
+    except (AttributeError, IndexError, ValueError):
+        return ''
+
+
+INIT_REASON_LIMIT = 2000
+
+
+def run_init(compose, args):
+    """Runs the system's initialization through compose(args, check=False); a failure carries the reason it gave."""
+    result = compose(args, check=False)
+    if result.returncode:
+        reason = init_reason(result)
+        raise Failure(13, '初始化未完成：' + reason if reason else '外部命令失敗：docker')
+    return result
+
+
 class Journal:
     def __init__(self, directory, output=None, secrets=()):
         self.directory = Path(directory)
