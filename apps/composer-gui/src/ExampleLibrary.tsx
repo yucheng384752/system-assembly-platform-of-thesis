@@ -4,8 +4,9 @@ import { workflowStatus } from './kitWorkflows';
 import { exportAovGraphDraft, type AovGraphDocument } from './workflowGraph';
 import { downloadJson } from './fileTransfer';
 
-export function ExampleLibrary({ current, onLoad, examples }: {
-  current: AovGraphDocument; onLoad(doc: AovGraphDocument): void; examples?: KitExample[];
+// nodeSettings: how many nodes of the current flow have settings in the node details; the caller drops them on load.
+export function ExampleLibrary({ current, onLoad, examples, nodeSettings = 0 }: {
+  current: AovGraphDocument; onLoad(doc: AovGraphDocument): void; examples?: KitExample[]; nodeSettings?: number;
 }) {
   const [defaults] = useState(loadKitExamples);
   const rows = examples ?? defaults;
@@ -37,6 +38,7 @@ export function ExampleLibrary({ current, onLoad, examples }: {
         <button disabled={!row.result} onClick={() => download(row)}>下載範例流程規格（草稿）<span className="visually-hidden">：{row.name}</span></button>
         {pending === row.kitId && <div role="group" aria-label={`確認載入：${row.name}`}>
           <p>載入會替換目前的流程、表單與關聯</p>
+          {nodeSettings > 0 && <p>節點細項裡 {nodeSettings} 個節點的物料流設定也會清除；物料型別與表單庫保留。</p>}
           <button onClick={() => load(row)}>確認載入</button><button onClick={() => setPending(undefined)}>取消</button>
         </div>}
       </li>)}</ul>

@@ -31,6 +31,10 @@ export interface ProjectDetails { format: 'composer-project-details'; version: 1
 export interface DetailIssue { code: string; message: string; nodeId?: string; field?: string }
 
 export const emptyProjectDetails: ProjectDetails = { format: 'composer-project-details', version: 1, materials: [], nodes: {} };
+// A flow that replaces the one on the canvas (an imported flow file, an example) brings its own nodes. Node settings are
+// looked up by node identifier, and identifiers repeat from one flow to the next (node-1, node-2), so settings left
+// behind would be applied to nodes they were never made for. Material types are not tied to a node and stay.
+export const withoutNodeSettings = (details: ProjectDetails): ProjectDetails => ({ ...details, nodes: {} });
 export const materialTypeId = (key: string) => `lot.${key}`;
 
 // A location is an address in plans and orders, not prose; ASCII for the same reason field keys are (contract 5, no normalization).

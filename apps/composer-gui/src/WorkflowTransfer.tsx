@@ -6,7 +6,11 @@ import { MAX_BUNDLE_BYTES } from '../../../libs/aov-integration';
 import type { ProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import type { FormLibrary } from '../../../libs/aov-integration/formLibrary';
 
-export function WorkflowTransfer({ onChange }: { onChange: (doc: AovGraphDocument, extra?: { details: ProjectDetails; forms: FormLibrary }) => void }) {
+// onChange without `extra`: the file carried a flow only. The caller then drops the node settings it holds
+// (withoutNodeSettings) and says how many it holds through `nodeSettings`, so the person is told they are gone.
+export function WorkflowTransfer({ onChange, nodeSettings = 0 }: {
+  onChange: (doc: AovGraphDocument, extra?: { details: ProjectDetails; forms: FormLibrary }) => void; nodeSettings?: number;
+}) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(''); const [error, setError] = useState(''); const [notices, setNotices] = useState<string[]>([]); const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
@@ -19,7 +23,9 @@ export function WorkflowTransfer({ onChange }: { onChange: (doc: AovGraphDocumen
     else onChange(result.value);
     const version: unknown = JSON.parse(input.replace(/^﻿/, '')).version;
     const legacy = !bundle && !result.details && version !== 5 && version !== 6; // versions 5 and 6 are already canvases; a bundle carries one of them
-    setNotices(['流程匯入成功，已替換流程、表單與關聯。', ...(legacy ? ['舊版流程已轉換為畫布，請確認節點與表單設定。'] : []), ...result.notices]); setError('');
+    const dropped = !result.details && nodeSettings > 0
+      ? [`節點細項裡原本 ${nodeSettings} 個節點的物料流設定已清除：設定是依節點對應的，不能沿用到匯入的流程，請重新設定。物料型別與表單庫保留。`] : [];
+    setNotices(['流程匯入成功，已替換流程、表單與關聯。', ...(legacy ? ['舊版流程已轉換為畫布，請確認節點與表單設定。'] : []), ...dropped, ...result.notices]); setError('');
   }
   // Answers at once for every file but a bundle from the case library, whose checksums are verified first (D230).
   function accept(input: string): void | Promise<void> {

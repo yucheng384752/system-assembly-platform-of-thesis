@@ -1,7 +1,7 @@
 import { NodeDetailsStep } from './NodeDetailsStep';
 import { ProjectFileDownload } from './ProjectFileDownload';
 import { CanvasCaseSave } from './CanvasCaseSave';
-import { emptyProjectDetails } from '../../../libs/aov-integration/projectDetails';
+import { emptyProjectDetails, withoutNodeSettings } from '../../../libs/aov-integration/projectDetails';
 import { emptyFormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { useState } from 'react';
 import { WorkflowCanvas } from './WorkflowCanvas';
@@ -31,8 +31,8 @@ export function App() {
     <WorkflowCanvas value={graph} onChange={value => { setGraph(value); setError(''); setStatus(''); }} path={path} onPathChange={setPath} resetKey={resetKey}
       toolbarExtra={<>
         <h1>AoV 畫布</h1>
-        <WorkflowTransfer onChange={(value, extra) => { if (extra) { setDetails(extra.details); setForms(extra.forms); } setGraph(value); setPath([]); setResetKey(key => key + 1); setError(''); setStatus(''); }} />
-        <ExampleLibrary current={graph} onLoad={value => { setGraph(value); setPath([]); setResetKey(key => key + 1); setError(''); setStatus(''); }} />
+        <WorkflowTransfer nodeSettings={Object.keys(details.nodes).length} onChange={(value, extra) => { if (extra) { setDetails(extra.details); setForms(extra.forms); } else setDetails(withoutNodeSettings); setGraph(value); setPath([]); setResetKey(key => key + 1); setError(''); setStatus(''); }} />
+        <ExampleLibrary current={graph} nodeSettings={Object.keys(details.nodes).length} onLoad={value => { setDetails(withoutNodeSettings); setGraph(value); setPath([]); setResetKey(key => key + 1); setError(''); setStatus(''); }} />
         <button className="primary aov-download" onClick={download}><Icon name="download" />下載流程規格</button>
         {error && <p className="aov-message" role="alert">{error}</p>}
         {status && <p className="aov-message" role="status">{status}</p>}

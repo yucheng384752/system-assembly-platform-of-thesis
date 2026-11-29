@@ -7,6 +7,7 @@ import { emptyGraph, exportAovGraph } from './workflowGraph';
 import { loadExample } from './exampleHints';
 import { startLogic } from './testNav';
 import { readFileSync } from 'node:fs';
+import { emptyProjectDetails, withoutNodeSettings } from '../../../libs/aov-integration/projectDetails';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -105,4 +106,46 @@ test('the standalone page never gives the canvas an automatic height', () => {
   const rules = [...css.matchAll(/([^{}]*\.aov-standalone[^{}]*\.workflow-canvas\b[^{}]*)\{([^}]*)\}/g)];
   for (const [, , body] of rules) expect(body).not.toMatch(/(^|;)\s*height\s*:\s*auto/);
   expect(css).toContain('.workflow-canvas { height: 70vh; min-height: 28rem;');
+});
+
+// Why: node settings are looked up by node identifier, and identifiers repeat from one flow to the next. Settings left
+// over from the flow that was replaced would be applied to nodes they were never made for, and saved with them.
+const kinds = () => screen.getAllByLabelText('物料流類別') as HTMLSelectElement[];
+test('importing a flow file drops the node settings of the flow it replaces and says how many', async () => {
+  const text = exportAovGraph(loadExample(emptyGraph));
+  render(<App />);
+  await importFile(text);
+  await waitFor(() => expect(screen.getByText('流程匯入成功，已替換流程、表單與關聯。')).toBeTruthy());
+  expect(screen.queryByText(/物料流設定已清除/)).toBeNull(); // nothing was set yet: nothing is said
+  fireEvent.change(kinds()[0], { target: { value: 'pick' } });
+  fireEvent.change(kinds()[1], { target: { value: 'sink' } });
+  expect(kinds().filter(select => select.value).length).toBe(2);
+  await importFile(text); // the same file: every node comes back under the identifier it had
+  await waitFor(() => expect(screen.getByText('節點細項裡原本 2 個節點的物料流設定已清除：設定是依節點對應的，不能沿用到匯入的流程，請重新設定。物料型別與表單庫保留。')).toBeTruthy());
+  expect(kinds().map(select => select.value).join('')).toBe('');
+});
+
+test('loading an example says the node settings go with the flow, and drops them', async () => {
+  render(<App />);
+  await importFile(exportAovGraph(loadExample(emptyGraph)));
+  await waitFor(() => expect(screen.getByText('流程匯入成功，已替換流程、表單與關聯。')).toBeTruthy());
+  fireEvent.change(kinds()[0], { target: { value: 'pick' } });
+  click('範例庫');
+  fireEvent.click(screen.getAllByRole('button', { name: /^載入到畫布/ }).find(button => !(button as HTMLButtonElement).disabled)!);
+  expect(screen.getByText('節點細項裡 1 個節點的物料流設定也會清除；物料型別與表單庫保留。')).toBeTruthy();
+  click('取消');
+  expect(kinds().filter(select => select.value).length).toBe(1); // cancelled: still there
+  fireEvent.click(screen.getAllByRole('button', { name: /^載入到畫布/ }).find(button => !(button as HTMLButtonElement).disabled)!);
+  click('確認載入');
+  expect(screen.queryAllByLabelText('物料流類別').map(select => (select as HTMLSelectElement).value).join('')).toBe('');
+  // The example's nodes have other identifiers, so an empty screen proves nothing: the settings are gone only if the
+  // next import finds none to drop.
+  await importFile(exportAovGraph(loadExample(emptyGraph)));
+  await waitFor(() => expect(screen.getByText('流程匯入成功，已替換流程、表單與關聯。')).toBeTruthy());
+  expect(screen.queryByText(/物料流設定已清除/)).toBeNull();
+});
+
+test('dropping node settings keeps the material types', () => {
+  const details = { ...emptyProjectDetails, materials: [{ key: 'ingot', name: '原料錫錠', dimension: 'mass' as const, baseUnit: 'kg' }], nodes: { 'node-1': { kind: 'pick' as const, location: 'wh.raw', material: 'ingot' } } };
+  expect(withoutNodeSettings(details)).toEqual({ ...details, nodes: {} });
 });
