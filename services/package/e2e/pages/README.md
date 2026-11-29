@@ -32,6 +32,11 @@ bash services/package/e2e/pages/deploy.sh down base
 bash services/package/e2e/pages/matrix.sh                # all combinations, one after another
 ```
 
+With `PT_DELIVERY` (an unzipped Composer configuration delivery package), `deploy.sh up <name>` under a name that is
+not a combination of `configs.json` installs the package's own system, its recipe unchanged, as the stack
+`pt-<name>`; `deploy.sh down <name>` removes it. `run.sh` does not apply to such a stack: the pages it must show are
+not stated anywhere (see `docs/verification/composer-package-end-to-end`).
+
 Results, traces and screenshots of failed tests go to `PT_OUT` (default: a `page-tests` folder under the temporary
 directory), never into the repository. The tests can be repeated against the same stack: each run uses form codes
 and lot numbers of its own (`PT_RUN`, or the time).
