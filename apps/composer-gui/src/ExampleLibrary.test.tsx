@@ -108,3 +108,15 @@ test.each([['standalone', Standalone], ['composer', Composer]] as const)('%s loa
   expect(screen.queryByRole('button', { name: '關閉細項' })).toBeNull();
 // Renders the real canvas for every node of the example: about 1 s alone but 3 to 4.5 s in the full suite, too close to the default 5 s.
 }, 15_000);
+
+// Why: settings can be there with nothing on the canvas (loaded from a file, or left by a factory that was removed
+// before this fix). Loading an example drops them, so the person is asked first even though no flow is replaced.
+test('an empty canvas with node settings still asks before loading, and says they will be dropped', () => {
+  const onLoad = vi.fn();
+  render(<ExampleLibrary current={emptyGraph} onLoad={onLoad} examples={[example]} nodeSettings={2} />);
+  click('範例庫'); click(loadName);
+  expect(onLoad).not.toHaveBeenCalled();
+  expect(within(screen.getByRole('group', { name: `確認載入：${example.name}` })).getByText('節點細項裡 2 個節點的物料流設定也會清除；物料型別與表單庫保留。')).toBeTruthy();
+  click('確認載入');
+  expect(onLoad).toHaveBeenCalledTimes(1);
+});

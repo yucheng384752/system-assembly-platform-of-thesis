@@ -147,6 +147,9 @@ function reach(graph: Graph, from: string, forward: boolean): Set<string> {
 }
 
 // Structure the editor cannot represent: such a document is rejected on import and never opened (D71, D78 to D81).
+/** Every node identifier of the document, in every graph (production logics and subflows). */
+export const nodeIdsOf = (doc: AovGraphDocument): string[] => doc.graphs.flatMap(graph => graph.nodes.map(node => node.id));
+
 export function integrityErrors(doc: AovGraphDocument): string[] {
   const nodes = allNodes(doc);
   const dup = (what: string, ids: string[]) => { const id = duplicate(ids); return id ? [`${what}的識別碼重複：${id}。`] : []; };

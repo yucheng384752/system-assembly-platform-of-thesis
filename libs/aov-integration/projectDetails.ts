@@ -35,6 +35,16 @@ export const emptyProjectDetails: ProjectDetails = { format: 'composer-project-d
 // looked up by node identifier, and identifiers repeat from one flow to the next (node-1, node-2), so settings left
 // behind would be applied to nodes they were never made for. Material types are not tied to a node and stay.
 export const withoutNodeSettings = (details: ProjectDetails): ProjectDetails => ({ ...details, nodes: {} });
+// An edit on the canvas that takes nodes away takes their settings with them: the next node made on the canvas is given
+// the lowest free identifier, which is the one just freed, and would otherwise start with the deleted node's settings.
+// Only identifiers that were on the canvas before the edit are touched; settings loaded from a file for nodes that are
+// not there (orphanNodeIds) stay as they are.
+export function withoutRemovedNodes(details: ProjectDetails, before: Iterable<string>, after: Iterable<string>): ProjectDetails {
+  const kept = new Set(after);
+  const removed = [...before].filter(id => !kept.has(id) && id in details.nodes);
+  if (!removed.length) return details;
+  return { ...details, nodes: Object.fromEntries(Object.entries(details.nodes).filter(([id]) => !removed.includes(id))) };
+}
 export const materialTypeId = (key: string) => `lot.${key}`;
 
 // A location is an address in plans and orders, not prose; ASCII for the same reason field keys are (contract 5, no normalization).

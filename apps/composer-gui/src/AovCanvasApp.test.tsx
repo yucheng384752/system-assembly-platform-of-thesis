@@ -5,9 +5,9 @@ import { App } from './AovCanvasApp';
 import * as transfer from './fileTransfer';
 import { emptyGraph, exportAovGraph } from './workflowGraph';
 import { loadExample } from './exampleHints';
-import { startLogic } from './testNav';
+import { addTool, startLogic } from './testNav';
 import { readFileSync } from 'node:fs';
-import { emptyProjectDetails, withoutNodeSettings } from '../../../libs/aov-integration/projectDetails';
+import { emptyProjectDetails, withoutNodeSettings, withoutRemovedNodes } from '../../../libs/aov-integration/projectDetails';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -120,9 +120,12 @@ test('importing a flow file drops the node settings of the flow it replaces and 
   fireEvent.change(kinds()[0], { target: { value: 'pick' } });
   fireEvent.change(kinds()[1], { target: { value: 'sink' } });
   expect(kinds().filter(select => select.value).length).toBe(2);
+  click('新增物料型別');
+  expect(screen.getByRole('group', { name: /^物料型別 1/ })).toBeTruthy();
   await importFile(text); // the same file: every node comes back under the identifier it had
   await waitFor(() => expect(screen.getByText('節點細項裡原本 2 個節點的物料流設定已清除：設定是依節點對應的，不能沿用到匯入的流程，請重新設定。物料型別與表單庫保留。')).toBeTruthy());
   expect(kinds().map(select => select.value).join('')).toBe('');
+  expect(screen.getByRole('group', { name: /^物料型別 1/ })).toBeTruthy(); // not tied to a node: kept
 });
 
 test('loading an example says the node settings go with the flow, and drops them', async () => {
@@ -148,4 +151,26 @@ test('loading an example says the node settings go with the flow, and drops them
 test('dropping node settings keeps the material types', () => {
   const details = { ...emptyProjectDetails, materials: [{ key: 'ingot', name: '原料錫錠', dimension: 'mass' as const, baseUnit: 'kg' }], nodes: { 'node-1': { kind: 'pick' as const, location: 'wh.raw', material: 'ingot' } } };
   expect(withoutNodeSettings(details)).toEqual({ ...details, nodes: {} });
+});
+
+// Why: a new node is given the lowest free identifier, which is the one a deleted node just freed. Without this the new
+// node would start with the settings of the node that was deleted.
+test('a node made after another was deleted does not start with the settings of the deleted node', () => {
+  render(<App />);
+  startLogic();
+  addTool('業務節點');
+  fireEvent.change(kinds()[0], { target: { value: 'pick' } });
+  expect(kinds()[0].value).toBe('pick');
+  click('刪除節點'); click('確認刪除');
+  expect(screen.queryAllByLabelText('物料流類別')).toHaveLength(0);
+  addTool('業務節點');
+  expect(kinds()).toHaveLength(1);
+  expect(kinds()[0].value).toBe('');
+});
+
+test('only settings of nodes the edit removed are dropped; settings loaded for nodes that were never there stay', () => {
+  const pick = { kind: 'pick' as const, location: 'wh.raw', material: 'ingot' };
+  const details = { ...emptyProjectDetails, nodes: { 'node-1': pick, 'node-2': pick, 'from-a-file': pick } };
+  expect(Object.keys(withoutRemovedNodes(details, ['node-1', 'node-2'], ['node-2', 'node-3']).nodes)).toEqual(['node-2', 'from-a-file']);
+  expect(withoutRemovedNodes(details, ['node-1', 'node-2'], ['node-1', 'node-2', 'node-3'])).toBe(details); // nothing removed: untouched
 });

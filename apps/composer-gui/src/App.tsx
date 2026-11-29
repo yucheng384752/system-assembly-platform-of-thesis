@@ -15,14 +15,14 @@ import { siteError, type SiteSession } from './siteSession';
 import { AppShell, HomePage, PlaceholderPage, type PageId } from './AppShell';
 import './style.css';
 import { WorkflowCanvas } from './WorkflowCanvas';
-import { emptyGraph, graphPath, graphActionIds, graphErrors, integrityErrors } from './workflowGraph';
+import { emptyGraph, graphPath, graphActionIds, graphErrors, integrityErrors, nodeIdsOf } from './workflowGraph';
 import { deriveKits } from '../../../libs/ui-runtime/actions';
 import { registry } from './registryData';
 import { WorkflowTransfer } from './WorkflowTransfer';
 import { ExampleLibrary } from './ExampleLibrary';
 import { NodeDetailsStep, nodeDetailsError } from './NodeDetailsStep';
 import { PublishPrepPage } from './PublishPrepPage';
-import { emptyProjectDetails, withoutNodeSettings } from '../../../libs/aov-integration/projectDetails';
+import { emptyProjectDetails, withoutNodeSettings, withoutRemovedNodes } from '../../../libs/aov-integration/projectDetails';
 import { emptyFormLibrary } from '../../../libs/aov-integration/formLibrary';
 
 export function withSelection(recipe: Recipe, enabledKits: string[]): Recipe {
@@ -67,7 +67,7 @@ export function App() {
     conflict || productionErrors(recipe.productionSettings ?? emptyProduction)[0] || productionBindings(recipe.productionSettings ?? emptyProduction, graph)[0] || (!recipe.clientName?.trim() ? '請填寫客戶代稱。' : workflowProblems.length ? `流程規格尚未完成：${workflowProblems[0]}` : ''),
   ][step] ?? '';
   // The step flow stays mounted (only hidden) so switching pages never loses the confirmed steps.
-  const steps = <StepShell stepError={stepError} renderStep={(step, navigate) => step === 0 ? <WorkflowCanvas lifecycle={caseLifecycle} locate={locate} resetKey={graphSession} value={graph} onChange={setGraph} path={canvasPath} onPathChange={setCanvasPath} toolbarExtra={<><WorkflowTransfer nodeSettings={Object.keys(details.nodes).length} onChange={(next, extra) => { if (extra) { setDetails(extra.details); setFormLibrary(extra.forms); } else setDetails(withoutNodeSettings); setGraph(next); setCanvasPath([]); setGraphSession(s => s + 1); }} /><ExampleLibrary current={graph} nodeSettings={Object.keys(details.nodes).length} onLoad={next => { setDetails(withoutNodeSettings); setGraph(next); setCanvasPath([]); setGraphSession(s => s + 1); }} /></>} />
+  const steps = <StepShell stepError={stepError} renderStep={(step, navigate) => step === 0 ? <WorkflowCanvas lifecycle={caseLifecycle} locate={locate} resetKey={graphSession} value={graph} onChange={next => { setDetails(held => withoutRemovedNodes(held, nodeIdsOf(graph), nodeIdsOf(next))); setGraph(next); }} path={canvasPath} onPathChange={setCanvasPath} toolbarExtra={<><WorkflowTransfer nodeSettings={Object.keys(details.nodes).length} onChange={(next, extra) => { if (extra) { setDetails(extra.details); setFormLibrary(extra.forms); } else setDetails(withoutNodeSettings); setGraph(next); setCanvasPath([]); setGraphSession(s => s + 1); }} /><ExampleLibrary current={graph} nodeSettings={Object.keys(details.nodes).length} onLoad={next => { setDetails(withoutNodeSettings); setGraph(next); setCanvasPath([]); setGraphSession(s => s + 1); }} /></>} />
     : step === 1 ? <NodeDetailsStep graph={graph} details={details} forms={formLibrary} onChange={setDetails} onFormsChange={setFormLibrary} />
     : step === 2 ? <FlowPage simulation={simulation} onSimulationChange={setSimulation} graph={graph} derived={derived} site={site?.site} recipe={recipe} onChange={setRecipe} requested={requested} manual={manual} session={session} onSelect={(nextFlows, nextKits) => {
       setRequested(nextFlows); setManual(nextKits);

@@ -1,13 +1,13 @@
 import { NodeDetailsStep } from './NodeDetailsStep';
 import { ProjectFileDownload } from './ProjectFileDownload';
 import { CanvasCaseSave } from './CanvasCaseSave';
-import { emptyProjectDetails, withoutNodeSettings } from '../../../libs/aov-integration/projectDetails';
+import { emptyProjectDetails, withoutNodeSettings, withoutRemovedNodes } from '../../../libs/aov-integration/projectDetails';
 import { emptyFormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { useState } from 'react';
 import { WorkflowCanvas } from './WorkflowCanvas';
 import { WorkflowTransfer } from './WorkflowTransfer';
 import { ExampleLibrary } from './ExampleLibrary';
-import { emptyGraph, exportAovGraph } from './workflowGraph';
+import { emptyGraph, exportAovGraph, nodeIdsOf } from './workflowGraph';
 import { downloadJson } from './fileTransfer';
 import { Icon } from './Icons';
 
@@ -28,7 +28,7 @@ export function App() {
     }
   }
   return <main className="aov-standalone main-wide">
-    <WorkflowCanvas value={graph} onChange={value => { setGraph(value); setError(''); setStatus(''); }} path={path} onPathChange={setPath} resetKey={resetKey}
+    <WorkflowCanvas value={graph} onChange={value => { setDetails(held => withoutRemovedNodes(held, nodeIdsOf(graph), nodeIdsOf(value))); setGraph(value); setError(''); setStatus(''); }} path={path} onPathChange={setPath} resetKey={resetKey}
       toolbarExtra={<>
         <h1>AoV 畫布</h1>
         <WorkflowTransfer nodeSettings={Object.keys(details.nodes).length} onChange={(value, extra) => { if (extra) { setDetails(extra.details); setForms(extra.forms); } else setDetails(withoutNodeSettings); setGraph(value); setPath([]); setResetKey(key => key + 1); setError(''); setStatus(''); }} />

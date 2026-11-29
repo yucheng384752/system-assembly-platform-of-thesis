@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from './App';
+import { WorkflowTransfer } from './WorkflowTransfer';
 import { emptyGraph, exportAovGraph } from './workflowGraph';
 import { loadExample } from './exampleHints';
-import { openFlow } from './testNav';
+import { addTool, openFlow, startLogic } from './testNav';
 
 afterEach(cleanup);
 const step = (index: number) => fireEvent.click(within(screen.getByRole('navigation', { name: '組裝步驟' })).getAllByRole('button')[index]);
@@ -29,12 +30,14 @@ test('Composer: a flow file imported in step 01 drops the node settings of step 
   step(1);
   fireEvent.change(kinds()[0], { target: { value: 'pick' } });
   fireEvent.change(kinds()[1], { target: { value: 'sink' } });
+  fireEvent.click(screen.getByRole('button', { name: '新增物料型別' }));
   step(0);
   await importFile(text); // the same file: every node comes back under the identifier it had
   await waitFor(() => expect(screen.getByText(/^節點細項裡原本 2 個節點的物料流設定已清除/)).toBeTruthy());
   step(1);
   expect(kinds().length).toBeGreaterThan(1);
   expect(kinds().map(select => select.value).join('')).toBe('');
+  expect(screen.getByRole('group', { name: /^物料型別 1/ })).toBeTruthy(); // not tied to a node: kept
 });
 
 test('Composer: an example loaded in step 01 drops the node settings of step 02 after saying so', async () => {
@@ -56,4 +59,36 @@ test('Composer: an example loaded in step 01 drops the node settings of step 02 
   await importFile(exportAovGraph(loadExample(emptyGraph)));
   await waitFor(() => expect(screen.getByText('流程匯入成功，已替換流程、表單與關聯。')).toBeTruthy());
   expect(screen.queryByText(/物料流設定已清除/)).toBeNull();
+});
+
+// Why: a chosen file is read before it is installed, and on the canvas page the node settings stay editable meanwhile.
+// What is said must be what is dropped at that moment, not what was there when the file was chosen.
+test('the number of dropped settings is the one held when the file is installed', async () => {
+  const text = exportAovGraph(loadExample(emptyGraph));
+  let finish: (value: string) => void = () => {};
+  const file = new File([text], 'flow.json', { type: 'application/json' });
+  Object.defineProperty(file, 'text', { value: () => new Promise<string>(resolve => { finish = resolve; }) });
+  const view = render(<WorkflowTransfer onChange={vi.fn()} nodeSettings={0} />);
+  fireEvent.click(screen.getByRole('button', { name: '匯入流程規格' }));
+  fireEvent.change(screen.getByLabelText('選擇流程規格檔'), { target: { files: [file] } });
+  view.rerender(<WorkflowTransfer onChange={vi.fn()} nodeSettings={3} />);
+  finish(text);
+  await waitFor(() => expect(screen.getByText(/^節點細項裡原本 3 個節點的物料流設定已清除/)).toBeTruthy());
+});
+
+// Why: a new node is given the lowest free identifier, which is the one a deleted node just freed.
+test('Composer: a node made after another was deleted does not start with the settings of the deleted node', () => {
+  render(<App />); openFlow();
+  startLogic();
+  addTool('業務節點');
+  step(1);
+  fireEvent.change(kinds()[0], { target: { value: 'pick' } });
+  step(0);
+  fireEvent.click(within(document.querySelector<HTMLElement>('.step-list')!).getByRole('button', { name: '業務節點' }));
+  fireEvent.click(screen.getByRole('button', { name: '刪除節點' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認刪除' }));
+  addTool('業務節點');
+  step(1);
+  expect(kinds()).toHaveLength(1);
+  expect(kinds()[0].value).toBe('');
 });

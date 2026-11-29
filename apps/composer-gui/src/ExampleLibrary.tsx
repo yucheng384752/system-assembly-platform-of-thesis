@@ -34,7 +34,7 @@ export function ExampleLibrary({ current, onLoad, examples, nodeSettings = 0 }: 
         <p>{row.name} {row.version}</p>
         {row.result ? <><p>{row.status && workflowStatus[row.status]}</p><p>{row.steps} 個步驟中 {row.mapped} 個可對應功能</p></>
           : <p>無法載入：{row.error}</p>}
-        <button disabled={!row.result} onClick={() => { if (current.factories.length) setPending(row.kitId); else load(row); }}>載入到畫布<span className="visually-hidden">：{row.name}</span></button>
+        <button disabled={!row.result} onClick={() => { if (current.factories.length || nodeSettings > 0) setPending(row.kitId); else load(row); }}>載入到畫布<span className="visually-hidden">：{row.name}</span></button>
         <button disabled={!row.result} onClick={() => download(row)}>下載範例流程規格（草稿）<span className="visually-hidden">：{row.name}</span></button>
         {pending === row.kitId && <div role="group" aria-label={`確認載入：${row.name}`}>
           <p>載入會替換目前的流程、表單與關聯</p>
