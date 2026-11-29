@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import subprocess
+import unicodedata
 import time
 
 
@@ -101,16 +102,20 @@ def init_reason(result):
     The initialization prints one line for this (services/package/templates/system_init.py, report_reason): the mark
     and a JSON object {"version": 1, "kind": "forms", "reason": text}. Nothing else of the child's output is looked at
     or kept, as before: it can hold credentials. A line of any other shape is not shown either.
+
+    The reason holds names people typed (forms, fields). What cannot be written to the event log as one line and
+    read back, or would change how the line is read on a screen, is replaced by U+FFFD: line and paragraph
+    separators, direction marks, unpaired surrogates and other characters that are not printable.
     """
     try:
         lines = [line for line in result.stdout.decode('utf-8').splitlines() if line.startswith(INIT_REASON_MARK)]
         value = json.loads(lines[-1][len(INIT_REASON_MARK):])
-        if not isinstance(value, dict) or set(value) != {'version', 'kind', 'reason'} or value['version'] != 1 or value['kind'] != 'forms':
+        if not isinstance(value, dict) or set(value) != {'version', 'kind', 'reason'} or type(value['version']) is not int or value['version'] != 1 or value['kind'] != 'forms':
             return ''
         reason = value['reason']
         if not isinstance(reason, str) or not reason.strip() or any(ord(char) < 32 or ord(char) == 127 for char in reason):
             return ''
-        return reason[:INIT_REASON_LIMIT]
+        return ''.join(char if char.isprintable() or unicodedata.category(char) == 'Zs' else '\ufffd' for char in reason)[:INIT_REASON_LIMIT]
     except (AttributeError, IndexError, ValueError):
         return ''
 

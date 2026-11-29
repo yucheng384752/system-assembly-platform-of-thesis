@@ -155,11 +155,12 @@ async function refresh() {
   const wrapper = box(target, item.state.status !== 'failed', result.applying ? '安裝進行中' : '安裝狀態', lines);
   const table = el('table');
   const head = el('tr');
-  for (const title of ['#', '步驟', '狀態']) head.appendChild(el('th', title));
+  for (const title of ['#', '步驟', '狀態', '說明']) head.appendChild(el('th', title));
   table.appendChild(head);
   for (const event of item.events.slice(-30)) {
     const row = el('tr');
-    row.append(el('td', event.seq), el('td', event.step || ''), el('td', event.status || ''));
+    // The message is what tells why a step failed (D232: the forms the initialization could not publish). As text only.
+    row.append(el('td', event.seq), el('td', event.step || ''), el('td', event.status || ''), el('td', event.message || ''));
     table.appendChild(row);
   }
   wrapper.appendChild(table);

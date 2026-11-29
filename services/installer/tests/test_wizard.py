@@ -103,6 +103,8 @@ class WizardTests(unittest.TestCase):
             self.assertIn(self.request('GET', f'/{self.token}/{name}')[0].status, (403, 404))
         page = (wizard.STATIC / 'index.html').read_text(encoding='utf-8')
         script = (wizard.STATIC / 'app.js').read_text(encoding='utf-8')
+        # Why a step failed is in the event's message (D232); a table of step names alone tells the engineer nothing.
+        self.assertIn("el('td', event.message || '')", script)
         self.assertNotIn('<script>', page)
         self.assertNotIn(' style=', page)
         self.assertIn('id="e-MOD_API_BASE_URL" type="url"', page)

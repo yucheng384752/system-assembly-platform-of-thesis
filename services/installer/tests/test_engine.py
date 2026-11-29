@@ -658,6 +658,9 @@ class EngineTests(unittest.TestCase):
             self.reason_line([secret]),
             self.reason_line({'version': 1, 'kind': 'database', 'reason': secret}),
             self.reason_line({'version': 2, 'kind': 'forms', 'reason': secret}),
+            self.reason_line({'version': True, 'kind': 'forms', 'reason': secret}),
+            self.reason_line({'version': 1.0, 'kind': 'forms', 'reason': secret}),
+            self.reason_line({'version': '1', 'kind': 'forms', 'reason': secret}),
             self.reason_line({'version': 1, 'kind': 'forms', 'reason': secret, 'detail': secret}),
             self.reason_line({'version': 1, 'kind': 'forms'}),
             self.reason_line({'version': 1, 'kind': 'forms', 'reason': ['a', secret]}),
@@ -672,6 +675,19 @@ class EngineTests(unittest.TestCase):
                 self.assertEqual(self.init_message(), '外部命令失敗：docker')
                 self.assertNotIn('db$private', json.dumps(self.events))
             self.setUp()
+
+    def test_a_name_with_characters_that_break_a_line_cannot_damage_the_event_log_or_stop_the_rollback(self):
+        # A form's name is typed by people. A line separator written into events.jsonl would cut the event in two for
+        # every later reader (status, the next run); an unpaired surrogate cannot be written at all, and the failure
+        # event comes before the rollback.
+        reason = '表單「甲\u2028乙\u0085丙\u202e丁\ud800戊\u3000己」（form-3）：這張表單在現場已改過'
+        self.failing_init(self.reason_line({'version': 1, 'kind': 'forms', 'reason': reason}))
+        self.assertEqual(self.installer.apply(self.root, self.body), 14, 'the step is still rolled back')
+        self.assertEqual(self.init_message(), '初始化未完成：表單「甲\ufffd乙\ufffd丙\ufffd丁\ufffd戊\u3000己」（form-3）：這張表單在現場已改過')
+        lines = (self.state_dir / 'events.jsonl').read_text(encoding='utf-8').splitlines()
+        self.assertEqual([json.loads(line)['seq'] for line in lines], list(range(1, len(lines) + 1)), 'every line is one event')
+        self.assertEqual(Journal(self.state_dir).seq, len(lines), 'and the log can be opened again')
+        self.assertTrue(any(e.get('step') == 'rollback' or e.get('status') == 'rolled-back' for e in self.events), self.events[-3:])
 
     def test_the_last_reason_is_the_one_shown_and_a_long_one_is_cut(self):
         long = '表' * 5000
