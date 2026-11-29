@@ -1,0 +1,65 @@
+{
+  "tabs": [
+    "製造數據分析",
+    "編輯原因管理",
+    "通用表格",
+    "資料流管理",
+    "日誌",
+    "資料查詢",
+    "檔案上傳"
+  ],
+  "forms": [
+    {
+      "code": "form-1",
+      "title": "(form-1)",
+      "inUse": "目前使用版本 1",
+      "fieldRows": 62,
+      "recordListHttp": 200,
+      "served": 14,
+      "total": "共 14 筆",
+      "firstHeadings": [
+        "資料範圍",
+        "LOT NO.",
+        "Production Date",
+        "Specification",
+        "Material",
+        "Semi-finished Sheet Width(mm)"
+      ]
+    },
+    {
+      "code": "form-3",
+      "title": "(form-3)",
+      "inUse": "目前使用版本 1",
+      "fieldRows": 22,
+      "recordListHttp": 200,
+      "served": 260,
+      "total": "共 260 筆",
+      "firstHeadings": [
+        "資料範圍",
+        "format",
+        "Material",
+        "Semi-finished productsLOT NO",
+        "分條時間",
+        "Slitting machine"
+      ]
+    },
+    {
+      "code": "form-7",
+      "title": "(form-7)",
+      "inUse": "目前使用版本 1",
+      "fieldRows": 24,
+      "recordListHttp": 200,
+      "served": 354,
+      "total": "共 354 筆",
+      "firstHeadings": [
+        "資料範圍",
+        "year-month-day",
+        "Specification",
+        "Bottom Tape",
+        "Machine NO",
+        "Mold NO"
+      ]
+    }
+  ],
+  "pageErrors": []
+}

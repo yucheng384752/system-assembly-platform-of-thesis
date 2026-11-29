@@ -1,0 +1,101 @@
+{
+  "url": "http://127.0.0.1:5199/",
+  "forms": [
+    {
+      "name": "P1 擠出紀錄",
+      "reminders": [
+        "型別依這份樣本的 1 筆資料推測，其他檔案的內容可能不同（例如這裡是整數、別的檔案帶小數），請逐欄確認。必填沒有預先勾選，請自行勾選。",
+        "這些欄位在樣本中沒有任何值，型別先設為文字：「Actual Temp_C9(℃)」、「Actual Temp_C10(℃)」、「Actual Temp_C11(℃)」、「Actual Temp_C12(℃)」、「Actual Temp_C13(℃)」 等 27 個。"
+      ],
+      "wholeNumbersMadeDecimal": 29,
+      "keys": [
+        "LOT NO."
+      ]
+    },
+    {
+      "name": "P2 分條檢驗",
+      "reminders": [
+        "型別依這份樣本的 20 筆資料推測，其他檔案的內容可能不同（例如這裡是整數、別的檔案帶小數），請逐欄確認。必填沒有預先勾選，請自行勾選。",
+        "這些欄位在檔案裡的欄名前後有空白。欄位名稱已去掉空白，檔案裡的寫法記在「檔案中的欄名」，上傳資料時依那個寫法對應；如果之後的檔案寫法不同，請把那一格改成檔案裡的寫法：「Qaulity inspecrion」。"
+      ],
+      "wholeNumbersMadeDecimal": 12,
+      "keys": [
+        "Semi-finished productsLOT NO",
+        "Winder number"
+      ]
+    },
+    {
+      "name": "P3 沖孔檢驗",
+      "reminders": [
+        "型別依這份樣本的 1 筆資料推測，其他檔案的內容可能不同（例如這裡是整數、別的檔案帶小數），請逐欄確認。必填沒有預先勾選，請自行勾選。"
+      ],
+      "wholeNumbersMadeDecimal": 13,
+      "keys": []
+    }
+  ],
+  "required": [
+    {
+      "node": "啟動 PDF 轉檔",
+      "setting": "PDF 上傳工作編號",
+      "value": "執行時取得"
+    },
+    {
+      "node": "等待轉檔結束",
+      "setting": "PDF 上傳工作編號",
+      "value": "執行時取得"
+    },
+    {
+      "node": "取回轉出的表格",
+      "setting": "PDF 上傳工作編號",
+      "value": "執行時取得"
+    },
+    {
+      "node": "由轉檔結果直接建立匯入工作",
+      "setting": "轉檔工作編號",
+      "value": "執行時取得"
+    },
+    {
+      "node": "輸入關鍵字取得批號建議",
+      "setting": "關鍵字",
+      "value": "執行時取得"
+    },
+    {
+      "node": "以產品編號追溯三道製程",
+      "setting": "產品編號",
+      "value": "執行時取得"
+    },
+    {
+      "node": "依收卷機編號追溯",
+      "setting": "批號",
+      "value": "執行時取得"
+    },
+    {
+      "node": "依收卷機編號追溯",
+      "setting": "收卷機編號",
+      "value": "1"
+    },
+    {
+      "node": "修改已匯入的紀錄",
+      "setting": "紀錄編號",
+      "value": "執行時取得"
+    },
+    {
+      "node": "修改已匯入的紀錄",
+      "setting": "修正原因編號",
+      "value": "執行時取得"
+    },
+    {
+      "node": "從分析結果查產品追溯",
+      "setting": "產品編號",
+      "value": "執行時取得"
+    }
+  ],
+  "steps": [
+    "01 流程畫布",
+    "02 節點細項",
+    "03 功能選配",
+    "04 參數設定"
+  ],
+  "package": "my-system-delivery-f01feae3fb26.zip",
+  "pageErrors": []
+}
