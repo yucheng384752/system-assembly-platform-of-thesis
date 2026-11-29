@@ -80,15 +80,18 @@ test('the number of dropped settings is the one held when the file is installed'
 test('Composer: a node made after another was deleted does not start with the settings of the deleted node', () => {
   render(<App />); openFlow();
   startLogic();
-  addTool('業務節點');
+  addTool('業務節點'); addTool('業務節點');
   step(1);
   fireEvent.change(kinds()[0], { target: { value: 'pick' } });
+  fireEvent.change(kinds()[1], { target: { value: 'sink' } });
   step(0);
-  fireEvent.click(within(document.querySelector<HTMLElement>('.step-list')!).getByRole('button', { name: '業務節點' }));
+  fireEvent.click(within(document.querySelector<HTMLElement>('.step-list')!).getAllByRole('button', { name: '業務節點' })[1]);
   fireEvent.click(screen.getByRole('button', { name: '刪除節點' }));
   fireEvent.click(screen.getByRole('button', { name: '確認刪除' }));
+  step(1);
+  expect(kinds().map(select => select.value)).toEqual(['pick']); // the node that is still there keeps its settings
+  step(0);
   addTool('業務節點');
   step(1);
-  expect(kinds()).toHaveLength(1);
-  expect(kinds()[0].value).toBe('');
+  expect(kinds().map(select => select.value)).toEqual(['pick', '']);
 });

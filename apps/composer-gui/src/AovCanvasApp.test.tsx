@@ -158,14 +158,13 @@ test('dropping node settings keeps the material types', () => {
 test('a node made after another was deleted does not start with the settings of the deleted node', () => {
   render(<App />);
   startLogic();
-  addTool('業務節點');
+  addTool('業務節點'); addTool('業務節點'); // the second one stays selected
   fireEvent.change(kinds()[0], { target: { value: 'pick' } });
-  expect(kinds()[0].value).toBe('pick');
+  fireEvent.change(kinds()[1], { target: { value: 'sink' } });
   click('刪除節點'); click('確認刪除');
-  expect(screen.queryAllByLabelText('物料流類別')).toHaveLength(0);
+  expect(kinds().map(select => select.value)).toEqual(['pick']); // the node that is still there keeps its settings
   addTool('業務節點');
-  expect(kinds()).toHaveLength(1);
-  expect(kinds()[0].value).toBe('');
+  expect(kinds().map(select => select.value)).toEqual(['pick', '']);
 });
 
 test('only settings of nodes the edit removed are dropped; settings loaded for nodes that were never there stay', () => {
