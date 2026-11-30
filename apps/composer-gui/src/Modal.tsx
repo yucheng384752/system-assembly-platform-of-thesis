@@ -25,7 +25,9 @@ export function Modal({ title, onClose, returnFocusTo, side = false, closeLabel 
   function keys(event: KeyboardEvent) {
     if (event.key === 'Escape') { event.stopPropagation(); onClose(); return; }
     if (event.key !== 'Tab' || !box.current) return;
-    const items = [...box.current.querySelectorAll<HTMLElement>(focusable)].filter(e => !e.closest('[hidden]') && !e.closest('details:not([open])') || e.tagName === 'SUMMARY');
+    // :disabled also covers what a disabled fieldset turns off (the import form while a file is read): such a control has no
+    // disabled attribute of its own, cannot take the focus, and counted as the last stop it broke the cycle.
+    const items = [...box.current.querySelectorAll<HTMLElement>(focusable)].filter(e => !e.matches(':disabled') && (!e.closest('[hidden]') && !e.closest('details:not([open])') || e.tagName === 'SUMMARY'));
     if (!items.length) { event.preventDefault(); return; }
     const [first, last] = [items[0], items[items.length - 1]];
     if (event.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { event.preventDefault(); last.focus(); }
