@@ -1,0 +1,130 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import flow from '../../../docs/thesis-case/form-analysis-source.json';
+import exclusions from '../../../docs/thesis-case/form-analysis-exclusions.json';
+import recipe from '../../../docs/thesis-case/form-analysis-compare/delivery-system.recipe.json';
+import { deriveKits } from '../../../libs/ui-runtime/actions';
+import { flows, selectKits } from './catalog';
+import { importAny } from './importAny';
+import { catalog } from './previewCatalog';
+import { registry } from './registryData';
+import { exportCase, inventoryEntries, renderFormAnalysisComparison, sourceToBefore, withoutLogic, type CompareInput, type Tab } from './thesisFormAnalysisCompare';
+import { actionCatalog } from './workflow';
+import { exportAovGraphDraft, graphActionIds, importAovGraph, type AovGraphDocument } from './workflowGraph';
+
+const repo = path.resolve(__dirname, '../../..');
+const read = (file: string) => readFileSync(path.join(repo, file), 'utf8').replace(/\r\n/g, '\n');
+// 交付包原樣解出的流程（校驗碼與交付包內 package-manifest.json 記載的相同，見 README）。
+const delivery = importAovGraph(read('docs/thesis-case/form-analysis-compare/delivery-workflow.aov.json')).value;
+const A4_LOGIC = 'graph-1';
+const after = withoutLogic(delivery, A4_LOGIC);
+const before = sourceToBefore(flow);
+const entries = inventoryEntries(read('docs/thesis-source-inventory.md'));
+
+// 來源系統的分頁：凍結清單第 3.3 節。
+const SOURCE_TABS: Tab[] = ['登入', '檔案上傳', '資料查詢', '資料分析', '場域管理', '管理者', 'Developer Logs'].map(label => ({ id: label, label }));
+// 產出系統分頁的畫面名稱（各 Kit 前端的文字），只列這份交付包用到的。
+const TAB_LABELS: Record<string, string> = {
+  upload: '檔案上傳', query: '資料查詢', analyticalFour: '製造數據分析', editReasons: '編輯原因管理', forms: '通用表格', dataflows: '資料流管理', logs: '日誌',
+};
+
+function input(): CompareInput {
+  const derivedIds = deriveKits(graphActionIds(after), actionCatalog, registry).kits.map(k => k.kitId);
+  const enabled = selectKits(catalog.kits, [], [], flows, derivedIds).enabledKits;
+  return {
+    flow, entries, after, catalog: actionCatalog, registry,
+    kitNames: Object.fromEntries(catalog.kits.map(k => [k.id, k.displayName])),
+    recipeKits: enabled, sourceTabs: SOURCE_TABS,
+    afterTabs: recipe.frontendNavigation.filter(t => enabled.includes(t.kit)).map(t => {
+      if (!TAB_LABELS[t.tab]) throw new Error(`分頁 ${t.tab} 沒有畫面名稱。`);
+      return { id: t.tab, label: TAB_LABELS[t.tab], kit: t.kit };
+    }),
+    exclusions,
+  };
+}
+
+describe('使用前：來源系統照實轉成的 AoV', () => {
+  it('有凍結清單的 52 步，而且沒有任何 Kit 動作、表單或設定', () => {
+    const working = before.graphs.flatMap(g => g.nodes.filter(n => n.kind === 'node'));
+    expect(working).toHaveLength(52);
+    expect(working.every(n => n.actionId === null && n.formId === null && Object.keys(n.params).length === 0)).toBe(true);
+    expect(before.forms).toEqual([]);
+    expect(before.relations).toEqual([]);
+    expect(importAny(exportAovGraphDraft(before))).toEqual({ value: before, notices: [] });
+  });
+});
+
+describe('使用後：Composer 上以 AoV 加 Kit 建出的流程', () => {
+  it('只移除 analytical-four 的生產邏輯，其餘六個邏輯、15 張表單與 1 條關聯原樣保留', () => {
+    expect(delivery.graphs.find(g => g.id === A4_LOGIC)?.name).toBe('製造數據分析');
+    expect(after.factories[0].logicGraphIds).toEqual(['login', 'upload', 'query', 'analysis', 'manage', 'external']);
+    expect(after.graphs.map(g => g.id)).toEqual(['login', 'upload', 'query', 'analysis', 'manage', 'external']);
+    for (const graph of after.graphs) expect(graph).toEqual(delivery.graphs.find(g => g.id === graph.id));
+    expect(after.forms).toEqual(delivery.forms);
+    expect(after.relations).toEqual(delivery.relations);
+    expect(Object.keys(after.layout)).toEqual(Object.keys(delivery.layout).filter(id => id !== A4_LOGIC));
+    expect(importAny(exportAovGraphDraft(after))).toEqual({ value: after, notices: [] });
+  });
+
+  it('移除一個邏輯時，只被它用到的表單與關聯一起移除，找不到邏輯時失敗', () => {
+    const small: AovGraphDocument = { ...delivery, factories: [{ id: 'f', name: 'f', logicGraphIds: ['a', 'b'] }],
+      graphs: [
+        { id: 'a', name: 'A', nodes: [{ ...delivery.graphs[1].nodes[3], id: 'a1', formId: 'fa', childGraphId: null }], edges: [] },
+        { id: 'b', name: 'B', nodes: [{ ...delivery.graphs[1].nodes[3], id: 'b1', formId: 'fb', childGraphId: 'c' }], edges: [] },
+        { id: 'c', name: 'C', nodes: [{ ...delivery.graphs[1].nodes[3], id: 'c1', formId: null, childGraphId: null }], edges: [] },
+      ],
+      layout: { a: { a1: { x: 0, y: 0 } }, b: { b1: { x: 0, y: 0 } }, c: { c1: { x: 0, y: 0 } } },
+      forms: [{ ...delivery.forms[0], id: 'fa' }, { ...delivery.forms[0], id: 'fb' }],
+      relations: [{ ...delivery.relations[0], from: { formId: 'fa', fieldId: 'field-1' }, to: { formId: 'fb', fieldId: 'field-1' } }] };
+    const left = withoutLogic(small, 'b');
+    expect(left.graphs.map(g => g.id)).toEqual(['a']);
+    expect(left.forms.map(f => f.id)).toEqual(['fa']);
+    expect(left.relations).toEqual([]);
+    expect(Object.keys(left.layout)).toEqual(['a']);
+    expect(() => withoutLogic(small, 'x')).toThrow('沒有生產邏輯 x');
+  });
+});
+
+describe('比較', () => {
+  it('兩份的步驟、名稱、動作與連線相同；任何一邊被改都會失敗而不是照算', () => {
+    expect(() => renderFormAnalysisComparison(input())).not.toThrow();
+    const renamed = structuredClone(after); renamed.graphs[0].nodes[2].name = '改過的名稱';
+    expect(() => renderFormAnalysisComparison({ ...input(), after: renamed })).toThrow('名稱不同');
+    const rewired = structuredClone(after); rewired.graphs[0].edges = rewired.graphs[0].edges.filter(e => !(e.from === 'l1' && e.to === 'l2'));
+    expect(() => renderFormAnalysisComparison({ ...input(), after: rewired })).toThrow('使用後少了連線 l1>l2');
+    const missing = { ...entries }; delete missing.U3;
+    expect(() => renderFormAnalysisComparison({ ...input(), entries: missing })).toThrow('沒有步驟 U3 的入口');
+  });
+
+  it('凍結清單 52 步都讀得到入口，X 列記為沒有畫面', () => {
+    // P1 列在清單第 2.1 節，但依第 2.7 節不比，所以不在 52 步裡。
+    expect(Object.keys(entries).sort()).toEqual([...flow.logics.flatMap(l => l.nodes.map(n => n.step)), 'P1'].sort());
+    expect(entries.L1).toBe('「登入」頁籤');
+    expect(entries.X2).toBe('沒有畫面（供外部程式呼叫）');
+    // 「同上」「同 U3」「同 M7」展開成所指的入口，表格裡不留省略的寫法。
+    expect(entries.L2).toBe('「登入」頁籤');
+    expect(entries.U16).toBe(entries.U3);
+    expect(entries.M8).toBe(entries.M7);
+    expect(Object.values(entries).some(v => v.startsWith('同'))).toBe(false);
+    expect(() => inventoryEntries('\n## 2.\n| L1 | a | 同上 | b | c |\n\n## 3.\n')).toThrow('找不到所指的步驟');
+  });
+
+  it('對應程度的步驟數與走查文件記載的一致（39 步有動作、13 步沒有）', () => {
+    const text = renderFormAnalysisComparison(input());
+    expect(text).toContain('使用後 39 步綁到 Kit 的動作');
+    expect(text).toContain('其餘 13 步沒有對應動作');
+  });
+
+  it('產生檔與重新計算的結果相同（THESIS_CASE_UPDATE=1 更新）', () => {
+    const files: [string, string][] = [
+      ['docs/thesis-case/form-analysis-compare/form-analysis-before.aov.json', exportCase(before)],
+      ['docs/thesis-case/form-analysis-compare/form-analysis-after.aov.json', exportCase(after)],
+      ['docs/thesis-case/form-analysis-compare/comparison.md', renderFormAnalysisComparison(input())],
+    ];
+    for (const [file, expected] of files) {
+      if (process.env.THESIS_CASE_UPDATE === '1') writeFileSync(path.join(repo, file), expected, 'utf8');
+      expect(read(file), `${file} 過期；請以 THESIS_CASE_UPDATE=1 更新`).toBe(expected);
+    }
+  });
+});
