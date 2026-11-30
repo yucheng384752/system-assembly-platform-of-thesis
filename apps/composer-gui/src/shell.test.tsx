@@ -59,7 +59,13 @@ test('the toolbox lists tools by name only, and importing a workflow is a button
   expect(importButton.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(importButton);
   expect(importButton.getAttribute('aria-expanded')).toBe('true');
-  expect(toolbar().getByText('選擇流程規格檔')).toBeTruthy();
+  // Why (D239): the import opens over the page, in a drawer. Inside the toolbar it took room above the canvas and pushed the
+  // canvas down; so its content must be in the dialog and must not be in the toolbar.
+  const drawer = screen.getByRole('dialog', { name: '匯入流程規格' });
+  expect(within(drawer).getByText('選擇流程規格檔')).toBeTruthy();
+  expect(drawer.classList.contains('drawer')).toBe(true);
+  expect(toolbar().queryByText('選擇流程規格檔')).toBeNull();
+  expect(container.querySelector('.canvas-toolbar #workflow-transfer')).toBeNull();
   // Going back to the factory list keeps the opened import panel: the button sits in the same place in both views.
   fireEvent.click(toolbar().getByRole('button', { name: '工廠' }));
   expect(toolbar().getByRole('button', { name: '匯入流程規格' }).getAttribute('aria-expanded')).toBe('true');

@@ -159,6 +159,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   };
   const selectionList = (graphId: string) => <ul className="step-list">{view.nodes.filter(n => n.graphId === graphId).map(n => <li key={n.id}><button aria-current={n.id === selected ? true : undefined} onClick={() => { centerRequest.current = true; focus.current = true; selectNode(n.id); }}>{n.node.name || '（未命名節點）'}</button></li>)}</ul>;
   // The toolbar sits in the same slot for the factory list and the canvas, so the import button keeps its panel and notices when the view changes.
+  const suggestions = suggestActions(value);
   return <div className="workflow-page">
     <div className="canvas-toolbar"><nav aria-label="流程層級" className="actions"><button onClick={() => { setPath([]); setSelected(''); setDeleting(false); }}>工廠</button><span className="crumb">{place?.factory.name || '（未命名工廠）'}</span>{path.filter(id => value.graphs.some(g => g.id === id)).map((id, index) => <button key={id} aria-current={id === graph.id ? 'location' : undefined} onClick={() => { setPath(path.slice(0, index + 1)); setSelected(''); setDeleting(false); }}>{value.graphs.find(g => g.id === id)!.name}</button>)}</nav>
       <div><ExampleHintSwitch />{toolbarExtra}<button onClick={() => setGanttOpen(true)}>甘特圖</button></div>
@@ -166,7 +167,6 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
       <div className="actions canvas-zoom"><button onClick={() => void flow.zoomIn({ duration: 0 })}>放大</button><button onClick={() => void flow.zoomOut({ duration: 0 })}>縮小</button><button onClick={() => void flow.fitView({ duration: 0 })}>適合畫面</button></div>
       <CanvasViewSwitch value={mode} onChange={next => { setMode(next); setDragView(null); dragNodes.current = null; setSelected(''); setDeleting(false); setError(''); }} />
       {subFlowShown && <CanvasEdgeKindSwitch value={edgeKind} onChange={setEdgeKind} />}
-      {mode === 'layered' && <p role="status">系統邏輯疊層：公司需要，待開發。僅供檢視與編輯流程，不影響計畫與工單。</p>}
     </div>
     {parent && <nav aria-label="上一層的前後節點" className="canvas-parent-context">
       <strong>上一層</strong>
@@ -231,11 +231,13 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
           onConnect={c => connect(c.source, c.target)}
           onPaneClick={() => { setSelected(''); setDeleting(false); }}
           fitView fitViewOptions={{ duration: 0 }} />
+        {/* Laid over the canvas, not above or below it, so they come and go without moving it (D239). */}
+        {mode === 'layered' && <p role="status" className="canvas-corner canvas-corner-top">系統邏輯疊層：公司需要，待開發。僅供檢視與編輯流程，不影響計畫與工單。</p>}
+        {suggestions.length > 0 && <div className="canvas-corner canvas-corner-bottom">{suggestions.map(s => <div key={s.actionId} className="canvas-suggestion note" role="status"><div><p>{s.reason}</p>{unavailable(s.actionId) && <p>{unavailable(s.actionId)}</p>}<button disabled={editGraph.nodes.length >= MAX_NODES || Boolean(unavailable(s.actionId))} onClick={() => add(s.actionId)}>加入「{actionCatalog.actions.find(a => a.id === s.actionId)!.name}」節點</button></div></div>)}</div>}
       </div>
       {view.issues.length > 0 && <div className="note" role="status"><ul>{view.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></div>}
       <FrameGapList doc={value} view={view} />
       <p role={error ? 'alert' : undefined}>{error}</p>
-      {suggestActions(value).map(s => <div key={s.actionId} className="canvas-suggestion note" role="status"><div><p>{s.reason}</p>{unavailable(s.actionId) && <p>{unavailable(s.actionId)}</p>}<button disabled={editGraph.nodes.length >= MAX_NODES || Boolean(unavailable(s.actionId))} onClick={() => add(s.actionId)}>加入「{actionCatalog.actions.find(a => a.id === s.actionId)!.name}」節點</button></div></div>)}
     </Column>
     {node && <Column id="node-details" title="節點細項" lead="設定內容、先後順序與子流程。" className="workflow-details" scroll aside={<button onClick={closeDetails}>關閉細項</button>}>
       <>

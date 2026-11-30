@@ -63,7 +63,18 @@
 .workflow-canvas .react-flow__attribution a { color: var(--ink); }
 .workflow-canvas *, .workflow-canvas *::before, .workflow-canvas *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 .canvas-suggestion { margin-left: auto; max-width: 28rem; }
+/* D239: notes about the canvas are laid over its corners; they take no room, so showing or hiding one leaves the canvas where it is. */
+.workflow-canvas { position: relative; }
+.canvas-corner { position: absolute; z-index: 3; margin: 0; max-width: min(28rem, calc(100% - 2 * var(--space))); }
+.canvas-corner-top { top: var(--space-sm); left: var(--space-sm); padding: var(--space-sm) var(--space); background: var(--preview); border: 1px solid var(--card-border); border-radius: var(--radius); }
+.canvas-corner-bottom { right: var(--space-sm); bottom: 2rem; display: grid; gap: var(--space-sm); }
+.canvas-corner-bottom .canvas-suggestion { margin: 0; border: 1px solid var(--card-border); }
+/* D239: a list opened inside a column scrolls in its own box instead of pushing what follows it out of view. */
+.capped-scroll { max-height: 24rem; overflow: auto; }
+.capped-short { max-height: 12rem; }
 * { box-sizing: border-box; }
+/* The room for the scroll bar is kept whether or not it shows, so a page that grows does not jump sideways (D239). */
+html { scrollbar-gutter: stable; }
 html, body { overflow-x: clip; }
 body { margin: 0; }
 p { overflow-wrap: anywhere; }
@@ -253,14 +264,17 @@ dd { margin: 0 0 0 var(--space); }
   .sidebar-collapsed .sidebar { padding-inline: var(--space-sm); }
   .sidebar-collapsed .sidebar nav button { justify-content: center; }
   .workflow-columns { grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); }
-  .workflow-columns.has-details { grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr) minmax(20rem, 26rem); }
+  /* D239: the details of the selected node are laid over the right side of the canvas; the canvas keeps its width. */
+  .workflow-columns { position: relative; }
+  .workflow-details { position: absolute; top: 0; right: 0; z-index: 4; width: min(26rem, 100%); margin: 0; }
   .workflow-tools, .workflow-details { max-height: none; }
 }
 /* Canvas, toolbox and details share one height so the scroll bars stay inside the first screen above the pinned action bar. */
 @media (min-width: 64rem) and (min-height: 40rem) {
   .workflow-columns { --canvas-h: calc(100vh - 24rem); }
   .workflow-canvas { height: max(var(--canvas-h), 28rem); }
-  .workflow-tools, .workflow-details { position: sticky; top: var(--space); max-height: calc(max(var(--canvas-h), 28rem) + 2.25rem); }
+  .workflow-tools { position: sticky; top: var(--space); }
+  .workflow-tools, .workflow-details { max-height: calc(max(var(--canvas-h), 28rem) + 2.25rem); }
 }
 
 /* Toolbox: category first, then its tools (D85). */
@@ -300,6 +314,12 @@ dd { margin: 0 0 0 var(--space); }
 .modal-head h3 { margin: 0; }
 .modal-body { overflow: auto; padding: var(--space); }
 .modal-body .field-table-wrap { margin-block: 0 var(--space-sm); }
+/* Drawer (D239): the same dialog along the right edge, full height, scrolling on its own. No shadow, no animation. */
+.drawer-backdrop { place-items: stretch end; padding: 0; }
+.modal.drawer { width: min(34rem, 100%); min-width: 0; max-width: 100%; max-height: none; border-radius: 0; border-block: 0; border-right: 0; }
+.drawer .modal-body { flex: 1; }
+.drawer .case-confirm { display: grid; margin: 0; }
+.drawer th, .drawer td { min-width: 5rem; }
 
 /* Prototype UX integrated with the formal graph and recipe contracts. */
 .simulation-tabs { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-block: var(--space); }
@@ -319,9 +339,11 @@ dd { margin: 0 0 0 var(--space); }
   .shell-content > div:not([hidden]) { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
   .shell-content > div > main { margin: 0; max-width: none; min-height: 0; flex: 1; display: flex; flex-direction: column; overflow: hidden; }
   .topbar, .page-head, main > .lead, .step-actions { flex-shrink: 0; }
-  .step-content { min-height: 0; flex: 1; overflow: auto; }
+  /* position: text hidden for screen readers is placed absolutely; without a positioned box here it was measured against the whole
+     page and made the page itself scroll far past its end, which also made the page scroll bar come and go (D239). */
+  .step-content { min-height: 0; flex: 1; overflow: auto; position: relative; scrollbar-gutter: stable; }
   .step-content > .integrated-columns, .step-content > .production-columns { height: 100%; margin: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); padding-bottom: var(--space); }
-  .integrated-columns > .column, .production-columns > .column { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; position: static; max-height: none; }
+  .integrated-columns > .column, .production-columns > .column { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; position: relative; max-height: none; }
   .integrated-columns { grid-template-columns: minmax(13rem, .9fr) minmax(0, 1.5fr) minmax(15rem, 1fr); }
   /* Three columns, like the three it holds (D114): with two, the third formed a second row, which takes the height whenever its content is taller than the space and leaves the first row's track at 0. */
   .integrated-columns.output-columns { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr) minmax(15rem, 1fr); }

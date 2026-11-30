@@ -231,7 +231,18 @@ test('failed usage cannot be treated as zero references and cancel sends no muta
   const { client } = await ready(); client.usage.mockResolvedValueOnce(fail('E-CORRUPT'));
   click('淘汰：建立表單'); await screen.findByRole('alert');
   expect(screen.queryByRole('button', { name: '確認淘汰' })).toBeNull(); expect(screen.queryByText(/仍有 0 個案例/)).toBeNull(); expect(client.setNode).not.toHaveBeenCalled();
-  click('淘汰：建立表單'); await screen.findByText('仍有 0 個案例、0 個版本引用。'); click('取消');
+  click('淘汰：建立表單'); await screen.findByText('仍有 0 個案例、0 個版本引用。');
+  // Why (D239): the list has one row per tool, and the question used to be asked after the last row, far from the button
+  // that was pressed and out of the window. It is asked in a drawer over the page, which also takes the keyboard focus.
+  const asked = screen.getByRole('dialog', { name: '確認現況變更' });
+  expect(asked.classList.contains('drawer')).toBe(true);
+  expect(within(asked).getByRole('region', { name: '確認現況變更' })).toBeTruthy();
+  expect(document.querySelector('.case-management .case-confirm')).toBeNull();
+  expect(asked.contains(document.activeElement)).toBe(true);
+  click('取消');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  // The focus goes back to the button that asked, so a keyboard user is still at the row they were working on.
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '淘汰：建立表單' }));
   expect(screen.queryByRole('region', { name: '確認現況變更' })).toBeNull(); expect(client.setNode).not.toHaveBeenCalled();
 });
 

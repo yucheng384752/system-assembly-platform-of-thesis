@@ -40,6 +40,23 @@ test('panel disclosure, state, counts, and immediate empty-canvas load of a deta
   expect(screen.queryByRole('button', { name: loadName })).toBeNull();
 });
 
+// Why (D239): the list has one entry per function and was laid out above the canvas, which it pushed out of the window.
+// It is a drawer over the page: a dialog outside the place the button sits in, closed by Escape, focus back on the button.
+test('the examples open in a drawer over the page and closing gives the focus back to the button', () => {
+  const { container } = render(<div className="canvas-toolbar"><ExampleLibrary current={emptyGraph} onLoad={() => {}} /></div>);
+  const toggle = screen.getByRole('button', { name: '範例庫' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(toggle);
+  const drawer = screen.getByRole('dialog', { name: '範例庫' });
+  expect(drawer.classList.contains('drawer')).toBe(true);
+  expect(drawer.querySelector('#example-library')).toBeTruthy();
+  expect(container.querySelector('#example-library')).toBeNull(); // not inside the toolbar: it takes no room there
+  fireEvent.keyDown(drawer, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(toggle);
+});
+
 test('existing factories require confirmation; cancel leaves current untouched', () => {
   const current = structuredClone(example.result!.value), before = structuredClone(current), onLoad = vi.fn();
   render(<ExampleLibrary current={current} onLoad={onLoad} examples={[example]} />);
