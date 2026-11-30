@@ -43,7 +43,7 @@ export function FlowPage({ recipe, onChange, requested, manual, onSelect, sessio
       <select aria-label={`待選擇的功能 ${i + 1}`} value={item.candidates.find(c => manual.includes(c.kitId))?.kitId ?? ''} onChange={e => onSelect(requested, [...manual.filter(id => !item.candidates.some(c => c.kitId === id)), ...(e.target.value ? [e.target.value] : [])])}><option value="">請選擇</option>{[...new Set(item.candidates.map(c => c.kitId))].map(id => <option key={id} value={id}>{kitName(id)}</option>)}</select>
     </fieldset>)}
     <p role="status">{derived.gaps.length ? `有 ${derived.gaps.length} 項功能需求尚無完整驗證資料，請交由維護人員確認。` : '流程所需功能的推導沒有缺口。'}</p>
-    <details><summary>尚未納入自動推導的功能</summary><p>以下功能的說明尚未齊全，目前只提供手動選配。</p><ul>{catalog.kits.filter(k => !registry.some(r => r.kitId === k.id)).map(k => <li key={k.id}>{k.displayName}</li>)}</ul></details>
+    <details><summary>尚未納入自動推導的功能</summary><p>以下功能的說明尚未齊全，目前只提供手動選配。</p><ul className="capped-scroll capped-short" tabIndex={0} aria-label="尚未納入自動推導的功能">{catalog.kits.filter(k => !registry.some(r => r.kitId === k.id)).map(k => <li key={k.id}>{k.displayName}</li>)}</ul></details>
     <fieldset><legend className="visually-hidden">業務流程</legend><div className="flow-list">{flows.map(flow => {
       const checked = selection.selectedFlows.includes(flow.id);
       const prerequisite = flows.some(f => selection.selectedFlows.includes(f.id) && f.requiresFlows?.includes(flow.id));

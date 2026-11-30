@@ -85,7 +85,12 @@ test('expanded deletion only removes the selected child node and its own layout'
 
 test('layered notice, bands and non-editable correspondence lines reset on graph change and import', () => {
   const doc = layerDocument(); const view = render(<LayerEditor initial={doc} />); switchView('疊層');
-  expect(screen.getByText('系統邏輯疊層：公司需要，待開發。僅供檢視與編輯流程，不影響計畫與工單。').getAttribute('role')).toBe('status');
+  const layeredNote = screen.getByText('系統邏輯疊層：公司需要，待開發。僅供檢視與編輯流程，不影響計畫與工單。');
+  expect(layeredNote.getAttribute('role')).toBe('status');
+  // Why (D239): in the toolbar this line took a row of its own and pushed the canvas down when the view changed.
+  // It is laid over a corner of the canvas instead, so it must be inside the canvas box and not in the toolbar.
+  expect(layeredNote.closest('.workflow-canvas')).toBeTruthy();
+  expect(layeredNote.closest('.canvas-toolbar')).toBeNull();
   expect(view.container.querySelectorAll('.canvas-view-band')).toHaveLength(2);
   const link = canvasStore.getState().edges.find(e => e.id.startsWith('view-link:'))!;
   expect(link).toMatchObject({ selectable: false, reconnectable: false, type: 'straight' });

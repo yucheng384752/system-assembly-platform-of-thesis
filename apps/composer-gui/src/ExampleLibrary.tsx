@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Modal } from './Modal';
 import { loadKitExamples, type KitExample } from './kitExamples';
 import { workflowStatus } from './kitWorkflows';
 import { exportAovGraphDraft, type AovGraphDocument } from './workflowGraph';
@@ -14,6 +15,7 @@ export function ExampleLibrary({ current, onLoad, examples, nodeSettings = 0 }: 
   const [pending, setPending] = useState<string>();
   const [notices, setNotices] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const toggle = useRef<HTMLButtonElement>(null);
   function load(row: KitExample) {
     if (!row.result) return;
     onLoad(structuredClone(row.result.value));
@@ -26,8 +28,9 @@ export function ExampleLibrary({ current, onLoad, examples, nodeSettings = 0 }: 
       setError(''); setNotices(['已下載範例流程規格（草稿）。', ...row.result.notices]);
     } catch { setError('範例流程規格無法下載，請確認範例內容。'); }
   }
-  return <><button aria-expanded={open} aria-controls="example-library" onClick={() => setOpen(!open)}>範例庫</button>
-    <div id="example-library" className="transfer-panel" hidden={!open}>
+  // The list is long (one entry per function): it opens in a drawer over the page so the canvas stays where it is (D239).
+  return <><button ref={toggle} aria-haspopup="dialog" aria-expanded={open} aria-controls="example-library" onClick={() => setOpen(!open)}>範例庫</button>
+    {open && <Modal side title="範例庫" closeLabel="關閉範例庫" returnFocusTo={toggle} onClose={() => setOpen(false)}><div id="example-library" className="transfer-panel">
       <p>範例是各功能提供的參考流程，載入後可以修改；內容多為草稿，不代表已通過執行驗證。</p>
       {!rows.some(row => row.result) && <p role="status">目前沒有可用的範例</p>}
       <ul className="example-list">{rows.map(row => <li key={row.kitId}>
@@ -44,6 +47,6 @@ export function ExampleLibrary({ current, onLoad, examples, nodeSettings = 0 }: 
       </li>)}</ul>
       {error && <p role="alert">{error}</p>}
       <ul role="status">{notices.map((notice, index) => <li key={index}>{notice}</li>)}</ul>
-    </div>
+    </div></Modal>}
   </>;
 }

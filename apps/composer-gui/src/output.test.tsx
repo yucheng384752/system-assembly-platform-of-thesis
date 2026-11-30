@@ -66,6 +66,8 @@ test('relations: candidates need confirmation, type mismatches are refused, and 
   fireEvent.click(screen.getByRole('button', { name: '檢驗' }));
   expect(screen.getByText('收料單（收料・倉管），以「批號」相連')).toBeTruthy();
   // The relation drives a fixed-rule suggestion that the user applies; tracing brings table management (D26).
+  // Why (D239): the suggestion comes and goes with the flow; laid over the canvas it does so without moving anything.
+  expect(screen.getByRole('button', { name: '加入「查詢追溯」節點' }).closest('.workflow-canvas .canvas-corner')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '加入「查詢追溯」節點' }));
   expect(screen.queryByRole('button', { name: '加入「查詢追溯」節點' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /03 功能選配/ }));

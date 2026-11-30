@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { catalog } from './previewCatalog';
 import { initialRecipe } from './App';
 import { parseKitWorkflow, summarizeKitWorkflows, workflowFiles, workflowTable, type KitWorkflow } from './kitWorkflows';
@@ -117,8 +117,11 @@ test('identical local node IDs in different kits stay in separate graphs', () =>
 
 test('UI lists selected workflows and their draft status', () => {
   render(<KitWorkflowSummary recipe={recipe} kits={catalog.kits} />);
-  // Native details is closed until the user opens it.
-  screen.getByText('所選功能流程總表').click();
+  // Why (D239): one row per chosen function, each with all its steps; opened in place it pushed the rest of the column
+  // out of sight. It is closed until asked for, and then opens in a drawer over the page.
+  expect(screen.queryByText('草稿，尚未審閱')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '所選功能流程總表' }));
+  expect(screen.getByRole('dialog', { name: '所選功能流程總表' }).classList.contains('drawer')).toBe(true);
   expect(screen.getByText('草稿，尚未審閱')).toBeTruthy();
   expect(screen.getByText('上傳檔案 → 查詢上傳狀態')).toBeTruthy();
   expect(screen.queryByText('資料分析')).toBeNull();

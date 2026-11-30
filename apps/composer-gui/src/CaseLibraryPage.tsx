@@ -3,6 +3,7 @@ import { actionCatalog } from './workflow';
 import { downloadJson } from './fileTransfer';
 import { caseStoreClient, type CaseStoreClient, type CaseResult, type FlowCase, type VersionSummary, type FlowVersion, type Lifecycle, type Usage } from './caseStoreClient';
 import { actionName, isOffline, Problems, validText, type Failure } from './CaseProblems';
+import { Modal } from './Modal';
 import { CaseRetirement } from './CaseRetirement';
 import { CanvasIssues, CanvasLosses, CanvasVersionFields, canvasVersionContent, chosenLogic, emptyVersionFields, type CanvasSource } from './CanvasVersionFields';
 
@@ -134,7 +135,14 @@ function LifecycleManagement({ client, lifecycle, cases, onRefresh, onOffline }:
   const [show, setShow] = useState<'all' | 'active' | 'deprecated' | 'merged'>('all');
   const listed = actionCatalog.actions.filter(a => show === 'all' || state(a.id) === show);
   function failed(result: Failure) { setFailure(result); if (isOffline(result)) onOffline(); }
-  async function begin(target: ManagementTarget, operation: Pending['operation']) {
+  // The button that asked: it is disabled while the references are looked up, which drops the focus, so the drawer cannot
+  // find it by itself when it closes.
+  const asker = useRef<HTMLElement | null>(null);
+  // Where the focus goes when that button is gone after the change (the list is filtered by state, so the row may leave it).
+  const filter = useRef<HTMLSelectElement>(null);
+  useEffect(() => { if (!pending && asker.current && !asker.current.isConnected) { asker.current = null; filter.current?.focus(); } }, [pending]);
+  async function begin(target: ManagementTarget, operation: Pending['operation'], from: HTMLElement) {
+    asker.current = from;
     setReason(''); setFailure(undefined); setNotice(''); setPending({ target, operation });
     if (operation !== 'deprecate') return;
     setBusy(true);
@@ -146,7 +154,9 @@ function LifecycleManagement({ client, lifecycle, cases, onRefresh, onOffline }:
     if (busy) return;
     setBusy(true); setFailure(undefined); setNotice('');
     const result = await work();
-    if (result.ok) { setPending(undefined); setReason(''); setKeep(''); setDrop(''); setMergeReason(''); await onRefresh(); setNotice('已更新現況。'); }
+    // The drawer closes only once the list is read again and the buttons are usable: closed earlier, the focus was sent back
+    // to a button that was still disabled, which does nothing, and the person lost their place in the list.
+    if (result.ok) { await onRefresh(); setPending(undefined); setReason(''); setKeep(''); setDrop(''); setMergeReason(''); setNotice('已更新現況。'); }
     else failed(result);
     setBusy(false);
   }
@@ -156,13 +166,13 @@ function LifecycleManagement({ client, lifecycle, cases, onRefresh, onOffline }:
   const retiredCombos = lifecycle.combos.filter(c => c.state === 'deprecated');
   return <section className="column case-management" aria-label="工具節點與組合管理">
     <h2>工具節點管理</h2>
-    <label>顯示的節點現況<select value={show} onChange={e => setShow(e.target.value as typeof show)}><option value="all">全部</option><option value="active">使用中</option><option value="deprecated">已淘汰</option><option value="merged">已合併</option></select></label>
+    <label>顯示的節點現況<select ref={filter} value={show} onChange={e => setShow(e.target.value as typeof show)}><option value="all">全部</option><option value="active">使用中</option><option value="deprecated">已淘汰</option><option value="merged">已合併</option></select></label>
     {listed.length === 0 && <p role="status">沒有這個現況的節點。</p>}
     <ul className="case-tools">{listed.map(action => {
       const current = lifecycle.nodes.find(n => n.node_id === action.id);
       return <li key={action.id}><h3>{action.name}</h3><p className="badge">{current?.state === 'merged' ? `已合併為${actionName(current.replaced_by ?? '')}` : current?.state === 'deprecated' ? '已淘汰' : '使用中'}</p>
         {current && <p>原因：{current.reason}</p>}
-        {current?.state !== 'merged' && <button disabled={busy} className={current?.state === 'deprecated' ? undefined : 'danger'} onClick={() => void begin({ nodeId: action.id }, current?.state === 'deprecated' ? 'reactivate' : 'deprecate')}>{current?.state === 'deprecated' ? '重新啟用' : '淘汰'}<span className="visually-hidden">：{action.name}</span></button>}
+        {current?.state !== 'merged' && <button disabled={busy} className={current?.state === 'deprecated' ? undefined : 'danger'} onClick={e => void begin({ nodeId: action.id }, current?.state === 'deprecated' ? 'reactivate' : 'deprecate', e.currentTarget)}>{current?.state === 'deprecated' ? '重新啟用' : '淘汰'}<span className="visually-hidden">：{action.name}</span></button>}
       </li>;
     })}</ul>
     <h3>合併節點</h3><form onSubmit={e => { e.preventDefault(); if (keep && drop && keep !== drop && state(keep) === 'active' && state(drop) !== 'merged' && validText(mergeReason, 2000)) void finish(() => client.merge(keep, drop, mergeReason)); }}>
@@ -175,18 +185,20 @@ function LifecycleManagement({ client, lifecycle, cases, onRefresh, onOffline }:
     <label>下一個節點<select value={next} disabled={busy} onChange={e => setNext(e.target.value)}><option value="">請選擇</option>{actionCatalog.actions.filter(a => state(a.id) !== 'merged').map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
     <div className="actions"><button disabled={busy || !next} onClick={() => { setSequence([...sequence, next]); setPending(undefined); }}>加入組合末端</button><button disabled={busy || sequence.length === 0} onClick={() => { setSequence([]); setPending(undefined); }}>清空組合</button></div>
     <ol aria-label="組合順序">{sequence.map((id, i) => <li key={i}>{actionName(id)}</li>)}</ol>
-    <button className="danger" disabled={busy || sequence.length < 2} onClick={() => void begin({ combo: sequence }, 'deprecate')}>淘汰此組合</button>
+    <button className="danger" disabled={busy || sequence.length < 2} onClick={e => void begin({ combo: sequence }, 'deprecate', e.currentTarget)}>淘汰此組合</button>
     <h3>已淘汰的組合</h3>{retiredCombos.length === 0 && <p role="status">尚無已淘汰的組合。</p>}
-    <ul>{retiredCombos.map(c => <li key={JSON.stringify(c.combo)}><p>{c.combo.map(actionName).join(' → ')}（已淘汰）</p><p>原因：{c.reason}</p><button disabled={busy} onClick={() => void begin({ combo: c.combo }, 'reactivate')}>重新啟用組合<span className="visually-hidden">：{c.combo.map(actionName).join(' → ')}</span></button></li>)}</ul>
-    {pending && <section className="note case-confirm" aria-label="確認現況變更"><h3>{pending.operation === 'deprecate' ? '淘汰' : '重新啟用'}：{pendingName}</h3>
+    <ul>{retiredCombos.map(c => <li key={JSON.stringify(c.combo)}><p>{c.combo.map(actionName).join(' → ')}（已淘汰）</p><p>原因：{c.reason}</p><button disabled={busy} onClick={e => void begin({ combo: c.combo }, 'reactivate', e.currentTarget)}>重新啟用組合<span className="visually-hidden">：{c.combo.map(actionName).join(' → ')}</span></button></li>)}</ul>
+    {/* The list has one row per tool: asked at the end of it, the question was out of sight. It is asked in a drawer over the page (D239). */}
+    {pending && <Modal side title="確認現況變更" closeLabel="關閉" returnFocusTo={asker} onClose={() => { if (!busy) setPending(undefined); }}><section className="note case-confirm" aria-label="確認現況變更"><h3>{pending.operation === 'deprecate' ? '淘汰' : '重新啟用'}：{pendingName}</h3>
       {pending.operation === 'deprecate' && (pending.usage ? <><p role="status">仍有 {referencedCases.size} 個案例、{referencedVersions.size} 個版本引用。</p><ul>{[...referencedCases].map(id => <li key={id}>{cases.find(c => c.case_id === id)?.name ?? '未列於清單的案例'}：版本 {[...new Set(pending.usage?.filter(u => u.case_id === id).map(u => u.version))].join('、')}</li>)}</ul></> : <p role="status">正在查詢引用。</p>)}
       <label>變更原因（必填，1 至 2000 字）<textarea value={reason} disabled={busy} onChange={e => setReason(e.target.value)} /></label>
       <div className="actions"><button className={pending.operation === 'deprecate' ? 'danger' : undefined} disabled={busy || !validText(reason, 2000) || (pending.operation === 'deprecate' && !pending.usage)} onClick={() => {
         if (!validText(reason, 2000) || (pending.operation === 'deprecate' && !pending.usage)) return;
         void finish(() => pending.target.nodeId !== undefined ? client.setNode(pending.target.nodeId, pending.operation, reason) : client.setCombo(pending.target.combo, pending.operation, reason));
       }}>確認{pending.operation === 'deprecate' ? '淘汰' : '重新啟用'}</button><button disabled={busy} onClick={() => setPending(undefined)}>取消</button></div>
-    </section>}
-    {busy && <p role="status">正在處理現況。</p>}{notice && <p role="status">{notice}</p>}<Problems failure={failure} />
+      <Problems failure={failure} />
+    </section></Modal>}
+    {busy && <p role="status">正在處理現況。</p>}{notice && <p role="status">{notice}</p>}{!pending && <Problems failure={failure} />}
   </section>;
 }
 

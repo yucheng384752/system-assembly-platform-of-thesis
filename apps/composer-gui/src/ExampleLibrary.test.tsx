@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ExampleLibrary } from './ExampleLibrary';
+import { Modal } from './Modal';
 import { App as Standalone } from './AovCanvasApp';
 import { App as Composer } from './App';
 import { loadKitExamples } from './kitExamples';
@@ -38,6 +39,37 @@ test('panel disclosure, state, counts, and immediate empty-canvas load of a deta
   for (const notice of example.result!.notices) expect(within(screen.getByRole('status')).getByText(notice)).toBeTruthy();
   click('範例庫');
   expect(screen.queryByRole('button', { name: loadName })).toBeNull();
+});
+
+// Why (D239): the list has one entry per function and was laid out above the canvas, which it pushed out of the window.
+// It is a drawer over the page: a dialog outside the place the button sits in, closed by Escape, focus back on the button.
+test('the examples open in a drawer over the page and closing gives the focus back to the button', () => {
+  const { container } = render(<div className="canvas-toolbar"><ExampleLibrary current={emptyGraph} onLoad={() => {}} /></div>);
+  const toggle = screen.getByRole('button', { name: '範例庫' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(toggle);
+  const drawer = screen.getByRole('dialog', { name: '範例庫' });
+  expect(drawer.classList.contains('drawer')).toBe(true);
+  expect(drawer.querySelector('#example-library')).toBeTruthy();
+  expect(container.querySelector('#example-library')).toBeNull(); // not inside the toolbar: it takes no room there
+  fireEvent.keyDown(drawer, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(toggle);
+});
+
+// Why: the import form sits in a drawer and turns its controls off through a disabled fieldset while a file is read. Those
+// controls cannot take the focus; if the drawer still counts one as its last stop, Tab from the real last stop is not caught
+// and the focus leaves the drawer for the page behind it.
+test('a drawer keeps the keyboard inside when a disabled fieldset turns its last control off', () => {
+  render(<Modal side title="測試" closeLabel="關閉測試" onClose={() => {}}><fieldset disabled><button>被停用的按鈕</button></fieldset></Modal>);
+  const close = screen.getByRole('button', { name: '關閉測試' });
+  close.focus();
+  // fireEvent returns false when the handler prevented the default move, i.e. the drawer took charge of where Tab goes.
+  expect(fireEvent.keyDown(close, { key: 'Tab' })).toBe(false);
+  expect(document.activeElement).toBe(close);
+  expect(fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })).toBe(false);
+  expect(document.activeElement).toBe(close);
 });
 
 test('existing factories require confirmation; cancel leaves current untouched', () => {

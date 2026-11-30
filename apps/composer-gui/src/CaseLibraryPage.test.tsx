@@ -225,13 +225,41 @@ test('deprecation waits for usage, counts distinct cases/versions, requires a re
   client.lifecycle.mockResolvedValue(ok(nodeLife('deprecated'))); click('確認淘汰');
   await screen.findByRole('button', { name: '重新啟用：建立表單' }); expect(client.setNode).toHaveBeenCalledWith('define-form', 'deprecate', '<b>改版</b>');
   expect(client.lifecycle).toHaveBeenCalledTimes(2); expect(screen.getByText('已更新現況。')).toBeTruthy();
+  // Why (D239): after a confirmed change the drawer closes and the keyboard focus must be back on the row's button. The
+  // button is disabled while the change is sent, so this fails if the drawer closes before the list is usable again.
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '重新啟用：建立表單' }));
+});
+
+// Why (D239): with the list filtered to the nodes in use, the row of a node just retired leaves the list and its button with
+// it. The focus must not be dropped on the page; it goes to the filter, which is where the person chose what is listed.
+test('when the row leaves the filtered list after the change, the focus goes to the filter', async () => {
+  const { client } = await ready();
+  change('顯示的節點現況', 'active');
+  click('淘汰：建立表單'); await screen.findByText('仍有 0 個案例、0 個版本引用。');
+  change(/變更原因（必填/, '改版');
+  client.lifecycle.mockResolvedValue(ok(nodeLife('deprecated'))); click('確認淘汰');
+  await screen.findByText('已更新現況。');
+  expect(screen.queryByRole('button', { name: /：建立表單$/ })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByLabelText('顯示的節點現況'));
 });
 
 test('failed usage cannot be treated as zero references and cancel sends no mutation', async () => {
   const { client } = await ready(); client.usage.mockResolvedValueOnce(fail('E-CORRUPT'));
   click('淘汰：建立表單'); await screen.findByRole('alert');
   expect(screen.queryByRole('button', { name: '確認淘汰' })).toBeNull(); expect(screen.queryByText(/仍有 0 個案例/)).toBeNull(); expect(client.setNode).not.toHaveBeenCalled();
-  click('淘汰：建立表單'); await screen.findByText('仍有 0 個案例、0 個版本引用。'); click('取消');
+  click('淘汰：建立表單'); await screen.findByText('仍有 0 個案例、0 個版本引用。');
+  // Why (D239): the list has one row per tool, and the question used to be asked after the last row, far from the button
+  // that was pressed and out of the window. It is asked in a drawer over the page, which also takes the keyboard focus.
+  const asked = screen.getByRole('dialog', { name: '確認現況變更' });
+  expect(asked.classList.contains('drawer')).toBe(true);
+  expect(within(asked).getByRole('region', { name: '確認現況變更' })).toBeTruthy();
+  expect(document.querySelector('.case-management .case-confirm')).toBeNull();
+  expect(asked.contains(document.activeElement)).toBe(true);
+  click('取消');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  // The focus goes back to the button that asked, so a keyboard user is still at the row they were working on.
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '淘汰：建立表單' }));
   expect(screen.queryByRole('region', { name: '確認現況變更' })).toBeNull(); expect(client.setNode).not.toHaveBeenCalled();
 });
 
