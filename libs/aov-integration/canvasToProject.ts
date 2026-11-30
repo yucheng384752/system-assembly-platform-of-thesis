@@ -27,7 +27,8 @@ export function convertCanvas(input: ConvertInput): ConvertResult {
   const graph: Graph | undefined = factory?.logicGraphIds.includes(graphId) ? doc.graphs.find(g => g.id === graphId) : undefined;
   if (!graph) return { ok: false, issues: [{ message: '找不到要轉換的生產邏輯。' }] };
 
-  const issues: ConvertIssue[] = checkProjectDetails(details).map(i => ({ message: i.message, nodeId: i.nodeId }));
+  const names = new Map(doc.graphs.flatMap(g => g.nodes.map(n => [n.id, n.name.trim()] as const)));
+  const issues: ConvertIssue[] = checkProjectDetails(details, names).map(i => ({ message: i.message, nodeId: i.nodeId }));
   if (issues.length) return { ok: false, issues };
 
   const real = graph.nodes.filter(n => n.kind === 'node'); // start and end are canvas decoration, not material flow

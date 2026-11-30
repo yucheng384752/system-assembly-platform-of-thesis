@@ -66,22 +66,25 @@ function checkMaterial(raw: unknown, index: number): DetailIssue[] {
   return issues;
 }
 
-function checkBehavior(nodeId: string, raw: unknown, materials: Set<string>): DetailIssue[] {
-  if (!isObject(raw)) return [{ code: 'behavior-shape', message: `節點「${nodeId}」的物料流設定必須是一個物件。`, nodeId }];
+// label: what the person reading the message calls the node (its name on the canvas); the identifier when no name is known.
+function checkBehavior(nodeId: string, raw: unknown, materials: Set<string>, label: string): DetailIssue[] {
+  if (!isObject(raw)) return [{ code: 'behavior-shape', message: `節點「${label}」的物料流設定必須是一個物件。`, nodeId }];
   const issues: DetailIssue[] = [];
-  const add = (code: string, message: string, field?: string) => issues.push({ code, message: `節點「${nodeId}」${message}`, nodeId, field });
-  if (raw.kind !== 'pick' && raw.kind !== 'sink' && raw.kind !== 'fill') return [{ code: 'behavior-kind', message: `節點「${nodeId}」的物料流類別不明。`, nodeId }];
+  const add = (code: string, message: string, field?: string) => issues.push({ code, message: `節點「${label}」${message}`, nodeId, field });
+  if (raw.kind !== 'pick' && raw.kind !== 'sink' && raw.kind !== 'fill') return [{ code: 'behavior-kind', message: `節點「${label}」的物料流類別不明。`, nodeId }];
   if (raw.kind === 'sink' && !(typeof raw.direction === 'string' && Object.hasOwn(SINK_DIRECTIONS, raw.direction))) add('behavior-direction', '尚未選擇入庫或出庫的方向。', 'direction');
   if (raw.kind !== 'fill' && (typeof raw.location !== 'string' || !LOCATION_PATTERN.test(raw.location))) add('behavior-location', '的倉位代碼只能用英文字母開頭，含英文、數字、底線、句點與連字號。', 'location');
   if (typeof raw.material !== 'string' || !materials.has(raw.material)) add('behavior-material', '選擇的物料型別不存在。', 'material');
   if (raw.kind === 'fill') {
     if (typeof raw.form !== 'string' || !FORM_ID_PATTERN.test(raw.form)) add('behavior-form', '尚未選擇要填的表單。', 'form');
-    issues.push(...checkRequirement(raw.requires, { nodeId }).map(i => ({ code: i.code, message: i.message, nodeId, field: i.field })));
+    issues.push(...checkRequirement(raw.requires, { nodeId: label }).map(i => ({ code: i.code, message: i.message, nodeId, field: i.field })));
   }
   return issues;
 }
 
-export function checkProjectDetails(raw: unknown): DetailIssue[] {
+// names: node identifier to the name shown on the canvas. A screen that has the flow passes it so messages name the node the
+// way the person sees it; a file checked on its own has no flow, and the identifier is all there is.
+export function checkProjectDetails(raw: unknown, names?: ReadonlyMap<string, string>): DetailIssue[] {
   if (!isObject(raw)) return [{ code: 'details-shape', message: '專案細項檔必須是一個物件。' }];
   if (raw.format !== 'composer-project-details') return [{ code: 'details-format', message: '這不是專案細項檔。' }];
   if (raw.version !== 1) return [{ code: 'details-version', message: `不支援的專案細項檔版本：${String(raw.version)}。` }];
@@ -94,7 +97,7 @@ export function checkProjectDetails(raw: unknown): DetailIssue[] {
     if (keys.has(key)) issues.push({ code: 'material-duplicate', message: `物料型別識別碼「${key}」重複，無法決定使用哪一個。` });
     keys.add(key);
   }
-  for (const [nodeId, behavior] of Object.entries(raw.nodes)) issues.push(...checkBehavior(nodeId, behavior, keys));
+  for (const [nodeId, behavior] of Object.entries(raw.nodes)) issues.push(...checkBehavior(nodeId, behavior, keys, names?.get(nodeId) || nodeId));
   return issues;
 }
 

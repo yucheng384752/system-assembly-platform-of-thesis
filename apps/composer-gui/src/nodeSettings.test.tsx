@@ -87,6 +87,9 @@ test('Composer: a node made after another was deleted does not start with the se
   step(0);
   fireEvent.click(within(document.querySelector<HTMLElement>('.step-list')!).getAllByRole('button', { name: '業務節點' })[1]);
   fireEvent.click(screen.getByRole('button', { name: '刪除節點' }));
+  // Why: the settings were made in another step and are out of sight here; the confirmation lists what goes with the node,
+  // so it has to say this too, before the person confirms.
+  expect(screen.getByRole('region', { name: '確認刪除節點' }).textContent).toContain('物料流設定也會移除');
   fireEvent.click(screen.getByRole('button', { name: '確認刪除' }));
   step(1);
   expect(kinds().map(select => select.value)).toEqual(['pick']); // the node that is still there keeps its settings
@@ -94,4 +97,9 @@ test('Composer: a node made after another was deleted does not start with the se
   addTool('業務節點');
   step(1);
   expect(kinds().map(select => select.value)).toEqual(['pick', '']);
+  // A node with no settings has nothing to lose: the confirmation must not warn about settings that do not exist.
+  step(0);
+  fireEvent.click(within(document.querySelector<HTMLElement>('.step-list')!).getAllByRole('button', { name: '業務節點' })[1]);
+  fireEvent.click(screen.getByRole('button', { name: '刪除節點' }));
+  expect(screen.getByRole('region', { name: '確認刪除節點' }).textContent).not.toContain('物料流設定');
 });

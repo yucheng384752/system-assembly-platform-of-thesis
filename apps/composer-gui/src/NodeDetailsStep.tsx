@@ -8,19 +8,19 @@ import type { FormRequirement } from '../../../libs/aov-integration/formRequirem
 import { Column } from './Column';
 import { FormLibraryPanel } from './FormLibraryPanel';
 import { Icon } from './Icons';
-import type { AovGraphDocument } from './workflowGraph';
+import { nodeNamesOf, type AovGraphDocument } from './workflowGraph';
 
 const DIMENSION_LABEL: Record<MaterialDimension, string> = { count: '個數', mass: '質量', volume: '體積', length: '長度', area: '面積' };
 const unitsOf = (dimension: MaterialDimension) => Object.entries(UNITS).filter(([, u]) => u.dim === dimension).map(([name]) => name);
 type Kind = '' | NodeBehavior['kind'];
 
 // The first message to show while the step cannot be confirmed: a half-filled setting, never a node that simply has none yet.
-export const nodeDetailsError = (details: ProjectDetails) => checkProjectDetails(details)[0]?.message ?? '';
+export const nodeDetailsError = (details: ProjectDetails, graph: AovGraphDocument) => checkProjectDetails(details, nodeNamesOf(graph))[0]?.message ?? '';
 
 export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange }: {
   graph: AovGraphDocument; details: ProjectDetails; forms: FormLibrary; onChange: (next: ProjectDetails) => void; onFormsChange: (next: FormLibrary) => void;
 }) {
-  const issues = checkProjectDetails(details);
+  const issues = checkProjectDetails(details, nodeNamesOf(graph));
   const orphans = orphanNodeIds(details, new Set(graph.graphs.flatMap(g => g.nodes.map(n => n.id))));
   const reports = reportLogics(graph, details, forms);
   const used = new Set(Object.values(details.nodes).map(b => b.material));
