@@ -138,6 +138,9 @@ function LifecycleManagement({ client, lifecycle, cases, onRefresh, onOffline }:
   // The button that asked: it is disabled while the references are looked up, which drops the focus, so the drawer cannot
   // find it by itself when it closes.
   const asker = useRef<HTMLElement | null>(null);
+  // Where the focus goes when that button is gone after the change (the list is filtered by state, so the row may leave it).
+  const filter = useRef<HTMLSelectElement>(null);
+  useEffect(() => { if (!pending && asker.current && !asker.current.isConnected) { asker.current = null; filter.current?.focus(); } }, [pending]);
   async function begin(target: ManagementTarget, operation: Pending['operation'], from: HTMLElement) {
     asker.current = from;
     setReason(''); setFailure(undefined); setNotice(''); setPending({ target, operation });
@@ -151,7 +154,9 @@ function LifecycleManagement({ client, lifecycle, cases, onRefresh, onOffline }:
     if (busy) return;
     setBusy(true); setFailure(undefined); setNotice('');
     const result = await work();
-    if (result.ok) { setPending(undefined); setReason(''); setKeep(''); setDrop(''); setMergeReason(''); await onRefresh(); setNotice('已更新現況。'); }
+    // The drawer closes only once the list is read again and the buttons are usable: closed earlier, the focus was sent back
+    // to a button that was still disabled, which does nothing, and the person lost their place in the list.
+    if (result.ok) { await onRefresh(); setPending(undefined); setReason(''); setKeep(''); setDrop(''); setMergeReason(''); setNotice('已更新現況。'); }
     else failed(result);
     setBusy(false);
   }
@@ -161,7 +166,7 @@ function LifecycleManagement({ client, lifecycle, cases, onRefresh, onOffline }:
   const retiredCombos = lifecycle.combos.filter(c => c.state === 'deprecated');
   return <section className="column case-management" aria-label="工具節點與組合管理">
     <h2>工具節點管理</h2>
-    <label>顯示的節點現況<select value={show} onChange={e => setShow(e.target.value as typeof show)}><option value="all">全部</option><option value="active">使用中</option><option value="deprecated">已淘汰</option><option value="merged">已合併</option></select></label>
+    <label>顯示的節點現況<select ref={filter} value={show} onChange={e => setShow(e.target.value as typeof show)}><option value="all">全部</option><option value="active">使用中</option><option value="deprecated">已淘汰</option><option value="merged">已合併</option></select></label>
     {listed.length === 0 && <p role="status">沒有這個現況的節點。</p>}
     <ul className="case-tools">{listed.map(action => {
       const current = lifecycle.nodes.find(n => n.node_id === action.id);
