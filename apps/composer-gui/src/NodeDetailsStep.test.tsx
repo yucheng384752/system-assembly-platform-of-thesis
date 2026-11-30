@@ -59,15 +59,20 @@ test('選回「尚未設定」就移除該節點的設定', () => {
 test('填到一半的設定擋下步驟並用業務語言說明；完整後顯示可以轉成專案', () => {
   render(<Harness />);
   choose('物料流類別', 'sink', card('入庫'));
-  expect(nodeDetailsError(latest)).toContain('尚未選擇入庫或出庫的方向');
+  expect(nodeDetailsError(latest, graph)).toContain('尚未選擇入庫或出庫的方向');
+  // Why: the person named the node 入庫 on the canvas and never saw its identifier (n2); a message that says n2 does not
+  // tell them which card to fix. Both places that show it are checked: the step's own notice and the list on the right.
+  expect(nodeDetailsError(latest, graph)).toBe('節點「入庫」尚未選擇入庫或出庫的方向。');
+  expect(screen.getByRole('status').textContent).toContain('節點「入庫」的倉位代碼');
+  expect(screen.getByRole('status').textContent).not.toContain('n2');
   expect(within(screen.getByRole('status')).getByText(/尚有未填完的設定/)).toBeTruthy();
   choose('方向', 'stock-in', card('入庫')); choose('倉位代碼', 'wh.fg', card('入庫')); choose('物料型別', 'ingot', card('入庫'));
-  expect(nodeDetailsError(latest)).toBe('');
+  expect(nodeDetailsError(latest, graph)).toBe('');
 });
 
 test('還沒設定的節點不擋步驟（目前只支援三種），但轉成專案時被指出', () => {
   render(<Harness initial={{ ...base, nodes: { n1: { kind: 'pick', location: 'wh.raw', material: 'ingot' } } }} />);
-  expect(nodeDetailsError(latest)).toBe('');
+  expect(nodeDetailsError(latest, graph)).toBe('');
   const status = screen.getByRole('status');
   expect(within(status).getByText('尚不能轉成專案：')).toBeTruthy();
   expect(within(status).getByText('節點「入庫」還沒有設定物料流類別（領料、入庫或出庫）。')).toBeTruthy();
@@ -87,7 +92,7 @@ test('新增物料型別給一個不會重複的英文識別碼，名稱留白�
   render(<Harness />);
   fireEvent.click(screen.getByRole('button', { name: '新增物料型別' }));
   expect(latest.materials[1]).toEqual({ key: 'material2', name: '', dimension: 'mass', baseUnit: 'kg' });
-  expect(nodeDetailsError(latest)).toContain('沒有名稱');
+  expect(nodeDetailsError(latest, graph)).toContain('沒有名稱');
   const group = screen.getAllByRole('group').find(g => g.querySelector('legend')?.textContent === '物料型別 2')!;
   choose('量綱', 'count', group);
   expect(latest.materials[1]).toMatchObject({ dimension: 'count', baseUnit: 'pcs' });

@@ -28,7 +28,9 @@ function CircleNode({ data }: NodeProps<BusinessNode>) {
 const nodeTypes = { business: CircleNode, frame: FrameNode, band: BandNode };
 
 // path: the opened graphs, kept by the caller so leaving the step and coming back returns to the same flow; empty means the factory list (D79).
-interface CanvasProps { value: AovGraphDocument; onChange: (value: AovGraphDocument) => void; path: string[]; onPathChange: (path: string[]) => void; toolbarExtra?: ReactNode; resetKey?: number; locate?: { nodeId: string; fieldId?: string; request: number }; lifecycle?: Lifecycle }
+interface CanvasProps { value: AovGraphDocument; onChange: (value: AovGraphDocument) => void; path: string[]; onPathChange: (path: string[]) => void; toolbarExtra?: ReactNode; resetKey?: number; locate?: { nodeId: string; fieldId?: string; request: number }; lifecycle?: Lifecycle;
+  // Keyed by node identifier: the nodes that hold settings in the node details step. Only read to say, before a node is deleted, that its settings go with it.
+  nodeSettings?: Readonly<Record<string, unknown>> }
 export function WorkflowCanvas(props: CanvasProps) {
   return <ExampleHintProvider><ReactFlowProvider><Canvas {...props} /></ReactFlowProvider></ExampleHintProvider>;
 }
@@ -39,7 +41,7 @@ const toolGroups: [string, { id: string; name: string }[]][] = (() => {
   groups.set('一般', [...(groups.get('一般') ?? []), { id: '', name: '業務節點' }]);
   return [...groups];
 })();
-function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, resetKey = 0, locate, lifecycle }: CanvasProps) {
+function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, resetKey = 0, locate, lifecycle, nodeSettings }: CanvasProps) {
   const unavailable = (id: string | null) => {
     const state = lifecycle?.nodes.find(n => n.node_id === id);
     return state?.state === 'deprecated' ? `已淘汰：${state.reason}` : state?.state === 'merged'
@@ -246,7 +248,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
         {removal && <section role="region" aria-label="確認刪除節點"><h3>確認刪除以下內容</h3><ul>
           {removal.nodes.map(n => <li key={n.id}>節點：{n.name}</li>)}{removal.graphs.map(g => <li key={g.id}>子流程：{g.name}</li>)}{removal.forms.map(f => <li key={f.id}>表單：{f.name}</li>)}
           {removal.relations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}
-        </ul><p>相關的流程連線也會移除。</p><div className="actions"><button className="danger" onClick={() => { if (commit(removal.value)) { setSelected(''); setDeleting(false); } }}>確認刪除</button><button onClick={() => setDeleting(false)}>取消</button></div></section>}
+        </ul><p>相關的流程連線也會移除。</p>{nodeSettings && removal.nodes.some(n => Object.hasOwn(nodeSettings, n.id)) && <p>這些節點在「節點細項」步驟的物料流設定也會移除。</p>}<div className="actions"><button className="danger" onClick={() => { if (commit(removal.value)) { setSelected(''); setDeleting(false); } }}>確認刪除</button><button onClick={() => setDeleting(false)}>取消</button></div></section>}
         </>}
       </>
     </Column>}

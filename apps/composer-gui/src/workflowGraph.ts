@@ -149,6 +149,9 @@ function reach(graph: Graph, from: string, forward: boolean): Set<string> {
 // Structure the editor cannot represent: such a document is rejected on import and never opened (D71, D78 to D81).
 /** Every node identifier of the document, in every graph (production logics and subflows). */
 export const nodeIdsOf = (doc: AovGraphDocument): string[] => doc.graphs.flatMap(graph => graph.nodes.map(node => node.id));
+// For messages about a node: the name the person gave it. A node not named yet is left out, so the caller falls back to its identifier.
+export const nodeNamesOf = (doc: AovGraphDocument): Map<string, string> =>
+  new Map(doc.graphs.flatMap(graph => graph.nodes.map(node => [node.id, node.name.trim()] as const)).filter(([, name]) => name));
 
 export function integrityErrors(doc: AovGraphDocument): string[] {
   const nodes = allNodes(doc);

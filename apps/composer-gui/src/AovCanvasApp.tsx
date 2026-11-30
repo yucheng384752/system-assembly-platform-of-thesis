@@ -28,7 +28,7 @@ export function App() {
     }
   }
   return <main className="aov-standalone main-wide">
-    <WorkflowCanvas value={graph} onChange={value => { setDetails(held => withoutRemovedNodes(held, nodeIdsOf(graph), nodeIdsOf(value))); setGraph(value); setError(''); setStatus(''); }} path={path} onPathChange={setPath} resetKey={resetKey}
+    <WorkflowCanvas value={graph} onChange={value => { setDetails(held => withoutRemovedNodes(held, nodeIdsOf(graph), nodeIdsOf(value))); setGraph(value); setError(''); setStatus(''); }} path={path} onPathChange={setPath} resetKey={resetKey} nodeSettings={details.nodes}
       toolbarExtra={<>
         <h1>AoV 畫布</h1>
         <WorkflowTransfer nodeSettings={Object.keys(details.nodes).length} onChange={(value, extra) => { if (extra) { setDetails(extra.details); setForms(extra.forms); } else setDetails(withoutNodeSettings); setGraph(value); setPath([]); setResetKey(key => key + 1); setError(''); setStatus(''); }} />

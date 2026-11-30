@@ -10,7 +10,7 @@ import { downloadBlob, downloadJson } from './fileTransfer';
 import { buildDeliveryPackage, deliveryManualStatus } from './deliveryPackage';
 import { loadFragments } from './manual';
 import { sha256Hex, WORKFLOW_FILE } from './workflow';
-import { exportAovGraph, graphIssues, type WorkflowIssue, type AovGraphDocument } from './workflowGraph';
+import { exportAovGraph, graphIssues, nodeNamesOf, type WorkflowIssue, type AovGraphDocument } from './workflowGraph';
 import { Column } from './Column';
 import { Icon } from './Icons';
 import { SiteTransfer } from './SiteTransfer';
@@ -55,7 +55,7 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
   const linked: Recipe = { ...recipe, ...(sha256 ? { workflowRef: { path: WORKFLOW_FILE, sha256 } } : {}),
     ...(site && !recipe.siteRef ? { siteRef: { path: 'site.profile.json', sha256: site.sha256 } } : {}) };
   // Node settings and the form library travel with the package only when they hold something; half-filled settings block it.
-  const detailsIssues = details ? checkProjectDetails(details) : [];
+  const detailsIssues = details ? checkProjectDetails(details, nodeNamesOf(workflow)) : [];
   const detailsText = details && !isEmptyProjectDetails(details) ? exportProjectDetails(details) : undefined;
   const formsText = forms?.forms.length ? exportFormLibrary(forms) : undefined;
   const [packing, setPacking] = useState(false);
