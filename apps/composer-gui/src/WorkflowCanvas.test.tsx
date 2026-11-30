@@ -4,7 +4,7 @@ import { useStoreApi, useReactFlow } from '@xyflow/react';
 import { act } from '@testing-library/react';
 import type { ViewFlowNode } from './CanvasViewElements';
 import { expandedView, layeredView, toLayoutPosition } from './canvasView';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { actionCatalog } from './workflow';
 import { WorkflowCanvas } from './WorkflowCanvas';
@@ -587,3 +587,32 @@ test('selecting a node edits only that node and moves focus to its name', () => 
   expect(screen.getAllByLabelText('名稱')).toHaveLength(1); expect(name().value).toBe('填寫紀錄');
   expect(document.activeElement).toBe(name()); expect(screen.getByRole('button', { name: '填寫紀錄' }).getAttribute('aria-current')).toBe('true');
 });
+
+// Why (D240): the node details lie over the right side of the canvas (D239). A node picked under them would open its details and
+// stay hidden behind them, so the canvas slides just far enough to show it; a node already in view must leave the canvas alone,
+// because the main screen does not move without need. jsdom has no layout, so the two boxes are given sizes here.
+test('picking a node under the node details slides the canvas until the node shows; a node in view leaves it alone', async () => {
+  const box = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON() {} }) as DOMRect;
+  const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this.classList.contains('react-flow') ? box(0, 0, 1000, 500) : this.classList.contains('workflow-details') ? box(600, 0, 400, 500) : box(0, 0, 0, 0);
+  });
+  // No movement in between: the result is read as soon as the canvas is told where to go.
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  try {
+    render(<LayerEditor initial={layerDocument()} />);
+    const position = canvasFlow.getNode('node-2')!.position;
+    const pick = (id: string) => act(() => canvasStore.getState().onNodesChange?.([{ type: 'select', id, selected: true }]));
+    // In view: the right edge (364) is clear of the details (600) and the margin.
+    await act(async () => { await canvasFlow.setViewport({ x: 300 - position.x, y: 0, zoom: 1 }); });
+    pick('node-2');
+    await waitFor(() => expect(screen.getByRole('button', { name: '關閉細項' })).toBeTruthy());
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    expect(canvasFlow.getViewport().x).toBe(300 - position.x);
+    // Under the details: left 560, right 624; it slides back 40 so the right edge stops 16 short of them.
+    click('關閉細項');
+    await act(async () => { await canvasFlow.setViewport({ x: 560 - position.x, y: 0, zoom: 1 }); });
+    pick('node-2');
+    await waitFor(() => expect(canvasFlow.getViewport().x).toBe(520 - position.x), { timeout: 4000 });
+    expect(canvasFlow.getViewport().y).toBe(0);
+  } finally { rects.mockRestore(); vi.unstubAllGlobals(); }
+}, 15000);

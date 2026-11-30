@@ -320,6 +320,9 @@ dd { margin: 0 0 0 var(--space); }
 .drawer .modal-body { flex: 1; }
 .drawer .case-confirm { display: grid; margin: 0; }
 .drawer th, .drawer td { min-width: 5rem; }
+/* The scrolling body has padding and a sticky box stops inside it; the negative offset closes that gap so the list does not show above the notices. */
+.drawer-notices { position: sticky; top: calc(var(--space) * -1); z-index: 1; flex-direction: column; }
+.drawer-notices ul { margin: 0; }
 
 /* Prototype UX integrated with the formal graph and recipe contracts. */
 .simulation-tabs { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-block: var(--space); }

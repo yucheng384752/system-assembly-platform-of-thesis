@@ -1,5 +1,6 @@
 import { addIndustryTemplate, industryTemplates } from './industryTemplates';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { coveredFrom, revealShift } from './canvasReveal';
 import { ReactFlow, ReactFlowProvider, Handle, Position, ConnectionLineType, useReactFlow, type NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { actionCatalog, describeEndpoint } from './workflow';
@@ -80,17 +81,31 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   const editGraph = value.graphs.find(g => g.id === selectedView?.graphId) ?? graph;
   const node = selectedView?.node;
   const centerRequest = useRef(false);
+  const canvasBox = useRef<HTMLDivElement>(null);
   useEffect(() => { if (locate && graph?.nodes.some(n => n.id === locate.nodeId)) { setSelected(locate.nodeId); setDeleting(false); centerRequest.current = true; } }, [locate, graph?.id]);
   useEffect(() => {
-    if (!graph || !selected || !centerRequest.current) return;
+    if (!graph || !selected) return;
     let frame = 0, stopped = false, attempts = 0;
     const center = () => {
       if (stopped) return;
       const n = flow.getNode(selected);
       if ((!n?.measured?.width || !n?.measured?.height) && attempts++ < 60) { frame = requestAnimationFrame(center); return; }
       if (!n) return;
-      centerRequest.current = false;
-      void flow.setCenter(n.position.x + 32, n.position.y + 32, { zoom: flow.getZoom(), duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180 });
+      const centre = centerRequest.current; centerRequest.current = false;
+      // Asked only when the canvas really moves: most selections move nothing.
+      const motion = () => ({ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180 });
+      // The details lie over the right of the canvas (D239): keep the picked node in the part they leave free (D240).
+      const pane = canvasBox.current?.querySelector('.react-flow')?.getBoundingClientRect();
+      const to = pane && coveredFrom(pane, canvasBox.current?.closest('.workflow-columns')?.querySelector('.workflow-details')?.getBoundingClientRect());
+      const { x, y, zoom } = flow.getViewport();
+      if (pane && to !== undefined) {
+        if (centre) void flow.setViewport({ x: (to - pane.left) / 2 - (n.position.x + 32) * zoom, y: pane.height / 2 - (n.position.y + 32) * zoom, zoom }, motion());
+        else {
+          const shift = revealShift(pane.left + x + n.position.x * zoom, (n.measured?.width ?? 64) * zoom, pane.left, to);
+          if (shift) void flow.setViewport({ x: x + shift, y, zoom }, motion());
+        }
+      } else if (centre) void flow.setCenter(n.position.x + 32, n.position.y + 32, { zoom, ...motion() });
+      if (!centre) return;
       const field = locate?.fieldId && document.getElementById(`${locate.fieldId}-name`);
       (field || document.getElementById('node-name'))?.focus({ preventScroll: true });
     };
@@ -199,7 +214,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
       <h3>選取節點</h3>{mode === 'single' ? selectionList(graph.id) : [...new Set(view.nodes.map(n => n.graphId))].map(id => <section key={id} aria-label={value.graphs.find(g => g.id === id)!.name}><h4>{value.graphs.find(g => g.id === id)!.name}</h4>{selectionList(id)}</section>)}
     </Column>
     <Column id="canvas" title="流程畫布" lead="連線表示先後順序，多條出線表示平行作業。" className="workflow-canvas-column">
-      <div className="workflow-canvas" onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={e => {
+      <div className="workflow-canvas" ref={canvasBox} onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={e => {
         e.preventDefault(); const action = e.dataTransfer.getData('application/x-workflow-action');
         if (action) add(action === 'business' ? null : action, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}>
