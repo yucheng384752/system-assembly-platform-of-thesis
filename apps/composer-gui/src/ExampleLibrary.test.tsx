@@ -37,6 +37,9 @@ test('panel disclosure, state, counts, and immediate empty-canvas load of a deta
   expect(onLoad).toHaveBeenCalledExactlyOnceWith(example.result!.value);
   expect(onLoad.mock.calls[0][0]).not.toBe(example.result!.value);
   for (const notice of example.result!.notices) expect(within(screen.getByRole('status')).getByText(notice)).toBeTruthy();
+  // Why: the list has one entry per function and scrolls; a result shown after it could only be read by scrolling to the end,
+  // so the user could not tell whether the load had happened. It has to come before the list (and is kept in view by the style).
+  expect(screen.getByRole('status').compareDocumentPosition(document.querySelector('.example-list')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   click('範例庫');
   expect(screen.queryByRole('button', { name: loadName })).toBeNull();
 });

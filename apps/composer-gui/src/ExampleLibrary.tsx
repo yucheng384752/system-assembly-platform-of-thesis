@@ -33,6 +33,11 @@ export function ExampleLibrary({ current, onLoad, examples, nodeSettings = 0 }: 
     {open && <Modal side title="範例庫" closeLabel="關閉範例庫" returnFocusTo={toggle} onClose={() => setOpen(false)}><div id="example-library" className="transfer-panel">
       <p>範例是各功能提供的參考流程，載入後可以修改；內容多為草稿，不代表已通過執行驗證。</p>
       {!rows.some(row => row.result) && <p role="status">目前沒有可用的範例</p>}
+      {/* Above the list and kept in view while it scrolls: below it the result of a load could only be read after scrolling to the end. */}
+      <div className={error || notices.length ? 'drawer-notices note' : 'drawer-notices'}>
+        {error && <p role="alert">{error}</p>}
+        <ul role="status">{notices.map((notice, index) => <li key={index}>{notice}</li>)}</ul>
+      </div>
       <ul className="example-list">{rows.map(row => <li key={row.kitId}>
         <p>{row.name} {row.version}</p>
         {row.result ? <><p>{row.status && workflowStatus[row.status]}</p><p>{row.steps} 個步驟中 {row.mapped} 個可對應功能</p></>
@@ -45,8 +50,6 @@ export function ExampleLibrary({ current, onLoad, examples, nodeSettings = 0 }: 
           <button onClick={() => load(row)}>確認載入</button><button onClick={() => setPending(undefined)}>取消</button>
         </div>}
       </li>)}</ul>
-      {error && <p role="alert">{error}</p>}
-      <ul role="status">{notices.map((notice, index) => <li key={index}>{notice}</li>)}</ul>
     </div></Modal>}
   </>;
 }
