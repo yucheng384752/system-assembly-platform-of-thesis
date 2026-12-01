@@ -32,3 +32,7 @@ updated: 2026-12-01
 - `npm.cmd run typecheck` 通過。
 - `npm.cmd test`：88 檔，1229 項通過、1 項略過（既有的「未涵蓋」授權測試）。
 - 未做瀏覽器驗證：步驟條樣式與版面沒有改。
+
+## User decision (2026-12-01)
+
+Accepted as is: only a confirmed step that turns invalid clears the confirmations after it. If 01 was never confirmed, 03 can still be confirmed while the flow is invalid; the download check still validates every step's content.
