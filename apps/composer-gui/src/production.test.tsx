@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { emptyProduction, productionErrors, sampleBatch, type ProductionSettings } from '../../../libs/ui-runtime/production';
 import { exportRecipe, importRecipe } from '../../../libs/ui-runtime/recipe';
@@ -10,7 +10,9 @@ import { addIndustryTemplate, industryTemplates } from './industryTemplates';
 import { productionBindings } from './ProductionPage';
 import { emptySimulation, simulationFieldError, type SimulationSession } from './simulation';
 import { WorkflowSimulation } from './WorkflowSimulation';
-import { emptyGraph, integrityErrors, MAX_NODES, type AovGraphDocument } from './workflowGraph';
+import { emptyGraph, exportAovGraph, integrityErrors, MAX_NODES, type AovGraphDocument } from './workflowGraph';
+import { App } from './App';
+import { openFlow } from './testNav';
 import type { FormField } from './localData';
 import type { Recipe } from '../../../libs/ui-runtime/types';
 
@@ -166,6 +168,59 @@ describe('逐站模擬：只演練填寫，前置站未完成不能完成後站�
     fireEvent.click(screen.getByRole('button', { name: /備料/ }));
     fireEvent.change(screen.getByLabelText(/重量/), { target: { value: '8' } });
     expect(screen.getByRole('button', { name: /檢驗/ }).textContent).toContain('已完成');
+  });
+
+  // Ids are reused: after a field is deleted the next one gets the same id, so a value is kept only while the node still
+  // uses the same form and the field's definition is unchanged; an edit elsewhere (here a node rename) keeps it.
+  test('局部修改：欄位定義改變的填寫內容清除，未改變的欄位保留', () => {
+    const doc = twoStations();
+    const withNote = { ...doc, forms: [{ ...doc.forms[0], fields: [field({ id: 'field-1' }), field({ id: 'field-2', name: '備註', type: 'text', required: false })] }] };
+    const { rerender } = render(<Harness graph={withNote} />);
+    fireEvent.click(screen.getByRole('button', { name: /2 檢驗/ }));
+    fireEvent.change(screen.getByLabelText(/量測值/), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText(/備註/), { target: { value: '外觀正常' } });
+    rerender(<Harness graph={patchCanvasNode(withNote, 'node-1', { name: '領料' })} />);
+    expect((screen.getByLabelText(/量測值/) as HTMLInputElement).value).toBe('3');
+    expect((screen.getByLabelText(/備註/) as HTMLInputElement).value).toBe('外觀正常');
+    // field-2 deleted and a different field created under the same id: its old value must not show up in it.
+    const replaced = { ...withNote, forms: [{ ...withNote.forms[0], fields: [field({ id: 'field-1' }), field({ id: 'field-2', name: '重量', type: 'decimal', required: false })] }] };
+    rerender(<Harness graph={replaced} />);
+    expect((screen.getByLabelText(/重量/) as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText(/量測值/) as HTMLInputElement).value).toBe('3');
+    expect(screen.getByRole('status').textContent).toContain('欄位定義已改變的填寫內容已清除');
+  });
+
+  // An imported flow can carry the very same node, form and field ids with the very same field definition, yet mean
+  // something else (another form for another station). Only the whole-flow replacement can tell, so it ends the simulation.
+  test('整份流程匯入：相同識別碼、不同意義的流程不會帶入舊的填寫內容', async () => {
+    const flow = (station: string, form: string) => {
+      const doc = twoStations();
+      return { ...patchCanvasNode(doc, 'node-2', { name: station }), forms: [{ ...doc.forms[0], name: form }] };
+    };
+    const first = flow('檢驗', '檢驗紀錄'), second = flow('出貨', '出貨紀錄');
+    expect(integrityErrors(first)).toEqual([]);
+    render(<App />);
+    openFlow();
+    const importFile = async (doc: AovGraphDocument) => {
+      const toggle = screen.getByRole('button', { name: '匯入流程規格' });
+      if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+      const text = exportAovGraph(doc), file = new File([text], 'flow.json', { type: 'application/json' });
+      Object.defineProperty(file, 'text', { value: async () => text });
+      fireEvent.change(screen.getByLabelText('選擇流程規格檔'), { target: { files: [file] } });
+      await waitFor(() => expect(screen.getByText('流程匯入成功，已替換流程、表單與關聯。')).toBeTruthy());
+    };
+    const openSimulation = (station: string) => {
+      fireEvent.click(screen.getByRole('button', { name: /^03 功能選配/ }));
+      fireEvent.click(screen.getByRole('button', { name: '逐站模擬' }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`2 ${station}`) }));
+    };
+    await importFile(first);
+    openSimulation('檢驗');
+    fireEvent.change(screen.getByLabelText(/量測值/), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /^01 流程畫布/ }));
+    await importFile(second);
+    openSimulation('出貨');
+    expect((screen.getByLabelText(/量測值/) as HTMLInputElement).value).toBe('');
   });
 
   test('重設模擬後完成狀態與填寫內容都清除', () => {
