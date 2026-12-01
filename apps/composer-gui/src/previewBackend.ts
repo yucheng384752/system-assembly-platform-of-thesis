@@ -111,6 +111,29 @@ export function kitMode(state: PreviewState, kitId: string): KitMode {
   return { live: true, note: '資料來自本機預覽後端。' };
 }
 
+// Writes go out one at a time: a newer Recipe waits for the write in flight, and only the newest waiting one is sent after it,
+// so an older PUT can never land on the backend after a newer one. The queue lives for the whole page (one per fetcher), not
+// for one mounted screen: leaving the step unmounts the hook while its PUT may still be in flight, and a queue rebuilt on
+// return would let that old PUT finish after the new one. Writers on other tabs are not covered (needs a backend version check).
+interface WriteQueue { busy: boolean; queued?: string; done: Set<(body: string, result: ApplyResult) => void> }
+const writeQueues = new WeakMap<Fetcher, WriteQueue>();
+function writeQueue(fetcher: Fetcher): WriteQueue {
+  let queue = writeQueues.get(fetcher);
+  if (!queue) { queue = { busy: false, done: new Set() }; writeQueues.set(fetcher, queue); }
+  return queue;
+}
+function enqueueWrite(fetcher: Fetcher, body: string) {
+  const queue = writeQueue(fetcher);
+  if (queue.busy) { queue.queued = body; return; }
+  queue.busy = true;
+  void applyRecipe(JSON.parse(body) as Recipe, fetcher).then(result => {
+    queue.busy = false;
+    const next = queue.queued; queue.queued = undefined;
+    if (next !== undefined && next !== body) { enqueueWrite(fetcher, next); return; }
+    queue.done.forEach(listener => listener(body, result));
+  });
+}
+
 // Probes on mount and on demand; pushes the Recipe (debounced) only while the backend is reachable.
 export function usePreviewBackend(recipe: Recipe, enabled = true, fetcher: Fetcher = defaultFetch): PreviewState & { recheck: () => void } {
   const [state, setState] = useState<PreviewState>({ status: enabled ? 'checking' : 'offline', applied: false });
@@ -125,27 +148,22 @@ export function usePreviewBackend(recipe: Recipe, enabled = true, fetcher: Fetch
     void probeBackend(fetcher).then(online => { if (alive.current) setState(s => ({ ...s, status: online ? 'online' : 'offline', applied: false, capabilities: online ? s.capabilities : undefined })); });
   }, [enabled, probe, fetcher]);
 
-  // Writes go out one at a time: a newer Recipe waits for the write in flight, and only the newest waiting one is sent after it,
-  // so an older PUT can never land on the backend after a newer one. The state comes from the write that finished last, and
-  // only when that write is still the Recipe the screen wants.
-  const writes = useRef<{ busy: boolean; queued?: string; wanted?: string }>({ busy: false });
+  // The state comes from the write that finished last, and only when that write is still the Recipe this screen wants.
+  const wanted = useRef<string>();
   useEffect(() => {
-    const w = writes.current;
-    if (state.status !== 'online') { w.wanted = undefined; return; }
-    w.wanted = key;
-    setState(s => ({ ...s, applied: false }));
-    const send = (body: string) => {
-      w.busy = true;
-      void applyRecipe(JSON.parse(body) as Recipe, fetcher).then(result => {
-        w.busy = false;
-        const next = w.queued; w.queued = undefined;
-        if (!alive.current) return;
-        if (next !== undefined && next !== body && next === w.wanted) { send(next); return; }
-        if (w.wanted !== body) return; // a newer Recipe is still in its debounce window; its own write will set the state
-        setState(s => result.ok ? { ...s, applied: true, capabilities: result.capabilities, recipeError: undefined } : { ...s, applied: false, capabilities: undefined, recipeError: result.message });
-      });
+    const done = writeQueue(fetcher).done;
+    const listener = (body: string, result: ApplyResult) => {
+      if (!alive.current || wanted.current !== body) return;
+      setState(s => result.ok ? { ...s, applied: true, capabilities: result.capabilities, recipeError: undefined } : { ...s, applied: false, capabilities: undefined, recipeError: result.message });
     };
-    const timer = setTimeout(() => { if (w.busy) w.queued = key; else send(key); }, PUSH_DEBOUNCE_MS);
+    done.add(listener);
+    return () => { done.delete(listener); };
+  }, [fetcher]);
+  useEffect(() => {
+    if (state.status !== 'online') { wanted.current = undefined; return; }
+    wanted.current = key;
+    setState(s => ({ ...s, applied: false }));
+    const timer = setTimeout(() => enqueueWrite(fetcher, key), PUSH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [state.status, key, fetcher]);
 
