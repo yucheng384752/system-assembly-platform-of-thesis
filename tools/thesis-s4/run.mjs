@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { createSourceDriver } from './adapters/source.mjs';
-import { runScenarios } from './lib/runner.mjs';
+import { assertMainPhaseOnly, buildRunOutput, runScenarios } from './lib/runner.mjs';
 import { SCENARIOS, UI_ONLY_STEPS, NOT_COVERED } from './lib/scenarios.mjs';
 import { buildManifest } from './generate-inputs.mjs';
 
@@ -52,6 +52,7 @@ let previous = null;
 const shared = {};
 if (values.phase === 'after-restart') {
   previous = JSON.parse(readFileSync(values.previous, 'utf8'));
+  try { assertMainPhaseOnly(previous, SCENARIOS); } catch (error) { fail(error.message); }
   shared.t6LockedAt = previous.meta?.t6LockedAt;
 } else {
   await driver.setup();
@@ -67,7 +68,6 @@ const runMeta = {
   phase: values.phase,
   startedAt,
   finishedAt: new Date().toISOString(),
-  partial: Boolean(values.only),
   altAddress: Boolean(values['alt-base-url']),
   notes: values.note, // 例如基準執行用的設定值（USE_GENERIC_SCHEMA、AUDIT_EVENTS_ENABLED 等），由操作者填寫
   inputs: buildManifest(),
@@ -75,18 +75,8 @@ const runMeta = {
   notCovered: NOT_COVERED,
   t6LockedAt: shared.t6LockedAt ?? null,
 };
-const output = {
-  // 重啟後補跑時保留主階段的 meta（階段、時間、是否有第二個位址），只附加補跑那次的時間與備註；
-  // 否則結果檔會誤記成「只跑了補跑階段、沒有第二個位址」。
-  meta: previous
-    ? {
-        ...previous.meta,
-        afterRestart: { startedAt: runMeta.startedAt, finishedAt: runMeta.finishedAt, notes: runMeta.notes },
-      }
-    : runMeta,
-  // 補跑時把主階段的結果帶過來，合成一份完整結果
-  scenarios: previous ? [...previous.scenarios, ...results] : results,
-};
+// partial 依實際涵蓋的情境決定（見 buildRunOutput），不只看有沒有 --only。
+const output = buildRunOutput({ runMeta, previous, results, frozen: SCENARIOS, only: values.only });
 writeFileSync(values.out, `${JSON.stringify(output, null, 2)}\n`);
 
 const errors = results.filter((result) => result.error);
