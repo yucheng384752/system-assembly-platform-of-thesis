@@ -62,6 +62,30 @@ test('交付包拒絕場域引用不符、未提供檔案、秘密值及任一�
   await expect(buildDeliveryPackage(JSON.stringify(recipe), workflowText, catalog, {}, siteText)).rejects.toThrow(/system.*最大 300/);
 });
 
+// Scan item 8: the Recipe and Workflow rules must not depend on whether a site comes along. Before the fix these inputs
+// were refused only with a site (Recipe) or never (Workflow), because the semantic checks ran inside the site branch.
+test('同一份語意錯誤的 Recipe 或流程規格，不論有無場域設定都不能打包', async () => {
+  const { workflowText, recipeText } = await inputs();
+  const siteText = JSON.stringify(siteA);
+  const siteRef = { path: 'site.profile.json', sha256: await sha256Hex(siteText) };
+  const upload = catalog.kits.find(k => k.id === 'upload-validation-kit')!;
+  const dependent = upload.subfeatures.find(sub => sub.dependencies?.length)!;
+  const disconnected = JSON.parse(workflowText);
+  disconnected.graphs[0].edges = [];
+  const brokenWorkflow = JSON.stringify(disconnected, null, 2);
+  const cases: { label: string; recipe: Record<string, unknown>; workflow: string; reason: RegExp }[] = [
+    // The schema ties uiOverrides to 0.3.0, so the old-version case leaves that empty field out to stay schema-valid.
+    { label: 'unsupported Recipe version', recipe: { ...JSON.parse(recipeText), recipeVersion: '0.1.0', uiOverrides: undefined }, workflow: workflowText, reason: /系統設定檔未通過檢查：不支援的 Recipe 版本/ },
+    { label: 'missing dependent subfeature', recipe: { ...JSON.parse(recipeText), selectedSubfeatures: { ...JSON.parse(recipeText).selectedSubfeatures, [upload.id]: [dependent.id] } }, workflow: workflowText, reason: /系統設定檔未通過檢查：.*缺少相依子功能/ },
+    { label: 'Workflow with nodes cut off from start and end', recipe: { ...JSON.parse(recipeText), workflowRef: { path: 'workflow.aov.json', sha256: await sha256Hex(brokenWorkflow) } }, workflow: brokenWorkflow, reason: /流程規格尚未完成：.*尚未接到開始與結束/ },
+  ];
+  for (const { label, recipe, workflow, reason } of cases) {
+    const { siteRef: _drop, ...withoutSite } = recipe;
+    await expect(buildDeliveryPackage(JSON.stringify(withoutSite), workflow, catalog), `${label} without a site`).rejects.toThrow(reason);
+    await expect(buildDeliveryPackage(JSON.stringify({ ...recipe, siteRef }), workflow, catalog, {}, siteText), `${label} with a site`).rejects.toThrow(reason);
+  }
+});
+
 test('the package holds only real artifacts, each listed with a matching checksum, and says it is not installable (D21, D32, A15)', async () => {
   const { workflowText, recipeText } = await inputs();
   const built = await buildDeliveryPackage(recipeText, workflowText, catalog, { selectedFlows: ['data-import'] });
@@ -129,8 +153,10 @@ test('manuals follow selected options and flows while ignoring user override val
   const recipe = JSON.parse(recipeText);
   const selected = catalog.kits.flatMap(k => k.subfeatures.map(sub => ({ kit: k, sub })))
     .find(({ kit, sub }) => recipe.enabledKits.includes(kit.id) && sub.options.length)!;
-  recipe.selectedSubfeatures[selected.kit.id] = [selected.sub.id];
+  // Its required companions come along, since packaging now checks subfeature dependencies with or without a site.
+  recipe.selectedSubfeatures[selected.kit.id] = [...(selected.sub.dependencies ?? []), selected.sub.id];
   recipe.selectedSubfeatureOptions[`${selected.kit.id}::${selected.sub.id}`] = { [selected.sub.options[0].id]: 'OVERRIDE_SENTINEL' };
+  recipe.uiOverrides[`${selected.kit.id}::${selected.sub.id}`] = { kitVersion: selected.kit.version, schema_version: catalog.definitions[selected.kit.id].schema_version };
   const withOption = await buildDeliveryPackage(JSON.stringify(recipe), workflowText, catalog, { selectedFlows: ['data-import'] });
   const manual = (bytes: Uint8Array) => decode(readZip(bytes).find(e => e.path === 'docs/manual-user.md')!.data);
   expect(manual(withOption.bytes)).toContain(`| ${selected.sub.options[0].displayName} |`);
