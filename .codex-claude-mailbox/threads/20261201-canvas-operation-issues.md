@@ -16,7 +16,7 @@ updated: 2026-12-01
 | 1 拖曳位移不準、警告 015 | 已修（警告與量測尺寸）；位移比例另有原因，見下 | `fix/canvas-drag-measured` |
 | 2 自動滑開後點錯節點 | 只調查，待 user 決定 | 無 |
 | 3 接點觸控環蓋住相鄰節點 | user 選 A：關掉點兩下接點連線（已修） | `fix/canvas-no-click-connect` |
-| 4 跳到 05 就能下載 | 只調查，待 user 決定 | 無 |
+| 4 跳到 05 就能下載 | user 選 A：程式不改，DESIGN.md 寫明確認不影響下載（已處理） | `docs/download-confirm-not-required` |
 | 5 第一次下載流程規格沒有檔案 | 查證為瀏覽器端，未改程式 | `fix/workflow-download-first-click`（無提交） |
 
 ## 1. 拖曳與警告 015（已修）
