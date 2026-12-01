@@ -51,3 +51,5 @@ updated: 2026-12-01
 ## Codex 掃描
 
 2026-12-01 送審三次都沒有結果：前兩次回「Reviewer failed to output a response」，第三次顯示 Codex 用量已達上限（約 18:13 後可再試）。本分支尚未經 Codex 掃描，併入前須補跑 `review --base main --scope branch`。
+
+額度重置後補跑一輪（main 已在 c425f8b，分支與 main 的共同祖先仍是 47b31a6，審查只看本分支的差異，未合併 main）：沒有發現。Codex 因沙箱禁止建立暫存目錄而未跑測試，結論是靜態審查。
