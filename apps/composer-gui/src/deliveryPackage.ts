@@ -5,6 +5,7 @@ import { resolveKit } from '../../../libs/ui-runtime/resolve';
 import type { Recipe } from '../../../libs/ui-runtime/types';
 import { validateSchema } from '../../../libs/ui-runtime/schema';
 import { sha256Hex, WORKFLOW_FILE } from './workflow';
+import { graphErrors, integrityErrors, type AovGraphDocument } from './workflowGraph';
 import { createZip } from './zip';
 import { flows, type Flow } from './catalog';
 import { summarizeKitWorkflows, workflowTable, KIT_WORKFLOW_SUMMARY, KIT_WORKFLOW_TABLE } from './kitWorkflows';
@@ -95,8 +96,22 @@ export async function buildDeliveryPackage(recipeText: string, workflowText: str
   const valid = (kind: 'aov' | 'recipe', value: unknown) => { try { validateSchema(kind, value); return true; } catch { return false; } };
   const workflowSha = await sha256Hex(workflowText);
   const kits = recipe.enabledKits.map(id => ({ id, version: catalog.kits.find(k => k.id === id)?.version ?? '' }));
-  check(valid('aov', workflow), '流程規格不符合格式。');
-  check(valid('recipe', recipe), '系統設定檔不符合格式。');
+  const workflowValid = valid('aov', workflow);
+  check(workflowValid, '流程規格不符合格式。');
+  // The same Workflow rules as the canvas export, whether or not a site comes along (scan item 8).
+  if (workflowValid) {
+    const graph = workflow as AovGraphDocument;
+    if (graph.version !== 6) failures.push('流程規格不是畫布版本（version 6），請由流程畫布重新輸出。');
+    else { const [problem] = [...integrityErrors(graph), ...graphErrors(graph)]; check(!problem, `流程規格尚未完成：${problem}`); }
+  }
+  const recipeValid = valid('recipe', recipe);
+  check(recipeValid, '系統設定檔不符合格式。');
+  // The same Recipe rules as loading a Recipe (version, required and dependent features, subfeatures, overrides),
+  // run on the exact text that goes into the package, whether or not a site comes along (scan item 8).
+  const validated = recipeValid ? (() => {
+    try { return importRecipe(recipeText, catalog).recipe; }
+    catch (error) { failures.push(`系統設定檔未通過檢查：${error instanceof Error ? error.message : '設定無效'}`); return undefined; }
+  })() : undefined;
   check(recipe.workflowRef?.path === WORKFLOW_FILE && recipe.workflowRef.sha256 === workflowSha, '系統設定檔記錄的流程規格校驗碼與流程規格不符。');
   const leaked = [...sensitiveKeys(recipe).map(p => `系統設定檔 ${p}`), ...sensitiveKeys(workflow).map(p => `流程規格 ${p}`)];
   const parsed = (label: string, text: string | undefined, checker: (raw: unknown) => { message: string }[]) => {
@@ -120,8 +135,7 @@ export async function buildDeliveryPackage(recipeText: string, workflowText: str
     try {
       siteResult = parseSite(siteText, catalog);
       check(recipe.siteRef?.path === 'site.profile.json' && recipe.siteRef.sha256 === await sha256Hex(siteText), '系統設定檔記錄的場域校驗碼與場域設定不符。');
-      const validated = importRecipe(recipeText, catalog).recipe;
-      for (const kit of catalog.kits.filter(k => validated.enabledKits.includes(k.id))) {
+      if (validated) for (const kit of catalog.kits.filter(k => validated.enabledKits.includes(k.id))) {
         const definition = catalog.definitions[kit.id];
         if (definition) resolveKit({ kit, definition, sources: catalog.sources, site: siteResult.site,
           overrides: validated.selectedSubfeatureOptions, versions: validated.uiOverrides, selectedSubfeatures: validated.selectedSubfeatures[kit.id] });
