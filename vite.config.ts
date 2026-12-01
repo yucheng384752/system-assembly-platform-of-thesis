@@ -1,7 +1,23 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+
+// The checkout this dev server runs from. scripts/start.ps1 reads it from /__composer-instance and reuses a running
+// server only when it is the same checkout, so a second worktree never silently opens the first one's code.
+const workspace = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   root: 'apps/composer-gui',
+  plugins: [{
+    name: 'composer-instance',
+    configureServer(server) {
+      server.middlewares.use('/__composer-instance', (_req, res) => {
+        res.setHeader('content-type', 'application/json; charset=utf-8');
+        res.setHeader('cache-control', 'no-store');
+        res.end(JSON.stringify({ workspace }));
+      });
+    },
+  }],
   server: { proxy: {
     '/preview-api': {
       target: `http://127.0.0.1:${process.env.PREVIEW_API_PORT ?? 18000}`,
