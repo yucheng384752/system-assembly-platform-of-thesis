@@ -54,34 +54,50 @@ if ($Check) {
   if ($LASTEXITCODE -ne 0) { Fail '測試未通過。' }
 }
 
-# 4. 連接埠：已有本專案 dev server 在跑就直接沿用；被其他程式占用則改用下一個可用埠
+# 4. 連接埠：只有服務回報的工作樹（案例庫另加資料檔）與目前這份相同才沿用；另一個工作樹的服務或其他程式占用則改用下一個可用埠
 function Test-PortInUse([int]$p) {
   return [bool](Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $p -State Listen -ErrorAction SilentlyContinue)
 }
+function Get-Instance([string]$uri) {
+  try { return (Invoke-WebRequest -Uri $uri -UseBasicParsing -TimeoutSec 2).Content | ConvertFrom-Json } catch { return $null }
+}
+function Test-SamePath([string]$a, [string]$b) {
+  if (-not $a -or -not $b) { return $false }
+  # 另一個服務回報的值不一定是合法路徑；無法解析就當作不相符，不中止啟動
+  try { return [IO.Path]::GetFullPath($a).TrimEnd('\') -ieq [IO.Path]::GetFullPath($b).TrimEnd('\') } catch { return $false }
+}
+$caseStoreDb = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $(if ($env:CASE_STORE_DB) { $env:CASE_STORE_DB } else { 'data\case-store.sqlite3' })))
 function Test-CaseStore([int]$p) {
-  try { return (Invoke-WebRequest -Uri "http://127.0.0.1:$p/cases" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { return $false }
+  $instance = Get-Instance "http://127.0.0.1:$p/instance"
+  return [bool]($instance -and (Test-SamePath $instance.workspace $root) -and (Test-SamePath $instance.db $caseStoreDb))
 }
 function Test-ComposerServer([int]$p) {
-  try {
-    $response = Invoke-WebRequest -Uri "http://127.0.0.1:$p/" -UseBasicParsing -TimeoutSec 2
-    return $response.Content -match 'Composer'
-  } catch { return $false }
+  $instance = Get-Instance "http://127.0.0.1:$p/__composer-instance"
+  return [bool]($instance -and (Test-SamePath $instance.workspace $root))
+}
+# 占用者若是可辨識的 Composer 或案例庫，說出它屬於哪個工作樹，讓使用者知道為什麼不沿用
+function Write-PortOwner([int]$p, [string]$path, [string]$label) {
+  $other = Get-Instance "http://127.0.0.1:$p/$path"
+  if ($other -and $other.workspace) {
+    Info ("連接埠 $p 上是另一個$label（工作樹 $($other.workspace)" + $(if ($other.db) { "，資料檔 $($other.db)" } else { '' }) + '），不沿用。')
+  }
 }
 $caseStorePort = if ($env:CASE_STORE_PORT) { [int]$env:CASE_STORE_PORT } else { 18788 }
-if ((Test-PortInUse $Port) -and (Test-ComposerServer $Port)) {
-  Info "Composer 已在 http://127.0.0.1:$Port/ 執行，直接沿用。"
-  if (-not $NoCaseStore -and -not (Test-CaseStore $caseStorePort)) {
-    Info "提醒：案例庫服務沒有在 127.0.0.1:$caseStorePort 執行，案例庫頁面會無法使用。請關閉現有的 dev server 後重新執行 start.cmd，或另開視窗執行 npm run case-store。"
-  }
-  if (-not $NoBrowser) { Start-Process "http://127.0.0.1:$Port/$Page" }
-  exit 0
-}
 $original = $Port
 while (Test-PortInUse $Port) {
+  if (Test-ComposerServer $Port) {
+    Info "本工作樹的 Composer 已在 http://127.0.0.1:$Port/ 執行，直接沿用。"
+    if (-not $NoCaseStore -and -not (Test-CaseStore $caseStorePort)) {
+      Info "提醒：127.0.0.1:$caseStorePort 上沒有本工作樹的案例庫服務，案例庫頁面可能無法使用。請關閉現有的 dev server 後重新執行 start.cmd。"
+    }
+    if (-not $NoBrowser) { Start-Process "http://127.0.0.1:$Port/$Page" }
+    exit 0
+  }
+  Write-PortOwner $Port '__composer-instance' ' Composer'
   $Port++
   if ($Port -gt $original + 20) { Fail "連接埠 $original 到 $Port 都被占用。" }
 }
-if ($Port -ne $original) { Info "連接埠 $original 已被其他程式占用，改用 $Port。" }
+if ($Port -ne $original) { Info "連接埠 $original 已被占用，改用 $Port。" }
 
 # 5. 啟動案例庫服務（若需要）與 dev server，等待就緒（各最多 60 秒）後開啟瀏覽器；關閉此視窗或按 Ctrl+C 即停止
 #    dev server 的代理在啟動時讀 CASE_STORE_PORT，所以先決定案例庫的連接埠並設進環境變數，兩個程序才會對上。
@@ -93,25 +109,29 @@ try {
     Info '略過案例庫服務（-NoCaseStore）。'
   } elseif ($nodeVersion -lt [version]'22.13.0') {
     Info "注意：案例庫服務需要 Node 22.13 以上，目前是 $nodeVersion，案例庫頁面將無法使用。"
-  } elseif (Test-CaseStore $caseStorePort) {
-    Info "案例庫服務已在 127.0.0.1:$caseStorePort 執行，直接沿用。"
-    $env:CASE_STORE_PORT = "$caseStorePort"
   } else {
     $csOriginal = $caseStorePort
+    $csReused = $false
     while (Test-PortInUse $caseStorePort) {
+      if (Test-CaseStore $caseStorePort) { $csReused = $true; break }
+      Write-PortOwner $caseStorePort 'instance' '案例庫服務'
       $caseStorePort++
       if ($caseStorePort -gt $csOriginal + 20) { Fail "案例庫連接埠 $csOriginal 到 $caseStorePort 都被占用。" }
     }
     $env:CASE_STORE_PORT = "$caseStorePort"
-    Info "啟動案例庫服務：127.0.0.1:$caseStorePort"
-    $caseStore = Start-Process -FilePath 'node' -ArgumentList @('services/case-store/start.mjs') -NoNewWindow -PassThru
-    $csDeadline = (Get-Date).AddSeconds(60)
-    while (-not (Test-CaseStore $caseStorePort)) {
-      if ($caseStore.HasExited) { Fail "案例庫服務啟動失敗（exit $($caseStore.ExitCode)）。" }
-      if ((Get-Date) -gt $csDeadline) { Fail '案例庫服務 60 秒內未就緒。' }
-      Start-Sleep -Milliseconds 500
+    if ($csReused) {
+      Info "本工作樹的案例庫服務已在 127.0.0.1:$caseStorePort 執行（資料檔 $caseStoreDb），直接沿用。"
+    } else {
+      Info "啟動案例庫服務：127.0.0.1:$caseStorePort"
+      $caseStore = Start-Process -FilePath 'node' -ArgumentList @('services/case-store/start.mjs') -NoNewWindow -PassThru
+      $csDeadline = (Get-Date).AddSeconds(60)
+      while (-not (Test-CaseStore $caseStorePort)) {
+        if ($caseStore.HasExited) { Fail "案例庫服務啟動失敗（exit $($caseStore.ExitCode)）。" }
+        if ((Get-Date) -gt $csDeadline) { Fail '案例庫服務 60 秒內未就緒。' }
+        Start-Sleep -Milliseconds 500
+      }
+      Info "案例庫服務就緒（資料檔 $caseStoreDb）。"
     }
-    Info "案例庫服務就緒（資料檔 data/case-store.sqlite3）。"
   }
   Info "啟動 dev server：$url"
   $server = Start-Process -FilePath 'npm.cmd' -ArgumentList @('run', 'dev', '--', '--port', "$Port", '--strictPort') -NoNewWindow -PassThru

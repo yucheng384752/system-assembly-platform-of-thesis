@@ -7,7 +7,7 @@ import fixture from '../../../fixtures/aov-merge/bundle/v1.valid.json';
 import cProject from '../../../fixtures/aov-merge/c/project.valid.json';
 import { canonicalJson, contentSha256, type AovBundle } from '../../../libs/aov-integration';
 import { openCaseStore } from '../../../libs/case-store';
-import { createApiServer } from '../src/server';
+import { createApiServer, type Instance } from '../src/server';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { for (const clean of cleanup.splice(0).reverse()) clean(); });
@@ -45,9 +45,9 @@ async function uncompilable(): Promise<string> {
   return seal(bundle);
 }
 
-async function start() {
+async function start(instance?: Instance) {
   const store = openCaseStore(':memory:');
-  const server = createApiServer(store);
+  const server = createApiServer(store, instance);
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   cleanup.push(() => { server.close(); store.close(); });
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -187,6 +187,12 @@ describe('批二服務', () => {
   });
 
   // Any page the user opens can send a GET to the loopback port; one malformed path must not end the process for everyone.
+  it('GET /instance 回報工作樹與資料檔，讓啟動腳本不會沿用別的 checkout 或別的資料庫', async () => {
+    const instance = { workspace: 'C:\work\tree-a', db: 'C:\work\tree-a\data\case-store.sqlite3' };
+    const { call } = await start(instance);
+    expect(await call('GET', '/instance')).toEqual({ status: 200, body: instance });
+  });
+
   it('畸形路徑回 400，服務繼續回應', async () => {
     const { call } = await start();
     for (const path of ['//', '/cases/%zz/versions']) {

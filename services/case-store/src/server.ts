@@ -9,7 +9,10 @@ const MAX_BODY = 12_000_000; // a 10 MB bundle plus JSON string escaping and the
 const loopback = (host: string) => host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
 const hostname = (value: string) => { try { return new URL(value).hostname; } catch { return ''; } };
 
-export function createApiServer(store: CaseStore): Server {
+/** Which checkout and which database file this process serves; scripts/start.ps1 reuses a running service only when both match. */
+export interface Instance { workspace: string; db: string }
+
+export function createApiServer(store: CaseStore, instance?: Instance): Server {
   return createServer((req, res) => {
     const reply = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -44,6 +47,7 @@ export function createApiServer(store: CaseStore): Server {
       try { path = new URL(req.url ?? '/', `http://${HOST}`).pathname; } catch {
         return reply(400, { errors: [{ code: 'E-INVALID-INPUT', message: '請求路徑不合法。' }] });
       }
+      if (instance && method === 'GET' && path === '/instance') return reply(200, instance);
       handle(store, { method, path, body })
         .then(r => reply(r.status, r.body))
         .catch((error: unknown) => {

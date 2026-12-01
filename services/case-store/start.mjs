@@ -10,4 +10,5 @@ await build({
   absWorkingDir: repository, entryPoints: ['services/case-store/src/main.ts'], bundle: true, platform: 'node', target: 'node22',
   format: 'cjs', outfile, legalComments: 'none', logLevel: 'warning',
 });
+process.env.CASE_STORE_WORKSPACE = repository; // reported by GET /instance, so a launcher can tell which checkout this is
 await import(pathToFileURL(outfile).href);
