@@ -24,7 +24,8 @@ export async function runLoop({
   let account = start;
   let switches = 0;
   let idleLimits = 0;
-  acquire(lockDir, branch, account, now());
+  // 本次執行的 token；交棒與釋放都要用它，另一個執行（即使同帳號）拿不到
+  const { token } = acquire(lockDir, branch, account, now());
   for (;;) {
     log(`帳號 ${account} 開始工作（已交棒 ${switches} 次）`);
     const t0 = now().getTime();
@@ -32,7 +33,7 @@ export async function runLoop({
     const worked = now().getTime() - t0 >= minWorkMs;
 
     if (out.kind === 'done') {
-      release(lockDir, branch, account);
+      release(lockDir, branch, token);
       return { status: 'done', account, switches, text: out.text };
     }
     // 未知錯誤保留鎖，讓人先看過；不自動換帳號重試
@@ -50,7 +51,7 @@ export async function runLoop({
       gitStatus: gitStatus(),
       at: now().toISOString(),
     });
-    transfer(lockDir, branch, account, to, now());
+    transfer(lockDir, branch, token, to, now());
     account = to;
     switches += 1;
   }
