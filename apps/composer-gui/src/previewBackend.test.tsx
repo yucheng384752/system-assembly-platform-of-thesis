@@ -359,4 +359,33 @@ describe('usePreviewBackend recipe writes', () => {
     expect(maxInFlight).toBe(1);
     expect(puts).toHaveLength(2);
   });
+  // Scan item 4: leaving the 功能選配 step unmounts the hook while its PUT is still in flight. The screen that mounts on
+  // return must queue behind that PUT, or the old Recipe can land on the backend after the new one and undo it while the
+  // screen shows the new one as applied.
+  it('a write from an unmounted screen still holds back the write of the next screen until it finishes', async () => {
+    const puts: { kit: string; reply: Deferred }[] = [];
+    let backendKits: string[] = [];
+    let inFlight = 0, maxInFlight = 0;
+    const fetcher: Fetcher = (url, init) => {
+      if (url.endsWith('/healthz')) return json({ status: 'ok', preview: true });
+      if (url.endsWith('/capabilities')) return json({ mode: 'recipe', enabledKits: backendKits, allowed: [], denied: [], unavailable: [], warnings: [] });
+      const kit = (JSON.parse(String(init?.body)) as Recipe).enabledKits[0];
+      inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+      return new Promise<Response>(resolve => { puts.push({ kit, reply: { resolve: r => { inFlight--; backendKits = [kit]; resolve(r); } } }); });
+    };
+    const first = renderHook(() => usePreviewBackend(recipe('a-kit'), true, fetcher));
+    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 3000 });
+    first.unmount();
+    const second = renderHook(() => usePreviewBackend(recipe('b-kit'), true, fetcher));
+    await new Promise(r => setTimeout(r, PUSH_DEBOUNCE_MS + 100));
+    expect(puts.map(p => p.kit)).toEqual(['a-kit']); // b waits for the old screen's a
+    respond(puts[0].reply, { ok: true });
+    await waitFor(() => expect(puts).toHaveLength(2), { timeout: 3000 });
+    expect(second.result.current.applied).toBe(false); // a finished, but this screen wants b
+    respond(puts[1].reply, { ok: true });
+    await waitFor(() => expect(second.result.current.applied).toBe(true), { timeout: 3000 });
+    expect(second.result.current.capabilities?.enabledKits).toEqual(['b-kit']);
+    expect(backendKits).toEqual(['b-kit']);
+    expect(maxInFlight).toBe(1);
+  });
 });
