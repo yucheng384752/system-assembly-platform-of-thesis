@@ -1,10 +1,10 @@
 // 比對兩份執行結果，輸出 JSON 與 Markdown 報告。
 // 用法：node tools/thesis-s4/compare.mjs --baseline a.json --candidate b.json --out report
 //         [--exclusions exclusions.json]
-// 有任何不相同、缺少或執行錯誤時結束碼為 1。
+// 有任何不相同、缺少或執行錯誤時結束碼為 1；任一份結果不是凍結情境清單的完整結果（缺跑、重複、空的）時為 2。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { assertSameInputs, compareRuns, renderMarkdown } from './lib/compare.mjs';
+import { allSame, assertCompleteRun, assertSameInputs, compareRuns, renderMarkdown } from './lib/compare.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -28,6 +28,8 @@ if (baseline.meta?.partial || candidate.meta?.partial) {
 }
 try {
   assertSameInputs(baseline, candidate);
+  assertCompleteRun(baseline, '基準');
+  assertCompleteRun(candidate, '比對對象');
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(2);
@@ -42,4 +44,4 @@ writeFileSync(
 );
 const { summary } = report;
 console.log(`相同 ${summary.same}、不同 ${summary.different}、缺少 ${summary.missing}、多出 ${summary.extra}、執行錯誤 ${summary.error}`);
-process.exit(summary.same === summary.total ? 0 : 1);
+process.exit(allSame(report) ? 0 : 1);

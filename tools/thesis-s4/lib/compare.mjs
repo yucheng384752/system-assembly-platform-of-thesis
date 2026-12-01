@@ -4,6 +4,8 @@
 // - 兩邊都只比「正規化後的可觀察結果」，不比時間戳記、內部識別碼、文字措辭。
 // - 預期會不同的地方必須在比對「之前」列入排除清單並寫理由；排除清單隨報告輸出。
 // - 失敗的項目照實列出，不得調整成通過。
+// - 「全部相同」只在兩份結果都正好涵蓋凍結情境清單（含重啟後階段）時才成立；缺跑、重複或空結果一律拒絕。
+import { SCENARIOS } from './scenarios.mjs';
 
 /**
  * 排除清單的一筆：
@@ -94,8 +96,52 @@ export function assertSameInputs(baseline, candidate) {
   }
 }
 
+/**
+ * 正式比對前核對一份結果是否完整：情境必須正好是凍結清單（含重啟後階段），編號不重複、對應步驟一致，
+ * 每一筆只有 observed 或 error 其中之一。否則「全部相同」可能只是兩邊漏跑了同一批情境。
+ */
+export function assertCompleteRun(run, label, frozen = SCENARIOS) {
+  if (!run || !Array.isArray(run.scenarios)) throw new Error(`${label}沒有情境清單（scenarios），拒絕比對`);
+  const expected = new Map(frozen.map((scenario) => [scenario.id, scenario]));
+  const seen = new Set();
+  const problems = [];
+  for (const item of run.scenarios) {
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || item.id === '') {
+      problems.push(`有一筆沒有情境編號：${JSON.stringify(item)?.slice(0, 200)}`);
+      continue;
+    }
+    if (seen.has(item.id)) problems.push(`情境 ${item.id} 重複出現`);
+    seen.add(item.id);
+    const spec = expected.get(item.id);
+    if (!spec) problems.push(`情境 ${item.id} 不在凍結清單內`);
+    else if (JSON.stringify(item.steps) !== JSON.stringify(spec.steps)) problems.push(`情境 ${item.id} 的對應步驟與凍結清單不同`);
+    const hasObserved = Object.prototype.hasOwnProperty.call(item, 'observed') && item.observed !== undefined;
+    const hasError = typeof item.error === 'string' && item.error.trim() !== '';
+    if (hasObserved === hasError) problems.push(`情境 ${item.id} 必須只有 observed 或 error 其中之一`);
+  }
+  for (const spec of frozen) {
+    if (!seen.has(spec.id)) problems.push(`缺少情境 ${spec.id}（${spec.phase ?? 'main'} 階段）`);
+  }
+  if (problems.length > 0) throw new Error(`${label}不是完整的結果，拒絕比對：\n- ${problems.join('\n- ')}`);
+}
+
+function assertUniqueIds(run, label) {
+  const seen = new Set();
+  for (const scenario of run.scenarios) {
+    if (seen.has(scenario.id)) throw new Error(`${label}的情境 ${scenario.id} 重複出現，無法確定要比哪一筆`);
+    seen.add(scenario.id);
+  }
+}
+
+/** 研究結論的「全部相同」：至少比了一個情境，而且每一個都相同。 */
+export function allSame(report) {
+  return report.summary.total > 0 && report.summary.same === report.summary.total;
+}
+
 export function compareRuns(baseline, candidate, exclusions = []) {
   for (const rule of exclusions) assertRule(rule);
+  assertUniqueIds(baseline, '基準');
+  assertUniqueIds(candidate, '比對對象');
 
   const candidateById = new Map(candidate.scenarios.map((scenario) => [scenario.id, scenario]));
   const baselineIds = new Set(baseline.scenarios.map((scenario) => scenario.id));
