@@ -3,13 +3,17 @@
 // - 合成資料可重現、不含實際批號樣式
 // - 比對不會把執行錯誤或缺少的情境算成通過；排除項目一定要有理由
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
 import { createSourceDriver } from '../adapters/source.mjs';
 import { classifyPdfRequest, createFakePdfServer } from '../fake-pdf-server.mjs';
 import { buildManifest } from '../generate-inputs.mjs';
-import { assertSameInputs, compareRuns, renderMarkdown, rulesFor } from '../lib/compare.mjs';
+import { allSame, assertCompleteRun, assertSameInputs, compareRuns, renderMarkdown, rulesFor } from '../lib/compare.mjs';
 import { buildForm } from '../lib/http.mjs';
 import { runScenarios } from '../lib/runner.mjs';
 import {
@@ -234,6 +238,8 @@ test('本案例的排除清單只蓋住事先決定的差異：每一筆都對�
   const baseline = read('s4-baseline-source.json');
   // 每一筆都有 scenario、path、理由與兩個預期值，否則比對在開始前就會拒絕。
   compareRuns(baseline, baseline, exclusions);
+  // 凍結基準本身必須是完整結果（含重啟後階段），否則正式比對會拒絕。
+  assertCompleteRun(baseline, '凍結基準');
   const leaves = (value, path = []) =>
     value !== null && typeof value === 'object'
       ? Object.entries(value).flatMap(([key, child]) => leaves(child, [...path, key]))
@@ -287,4 +293,78 @@ test('情境丟出的錯誤被記錄下來，後面的情境照常執行', async
   );
   assert.match(results[0].error, /壞了/);
   assert.deepEqual(results[1].observed, { ok: true });
+});
+
+// ---- 完整性：缺跑的情境不能變成「全部相同」的研究結論 ----
+
+const frozenBaseline = () =>
+  JSON.parse(readFileSync(new URL('../../../docs/thesis-case/s4-baseline-source.json', import.meta.url), 'utf8'));
+
+function runCompareCli(baseline, candidate) {
+  const dir = mkdtempSync(join(tmpdir(), 's4-compare-'));
+  try {
+    writeFileSync(join(dir, 'baseline.json'), JSON.stringify(baseline));
+    writeFileSync(join(dir, 'candidate.json'), JSON.stringify(candidate));
+    const cli = new URL('../compare.mjs', import.meta.url);
+    const result = spawnSync(
+      process.execPath,
+      [fileURLToPath(cli), '--baseline', join(dir, 'baseline.json'), '--candidate', join(dir, 'candidate.json'), '--out', join(dir, 'report')],
+      { encoding: 'utf8' },
+    );
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('正式比對入口：兩邊共同漏跑、空結果或重複情境時不能判成全部相同，結束碼非 0', () => {
+  const full = frozenBaseline();
+  // 對照組：完整的結果與自己比，才是成功。
+  assert.equal(runCompareCli(full, full).status, 0);
+
+  // 兩邊都忘了補跑 T6 重啟後階段：其餘結果完全一致，仍不能得到成功的研究結論。
+  const withoutRestart = { ...full, scenarios: full.scenarios.filter((item) => item.id !== 'T6-重啟後-計數是否清空') };
+  const commonGap = runCompareCli(withoutRestart, structuredClone(withoutRestart));
+  assert.notEqual(commonGap.status, 0);
+  assert.match(commonGap.output, /缺少情境 T6-重啟後-計數是否清空/);
+
+  // 兩份空清單
+  const empty = { ...full, scenarios: [] };
+  assert.notEqual(runCompareCli(empty, structuredClone(empty)).status, 0);
+
+  // 比對對象的同一情境出現兩次（例如補跑重複追加）：不能讓後一筆悄悄蓋掉前一筆。
+  const duplicated = { ...full, scenarios: [...full.scenarios, full.scenarios[0]] };
+  const dup = runCompareCli(full, duplicated);
+  assert.notEqual(dup.status, 0);
+  assert.match(dup.output, /重複出現/);
+});
+
+test('完整性檢查：對照凍結情境清單，核對階段、唯一編號與 observed/error 契約', () => {
+  const full = frozenBaseline();
+  assert.doesNotThrow(() => assertCompleteRun(full, '基準'));
+  const variant = (change) => {
+    const copy = structuredClone(full);
+    change(copy.scenarios);
+    return copy;
+  };
+  // 只跑主階段（partial 仍是 false）也要被擋下。
+  assert.throws(() => assertCompleteRun(variant((s) => s.splice(s.findIndex((i) => i.id === 'T6-重啟後-計數是否清空'), 1)), '基準'), /缺少情境 T6-重啟後/);
+  assert.throws(() => assertCompleteRun({ scenarios: [] }, '基準'), /缺少情境/);
+  assert.throws(() => assertCompleteRun({}, '基準'), /沒有情境清單/);
+  assert.throws(() => assertCompleteRun(variant((s) => s.push(structuredClone(s[0]))), '基準'), /重複出現/);
+  assert.throws(() => assertCompleteRun(variant((s) => s.push({ id: '不存在', steps: [], observed: {} })), '基準'), /不在凍結清單內/);
+  assert.throws(() => assertCompleteRun(variant((s) => { s[0].steps = ['X']; }), '基準'), /對應步驟/);
+  // 沒有 observed 也沒有 error 的一筆不是結果；兩者都有也不是。
+  assert.throws(() => assertCompleteRun(variant((s) => { delete s[0].observed; }), '基準'), /observed 或 error/);
+  assert.throws(() => assertCompleteRun(variant((s) => { s[0].error = '壞了'; }), '基準'), /observed 或 error/);
+  // 情境跑錯（只有 error）是完整的結果，交給比對判成「執行錯誤」，不是在這裡擋。
+  assert.doesNotThrow(() => assertCompleteRun(variant((s) => { delete s[0].observed; s[0].error = '未執行'; }), '基準'));
+});
+
+test('比對器本身拒絕重複的情境編號；空的比對不算全部相同', () => {
+  const base = run([scenario('a', { status: 200 })]);
+  assert.throws(() => compareRuns(base, run([scenario('a', { status: 500 }), scenario('a', { status: 200 })])), /重複出現/);
+  assert.throws(() => compareRuns(run([scenario('a', {}), scenario('a', {})]), base), /重複出現/);
+  assert.equal(allSame(compareRuns(run([]), run([]))), false);
+  assert.equal(allSame(compareRuns(base, structuredClone(base))), true);
 });
