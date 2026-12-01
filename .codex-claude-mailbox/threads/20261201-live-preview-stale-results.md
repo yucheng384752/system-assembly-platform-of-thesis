@@ -31,14 +31,14 @@ updated: 2026-12-01
 
 - `apps/composer-gui/src/live/LiveGenericForms.tsx`
 - `apps/composer-gui/src/live/LiveUpload.tsx`
-- `apps/composer-gui/src/previewBackend.test.tsx`：新增 4 項，回應順序由可控 Promise 決定，不對真實資料庫發請求。
+- `apps/composer-gui/src/previewBackend.test.tsx`：新增 5 項，回應順序由可控 Promise 決定，不對真實資料庫發請求。
 
 ## 驗證（2026-12-01）
 
 | 項目 | 結果 |
 |---|---|
 | `npm.cmd run typecheck` | 通過 |
-| `npm.cmd test` | 88 檔，1221 通過、1 略過（略過的與 main 相同） |
+| `npm.cmd test` | 88 檔，1222 通過、1 略過（略過的與 main 相同） |
 | 還原兩個元件、保留測試 | 3 項失敗：切表單時仍顯示舊資料列、改選檔案後舊上傳結果寫回、較晚回應的舊上傳覆蓋新結果 |
 
 「較舊的表單較晚回應時保留新表單」一項在修改前也通過（原本的 `current` 旗標已處理），保留作為回歸防護。
@@ -46,3 +46,10 @@ updated: 2026-12-01
 ## 沒有驗證的事
 
 - 沒有開瀏覽器實測；真實預覽需要預覽後端，本次只用元件測試控制回應順序。
+
+## 2026-12-01 Codex 掃描
+
+| 輪 | 發現 | 修法 | 測試 |
+|---|---|---|---|
+| 1 | [P2] 收起表單再打開同一張時，`rows.code` 仍相同，第二次讀取完成前會直接顯示上一次的資料列，也沒有讀取提示 | 每次選擇改變（含收起）都先清空結果 | 新增「收起後重開同一表單、延遲第二次回應」一項；拿掉清空那一行時這項失敗 |
+| 2 | 無 | | |
