@@ -95,7 +95,14 @@ export function FrameGapList({ doc, view }: { doc: AovGraphDocument; view: Canva
 const arrow = { type: MarkerType.ArrowClosed, width: 18, height: 18, color: '#40576a' };
 const pairKey = (e: ViewEdge) => `${e.graphId}:${[e.from, e.to].sort().join('>')}`;
 
-export function flowElements(view: CanvasView | LayeredView, selected: string, gaps?: Map<string, string>): { nodes: ViewFlowNode[]; edges: Edge[] } {
+export type NodeSize = { width: number; height: number };
+// measured: the size React Flow last reported for each node. The nodes are built anew on every render, and a node handed over
+// without its size counts as not measured yet: React Flow hides it until it is measured again and warns on every drag step.
+export function flowElements(view: CanvasView | LayeredView, selected: string, gaps?: Map<string, string>, measured?: ReadonlyMap<string, NodeSize>): { nodes: ViewFlowNode[]; edges: Edge[] } {
+  const parts = flowParts(view, selected, gaps);
+  return measured?.size ? { ...parts, nodes: parts.nodes.map(n => measured.has(n.id) ? { ...n, measured: measured.get(n.id) } : n) } : parts;
+}
+function flowParts(view: CanvasView | LayeredView, selected: string, gaps?: Map<string, string>): { nodes: ViewFlowNode[]; edges: Edge[] } {
   const layerOwners = new Set('bands' in view ? view.links.map(l => l.fromNodeId) : []);
   const nodes: ViewFlowNode[] = view.nodes.map(n => ({ id: n.id, type: 'business', data: { label: n.node.name || '（未命名節點）', kind: n.node.kind, graphId: n.graphId, ...(layerOwners.has(n.id) ? { layerSource: true } : {}) },
     position: n.position, selected: n.id === selected, ariaLabel: n.node.name || '（未命名節點）' }));

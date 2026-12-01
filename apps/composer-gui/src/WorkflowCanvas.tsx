@@ -7,7 +7,7 @@ import { actionCatalog, describeEndpoint } from './workflow';
 import { graphDepths, graphPlaces, integrityErrors, isSequence, MAX_DEPTH, MAX_GRAPHS, MAX_NODES, suggestActions, type AovGraphDocument, type GraphNode } from './workflowGraph';
 import { addCanvasNode, addChildGraph, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setEdgeForm } from './canvasEditing';
 import { parentContext, expandedView, layeredView, toLayoutPosition, frameAt, type CanvasView } from './canvasView';
-import { CanvasViewSwitch, CanvasEdgeKindSwitch, FrameNode, BandNode, FrameGapList, edgeTypes, flowElements, frameGapSummaries, viewConnection, type BusinessNode, type EdgeKindChoice, type ViewFlowNode, type ViewMode } from './CanvasViewElements';
+import { CanvasViewSwitch, CanvasEdgeKindSwitch, FrameNode, BandNode, FrameGapList, edgeTypes, flowElements, frameGapSummaries, viewConnection, type BusinessNode, type EdgeKindChoice, type NodeSize, type ViewFlowNode, type ViewMode } from './CanvasViewElements';
 import { Column } from './Column';
 import { FactoryPage } from './FactoryPage';
 import { Icon } from './Icons';
@@ -54,6 +54,8 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   const [mode, setMode] = useState<ViewMode>('single');
   const [edgeKind, setEdgeKind] = useState<EdgeKindChoice>('sequence');
   const [dragView, setDragView] = useState<CanvasView | null>(null);
+  // The node sizes React Flow measured, handed back with the nodes on every render (see flowElements).
+  const [measured, setMeasured] = useState<ReadonlyMap<string, NodeSize>>(new Map());
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [ganttOpen, setGanttOpen] = useState(false);
@@ -121,7 +123,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   const place = graphPlaces(value).get(graph.id);
   const parent = parentContext(value, graph.id);
   const depth = graphDepths(value).get(editGraph.id) ?? 1;
-  const elements = flowElements(view, selected, frameGapSummaries(value, view));
+  const elements = flowElements(view, selected, frameGapSummaries(value, view), measured);
   // Dataflow lines exist in sub-flows only (D208), so their controls appear only where a sub-flow is on the canvas.
   const subFlowShown = (graphDepths(value).get(graph.id) ?? 1) > 1 || view.frames.length > 0;
   const drawnKind = subFlowShown && edgeKind === 'dataflow' ? 'dataflow' : undefined;
@@ -225,6 +227,8 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
           onNodeDragStop={() => { window.setTimeout(() => { dragged.current = false; dragNodes.current = null; setDragView(null); }, 0); }}
           onNodeClick={(_, n) => { if (dragged.current) return; selectNode(n.id); }}
           onNodesChange={changes => {
+            const sizes = changes.flatMap(c => c.type === 'dimensions' && c.dimensions ? [[c.id, c.dimensions] as const] : []);
+            if (sizes.length) setMeasured(known => sizes.some(([id, size]) => known.get(id)?.width !== size.width || known.get(id)?.height !== size.height) ? new Map([...known, ...sizes]) : known);
             const positions = changes.filter(c => c.type === 'position').filter(c => c.position);
             if (positions.length) {
               const layout = { ...value.layout };

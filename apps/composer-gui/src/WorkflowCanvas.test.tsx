@@ -616,3 +616,21 @@ test('picking a node under the node details slides the canvas until the node sho
     expect(canvasFlow.getViewport().y).toBe(0);
   } finally { rects.mockRestore(); vi.unstubAllGlobals(); }
 }, 15000);
+
+// Why: the canvas rebuilds its nodes on every render. A node handed back without the size React Flow measured counts as not
+// measured: React Flow hides it (it cannot be seen or clicked until measured again) and every drag step warns that the node is not
+// initialized. A move is exactly such a render, so after a move the node must still be measured and visible.
+test('a node keeps its measured size and stays visible after the canvas redraws for a move', () => {
+  const { container } = render(<LayerEditor initial={layerDocument()} />);
+  const element = container.querySelector('.react-flow__node[data-id="node-2"]') as HTMLDivElement;
+  // jsdom has no layout: report the size the way the browser's resize observer would (React Flow reads the zoom from a matrix).
+  vi.stubGlobal('DOMMatrixReadOnly', class { m22 = 1; });
+  try { act(() => canvasStore.getState().updateNodeInternals(new Map([['node-2', { id: 'node-2', nodeElement: element, force: true }]]))); }
+  finally { vi.unstubAllGlobals(); }
+  expect(canvasStore.getState().nodeLookup.get('node-2')?.measured).toEqual({ width: 800, height: 600 });
+  act(() => canvasStore.getState().onNodesChange?.([{ type: 'position', id: 'node-2', position: { x: 400, y: 120 } }]));
+  expect(current.layout['graph-1']['node-2']).toEqual({ x: 400, y: 120 });
+  expect(canvasStore.getState().nodeLookup.get('node-2')?.measured).toEqual({ width: 800, height: 600 });
+  expect(canvasFlow.getNode('node-2')?.measured).toEqual({ width: 800, height: 600 });
+  expect((container.querySelector('.react-flow__node[data-id="node-2"]') as HTMLDivElement).style.visibility).toBe('visible');
+});
