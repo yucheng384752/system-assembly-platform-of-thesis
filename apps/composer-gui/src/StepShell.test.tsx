@@ -60,3 +60,19 @@ test('a confirmed step whose content becomes invalid loses "已確認" and needs
   fireEvent.click(screen.getByRole('button', { name: /01 流程畫布/ }));
   expect(screen.getByRole('status').textContent).not.toContain('已確認本步驟');
 });
+// A later step was confirmed on top of the earlier one, so it goes with it; an earlier step that is still valid keeps its mark.
+test('when a confirmed step becomes invalid, the later confirmed steps lose "已確認" too and stay pending after the fix', () => {
+  let error = '';
+  const view = () => <StepShell stepError={step => step === 1 ? error : ''} renderStep={step => <p>內容 {step}</p>} />;
+  const { rerender } = render(view());
+  for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: '確認並繼續' }));
+  expect(screen.getByRole('button', { name: '03 功能選配 已確認' })).toBeTruthy();
+  error = '節點細項尚未填完。';
+  rerender(view());
+  expect(screen.getByRole('button', { name: '01 流程畫布 已確認' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '02 節點細項 待確認' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '03 功能選配 待確認' })).toBeTruthy();
+  error = '';
+  rerender(view());
+  expect(screen.getByRole('button', { name: '03 功能選配 待確認' })).toBeTruthy();
+});
