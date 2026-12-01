@@ -259,6 +259,20 @@ describe('LiveGenericForms switching forms', () => {
     expect(await screen.findByText('批-B')).toBeTruthy();
     expect(screen.queryByRole('status')).toBeNull();
   });
+  it('does not show the earlier answer when the same form is closed and opened again', async () => {
+    const pending = setup();
+    const toggleA = async () => fireEvent.click(await screen.findByRole('button', { name: '檢視資料列：表單A' }));
+    await toggleA();
+    await waitFor(() => expect(pending.A).toHaveLength(1));
+    respond(pending.A[0], page('A'));
+    expect(await screen.findByText('批-A')).toBeTruthy();
+    await toggleA(); await toggleA();
+    expect(screen.queryByText('批-A')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('正在讀取資料列');
+    await waitFor(() => expect(pending.A).toHaveLength(2));
+    respond(pending.A[1], { total: 1, records: [{ id: 'A2', lot_no_raw: '批-A-新', data: {}, created_at: '' }] });
+    expect(await screen.findByText('批-A-新')).toBeTruthy();
+  });
   it('keeps the newer form when the older one answers later', async () => {
     const pending = setup();
     fireEvent.click(await screen.findByRole('button', { name: '檢視資料列：表單A' }));

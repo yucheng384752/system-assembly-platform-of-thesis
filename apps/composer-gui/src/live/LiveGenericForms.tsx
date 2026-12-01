@@ -14,6 +14,8 @@ export function LiveGenericForms({ api }: { api: PreviewApi }) {
   const load = useCallback(() => api.listForms().then(setForms).then(() => setError(''), (e: unknown) => setError(e instanceof PreviewError && e.status === 404 ? INIT_HINT : describeError(e))), [api]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
+    // Each new choice starts empty, so reopening a form never shows its earlier answer as if it were this one.
+    setRows(undefined);
     if (!selected) return;
     let current = true;
     api.listRecords(selected).then(p => { if (current) setRows({ code: selected, page: p }); }, (e: unknown) => { if (current) setRows({ code: selected, error: describeError(e, '找不到這張表單') }); });
