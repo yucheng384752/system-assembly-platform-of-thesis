@@ -260,6 +260,22 @@ export function parseChangelog(text: string): Entry[] {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** What is wrong with one entry on its own (the `index`-th, from 0); the CLI runs this before writing, verifyKit when reading. */
+export function entryProblems(kitId: string, entry: Entry, index: number): string[] {
+  const problems: string[] = [];
+  const where = `${kitId} #${entry.seq}`;
+  if (entry.seq !== index + 1) problems.push(`${where}：編號必須從 1 連續遞增`);
+  if (typeof entry.kitVersion !== 'string' || !entry.kitVersion.trim()) problems.push(`${where}：Kit 版本不可空白`);
+  if (!(entry.cause in CAUSES)) problems.push(`${where}：修改原因分類 ${entry.cause} 不在允許清單`);
+  if ((entry.cause === 'initial') !== (index === 0)) problems.push(`${where}：只有第 1 筆可以也必須是 initial`);
+  if (!entry.reason?.trim()) problems.push(`${where}：修改原因不可空白`);
+  if (!entry.author?.trim()) problems.push(`${where}：作者不可空白`);
+  if (!entry.source?.trim()) problems.push(`${where}：來源不可空白`);
+  if (!DATE.test(entry.date ?? '')) problems.push(`${where}：日期格式必須是 YYYY-MM-DD`);
+  if (!entry.nodes?.length && !entry.edges?.length) problems.push(`${where}：沒有任何節點或連線變更`);
+  return problems;
+}
+
 /** Everything wrong between a Kit's workflow and its CHANGELOG.md; empty when they agree. `text` is null when the file is missing. */
 export function verifyKit(kitId: string, workflow: Graph & { kitVersion: string }, text: string | null): string[] {
   if (text === null) return [`${kitId}：缺少 CHANGELOG.md（流程描述的每次修改都要留紀錄，見 docs/kit-authoring.md）`];
@@ -267,17 +283,7 @@ export function verifyKit(kitId: string, workflow: Graph & { kitVersion: string 
   let entries: Entry[];
   try { entries = parseChangelog(text); } catch (error) { return [`${kitId}：CHANGELOG.md 的機器可讀資料無法解析：${(error as Error).message}`]; }
   if (!entries.length) return [`${kitId}：CHANGELOG.md 沒有任何紀錄`];
-  entries.forEach((entry, i) => {
-    const where = `${kitId} #${entry.seq}`;
-    if (entry.seq !== i + 1) problems.push(`${where}：編號必須從 1 連續遞增`);
-    if (!(entry.cause in CAUSES)) problems.push(`${where}：修改原因分類 ${entry.cause} 不在允許清單`);
-    if ((entry.cause === 'initial') !== (i === 0)) problems.push(`${where}：只有第 1 筆可以也必須是 initial`);
-    if (!entry.reason?.trim()) problems.push(`${where}：修改原因不可空白`);
-    if (!entry.author?.trim()) problems.push(`${where}：作者不可空白`);
-    if (!entry.source?.trim()) problems.push(`${where}：來源不可空白`);
-    if (!DATE.test(entry.date ?? '')) problems.push(`${where}：日期格式必須是 YYYY-MM-DD`);
-    if (!entry.nodes?.length && !entry.edges?.length) problems.push(`${where}：沒有任何節點或連線變更`);
-  });
+  entries.forEach((entry, i) => problems.push(...entryProblems(kitId, entry, i)));
   if (problems.length) return problems;
   let steps: ReturnType<typeof replay>;
   try { steps = replay(entries); } catch (error) { return [`${kitId}：${(error as Error).message}`]; }

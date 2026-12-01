@@ -1,4 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CAUSES, applyEntry, diffGraphs, emptyGraph, graphSha, parseChangelog, renderChangelog, replay, touchedNodes, verifyKit, type Entry, type Graph } from '../../../libs/kit-changelog';
@@ -125,6 +127,11 @@ describe('verifyKit: the log must follow the workflow', () => {
     expect(verifyKit('demo-kit', withWorkflow(second), textOf([first, again])).join('\n')).toMatch(/只有第 1 筆/);
   });
 
+  it('requires a Kit version on every entry, because a reader cannot tell which release a change belongs to without it', () => {
+    const noVersion = entry(1, emptyGraph(), base, { kitVersion: undefined as never });
+    expect(verifyKit('demo-kit', withWorkflow(base), textOf([noVersion])).join('\n')).toMatch(/Kit 版本不可空白/);
+  });
+
   it('survives CRLF line endings from a Windows checkout', () => {
     expect(verifyKit('demo-kit', withWorkflow(base), textOf([first]).replace(/\n/g, '\r\n'))).toEqual([]);
   });
@@ -170,5 +177,66 @@ describe('every Kit in the repository', () => {
   it('documents every cause in the authoring guide, so authors know what to choose', () => {
     const guide = readFileSync(path.resolve(kitsDir, '../docs/kit-authoring.md'), 'utf8');
     for (const cause of Object.keys(CAUSES)) expect(guide).toContain(cause);
+  });
+});
+
+describe('the CLI writes nothing it has not checked', () => {
+  // Runs the real script against a temporary kits folder, so the repository's own CHANGELOG files are never touched.
+  const script = path.resolve(__dirname, '../../../scripts/kit-changelog.mjs');
+  const workflowOf = (graph: Graph, kitVersion?: string) => ({
+    format: 'composer-kit-workflow', version: 1, kitId: 'demo-kit', ...(kitVersion === undefined ? {} : { kitVersion }),
+    status: 'draft', scope: '測試用流程', ...graph,
+  });
+  let dir = '';
+  const kitDir = () => path.join(dir, 'demo-kit');
+  const saveWorkflow = (value: object) => writeFileSync(path.join(kitDir(), 'workflow.aov.json'), JSON.stringify(value, null, 2), 'utf8');
+  const changelog = () => readFileSync(path.join(kitDir(), 'CHANGELOG.md'), 'utf8');
+  const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, KIT_CHANGELOG_KITS_DIR: dir } });
+  const add = (cause: string) => run('add', 'demo-kit', '--cause', cause, '--reason', '測試原因', '--author', 'tester');
+
+  const setUp = () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'kit-changelog-'));
+    mkdirSync(kitDir());
+    saveWorkflow(workflowOf(base, '0.1.0'));
+    const first = add('initial');
+    expect(first.status, first.stderr).toBe(0);
+  };
+  const tearDown = () => rmSync(dir, { recursive: true, force: true });
+
+  it('records a valid workflow, so the refusals below are about the input and not a broken setup', () => {
+    setUp();
+    try {
+      saveWorkflow(workflowOf({ ...base, nodes: [...base.nodes, { id: 'x', name: '新節點', capabilityIds: [] }] }, '0.2.0'));
+      const result = add('new-feature');
+      expect(result.status, result.stderr).toBe(0);
+      expect(parseChangelog(changelog()).map(e => e.kitVersion)).toEqual(['0.1.0', '0.2.0']);
+      expect(run('check', 'demo-kit').status).toBe(0);
+    } finally { tearDown(); }
+  });
+
+  it('refuses a workflow that lost its kitVersion: exits non-zero and leaves CHANGELOG.md as it was', () => {
+    setUp();
+    try {
+      const before = changelog();
+      // The graph change itself is valid, so only the missing version can stop the write.
+      saveWorkflow(workflowOf({ ...base, nodes: [...base.nodes, { id: 'x', name: '新節點', capabilityIds: [] }] }));
+      const result = add('new-feature');
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toMatch(/kitVersion|Kit 版本/);
+      expect(changelog()).toBe(before);
+    } finally { tearDown(); }
+  });
+
+  it('refuses a workflow that is not a workflow description at all, instead of reading fields off it', () => {
+    setUp();
+    try {
+      const before = changelog();
+      // Has a version and a real graph change, but is missing what makes it a workflow description.
+      saveWorkflow({ kitVersion: '0.2.0', nodes: [...base.nodes, { id: 'x', name: '新節點', capabilityIds: [] }], edges: base.edges });
+      const result = add('new-feature');
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toMatch(/kit-workflow\.schema\.json/);
+      expect(changelog()).toBe(before);
+    } finally { tearDown(); }
   });
 });
