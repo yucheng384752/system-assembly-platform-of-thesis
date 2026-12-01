@@ -21,16 +21,23 @@ export function PublishPrepPage({ graph, details, forms }: { graph: AovGraphDocu
   const [projectName, setProjectName] = useState('');
   const [projectId, setProjectId] = useState('');
   const [version, setVersion] = useState('1');
-  const [result, setResult] = useState<PrepResult>();
+  // A result keeps the exact inputs it was made from. The page stays mounted while hidden, so the canvas,
+  // node details or forms can change after (or while) a plan is made; a result whose inputs differ from the
+  // current ones is never offered for download, including one from a request that finishes late.
+  const inputs = [graph, details, forms, choice, projectName, projectId, version];
+  const [generated, setGenerated] = useState<{ result: PrepResult; from: unknown[] }>();
+  const stale = !!generated && generated.from.some((value, i) => value !== inputs[i]);
+  const result = stale ? undefined : generated?.result;
   const [busy, setBusy] = useState(false);
   const logic = logics.find(l => l.key === choice);
-  const change = (apply: () => void) => { apply(); setResult(undefined); }; // a result describes the inputs it was made from
+  const change = (apply: () => void) => { apply(); setGenerated(undefined); }; // a result describes the inputs it was made from
 
   async function generate() {
     if (!logic) return;
+    const from = inputs;
     setBusy(true);
     try {
-      setResult(await preparePlan({ doc: graph, factoryId: logic.factoryId, graphId: logic.graphId, details, forms, projectId: projectId.trim(), projectName, version: Number(version) }));
+      setGenerated({ result: await preparePlan({ doc: graph, factoryId: logic.factoryId, graphId: logic.graphId, details, forms, projectId: projectId.trim(), projectName, version: Number(version) }), from });
     } finally { setBusy(false); }
   }
 
@@ -52,7 +59,8 @@ export function PublishPrepPage({ graph, details, forms }: { graph: AovGraphDocu
 
     <Column id="publish-result" title="產生結果" scroll>
       <div role="status">
-        {!result && <p><Icon name="info" />選好生產邏輯並按「產生計畫」後，這裡會顯示結果。</p>}
+        {stale && <p><Icon name="warning" />產生計畫後，流程、節點細項或表單有修改，這份計畫已不是最新內容，因此不提供下載。請按「產生計畫」重新產生。</p>}
+        {!result && !stale && <p><Icon name="info" />選好生產邏輯並按「產生計畫」後，這裡會顯示結果。</p>}
         {result && !result.ok && <><p><Icon name="warning" />無法產生計畫：</p><ul>{result.issues.map((issue, i) => <li key={i}>{issue.message}</li>)}</ul></>}
         {result?.ok && <>
           <p><Icon name="check" />計畫已產生：共 {result.summary.nodes} 個節點，{result.summary.forms} 張表單。</p>
