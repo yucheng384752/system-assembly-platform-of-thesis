@@ -221,7 +221,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
         if (action) add(action === 'business' ? null : action, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}>
         <ReactFlow<ViewFlowNode> key={`${resetKey}:${graph.id}:${mode}`} nodes={elements.nodes} edges={elements.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
-          deleteKeyCode={null} selectNodesOnDrag={false} nodeDragThreshold={DRAG_PX} nodeClickDistance={DRAG_PX} nodesFocusable edgesFocusable={false} autoPanOnNodeFocus={false}
+          deleteKeyCode={null} connectOnClick={false} selectNodesOnDrag={false} nodeDragThreshold={DRAG_PX} nodeClickDistance={DRAG_PX} nodesFocusable edgesFocusable={false} autoPanOnNodeFocus={false}
           ariaLabelConfig={{ 'node.a11yDescription.default': '按 Enter 或空白鍵選取節點，方向鍵移動；先後順序與刪除請使用節點細項。', 'node.a11yDescription.keyboardDisabled': '請使用工具箱選取節點。', 'node.a11yDescription.ariaLiveMessage': ({ x, y }) => `節點已移至橫向 ${x}、縱向 ${y}。`, 'edge.a11yDescription.default': '請在節點細項調整先後順序。', 'handle.ariaLabel': '連線接點' }}
           onNodeDragStart={() => { dragged.current = true; dragNodes.current = view.nodes; if (mode !== 'single') setDragView(view); }}
           onNodeDragStop={() => { window.setTimeout(() => { dragged.current = false; dragNodes.current = null; setDragView(null); }, 0); }}

@@ -15,7 +15,7 @@ updated: 2026-12-01
 |---|---|---|
 | 1 拖曳位移不準、警告 015 | 已修（警告與量測尺寸）；位移比例另有原因，見下 | `fix/canvas-drag-measured` |
 | 2 自動滑開後點錯節點 | 只調查，待 user 決定 | 無 |
-| 3 接點觸控環蓋住相鄰節點 | 只調查，待 user 決定 | 無 |
+| 3 接點觸控環蓋住相鄰節點 | user 選 A：關掉點兩下接點連線（已修） | `fix/canvas-no-click-connect` |
 | 4 跳到 05 就能下載 | 只調查，待 user 決定 | 無 |
 | 5 第一次下載流程規格沒有檔案 | 查證為瀏覽器端，未改程式 | `fix/workflow-download-first-click`（無提交） |
 
@@ -100,3 +100,10 @@ updated: 2026-12-01
 - 下載的程式只有一條（`fileTransfer.ts` 的 `downloadBlob`），交付包與 Recipe 也走它，按鈕之間沒有「第一次」的狀態差異。
 
 結論：檔案由 Chrome 端丟棄或擋下（可能是下載泡泡、多檔自動下載的詢問，或瀏覽器擴充的下載攔截；無法從頁面看到瀏覽器介面確認是哪一個），不是 Composer 的問題。建議 user 在自己的 Chrome 查看 `chrome://downloads` 與網址列的下載圖示。
+
+## 3 的處理紀錄（fix/canvas-no-click-connect，2026-12-01）
+
+- 內容：user 選 A。`WorkflowCanvas.tsx` 的 `ReactFlow` 加 `connectOnClick={false}`，其他不動。
+- 理由：React Flow 預設「點一個接點、再點另一個接點」就連線，DESIGN.md 與決議都沒有記載；觸控環超出節點邊緣，使用者想選節點時會無聲新增連線（上面實測的 edge-15）。拖曳接點連線走 `onConnect`、核取清單走 `connect`，都不經過這個點選路徑，畫面與版面不變。觸控環的大小與位置（選項 B）沒有改。
+- 測試：`WorkflowCanvas.test.tsx` 新增「clicking one handle and then another never adds a line; the checklist still connects」：先點「開始」的出線接點、再點新節點的入線接點，流程不得多出連線；再用核取清單連線，必須成功。jsdom 沒有版面，測試把 `document.elementFromPoint` 暫時指向被點的接點（瀏覽器的實際行為），結束後移除。拖曳連線由既有以 `onConnect` 驅動的測試涵蓋。
+- 結果：未加修正時新測試失敗（多出 `graph-1-start>node-1`），加上後通過。`npm.cmd run typecheck` 通過；`npx.cmd vitest run --configLoader native` 88 個檔案、1237 通過、1 略過（既有的授權「未涵蓋」項目）。
