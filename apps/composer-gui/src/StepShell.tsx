@@ -17,9 +17,11 @@ export function StepShell({ renderStep, stepError = () => '' }: { renderStep: (s
   const heading = useRef<HTMLHeadingElement>(null);
   const error = stepError(step);
   // A confirmation lasts only while the step's content stays valid: once a step shows an error it is no longer confirmed,
-  // and it stays unconfirmed after the error is fixed until the user confirms it again.
+  // and it stays unconfirmed after the error is fixed until the user confirms it again. Later steps were confirmed on top of
+  // it (03 功能選配 is derived from the 01 flow), so a confirmed step turning invalid also drops every later confirmation.
   const broken = steps.flatMap((_, index) => stepError(index) ? [index] : []);
-  const completed = confirmed.filter(index => !broken.includes(index));
+  const firstLost = Math.min(...confirmed.filter(index => broken.includes(index)));
+  const completed = confirmed.filter(index => !broken.includes(index) && index < firstLost);
   useEffect(() => { if (completed.length !== confirmed.length) setConfirmed(completed); }, [completed, confirmed]);
   const current = steps[step];
   const shown = useRef(step);

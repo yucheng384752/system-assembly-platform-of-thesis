@@ -49,3 +49,19 @@ test('legacy import keeps nodes and lists conversion and dropped form assignment
     if (version === 1) expect(screen.getByText(/已清除以下步驟的表單指派：「檢查」/)).toBeTruthy();
   }
 });
+// 03 功能選配 is derived from the flow, so its confirmation rests on the flow being valid. Confirm 01 to 03, break the flow by
+// removing a required line: 03 loses its mark with 01, and redrawing the line does not bring either back unconfirmed.
+test('a confirmed flow that becomes invalid also drops the later confirmations, until confirmed again', () => {
+  render(<App />); openFlow(); startLogic(); addTool('業務節點'); wireChain(['業務節點']);
+  for (let i = 0; i < 3; i++) click(/^確認並繼續$/);
+  expect(screen.getByRole('button', { name: /^03 功能選配 已確認$/ })).toBeTruthy();
+  click(/^01 流程畫布/);
+  click('業務節點'); fireEvent.click(screen.getByRole('checkbox', { name: '開始' }));
+  expect(document.getElementById('step-status')!.textContent).toContain('尚未接到開始');
+  expect(screen.getByRole('button', { name: /^01 流程畫布 待確認$/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^03 功能選配 待確認$/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: '開始' }));
+  expect((screen.getByRole('button', { name: '確認並繼續' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole('button', { name: /^03 功能選配 待確認$/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^02 節點細項 待確認$/ })).toBeTruthy();
+});
