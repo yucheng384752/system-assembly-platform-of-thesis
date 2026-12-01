@@ -634,3 +634,22 @@ test('a node keeps its measured size and stays visible after the canvas redraws 
   expect(canvasFlow.getNode('node-2')?.measured).toEqual({ width: 800, height: 600 });
   expect((container.querySelector('.react-flow__node[data-id="node-2"]') as HTMLDivElement).style.visibility).toBe('visible');
 });
+
+// Canvas issue #3: React Flow's "click one handle, then another" connection added lines silently when the user only meant to
+// select nodes (the 44px touch rings reach past the node edge). Lines come from dragging a handle or the predecessor checklist.
+test('clicking one handle and then another never adds a line; the checklist still connects', () => {
+  const { container } = fresh();
+  addTool('業務節點');
+  const handle = (id: string, kind: 'source' | 'target') =>
+    container.querySelector(`.react-flow__node[data-id="${id}"] .react-flow__handle.${kind}`) as HTMLElement;
+  // jsdom has no layout: answer "what is under the pointer" with the handle being clicked, as the browser would.
+  const target = handle('node-1', 'target');
+  document.elementFromPoint = () => target;
+  try {
+    fireEvent.click(handle('graph-1-start', 'source'));
+    fireEvent.click(target);
+  } finally { delete (document as Partial<Document>).elementFromPoint; }
+  expect(edges()).toEqual([]);
+  fireEvent.click(screen.getByRole('checkbox', { name: '開始' }));
+  expect(edges()).toEqual(['graph-1-start>node-1']);
+});
