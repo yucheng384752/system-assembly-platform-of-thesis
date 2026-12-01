@@ -231,6 +231,104 @@ describe('LiveTrace request order', () => {
   });
 });
 
+// Scan item 6: a result must belong to the form or file currently chosen, whatever order the answers arrive in.
+describe('LiveGenericForms switching forms', () => {
+  const formsBody = [{ id: '1', code: 'A', name: '表單A', fields: [] }, { id: '2', code: 'B', name: '表單B', fields: [] }];
+  const page = (code: string) => ({ total: 1, records: [{ id: code, lot_no_raw: `批-${code}`, data: {}, created_at: '' }] });
+  const setup = () => {
+    const pending: Record<string, Deferred[]> = {};
+    const fetcher: Fetcher = url => {
+      if (url === '/preview-api/api/forms') return json(formsBody);
+      const code = decodeURIComponent(url.split('/').at(-2) ?? '');
+      return new Promise<Response>(resolve => { (pending[code] ??= []).push({ resolve }); });
+    };
+    render(<LiveGenericForms api={createPreviewApi(fetcher)} />);
+    return pending;
+  };
+  it('hides the previous form rows and says it is loading while the new form has not answered', async () => {
+    const pending = setup();
+    fireEvent.click(await screen.findByRole('button', { name: '檢視資料列：表單A' }));
+    await waitFor(() => expect(pending.A).toHaveLength(1));
+    respond(pending.A[0], page('A'));
+    expect(await screen.findByText('批-A')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '檢視資料列：表單B' }));
+    expect(screen.queryByText('批-A')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('正在讀取資料列');
+    await waitFor(() => expect(pending.B).toHaveLength(1));
+    respond(pending.B[0], page('B'));
+    expect(await screen.findByText('批-B')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+  it('does not show the earlier answer when the same form is closed and opened again', async () => {
+    const pending = setup();
+    const toggleA = async () => fireEvent.click(await screen.findByRole('button', { name: '檢視資料列：表單A' }));
+    await toggleA();
+    await waitFor(() => expect(pending.A).toHaveLength(1));
+    respond(pending.A[0], page('A'));
+    expect(await screen.findByText('批-A')).toBeTruthy();
+    await toggleA(); await toggleA();
+    expect(screen.queryByText('批-A')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('正在讀取資料列');
+    await waitFor(() => expect(pending.A).toHaveLength(2));
+    respond(pending.A[1], { total: 1, records: [{ id: 'A2', lot_no_raw: '批-A-新', data: {}, created_at: '' }] });
+    expect(await screen.findByText('批-A-新')).toBeTruthy();
+  });
+  it('keeps the newer form when the older one answers later', async () => {
+    const pending = setup();
+    fireEvent.click(await screen.findByRole('button', { name: '檢視資料列：表單A' }));
+    fireEvent.click(screen.getByRole('button', { name: '檢視資料列：表單B' }));
+    await waitFor(() => expect(pending.B).toHaveLength(1));
+    respond(pending.B[0], page('B'));
+    expect(await screen.findByText('批-B')).toBeTruthy();
+    respond(pending.A[0], page('A'));
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByText('批-B')).toBeTruthy();
+    expect(screen.queryByText('批-A')).toBeNull();
+  });
+});
+
+describe('LiveUpload changing the file during an upload', () => {
+  const uploadBody = (total: number) => ({ process_id: `p${total}`, total_rows: total, valid_rows: total, invalid_rows: 0, sample_errors: [] });
+  const setup = () => {
+    const uploads: Deferred[] = [];
+    const calls: string[] = [];
+    const fetcher: Fetcher = (url, init) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (url.endsWith('/status')) return json({ process_id: 'p', status: 'VALIDATED', filename: 'x.csv', total_rows: 0, valid_rows: 0, invalid_rows: 0 });
+      return new Promise<Response>(resolve => { uploads.push({ resolve }); });
+    };
+    render(<LiveUpload api={createPreviewApi(fetcher)} />);
+    const pick = (name: string) => fireEvent.change(screen.getByLabelText('選擇要檢查的檔案'), { target: { files: [new File(['lot_no'], name, { type: 'text/csv' })] } });
+    const send = () => fireEvent.click(screen.getByRole('button', { name: /上傳並檢查/ }));
+    return { uploads, calls, pick, send };
+  };
+  it('drops the first file result when it answers after another file was picked', async () => {
+    const { uploads, calls, pick, send } = setup();
+    pick('a.csv'); send();
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    pick('b.csv');
+    expect((screen.getByRole('button', { name: /上傳並檢查/ }) as HTMLButtonElement).disabled).toBe(false);
+    respond(uploads[0], uploadBody(5));
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByText('已選擇：b.csv')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(calls.some(c => c.endsWith('/status'))).toBe(false);
+  });
+  it('keeps the second file result when the first upload answers after it', async () => {
+    const { uploads, pick, send } = setup();
+    pick('a.csv'); send();
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    pick('b.csv'); send();
+    await waitFor(() => expect(uploads).toHaveLength(2));
+    respond(uploads[1], uploadBody(7));
+    expect((await screen.findByRole('status')).textContent).toContain('共 7 列');
+    respond(uploads[0], uploadBody(5));
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getByRole('status').textContent).toContain('共 7 列');
+    expect(screen.queryByText(/共 5 列/)).toBeNull();
+  });
+});
+
 describe('usePreviewBackend recipe writes', () => {
   const recipe = (kit: string): Recipe => ({ recipeVersion: '1', name: 't', sourceManifest: 'm', database: { engine: 'postgresql' }, enabledKits: [kit], selectedSubfeatures: {}, selectedSubfeatureOptions: {}, uiOverrides: {} });
   it('never overlaps writes, sends only the newest waiting Recipe, and takes the state from the last finished write', async () => {

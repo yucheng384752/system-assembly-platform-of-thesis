@@ -9,26 +9,32 @@ export function LiveGenericForms({ api }: { api: PreviewApi }) {
   const [name, setName] = useState('');
   const [notice, setNotice] = useState('');
   const [selected, setSelected] = useState('');
-  const [page, setPage] = useState<RecordPage>();
-  const [pageError, setPageError] = useState('');
+  // Rows and their error are tagged with the form code they belong to, so a switch never shows the previous form's rows under the new choice.
+  const [rows, setRows] = useState<{ code: string; page?: RecordPage; error?: string }>();
   const load = useCallback(() => api.listForms().then(setForms).then(() => setError(''), (e: unknown) => setError(e instanceof PreviewError && e.status === 404 ? INIT_HINT : describeError(e))), [api]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (!selected) { setPage(undefined); return; }
+    // Each new choice starts empty, so reopening a form never shows its earlier answer as if it were this one.
+    setRows(undefined);
+    if (!selected) return;
     let current = true;
-    api.listRecords(selected).then(p => { if (current) { setPage(p); setPageError(''); } }, (e: unknown) => { if (current) { setPage(undefined); setPageError(describeError(e, '找不到這張表單')); } });
+    api.listRecords(selected).then(p => { if (current) setRows({ code: selected, page: p }); }, (e: unknown) => { if (current) setRows({ code: selected, error: describeError(e, '找不到這張表單') }); });
     return () => { current = false; };
   }, [api, selected]);
   const create = async () => {
     try { const form = await api.createForm(code.trim(), name.trim()); setNotice(`已建立表單「${form.name}」。`); setCode(''); setName(''); setError(''); await load(); setSelected(form.code); }
     catch (e) { setNotice(''); setError(describeError(e)); }
   };
+  const shown = rows && rows.code === selected ? rows : undefined;
+  const page = shown?.page;
+  const pageError = shown?.error;
   const columns = page ? [...new Set(page.records.flatMap(r => Object.keys(r.data)))] : [];
   return <div>
     {error && <p role="alert">{error}</p>}
     {forms && <table><caption>表單清單</caption><thead><tr><th scope="col">代碼</th><th scope="col">名稱</th><th scope="col">欄位數</th><th scope="col">操作</th></tr></thead>
       <tbody>{forms.map(f => <tr key={f.id}><td>{f.code}</td><td>{f.name}</td><td>{f.fieldCount}</td><td><button aria-pressed={selected === f.code} aria-label={`檢視資料列：${f.name}`} onClick={() => setSelected(selected === f.code ? '' : f.code)}>檢視資料列</button></td></tr>)}
         {forms.length === 0 && <tr><td colSpan={4}>尚未建立任何表單。</td></tr>}</tbody></table>}
+    {selected && !shown && <p role="status">正在讀取資料列…</p>}
     {pageError && <p role="alert">{pageError}</p>}
     {page && <div className="table-scroll" tabIndex={0} role="region" aria-label="表單資料列"><table><caption>資料列（共 {page.total} 筆）</caption>
       <thead><tr><th scope="col">批號</th>{columns.map(c => <th key={c} scope="col">{c}</th>)}</tr></thead>
