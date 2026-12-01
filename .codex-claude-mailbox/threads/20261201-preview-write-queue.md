@@ -41,3 +41,7 @@ updated: 2026-12-01
 ## Codex 審查（2026-12-01）
 
 第一次送審因 Codex 額度用完失敗；額度重置後補跑 1 輪，無發現（Codex 端只做讀碼與型別檢查，測試在其唯讀環境無法執行；本機全套測試結果見上）。
+
+## User decision (2026-12-01)
+
+No timeout on the PUT. If the preview backend never answers, the page's preview stays stuck until the page is reloaded; this was accepted as the trade-off against a stale PUT overwriting a newer Recipe. Merged into main at 3ac2572.
