@@ -17,6 +17,7 @@
 | --- | --- |
 | `node tools/dual-account/cli.mjs sync` | 只列計畫：把還活著的 session 登記檔鏡像到對方資料夾 |
 | `node tools/dual-account/cli.mjs sync --apply` | 實際寫入對方的 `sessions/` |
+| `node tools/dual-account/cli.mjs sync --watch [秒]` | 持續同步（預設 60 秒一輪，等同 `--apply`）；只在有 session 新增、結束或衝突時印一行，單輪失敗會印出並在下一輪重試。兩個帳號互相傳訊期間請在一個終端機開著它 |
 | `node tools/dual-account/cli.mjs status` | 看本分支目前由哪個帳號持有 |
 | `node tools/dual-account/cli.mjs unlock` | 出錯後鎖會保留，人確認過後清除本分支的鎖 |
 | `node tools/dual-account/cli.mjs run --thread <thread 檔> --task <文字或 @檔案> [--start A\|B] [--max-switches 4] [--no-sync] [-- claude 額外參數]` | 用 `claude -p` 跑任務，到上限自動交棒；啟動前先自動 `sync --apply` 一次，`--no-sync` 可略過 |
@@ -29,6 +30,13 @@
 - 交接寫進既有 mailbox thread 的新段落（Handoff），含原因、分支、工作樹、不可做的事、交出方最後訊息、`git status --short`。thread 不存在會報錯，不自動建立。
 - 鏡像只動自己建立的檔案（記在對方 `sessions/.mirrored-from-<A|B>.json`）；同名但非本工具建立的檔案不覆蓋。`.key` 檔不讀內容，只複製位元組。
 - 未知錯誤（非用量上限）不自動換人，鎖保留給人檢查；兩個帳號都立刻碰到上限則停止。「立刻」指本輪不到 60 秒。
+
+## 跨帳號傳訊的限制（2026-11-18 排查）
+
+- 鏡像是快照。只在執行 `sync --apply` 或 `run` 時更新；之後才開的 session（包括把對話移到背景工作後產生的新 session）對方看不到。2026-11-12 之後沒有再同步，account2 在 2026-11-16 把對話移到背景工作，新 session 只登記在 account2 的資料夾，account1 的 `ListAgents` 列不出它。改用 `sync --watch`。
+- 對話移到背景工作後，原本的互動視窗（舊名稱）仍在登記檔裡，但它的對話已移交。送給舊名稱的訊息會被該視窗扣住（Claude Code 的跨工作階段送達通知：held，NOT delivered）。2026-11-16 起送給 account2 舊視窗的 6 則訊息全部被扣住，之前全部送達。要送給接手工作的新 session 名稱，不是舊視窗。已查兩個帳號的使用者設定、`~/Desktop/.claude` 與兩個工作樹的專案設定，都沒有 `crossSessionInbound`；account2 的使用者設定沒有 `defaultMode`。所以「設成一律扣住」不是原因；舊視窗為何扣住而非送達，Claude Code 沒有說明，只能確定與對話移交的時間點完全吻合。
+- 扣住訊息是 Claude Code 的設計：收件方權限模式與寄件方不同時，終端機會請收件方的使用者核准；桌面應用程式與非互動的工作階段無法詢問，訊息會過期。本工具不繞過這個機制。兩邊要能直接收訊息，權限模式須一致，或由收件方的使用者核准。
+- 都不可行時，退回「寫成檔案、請 user 在對方視窗貼一句」。
 
 ## 尚未驗證
 

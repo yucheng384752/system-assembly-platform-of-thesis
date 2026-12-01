@@ -156,6 +156,21 @@ test('鏡像：A 鏡像到 B 的檔案不會被 B 往回鏡像給 A（回音）'
   assert.deepEqual(back.skippedConflict, []);
 });
 
+// 2026-11-16 的實際故障：account2 在上次同步後才開的背景 session 沒有被鏡像，account1 找不到它，
+// 只能把訊息送到已移交對話的舊視窗而被扣住。持續同步靠的就是「下一輪會補上新 session 並更新舊內容」。
+test('鏡像：下一輪同步會補上之後才開的 session，並更新已鏡像檔案的內容', () => {
+  const A = makeConfig({ '100.json': '{"pid":100,"status":"idle"}' });
+  const B = makeConfig({});
+  applyMirror(planMirror(A, B, 'A', () => true));
+  writeFileSync(join(A, 'sessions', '200.json'), '{"pid":200}');
+  writeFileSync(join(A, 'sessions', '100.json'), '{"pid":100,"status":"busy"}');
+  const next = planMirror(A, B, 'A', () => true);
+  assert.deepEqual(next.copy.filter((f) => !next.mirrored.includes(f)), ['200.json']);
+  applyMirror(next);
+  assert.equal(readFileSync(join(B, 'sessions', '200.json'), 'utf8'), '{"pid":200}');
+  assert.equal(readFileSync(join(B, 'sessions', '100.json'), 'utf8'), '{"pid":100,"status":"busy"}');
+});
+
 const ev = (result, isError) => JSON.stringify({ type: 'result', is_error: isError, result });
 const asst = (text) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
 
