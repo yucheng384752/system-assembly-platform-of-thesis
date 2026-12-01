@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { appendHandoff } from '../lib/handoff.mjs';
 import { classify, parseStream } from '../lib/limit.mjs';
-import { acquire, readLock, release, transfer, unlock } from '../lib/lock.mjs';
+import { acquire, lockPath, readLock, release, transfer, unlock } from '../lib/lock.mjs';
 import { runLoop } from '../lib/runner.mjs';
 import { applyMirror, planMirror } from '../lib/sessions.mjs';
 
@@ -70,8 +70,52 @@ test('鎖：不同分支各自獨立，可由不同帳號並行', () => {
 test('鎖：損毀的鎖檔要報錯，不當作沒有鎖', () => {
   const d = tmp();
   acquire(d, 'b', 'A');
-  writeFileSync(join(d, 'b.json'), '{壞');
+  writeFileSync(lockPath(d, 'b'), '{壞');
   assert.throws(() => readLock(d, 'b'), /鎖檔損毀/);
+});
+
+// 掃描第 11 項：舊檔名把非白名單字元都換成底線，feature/a 與 feature_a 共用一把鎖，
+// 不同 worktree 互相阻擋，搭配同帳號問題還可能互相釋放
+test('鎖：分支名稱只差在被替換的字元時，鎖檔不同、互不影響', () => {
+  const d = tmp();
+  assert.notEqual(lockPath(d, 'feature/a'), lockPath(d, 'feature_a'));
+  const a = acquire(d, 'feature/a', 'A');
+  const b = acquire(d, 'feature_a', 'B');
+  assert.equal(readLock(d, 'feature/a').holder, 'A');
+  assert.equal(readLock(d, 'feature_a').holder, 'B');
+  assert.throws(() => release(d, 'feature_a', a.token), /不能釋放/);
+  release(d, 'feature/a', a.token);
+  assert.equal(readLock(d, 'feature/a'), null);
+  assert.equal(readLock(d, 'feature_a').token, b.token);
+});
+
+test('鎖：鎖檔內容的分支與要讀的分支不符就報錯，不當成自己的鎖', () => {
+  const d = tmp();
+  acquire(d, 'feature/x', 'A');
+  writeFileSync(lockPath(d, 'feature/y'), readFileSync(lockPath(d, 'feature/x')));
+  assert.throws(() => readLock(d, 'feature/y'), /與 feature\/y 不符/);
+  assert.throws(() => acquire(d, 'feature/y', 'B'), /不符/);
+});
+
+// 升級前留下的舊檔名鎖（多半是出錯停下、等人檢查的）不能因為換了檔名就被忽略
+test('鎖：舊檔名的鎖仍會擋住新執行，unlock 可清除；其他分支碰撞過來的舊鎖不理會', () => {
+  const d = tmp();
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, 'feature_x.json'), JSON.stringify({ branch: 'feature/x', holder: 'A', since: 't', turns: 0 }));
+  assert.equal(readLock(d, 'feature/x').legacy, true);
+  assert.throws(() => acquire(d, 'feature/x', 'B'), /舊格式鎖/);
+  assert.equal(readLock(d, 'feature_x'), null);
+  acquire(d, 'feature_x', 'B');
+  assert.equal(unlock(d, 'feature/x').holder, 'A');
+  assert.ok(!existsSync(join(d, 'feature_x.json')));
+  acquire(d, 'feature/x', 'A');
+
+  // 升級前就開始、鎖在舊檔名的執行，仍可用自己的 token 交棒與釋放
+  writeFileSync(join(d, 'feature_y.json'), JSON.stringify({ branch: 'feature/y', holder: 'A', token: 't1', since: 't', turns: 0 }));
+  assert.equal(transfer(d, 'feature/y', 't1', 'B').holder, 'B');
+  assert.equal(JSON.parse(readFileSync(join(d, 'feature_y.json'), 'utf8')).legacy, undefined);
+  release(d, 'feature/y', 't1');
+  assert.equal(readLock(d, 'feature/y'), null);
 });
 
 function makeConfig(files) {
