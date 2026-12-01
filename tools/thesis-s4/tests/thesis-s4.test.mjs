@@ -3,7 +3,7 @@
 // - 合成資料可重現、不含實際批號樣式
 // - 比對不會把執行錯誤或缺少的情境算成通過；排除項目一定要有理由
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ import { classifyPdfRequest, createFakePdfServer } from '../fake-pdf-server.mjs'
 import { buildManifest } from '../generate-inputs.mjs';
 import { allSame, assertCompleteRun, assertSameInputs, compareRuns, renderMarkdown, rulesFor } from '../lib/compare.mjs';
 import { buildForm } from '../lib/http.mjs';
-import { runScenarios } from '../lib/runner.mjs';
+import { assertMainPhaseOnly, buildRunOutput, runScenarios } from '../lib/runner.mjs';
 import {
   PERMISSION_ROW_KEYS,
   ROLES,
@@ -347,7 +347,7 @@ test('完整性檢查：對照凍結情境清單，核對階段、唯一編號�
     change(copy.scenarios);
     return copy;
   };
-  // 只跑主階段（partial 仍是 false）也要被擋下。
+  // 只跑主階段的結果也要被擋下（即使 meta.partial 被改成 false）。
   assert.throws(() => assertCompleteRun(variant((s) => s.splice(s.findIndex((i) => i.id === 'T6-重啟後-計數是否清空'), 1)), '基準'), /缺少情境 T6-重啟後/);
   assert.throws(() => assertCompleteRun({ scenarios: [] }, '基準'), /缺少情境/);
   assert.throws(() => assertCompleteRun({}, '基準'), /沒有情境清單/);
@@ -367,4 +367,54 @@ test('比對器本身拒絕重複的情境編號；空的比對不算全部相�
   assert.throws(() => compareRuns(run([scenario('a', {}), scenario('a', {})]), base), /重複出現/);
   assert.equal(allSame(compareRuns(run([]), run([]))), false);
   assert.equal(allSame(compareRuns(base, structuredClone(base))), true);
+});
+
+// ---- 執行端：結果檔自己要說實話，補跑不能重複追加 ----
+
+const resultsFor = (phase) =>
+  SCENARIOS.filter((item) => (item.phase ?? 'main') === phase).map((item) => ({ id: item.id, steps: item.steps, observed: { ok: true } }));
+const runMetaFor = (phase) => ({ phase, startedAt: 't0', finishedAt: 't1', notes: [] });
+
+test('執行端：只跑主階段的結果標為 partial；補跑重啟後階段合成完整結果後才是 false', () => {
+  const main = buildRunOutput({ runMeta: runMetaFor('main'), previous: null, results: resultsFor('main'), frozen: SCENARIOS });
+  // 主階段單獨看起來「沒有錯誤」，但少了 T6 重啟後情境，不能自稱完整。
+  assert.equal(main.meta.partial, true);
+
+  const combined = buildRunOutput({ runMeta: runMetaFor('after-restart'), previous: main, results: resultsFor('after-restart'), frozen: SCENARIOS });
+  assert.equal(combined.meta.partial, false);
+  assert.equal(combined.meta.phase, 'main');
+  assert.equal(combined.scenarios.length, SCENARIOS.length);
+  assert.doesNotThrow(() => assertCompleteRun(combined, '結果'));
+
+  // --only 的結果永遠是部分結果；主階段本來就缺情境時，補跑完也仍是部分結果。
+  assert.equal(buildRunOutput({ runMeta: runMetaFor('main'), previous: null, results: resultsFor('main'), frozen: SCENARIOS, only: 'F' }).meta.partial, true);
+  const gappy = { ...main, scenarios: main.scenarios.slice(1) };
+  assert.equal(buildRunOutput({ runMeta: runMetaFor('after-restart'), previous: gappy, results: resultsFor('after-restart'), frozen: SCENARIOS }).meta.partial, true);
+});
+
+test('執行端：--previous 已含重啟後結果時拒絕補跑，不會把同一情境追加第二筆', () => {
+  const main = buildRunOutput({ runMeta: runMetaFor('main'), previous: null, results: resultsFor('main'), frozen: SCENARIOS });
+  assert.doesNotThrow(() => assertMainPhaseOnly(main, SCENARIOS));
+  const combined = buildRunOutput({ runMeta: runMetaFor('after-restart'), previous: main, results: resultsFor('after-restart'), frozen: SCENARIOS });
+  assert.throws(() => assertMainPhaseOnly(combined, SCENARIOS), /T6-重啟後-計數是否清空/);
+  assert.throws(() => assertMainPhaseOnly({}, SCENARIOS), /沒有情境清單/);
+});
+
+test('執行端 CLI：拿已補跑過的結果檔再補跑，在連線服務前就以非 0 結束，不寫出結果檔', () => {
+  const dir = mkdtempSync(join(tmpdir(), 's4-run-'));
+  try {
+    writeFileSync(join(dir, 'previous.json'), JSON.stringify(frozenBaseline()));
+    const out = join(dir, 'again.json');
+    const result = spawnSync(
+      process.execPath,
+      // 連接埠 9 沒有服務：若真的開始跑情境，會得到連線錯誤而不是這裡檢查的訊息。
+      [fileURLToPath(new URL('../run.mjs', import.meta.url)), '--system', 'source', '--base-url', 'http://127.0.0.1:9', '--out', out, '--phase', 'after-restart', '--previous', join(dir, 'previous.json')],
+      { encoding: 'utf8', env: { ...process.env, S4_ADMIN_KEY: 'test-only' } },
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /已含重啟後階段的結果/);
+    assert.equal(existsSync(out), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

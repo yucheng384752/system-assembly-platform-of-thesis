@@ -23,7 +23,7 @@ const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const baseline = read(values.baseline);
 const candidate = read(values.candidate);
 if (baseline.meta?.partial || candidate.meta?.partial) {
-  console.error('其中一份結果是用 --only 產生的部分結果，不能拿來比對。');
+  console.error('其中一份結果是部分結果（用了 --only，或沒有涵蓋全部階段，例如只跑主階段），不能拿來比對。');
   process.exit(2);
 }
 try {
