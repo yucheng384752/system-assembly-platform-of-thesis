@@ -72,7 +72,7 @@ test('識別碼寫成中文時指出怎麼改', async () => {
   expect(screen.getByRole('status').textContent).toContain('專案識別碼只能用英文字母、數字、底線與連字號');
 });
 
-test('改了任何輸入，舊的結果就收起來：下載的檔案不會與畫面上的設定不一致', async () => {
+test('改了本頁任何欄位，舊的結果就收起來：下載的檔案不會與畫面上的設定不一致', async () => {
   render(<PublishPrepPage graph={graph} details={details} forms={emptyFormLibrary} />);
   fill(); await generate();
   expect(screen.getByRole('button', { name: /下載計畫檔/ })).toBeTruthy();
@@ -81,4 +81,40 @@ test('改了任何輸入，舊的結果就收起來：下載的檔案不會與�
   await generate();
   fireEvent.click(screen.getByRole('button', { name: /下載計畫檔/ }));
   expect(saved.mock.calls[0][1]).toMatch(/^tin-bar-v2-/);
+});
+
+// The page stays mounted while the user is on the canvas or node-details pages, so its props can change under
+// a finished plan. Downloading then would hand the factory a plan that no longer matches what is on screen.
+const movedStock: ProjectDetails = { ...details, nodes: { ...details.nodes, n2: { kind: 'sink', direction: 'stock-in', location: 'wh.moved', material: 'ingot' } } };
+const stalePrompt = '這份計畫已不是最新內容';
+const downloadedPlan = () => { fireEvent.click(screen.getByRole('button', { name: /下載計畫檔/ })); return saved.mock.calls.at(-1)![0] as string; };
+
+test('產生後回到流程改了倉位：舊計畫不提供下載並提示重新產生，重新產生後下載的是新倉位', async () => {
+  const view = render(<PublishPrepPage graph={graph} details={details} forms={emptyFormLibrary} />);
+  fill(); await generate();
+  expect(downloadedPlan()).toContain('wh.fg');
+
+  view.rerender(<PublishPrepPage graph={graph} details={movedStock} forms={emptyFormLibrary} />);
+  expect(screen.queryByRole('button', { name: /下載計畫檔/ })).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain(stalePrompt);
+
+  fireEvent.click(screen.getByRole('button', { name: '產生計畫' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /下載計畫檔/ })).toBeTruthy());
+  const plan = downloadedPlan();
+  expect(plan).toContain('wh.moved');
+  expect(plan).not.toContain('"wh.fg"');
+});
+
+test('產生中途改了流程內容：晚完成的舊計畫不會放回成可下載的結果', async () => {
+  const view = render(<PublishPrepPage graph={graph} details={details} forms={emptyFormLibrary} />);
+  fill();
+  fireEvent.click(screen.getByRole('button', { name: '產生計畫' }));
+  view.rerender(<PublishPrepPage graph={graph} details={movedStock} forms={emptyFormLibrary} />); // before the request settles
+  await waitFor(() => expect((screen.getByRole('button', { name: '產生計畫' }) as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.queryByRole('button', { name: /下載計畫檔/ })).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain(stalePrompt);
+
+  fireEvent.click(screen.getByRole('button', { name: '產生計畫' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /下載計畫檔/ })).toBeTruthy());
+  expect(downloadedPlan()).toContain('wh.moved');
 });
