@@ -4,27 +4,44 @@
 //   render <kit>                                                  rewrite the readable text from the machine-readable data
 //   check [<kit>...]                                              the check the test runs; exit 1 on any problem
 //   backfill <kit>... [--map file.json]                           rebuild the log from git history (see below)
+// KIT_CHANGELOG_KITS_DIR points the commands at another kits folder (the tests use a temporary one).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAUSES, applyEntry, diffGraphs, emptyGraph, graphSha, parseChangelog, renderChangelog, replay, verifyKit } from '../libs/kit-changelog/index.ts';
+import Ajv2020 from 'ajv/dist/2020.js';
+import { CAUSES, applyEntry, diffGraphs, emptyGraph, entryProblems, graphSha, parseChangelog, renderChangelog, replay, verifyKit } from '../libs/kit-changelog/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const kitsDir = path.join(root, 'kits');
+const kitsDir = process.env.KIT_CHANGELOG_KITS_DIR ? path.resolve(process.env.KIT_CHANGELOG_KITS_DIR) : path.join(root, 'kits');
 /** @param {string} message @returns {never} */
 const fail = message => { console.error(message); process.exit(1); };
+
+/** @typedef {import('../libs/kit-changelog/index.ts').Graph & { kitVersion: string }} Workflow */
+const ajv = new Ajv2020({ allErrors: true });
+const workflowSchema = ajv.compile(JSON.parse(readFileSync(path.join(root, 'schemas', 'kit-workflow.schema.json'), 'utf8')));
+/** A workflow file is outside input: check it against the workflow schema before any field of it is used.
+ * @param {unknown} value @param {string} where @returns {Workflow} */
+function asWorkflow(value, where) {
+  if (!workflowSchema(value)) fail(`${where} 不符合流程描述格式（schemas/kit-workflow.schema.json）：${ajv.errorsText(workflowSchema.errors, { separator: '；' })}`);
+  return /** @type {Workflow} */ (value);
+}
 
 /** @param {string} kit */
 const workflowPath = kit => path.join(kitsDir, kit, 'workflow.aov.json');
 /** @param {string} kit */
 const changelogPath = kit => path.join(kitsDir, kit, 'CHANGELOG.md');
 /** @param {string} kit */
-const readWorkflow = kit => JSON.parse(readFileSync(workflowPath(kit), 'utf8'));
+const readWorkflow = kit => asWorkflow(/** @type {unknown} */ (JSON.parse(readFileSync(workflowPath(kit), 'utf8'))), `${kit}/workflow.aov.json`);
 /** @param {string} kit */
 const readLog = kit => (existsSync(changelogPath(kit)) ? parseChangelog(readFileSync(changelogPath(kit), 'utf8')) : []);
-/** @param {string} kit @param {import('../libs/kit-changelog/index.ts').Entry[]} entries */
-const write = (kit, entries) => writeFileSync(changelogPath(kit), renderChangelog(kit, entries), 'utf8');
+/** Checks every entry before anything reaches the file, so a bad entry is reported instead of written.
+ * @param {string} kit @param {import('../libs/kit-changelog/index.ts').Entry[]} entries */
+function write(kit, entries) {
+  const problems = entries.flatMap((entry, i) => entryProblems(kit, entry, i));
+  if (problems.length) fail(`未寫入 ${kit}/CHANGELOG.md：\n${problems.join('\n')}`);
+  writeFileSync(changelogPath(kit), renderChangelog(kit, entries), 'utf8');
+}
 const allKits = () => readdirSync(kitsDir).filter(name => existsSync(workflowPath(name))).sort();
 
 /** @param {string[]} args */
@@ -43,7 +60,7 @@ function options(args) {
 /** @param {...string} args */
 const git = (...args) => execFileSync('git', ['-c', `safe.directory=${root.replace(/\\/g, '/')}`, '-C', root, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 });
 
-/** @param {{seq: number, workflow: any, before: import('../libs/kit-changelog/index.ts').Graph, cause: import('../libs/kit-changelog/index.ts').Cause, reason: string, author: string, source: string, date: string}} input */
+/** @param {{seq: number, workflow: Workflow, before: import('../libs/kit-changelog/index.ts').Graph, cause: import('../libs/kit-changelog/index.ts').Cause, reason: string, author: string, source: string, date: string}} input */
 function entryFrom({ seq, workflow, before, cause, reason, author, source, date }) {
   const changes = diffGraphs(before, workflow);
   return { seq, kitVersion: workflow.kitVersion, date, author, source, cause, reason, nodes: changes.nodes, edges: changes.edges, beforeSha: graphSha(before), afterSha: graphSha(workflow) };
@@ -89,7 +106,7 @@ if (command === 'add') {
     /** @type {string[]} */
     const skipped = [];
     for (const [hash, author, date, subject] of commits) {
-      const workflow = JSON.parse(git('show', `${hash}:${file}`));
+      const workflow = asWorkflow(/** @type {unknown} */ (JSON.parse(git('show', `${hash}:${file}`))), `${kit} 提交 ${hash.slice(0, 7)} 的 workflow.aov.json`);
       const changes = diffGraphs(before, workflow);
       if (!changes.nodes.length && !changes.edges.length) { skipped.push(`${hash.slice(0, 7)} ${subject}`); continue; }
       const picked = map[hash.slice(0, 7)];
