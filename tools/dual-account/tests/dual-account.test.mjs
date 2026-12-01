@@ -1,5 +1,6 @@
 // 這些測試守住的是「兩個帳號不會互相踩」的前提，不是實作細節：
 // - 非持有者不能寫入或搶鎖（否則嚴格輪流形同虛設）；不同分支互不影響（worktree 並行）
+// - 鎖的身分是「本次執行」不是帳號：同帳號的第二個執行也要被擋，否則兩個 A 會同時改同一個工作樹
 // - 鏡像只動自己建立的檔案，不覆蓋、不刪除對方原有的 session
 // - 只有確定是用量上限才自動換人；未知錯誤停下並保留鎖
 // - 交接是追加到既有 thread，不改動原內容，thread 不存在要報錯
@@ -10,7 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { appendHandoff } from '../lib/handoff.mjs';
 import { classify, parseStream } from '../lib/limit.mjs';
-import { acquire, readLock, release, transfer } from '../lib/lock.mjs';
+import { acquire, readLock, release, transfer, unlock } from '../lib/lock.mjs';
 import { runLoop } from '../lib/runner.mjs';
 import { applyMirror, planMirror } from '../lib/sessions.mjs';
 
@@ -18,12 +19,44 @@ const tmp = () => mkdtempSync(join(tmpdir(), 'dual-'));
 
 test('鎖：非持有者不能取得、交棒或釋放', () => {
   const d = tmp();
-  acquire(d, 'feature/x', 'A');
-  assert.throws(() => acquire(d, 'feature/x', 'B'), /由帳號 A 持有/);
-  assert.throws(() => transfer(d, 'feature/x', 'B', 'A'), /不是分支/);
-  assert.throws(() => release(d, 'feature/x', 'B'), /不是持有者/);
-  assert.equal(transfer(d, 'feature/x', 'A', 'B').holder, 'B');
-  assert.throws(() => acquire(d, 'feature/x', 'A'), /由帳號 B 持有/);
+  const a = acquire(d, 'feature/x', 'A');
+  assert.throws(() => acquire(d, 'feature/x', 'B'), /帳號 A/);
+  assert.throws(() => transfer(d, 'feature/x', 'not-the-token', 'A'), /不是分支 feature\/x 鎖的持有者/);
+  assert.throws(() => release(d, 'feature/x', 'not-the-token'), /不能釋放/);
+  assert.equal(transfer(d, 'feature/x', a.token, 'B').holder, 'B');
+  assert.throws(() => acquire(d, 'feature/x', 'A'), /帳號 B/);
+});
+
+// 掃描第 2 項的故障：同一分支開兩個從 A 開始的 run，原本第二個 A 會覆寫鎖並一起工作
+test('鎖：同一個帳號的第二個執行也取不到鎖', () => {
+  const d = tmp();
+  const first = acquire(d, 'feature/x', 'A');
+  assert.throws(() => acquire(d, 'feature/x', 'A'), /不可再開一個執行/);
+  assert.equal(readLock(d, 'feature/x').token, first.token);
+});
+
+// 若第一個執行的鎖被人工清掉、第二個執行接著取得，第一個執行結束時不能把別人的鎖釋放或交棒
+test('鎖：拿舊 token 的執行（即使同帳號）不能釋放或交棒現任執行的鎖', () => {
+  const d = tmp();
+  const stale = acquire(d, 'feature/x', 'A');
+  unlock(d, 'feature/x');
+  const live = acquire(d, 'feature/x', 'A');
+  assert.notEqual(stale.token, live.token);
+  assert.throws(() => release(d, 'feature/x', stale.token), /不能釋放/);
+  assert.throws(() => transfer(d, 'feature/x', stale.token, 'B'), /不能交棒/);
+  assert.throws(() => release(d, 'feature/x', undefined), /不能釋放/);
+  assert.deepEqual(readLock(d, 'feature/x'), live);
+});
+
+test('鎖：交棒後 token 不變，同一個執行可繼續交棒與釋放', () => {
+  const d = tmp();
+  const a = acquire(d, 'feature/x', 'A');
+  const b = transfer(d, 'feature/x', a.token, 'B');
+  assert.equal(b.token, a.token);
+  assert.equal(b.turns, 1);
+  assert.equal(transfer(d, 'feature/x', a.token, 'A').turns, 2);
+  release(d, 'feature/x', a.token);
+  assert.equal(readLock(d, 'feature/x'), null);
 });
 
 test('鎖：不同分支各自獨立，可由不同帳號並行', () => {
@@ -151,6 +184,18 @@ test('輪流：超過交棒上限停止', async () => {
   const r = await runLoop({ ...opts, maxSwitches: 2 });
   assert.equal(r.status, 'max-switches');
   assert.equal(calls.length, 3);
+});
+
+test('輪流：同一分支同時開兩個從 A 開始的執行，第二個被拒且不呼叫代理', async () => {
+  let finish;
+  const gate = new Promise((r) => { finish = r; });
+  const { opts, calls } = harness([]);
+  const first = runLoop({ ...opts, runClaude: async (account, prompt) => { calls.push({ account, prompt }); await gate; return { kind: 'done', text: '完成' }; } });
+  await assert.rejects(runLoop({ ...opts, runClaude: async () => assert.fail('第二個執行不該開始工作') }), /不可再開一個執行/);
+  finish();
+  assert.equal((await first).status, 'done');
+  assert.equal(calls.length, 1);
+  assert.equal(readLock(opts.lockDir, 'feature/x'), null);
 });
 
 test('交接：thread 不存在要報錯，不默默建立', () => {
