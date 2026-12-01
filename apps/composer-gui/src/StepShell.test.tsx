@@ -42,3 +42,21 @@ test('a step with validation errors cannot be marked confirmed, so "已確認" n
   fireEvent.click(screen.getByRole('button', { name: '確認並繼續' }));
   expect(screen.getByRole('button', { name: '01 流程畫布 已確認' })).toBeTruthy();
 });
+// Scan item 7: the mark must not outlive the content it vouched for. Confirm, then break the step (as deleting a required
+// line on the canvas would): the mark goes at once, and fixing the content does not bring it back without a new confirmation.
+test('a confirmed step whose content becomes invalid loses "已確認" and needs confirming again', () => {
+  let error = '';
+  const view = () => <StepShell stepError={step => step === 0 ? error : ''} renderStep={step => <p>內容 {step}</p>} />;
+  const { rerender } = render(view());
+  fireEvent.click(screen.getByRole('button', { name: '確認並繼續' }));
+  expect(screen.getByRole('button', { name: '01 流程畫布 已確認' })).toBeTruthy();
+  error = '流程缺少必要連線。';
+  rerender(view());
+  expect(screen.getByRole('button', { name: '01 流程畫布 待確認' })).toBeTruthy();
+  expect(screen.queryByText('已確認')).toBeNull();
+  error = '';
+  rerender(view());
+  expect(screen.getByRole('button', { name: '01 流程畫布 待確認' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /01 流程畫布/ }));
+  expect(screen.getByRole('status').textContent).not.toContain('已確認本步驟');
+});

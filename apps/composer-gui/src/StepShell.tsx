@@ -13,9 +13,14 @@ export const steps: StepInfo[] = [
 // stepError: a non-empty message blocks confirming that step until the content is fixed.
 export function StepShell({ renderStep, stepError = () => '' }: { renderStep: (step: number, navigate: (step: number) => void) => ReactNode; stepError?: (step: number) => string }) {
   const [step, setStep] = useState(0);
-  const [completed, setCompleted] = useState<number[]>([]);
+  const [confirmed, setConfirmed] = useState<number[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const error = stepError(step);
+  // A confirmation lasts only while the step's content stays valid: once a step shows an error it is no longer confirmed,
+  // and it stays unconfirmed after the error is fixed until the user confirms it again.
+  const broken = steps.flatMap((_, index) => stepError(index) ? [index] : []);
+  const completed = confirmed.filter(index => !broken.includes(index));
+  useEffect(() => { if (completed.length !== confirmed.length) setConfirmed(completed); }, [completed, confirmed]);
   const current = steps[step];
   const shown = useRef(step);
   // Focus moves only on step change (not on load, nor on StrictMode effect replay) so the first Tab reaches the skip link.
@@ -41,7 +46,7 @@ export function StepShell({ renderStep, stepError = () => '' }: { renderStep: (s
       <footer className="step-actions">
         <p id="step-status" role="status"><Icon name={error ? 'warning' : 'info'} />{error ? `尚無法確認本步驟：${error}` : completed.includes(step) ? '已確認本步驟；修改後請再次確認。' : current.hint}</p>
         {step > 0 && <button onClick={() => setStep(step - 1)}>上一步</button>}
-        <button className="primary" disabled={Boolean(error)} aria-describedby="step-status" onClick={() => { setCompleted(previous => [...new Set([...previous, step])]); if (step < steps.length - 1) setStep(step + 1); }}>{step < steps.length - 1 ? '確認並繼續' : '確認本步驟'}</button>
+        <button className="primary" disabled={Boolean(error)} aria-describedby="step-status" onClick={() => { setConfirmed(previous => [...new Set([...previous, step])]); if (step < steps.length - 1) setStep(step + 1); }}>{step < steps.length - 1 ? '確認並繼續' : '確認本步驟'}</button>
       </footer>
     </main>
   </>;
