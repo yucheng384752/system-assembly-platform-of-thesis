@@ -63,10 +63,23 @@ async def seed_builtins(db):
     return roles
 
 
-async def create(body):
-    from sqlalchemy import select, text
-    from app.core import database
+def active_admin_ids(excluding=None):
+    """查詢啟用中的內建管理員；excluding 是要排除的使用者 id。
+
+    停用的管理員登不進來，不算「系統還有管理員」：建立第一位管理員與「最後一位管理員不可停用」都用這個定義。
+    """
+    from sqlalchemy import select
     from app.models.ep_role import EpRole
+    from app.models.ep_user import EpUser
+
+    query = select(EpUser.id).join(EpRole).where(EpRole.name == "admin", EpRole.is_builtin.is_(True),
+                                                 EpUser.is_active.is_(True))
+    return query if excluding is None else query.where(EpUser.id != excluding)
+
+
+async def create(body):
+    from sqlalchemy import text
+    from app.core import database
     from app.models.ep_user import EpUser
     from .security import hash_password
 
@@ -78,7 +91,7 @@ async def create(body):
         async with database.get_db_context() as db:
             # Serialize one-time bootstrap even across installer processes.
             await db.execute(text("SELECT pg_advisory_xact_lock(12720261022)"))
-            if await db.scalar(select(EpUser.id).join(EpRole).where(EpRole.name == "admin", EpRole.is_builtin.is_(True)).limit(1)):
+            if await db.scalar(active_admin_ids().limit(1)):
                 raise ValueError("Administrator already exists")
             roles = await seed_builtins(db)
             db.add(EpUser(username=body["username"], display_name=body["display_name"],

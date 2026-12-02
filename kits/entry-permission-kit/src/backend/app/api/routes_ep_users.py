@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.entry_permission import attempt_store
 from app.entry_permission.attempts import attempt_key
+from app.entry_permission.create_admin import active_admin_ids
 from app.entry_permission.middleware import admin_actor, commit, grants_for, user_manager
 from app.entry_permission.policy import builtin_admin, may_manage_role, may_set_overrides
 from app.entry_permission.security import hash_password
@@ -93,6 +94,12 @@ async def update_user(user_id: UUID, body: UserUpdate, request: Request, actor=D
     if "role_id" in changes:
         role = await target_role(db, body.role_id)
         await check_managed(request, db, actor, role, user)
+    if (builtin_admin(user.role.name, user.role.is_builtin) and user.is_active
+            and (changes.get("is_active") is False or changes.get("role_id", user.role_id) != user.role_id)):
+        # 最後一位啟用中的管理員不可停用或改成別的角色，否則沒有人能再管理帳號，只能直接改資料庫。
+        # 鎖住另一位管理員的資料列，兩位管理員同時互相停用時不會兩邊都通過。
+        if await db.scalar(active_admin_ids(excluding=user.id).limit(1).with_for_update(of=EpUser)) is None:
+            raise HTTPException(409, "The last active administrator cannot be deactivated or given another role")
     for key, value in changes.items():
         setattr(user, key, value)
     await commit(db)
