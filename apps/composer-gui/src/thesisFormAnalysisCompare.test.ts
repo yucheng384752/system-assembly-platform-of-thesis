@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -83,6 +84,22 @@ describe('使用後：Composer 上以 AoV 加 Kit 建出的流程', () => {
     expect(left.relations).toEqual([]);
     expect(Object.keys(left.layout)).toEqual(['a']);
     expect(() => withoutLogic(small, 'x')).toThrow('沒有生產邏輯 x');
+  });
+});
+
+// 這兩個檔是交付包原樣解出的，不是產生檔，所以「產生檔過期」的檢查管不到它們；使用後的流程、分頁順序與比較文件都從它們算出。
+// 檔案被改動（即使只改一個字）時，比較就不再是「Composer 走查實際交付的那一份」，所以以位元組的 sha256 釘住，
+// 並要求 README 記載的值相同：README 是讀者核對交付包 package-manifest.json 的依據。
+describe('交付包原樣解出的兩個檔', () => {
+  const ORIGINALS: [string, string][] = [
+    ['delivery-workflow.aov.json', 'fc5c228aee49a331b8de76434f5b37876ca0910dadca874c67fc1f2a0e627b29'],
+    ['delivery-system.recipe.json', '97780d195662d9823605ff501b50515256f69359d8f23b180ec985586068d8cd'],
+  ];
+  it.each(ORIGINALS)('%s 的 sha256 與 README 記載、與解出時相同', (name, expected) => {
+    const bytes = readFileSync(path.join(repo, 'docs/thesis-case/form-analysis-compare', name));
+    expect(createHash('sha256').update(bytes).digest('hex'), `${name} 的內容與交付包解出時不同`).toBe(expected);
+    const readme = read('docs/thesis-case/form-analysis-compare/README.md');
+    expect(readme.split('\n').find(line => line.startsWith(`| \`${name}\``)), `README 沒有記載 ${name} 的 sha256`).toContain(expected);
   });
 });
 
