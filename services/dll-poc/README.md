@@ -88,3 +88,31 @@ PoC-1 的限制（未做的部分）：
 - 模組只能放在既有的平台套件下（`app.api`、`app.core`、`app.services`、`app.models`、`app.schemas`）；新增 ORM 模型不會自動註冊到 `app.models`。
 - 前端沒有模組化。
 - 授權（`license_gate.py`）沒有改；換模組不需重簽授權是設計 5.3 (b) 的做法，待 user 決定。
+
+## PoC-3：執行中熱掛的反面證據
+
+`hotswap/experiment.py` 是獨立的實驗腳本，不進任何產品路徑。它在一個**正式組裝、未修改**的後端上，做熱換模組必須做的事，記錄出了什麼問題。結果存在 `hotswap/result-2026-12-02.json`（Windows、Python 3.13.15、fastapi 0.136.3、starlette 1.10.0、SQLAlchemy 2.0.36，vertical-slice 的七個 Kit）。
+
+```text
+PREVIEW_PYTHON=<python> node services/package/assemble-system.mjs <目錄> --recipe <Recipe>
+<python> -B services/dll-poc/hotswap/experiment.py <目錄> [--json <結果檔>]
+```
+
+十種失敗模式全部觀察到（腳本對每一種都輸出 `observed`，不再成立時會看得出來，結束碼非 0）：
+
+| 類別 | 失敗模式 | 觀察到的情形 |
+|---|---|---|
+| ORM | 重新載入含 ORM 模型的模組 | `InvalidRequestError: Table 'poc_hot' is already defined for this MetaData instance` |
+| ORM | 改用 `extend_existing` 後，類別有兩個身分 | 舊物件不是新類別的實例；SQLAlchemy 警告同名類別已存在 |
+| ORM | 同上，以類別名稱寫的關聯無法解析 | `Multiple classes found for path "PocHot"` |
+| 路由 | 應用程式開始服務後加中介層（新 Kit 的中介層） | `RuntimeError: Cannot add middleware after an application has started` |
+| 路由 | 執行中 `include_router` | 被接受，路由會被服務（所以危險：下面兩項不會跟著變） |
+| 路由 | 自檢結果停在「通過」 | 通過的結果永不重新檢查；重新檢查會發現熱掛的路由「沒有任何入口宣告」 |
+| 路由 | 啟動時載入的入口目錄不認得熱掛的路由 | `Directory.matching` 回空 |
+| 路由 | 拿掉路由後端點仍存活 | 沒有公開 API；改路由清單後，只要還有參照（進行中的請求、其他模組），舊函式就還在 |
+| 狀態 | 舊版的背景執行緒在重新載入後繼續跑 | 兩條心跳執行緒同時存在（`logs-ops-kit` 的監控就有心跳執行緒） |
+| 狀態 | 其他模組 import 的名稱仍指向舊程式 | 呼叫端拿到 1，模組本身是 2，新舊版本混用 |
+
+結論：程序內熱換要解決的不是「掛上路由」（那很容易），而是自檢、入口權限、ORM 註冊、背景工作與舊參照全部要跟著一致，而且目前的設計（啟動時載入一次、通過就不再檢查）正是為了安全而這樣做的。所以設計選擇冷替換（重啟後端），讓這些都在啟動時重新建立。
+
+另一個與此相關、**本次沒有實測**的紀錄：leader 2026-11-10 的紀錄指出 fastapi 0.137 起 `app.routes` 不再攤平 `include_router` 進來的路由，`templates/selfcheck.py` 讀 `app.routes`，會把所有路由報成缺少。專案目前釘選 0.136.3。升級 fastapi 時，自檢與 PoC-2 載入器的路由比對都要一起檢查。

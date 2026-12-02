@@ -93,12 +93,35 @@
 
 ## 做法
 
-（account2 填寫）
+account2，2026-12-02。
+
+1. 設計文件 `docs/dll-adaptation.md`：L0 至 L7 分級與各級機制；模組載入契約 `module.json`；九項相容規則（signature、system、integrity、contract、platform-api、dependency、schema、shadow、route）；信任鏈（Ed25519，後端以 D130 既有根公鑰與已釘選的 `cryptography==50.0.2` 驗章，不新增依賴）；回復；與 D16、D130、D132、D182、D213、D229 的關係（需修改者列在第 7 節「待 user 決定」，未推翻任何決議）。`docs/decision-log.md` 補 D245，只記 user 的定位與 PoC 範圍。
+2. PoC 全放 `services/dll-poc/`，`services/package/` 沒有任何檔案 import 它（`tests/module.test.mjs` 檢查），`kits/` 一行未改。說明見 `services/dll-poc/README.md`。
+3. PoC-2（`module/`）：`module.mjs` 把 Kit 建成模組（與正式組裝相同的 `systemSource` 轉換）、寫簽章清單、放回上一份清單；`module_loader.py` 啟動時檢查九項規則後載入；`assemble-modular.mjs` 先跑未修改的正式組裝再加入載入器。
+4. PoC-1（`patch/`）：`recipe-patch.mjs`（Composer 端）比對兩版流程文件，表單用 `deliveredForms()` 轉換，記 baseStamp、targetStamp（與 `delivered.stamp()` 同算法），節點差異沿用 kit-changelog 的 `NodeChange` 形狀加 `graphId`，不能生效的項目列入 `notApplied` 並標級別；`apply_patch.py`（系統端，不進系統包）驗章後呼叫 `delivered._plan`、`_write`，另加 baseStamp 前置條件。
+5. PoC-3（`hotswap/experiment.py`）：在正式組裝的後端上做熱換必須做的事，記錄失敗模式。
+6. 量測計畫 `services/dll-poc/MEASUREMENT.md`。
+7. 測試用的 Python 環境建在 repo 外的暫存目錄，只裝 `services/preview/requirements.txt` 釘選的版本（Windows 上 asyncpg 0.29.0 沒有 Python 3.13 的 wheel，略過；只 import 不連資料庫，不需要它）。資料庫測試用本機 Docker 的 `postgres:16.6-bookworm` 與 `python:3.12.8-slim-bookworm`（`services/dbtests` 的做法），容器與網路名稱用 `dllpoc`，跑完已移除。測試金鑰都在測試時產生於暫存目錄，未提交。
 
 ## 結果
 
-（account2 填寫）
+| 項目 | 結果 |
+|---|---|
+| 設計文件與 D245 | d25fddd |
+| PoC-2 | 9dea03d。`tests/module.test.mjs` 7 項通過；`tests/test_cold_swap.py` 10 項通過（真實組裝的後端，每次重啟是新的 Python 程序）：1.0.0 換 1.1.0 重啟後生效、放回上一份清單後回到 1.0.0、基礎系統檔案雜湊前後相同；簽章不符、清單不是發給本系統、簽後改檔（import 前擋下）、平台 API 不符、缺依賴、覆蓋平台程式、路由與入口不一致、有資料表但讀不到結構版本，八種都拒絕並說明原因，基礎系統照常。變異檢查：拿掉完整性檢查，test_5 失敗 |
+| PoC-2 發現 | 不擴充 D182，現場自檢會把模組路由全判為「沒有入口宣告」而 503（test_2）；把模組的 entryPoints 併入入口目錄後就一致。`logs-ops-kit` 不是純葉節點：`app/core/monitoring.py` 覆蓋 platform-core 的空實作，模組只含路由，監控掛鉤留在基礎組裝 |
+| PoC-1 | d7d7b19。`tests/patch.test.mjs` 7 項通過；`tests/test_patch_verify.py` 5 項通過（Node 的指紋與真實 `delivered.stamp()` 逐位元相同；換金鑰、簽後改位元組、別的系統、指紋不符、不合系統規則的定義都被拒）；`tests/test_apply_patch_db.py` 8 項在 PostgreSQL 16.6 通過，同次既有 dbtests 全套 188 通過、10 略過（既有）。變異檢查：拿掉 baseStamp 條件，對應測試失敗 |
+| PoC-3 | 十種失敗模式全部觀察到，結果存 `services/dll-poc/hotswap/result-2026-12-02.json`，摘要見 README |
+| 既有測試 | `npm.cmd run typecheck` 通過；`npm.cmd test` 全過（vitest 1237 通過、1 略過，為既有的授權未涵蓋項目） |
+| 本機參考數字 | 後端 import 約 1.4 秒，加載一個模組增加 0 至 0.1 秒；這不是停機時間（不含容器、資料庫、lifespan、代理） |
+
+需要改 `kits/` 才能正式化套用端的地方（未改）：`form_data/delivered.py` 加 baseStamp 條件或新增以差異包為輸入的函式；`system_init` 樣板或安裝引擎新增 `apply-patch` 子命令；若用管理員頁面套用，新增路由與入口宣告。
 
 ## 未涵蓋的部分
 
-（account2 填寫）
+- 測試 VM 上的量測（停機時間、套用時間、寫入一致性、20 萬筆）全部沒有做：使用 VM 前要先問 leader。量測指令已寫在 `MEASUREMENT.md`，執行 M1 之前還需要 D182 擴充或 PoC 專用自檢變體（需同意），M2 需要一個小的套用進入點腳本（尚未寫）。
+- PoC-2：沒有啟動容器與資料庫；載入器沒有讀資料庫的結構版本（有資料表的模組一律拒絕）；模組入口沒有實際併入入口權限目錄；自檢沒有擴充；沒有 import 白名單（只有 shadow 檢查）；新增 ORM 模型不會自動註冊；前端沒有模組化；授權沒有改。
+- PoC-1：套用端沒有接安裝引擎或頁面；沒有反向差異包；節點差異只記錄（D16）；沒有記錄整份流程文件的套用版本（以最後一個交付版本的指紋代替）。
+- PoC-3：fastapi 0.137 的 `app.routes` 行為只引用 leader 的紀錄，沒有實測。實驗在 Windows、Python 3.13 執行，正式映像是 Linux、Python 3.12。
+- 新增的 Node 測試沒有加進 `npm test`（PoC 與正式路徑隔離）；Python 測試需另建環境，執行方式見 README。
+- 待 user 決定的事項（設計文件第 7 節）：D130 模組清單與差異包的簽章金鑰；D132 換模組或套差異包是否重簽授權；D182 自檢擴充範圍；D213 冷替換是否成為第二條升級管道、是否允許不重組就增減 Kit 與移除時的資料處置；D229 差異包的套用時機與第二級變更可否在畫面確認後發布。
