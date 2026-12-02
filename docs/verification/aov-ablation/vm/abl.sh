@@ -115,7 +115,7 @@ for line in open(sys.argv[1], encoding="utf-8"):
     except ValueError:
         print(line.rstrip()[:300]); continue
     if event.get("status") in ("ok", "failed", "warn", "rolled-back") or "code" in event:
-        print(event.get("step", "-"), event.get("status"), event.get("at", ""), str(event.get("message", ""))[:900])
+        print(event.get("step", "-"), event.get("status"), event.get("ts", ""), str(event.get("message", ""))[:900])
 PY
   echo "EXIT $code"
   ;;

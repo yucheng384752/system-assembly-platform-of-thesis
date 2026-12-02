@@ -32,6 +32,12 @@ if [ "${RESUME:-}" = 1 ] || step up env PT_DELIVERY="$VARIANT/delivery" bash "$D
   remote "python3 -c \"import json;print(json.dumps([{k:u[k] for k in ('folder','code','files','accepted','records')} for u in json.load(open('$U/results/c-upload.json'))['uploads']]))\"" > "$OUT/upload.json" 2>/dev/null
   step look bash "$HERE/look.sh" abl "$OUT" "$WORDS"
   remote "docker ps -a --format '{{.Names}} {{.Status}}' | grep '^pt-'" > "$OUT/containers.txt"
+  # 要找的字出現在系統包的哪些檔（映像檔除外）：設定值有沒有進到會執行的程式，看這裡
+  if [ -n "$WORDS" ]; then
+    for word in $(echo "$WORDS" | tr ',' ' '); do
+      echo "== $word"; remote "cd \$HOME/pt-abl/pkg && grep -rl --exclude-dir=images --exclude-dir=node_modules -- '$word' . | sort | head -40"
+    done > "$OUT/words-in-package.txt" 2>&1
+  fi
 else
   tail -5 "$OUT/up.txt"
   PT_WORK_DIR=${PT_WORK:-${TMPDIR:-/tmp}/pt-deploy}

@@ -81,8 +81,15 @@ for method, path in (('GET', '/api/logs/'), ('GET', '/api/logs/summary'), ('GET'
 for method, path, body in (('POST', '/api/mod/subscriptions/webhook', {}), ('GET', '/api/factory/plans', None), ('GET', '/api/logs/', None),
                            ('GET', '/api/analytics/upload-history', None)):
     result['anonymous']['%s %s' % (method, path)] = call(method, path, None, body)[0]
+# 下載的路由在不在：沒有這個路由時框架回 {"detail": "Not Found"}，有路由而沒有檔案時是路由自己的訊息
+status, body = call('GET', '/api/logs/download/app', token)
+result['downloadDetail'] = body.get('detail') if isinstance(body, dict) else None
 status, listed = call('GET', '/api/logs/files', token)
 result['logFiles'] = len(listed.get('files', listed) if isinstance(listed, dict) else listed or []) if status == 200 else None
+# 系統裡的表單關聯：已發布表單的關聯（form-links）與舊機制的資料流連結（dataflows/links）各有幾條
+for name, path in (('formLinksListed', '/api/form-links'), ('dataflowLinksListed', '/api/dataflows/links')):
+    status, body = call('GET', path, token)
+    result[name] = len(body) if status == 200 and isinstance(body, list) else 'HTTP %s' % status
 result['before'] = counts()
 status, scopes = call('GET', '/api/forms/%s/upload-scopes' % CODE, token)
 scope = ('default' if 'default' in scopes.get('scopes', []) else (scopes.get('scopes') or [None])[0]) if isinstance(scopes, dict) else None
