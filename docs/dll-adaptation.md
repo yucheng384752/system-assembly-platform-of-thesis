@@ -51,7 +51,7 @@ user 的定位（2026-12-02 原話）：「DLL 主要應對系統更新（例如
 
 分級判定器：
 
-- 表單部分：完全沿用 `platform-core-kit` 的 `form_data/tiers.py`（`classify`、`tier_of`），差異包只附上 Composer 端的「預估」，不作為依據，以產出系統當下的判定為準。
+- 表單部分：完全沿用 `platform-core-kit` 的 `form_data/tiers.py`（`classify`、`tier_of`），以產出系統當下的判定為準；差異包不附 Composer 端的預估。
 - 節點與 Kit 部分：差異包產生程式依第 4 節規則判定 L5、L6。
 
 ## 3. 模組的載入契約（L6、L7）
@@ -138,9 +138,9 @@ Composer 端比對流程文件的兩個版本（例如已交付的 v1 與修改�
   - `code`、`name`。
   - `baseStamp`：v1 定義的指紋，與 `form_data/delivered.py` 的 `stamp()` 算法完全相同（新表單為 `null`）。
   - `targetStamp`、`definition`：v2 的完整定義，格式與 D229 的 `form_definitions_delivered/<代碼>.json` 相同，由同一支 `delivered-forms.mjs` 的 `deliveredForms()` 產生。
-  - `predictedTier`：Composer 端預估的級別，僅供顯示。
-- `nodes`：流程節點的差異（L5，只記錄，D16）。形狀沿用 `libs/kit-changelog` 的 `NodeChange`：`op` 為 `add`、`remove`、`edit`，帶 `nodeId`、`nodeName`，`add` 帶 `after`、`remove` 帶 `before`、`edit` 帶 `fields: {欄位: {before, after}}`；排序規則相同（先新增與修改，再移除）。差別只在兩點：多一個 `graphId`（流程文件有多張圖），`fields` 的鍵是流程節點的欄位（`name`、`when`、`owner`、`actionId`、`params`、`formId`、`childGraphId`），而非 Kit 流程的 `subfeatureId`、`capabilityIds`。
-- `edges`：連線差異，形狀同 `EdgeChange`，加 `graphId`。
+  - 不附 Composer 端預估的級別：級別一律由產出系統以 `tiers.py` 判定，Composer 端若另寫一份判定會形成兩套規則。
+- `nodes`：流程節點的差異（L5，只記錄，D16）。形狀沿用 `libs/kit-changelog` 的 `NodeChange`：`op` 為 `add`、`remove`、`edit`，帶 `nodeId`、`nodeName`，`add` 帶 `after`、`remove` 帶 `before`、`edit` 帶 `fields: {欄位: {before, after}}`；排序規則相同（先新增與修改，再移除）。差別只在兩點：多一個 `graphId`（流程文件有多張圖），`fields` 的鍵是流程節點的欄位（`kind`、`name`、`when`、`owner`、`actionId`、`params`、`formId`、`childGraphId`、`durationMin`），而非 Kit 流程的 `subfeatureId`、`capabilityIds`。
+- `edges`：連線差異，形狀同 `EdgeChange`，加 `graphId` 與 `kind`（`sequence` 或 `dataflow`，D208 的資料流線）。
 - `notApplied`：Composer 端就知道不會套用的項目（例如表單刪除、L3），連同原因一起列出，不靜默丟掉。
 
 ### 4.3 套用規則（產出系統端）

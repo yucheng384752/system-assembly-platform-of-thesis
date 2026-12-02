@@ -1,0 +1,293 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://composer.local/schemas/dll-poc/recipe-patch.schema.json",
+  "title": "Recipe patch (PoC, D245)",
+  "description": "What changed between two versions of a Composer flow document, for a deployed system to apply without re-assembly. Signed as exact bytes (Ed25519, base64, a separate .sig file). Forms are applied by the system's publish service under the D229 rules; nodes and edges are recorded only (D16). PoC only (docs/dll-adaptation.md section 4).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "formatVersion",
+    "systemId",
+    "base",
+    "target",
+    "forms",
+    "nodes",
+    "edges",
+    "notApplied"
+  ],
+  "properties": {
+    "format": {
+      "const": "composer-recipe-patch"
+    },
+    "formatVersion": {
+      "const": 1
+    },
+    "systemId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "base": {
+      "$ref": "#/$defs/document"
+    },
+    "target": {
+      "$ref": "#/$defs/document"
+    },
+    "forms": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "code",
+          "name",
+          "baseStamp",
+          "targetStamp",
+          "definition"
+        ],
+        "properties": {
+          "op": {
+            "enum": [
+              "add",
+              "update"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,20}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "baseStamp": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/stamp"
+              }
+            ]
+          },
+          "targetStamp": {
+            "$ref": "#/$defs/stamp"
+          },
+          "definition": {
+            "type": "object",
+            "required": [
+              "code",
+              "name",
+              "recordFields",
+              "itemFields",
+              "uniqueKeyFields"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "recordFields": {
+                "type": "array",
+                "minItems": 1
+              },
+              "itemFields": {
+                "type": "null"
+              },
+              "uniqueKeyFields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "op": {
+                  "const": "add"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "baseStamp": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "op": {
+                  "const": "update"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "baseStamp": {
+                  "$ref": "#/$defs/stamp"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "graphId",
+          "op",
+          "nodeId",
+          "nodeName"
+        ],
+        "properties": {
+          "graphId": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "add",
+              "remove",
+              "edit"
+            ]
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "nodeName": {
+            "type": "string"
+          },
+          "before": {
+            "type": "object"
+          },
+          "after": {
+            "type": "object"
+          },
+          "fields": {
+            "type": "object",
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "name",
+                "when",
+                "owner",
+                "actionId",
+                "params",
+                "formId",
+                "childGraphId",
+                "durationMin"
+              ]
+            },
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "before",
+                "after"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "graphId",
+          "op",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "graphId": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "add",
+              "remove"
+            ]
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "sequence",
+              "dataflow"
+            ]
+          }
+        }
+      }
+    },
+    "notApplied": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "level",
+          "what",
+          "reason"
+        ],
+        "properties": {
+          "level": {
+            "enum": [
+              "L3",
+              "L4",
+              "L5",
+              "L6"
+            ]
+          },
+          "what": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "stamp": {
+      "type": "string",
+      "pattern": "^delivery sha256:[0-9a-f]{64}$"
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "version"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "version": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}
