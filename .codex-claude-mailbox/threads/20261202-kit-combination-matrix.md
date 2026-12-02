@@ -88,7 +88,7 @@
 
 - 加入它們不會多出或改變任何頁面，頁面操作測試觀察不到它們，所以不展開成 4 倍（12 → 48 組，其中 16 組是 a4 類，約多 10 小時以上）。
 - 改加一組 `full`（13）：六個可選 Kit 全部加入，驗證這兩個 Kit 和其餘所有 Kit 一起時能組裝、部署、啟動，且頁面測試結果與 a4-all 相同。
-- 這兩個 Kit 與其他組合的交叉（48 組全展開）列入「未涵蓋的部分」。是否要全展開：待 user 決定。
+- 這兩個 Kit 與其他組合的交叉（48 組全展開）列入「未涵蓋的部分」。是否要全展開：user 2026-12-02 決定先不加。
 
 ### 分頁順序（排列）
 
@@ -100,12 +100,57 @@
 
 ## 做法
 
-（account2 填寫）
+（account2，2026-12-02）
+
+- 提交：13 組全部在 d8c17aa 上跑（`configs.json` 加入 7 組新組合的那個提交；之後只改了本 thread，產品程式碼與測試腳本都沒動）。
+- 開跑前 `docker ps`：VM 上沒有其他容器在跑；每組開跑前由包裝腳本再查一次，13 組都沒有遇到其他容器。
+- 執行：`services/package/e2e/pages` 先執行 `npm.cmd ci`（`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`），再用一支暫存資料夾裡的包裝腳本一次跑一組 `matrix.sh <組合>`（部署、測試、拆除），`PT_OUT` 放在 repo 外的暫存資料夾。
+- `PREVIEW_PYTHON`：暫存資料夾裡自建的 venv，裝 `services/preview/requirements.txt` 裡的 jsonschema 與其相依（固定版本）。第一次借用另一個舊 venv，它的 jsonschema 壞掉（`Draft202012Validator` 載入不到），`base` 在組裝階段就失敗、沒部署到 VM；換 venv 後重跑。這次不算進結果。
+- 清理：每組由 `deploy.sh down` 移除容器、資料卷、網路、映像與資料夾；包裝腳本會刪掉 down 列出的無標籤映像，但 13 組都沒有列出任何無標籤映像，所以沒有執行 `docker rmi`。每組跑完根磁碟剩 8.7G、`/mnt/docker-data` 剩 53G，沒有增加。
+- `full` 部署失敗後 `deploy.sh down` 也失敗（找不到 `.env`），VM 上只留下 `~/pt-full` 資料夾（4.4M，沒有容器、資料卷、網路、映像），已手動刪除。
 
 ## 結果
 
-（account2 填寫）
+（account2，2026-12-02，提交皆為 d8c17aa）
+
+| # | 組合 | 提交 | 部署秒數 | 通過 | 略過 | 失敗 | 失敗原因 |
+|---|---|---|---|---|---|---|---|
+| 1 | base | d8c17aa | 172 | 32 | 13 | 0 | |
+| 2 | query | d8c17aa | 262 | 35 | 10 | 0 | |
+| 3 | analytics | d8c17aa | 157 | 37 | 8 | 0 | |
+| 4 | logs | d8c17aa | 150 | 35 | 10 | 0 | |
+| 5 | query-analytics | d8c17aa | 141 | 40 | 5 | 0 | |
+| 6 | query-logs | d8c17aa | 252 | 38 | 7 | 0 | |
+| 7 | analytics-logs | d8c17aa | 180 | 40 | 5 | 0 | |
+| 8 | all（第 1 次） | d8c17aa | 162 | 42 | 2 | 1 | 見下方 A |
+| 8 | all（第 2 次重跑） | d8c17aa | 201 | 43 | 2 | 0 | |
+| 9 | a4 | d8c17aa | 1142 | 37 | 8 | 0 | |
+| 10 | a4-analytics | d8c17aa | 1085 | 42 | 3 | 0 | |
+| 11 | a4-logs | d8c17aa | 1018 | 40 | 5 | 0 | |
+| 12 | a4-all | d8c17aa | 1032 | 45 | 0 | 0 | |
+| 13 | full | d8c17aa | 部署失敗 | - | - | - | 見下方 B，未執行任何測試 |
+
+每組共 45 個測試；略過的是該組合沒有的頁面（README 慣例）。a4-all 有全部頁面，0 略過。
+
+摘要：13 組中 12 組部署成功並全部通過（all 為重跑後通過）；1 組（full）部署失敗。沒有預期失敗（expectedFail 全為 0）。
+
+### A. all 第 1 次：`07-analytics` 「讀不到紀錄」測試偶發失敗
+
+- 測試：`specs/07-analytics.spec.mjs:88` 「a form whose records cannot be read is named with the reason, not shown as a form without records」。
+- 現象：「匯入趨勢」標題已出現，但 10 秒內沒有出現 `role=alert` 的「…的紀錄讀不到」提示。
+- 同一測試在 analytics、query-analytics、analytics-logs、a4-analytics、a4-all 都通過；all 在同一提交上重跑也通過。判斷為偶發，原因尚未查明（截圖在暫存資料夾，第 2 次執行時被覆蓋，沒有保留）。
+- 未改任何程式碼。建議：另開工作重複跑此測試（例如 `run.sh all specs/07-analytics.spec.mjs --repeat-each 20`）找出時序原因，再決定修測試或修頁面。
+
+### B. full：部署失敗，安裝輸入缺少 `MOD_WEBHOOK_SECRET`
+
+- 組裝與傳送成功，啟動前的 `make_env.py` 失敗：`make_env failed: env 欄位缺少或不支援`。
+- 原因：mod-subscription-kit 讓 compose 帶 `MOD_WEBHOOK_SECRET_FILE`，安裝引擎（`services/installer/engine/install.py` `private_input`）因此把 `MOD_WEBHOOK_SECRET` 列為必填；但測試工具 `services/package/e2e/vertical-slice/make_input.py` 產生的安裝輸入沒有這個欄位。安裝引擎的檢查是對的，缺的是測試工具。
+- 建議修法（本次未做）：`make_input.py` 在 compose 有 `MOD_WEBHOOK_SECRET_FILE` 時，產生一個隨機的合成值（和其他秘密值一樣只存在 VM 上、權限 0600、不印出），然後在新提交上重跑 full。factory-core 在 full 裡有沒有其他問題，要等這一步修好才看得到。
 
 ## 未涵蓋的部分
 
-（account2 填寫）
+- factory-core 與 mod-subscription 和其他 Kit 的交叉組合（48 組全展開）：user 2026-12-02 決定先不加。
+- 這兩個 Kit 唯一的代表組合 full 沒部署起來（原因見 B），所以它們和其他 Kit 一起時能否啟動、頁面是否不受影響，這次都沒有驗證到。
+- 分頁順序（排列）：待 user 決定。新增組合都用預設順序；只有既有的 logs 帶自訂順序。
+- all 的偶發失敗（A）原因尚未查明。
+- README 列的既有未涵蓋項目照舊：製造數據分析實際執行分析、窄螢幕、Chrome 以外的瀏覽器等；授權只測到兩個合成帳號的範圍。
