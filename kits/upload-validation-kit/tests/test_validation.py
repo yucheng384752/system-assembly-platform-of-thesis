@@ -156,3 +156,39 @@ def test_sample_errors_are_capped():
     for row in range(30):
         s.add_error(row, "lot_no", "REQUIRED_FIELD", "x")
     assert len(s.get_sample_errors(10)) == 10 and len(s.errors) == 30
+
+
+def xlsx(rows):
+    buffer = pd.io.common.BytesIO()
+    pd.DataFrame(rows[1:], columns=rows[0]).to_excel(buffer, index=False, engine="openpyxl")
+    return buffer.getvalue()
+
+
+def test_an_xlsx_that_unpacks_beyond_the_limit_is_refused_before_it_is_parsed(monkeypatch):
+    # 意圖：壓縮比極高的 xlsx（解壓炸彈）只要一個請求就能耗盡記憶體，所以必須在交給解析器之前就拒絕。
+    import io
+    import zipfile
+
+    monkeypatch.setattr(FileValidationService, "MAX_XLSX_UNCOMPRESSED_BYTES", 1024 * 1024)
+    bomb = io.BytesIO()
+    with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("xl/worksheets/sheet1.xml", b"0" * (2 * 1024 * 1024))
+    assert len(bomb.getvalue()) < 10 * 1024  # 壓縮後很小，上傳大小檢查擋不住
+
+    def parser_must_not_run(*args, **kwargs):
+        raise AssertionError("解壓炸彈不可交給解析器")
+
+    monkeypatch.setattr(pd, "read_excel", parser_must_not_run)
+    with pytest.raises(ValidationError, match="解壓後超過 1MB 上限"):
+        service().read_file(bomb.getvalue(), "p1.xlsx")
+
+
+def test_a_file_named_xlsx_that_is_not_a_zip_container_is_refused_with_a_message():
+    with pytest.raises(ValidationError, match="不是有效的 xlsx 檔案"):
+        service().read_file(b"lot_no\n2507173_02\n", "p1.xlsx")
+
+
+def test_an_ordinary_xlsx_is_still_read_under_the_real_limit():
+    # 意圖：上限不可擋到正常檔案。
+    result = service().validate_file(xlsx([["lot_no", "qty"], ["2507173_02", 5]]), "p1_data.xlsx")
+    assert (result["total_rows"], result["invalid_rows"]) == (1, 0)

@@ -5,6 +5,7 @@
 """
 
 import re
+import zipfile
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,10 @@ class FileValidationService:
     # 日期格式
     DATE_FORMAT = "%Y-%m-%d"
 
+    # xlsx 解壓後的總大小上限。上傳上限是 10MB，正常試算表解壓後約為其數倍；
+    # 超過這個值視為解壓炸彈，在交給解析器之前就拒絕，避免單一請求耗盡記憶體。
+    MAX_XLSX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+
     def __init__(self):
         """初始化驗證服務"""
         self.errors: list[dict[str, Any]] = []
@@ -81,6 +86,27 @@ class FileValidationService:
             or filename_lower.endswith(".xls")
         )
 
+    def check_xlsx_size(self, file_content: bytes) -> None:
+        """
+        在解析前確認 xlsx（zip 容器）解壓後不會超過上限
+
+        只讀 zip 目錄記載的大小，不解壓任何內容。目錄記載的大小若低報，
+        zipfile 讀到記載長度就停止並因 CRC 不符失敗，所以這個數字可當作上限。
+
+        Raises:
+            ValidationError: 不是 zip 容器，或解壓後超過上限
+        """
+        try:
+            with zipfile.ZipFile(pd.io.common.BytesIO(file_content)) as archive:
+                total = sum(member.file_size for member in archive.infolist())
+        except zipfile.BadZipFile:
+            raise ValidationError("檔案讀取失敗：不是有效的 xlsx 檔案")
+        if total > self.MAX_XLSX_UNCOMPRESSED_BYTES:
+            limit_mb = self.MAX_XLSX_UNCOMPRESSED_BYTES // (1024 * 1024)
+            raise ValidationError(
+                f"檔案讀取失敗：xlsx 解壓後超過 {limit_mb}MB 上限，已拒絕解析"
+            )
+
     def read_file(self, file_content: bytes, filename: str) -> pd.DataFrame:
         """
         讀取檔案內容為 DataFrame
@@ -103,6 +129,8 @@ class FileValidationService:
                     encoding="utf-8-sig",  # 處理 BOM
                 )
             elif filename.lower().endswith((".xlsx", ".xls")):
+                if filename.lower().endswith(".xlsx"):
+                    self.check_xlsx_size(file_content)
                 # 讀取 Excel 檔案
                 df = pd.read_excel(
                     pd.io.common.BytesIO(file_content),
