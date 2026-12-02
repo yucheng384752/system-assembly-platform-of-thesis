@@ -1,6 +1,7 @@
 ﻿# 全自動啟動 Composer GUI：檢查 Node → 必要時安裝依賴 → 啟動案例庫服務與 dev server → 等待就緒 → 開啟瀏覽器。
 # 用法：start.cmd [-Port 5173] [-NoBrowser] [-Check] [-Page aov-canvas.html] [-NoCaseStore]
 # 啟動的是目前簽出的分支與工作樹內容；開始時會印出分支與提交。案例庫服務（AoV 管理的後端）需要 Node 22.13 以上。
+# 案例庫服務會跟著一起啟動：沿用既有的 Composer 時若案例庫不在就補啟動，執行期間案例庫停止也會重新啟動；只有 -NoCaseStore 與 Node 低於 22.13 例外。
 param(
   [int]$Port = 5173,
   [switch]$NoBrowser,
@@ -83,14 +84,105 @@ function Write-PortOwner([int]$p, [string]$path, [string]$label) {
   }
 }
 $caseStorePort = if ($env:CASE_STORE_PORT) { [int]$env:CASE_STORE_PORT } else { 18788 }
+$caseStoreNodeOk = $nodeVersion -ge [version]'22.13.0'
+$caseStore = $null
+$server = $null
+# 啟動案例庫服務並等到就緒（最多 60 秒）；失敗時說明原因並回傳 $null，由呼叫端決定要中止還是繼續
+function Start-CaseStore([int]$p) {
+  $env:CASE_STORE_PORT = "$p"
+  Info "啟動案例庫服務：127.0.0.1:$p"
+  $process = Start-Process -FilePath 'node' -ArgumentList @('services/case-store/start.mjs') -NoNewWindow -PassThru
+  $deadline = (Get-Date).AddSeconds(60)
+  while (-not (Test-CaseStore $p)) {
+    if ($process.HasExited) {
+      Info "案例庫服務啟動失敗（exit $($process.ExitCode)）。"
+      return $null
+    }
+    if ((Get-Date) -gt $deadline) {
+      Info '案例庫服務 60 秒內未就緒。'
+      & taskkill.exe /PID $process.Id /T /F | Out-Null
+      return $null
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  Info "案例庫服務就緒（資料檔 $caseStoreDb）。"
+  return $process
+}
+# 前景等待；期間案例庫若停止（本腳本啟動的程序結束，或沿用的服務不再監聽）就在同一個埠重新啟動，
+# 因為 dev server 的代理埠在啟動時就固定了。重新啟動失敗時說明原因並停止看管，Composer 繼續執行。
+function Wait-WhileRunning([scriptblock]$running, [bool]$watchCaseStore) {
+  while (& $running) {
+    Start-Sleep -Seconds 2
+    if (-not $watchCaseStore) { continue }
+    $stopped = if ($script:caseStore) { $script:caseStore.HasExited } else { -not (Test-PortInUse $caseStorePort) }
+    if (-not $stopped -or -not (& $running)) { continue }
+    # 另一個 start.cmd 視窗可能已經在這個埠補啟動了本工作樹同資料檔的案例庫：沿用並繼續看管，
+    # 不再擁有那個程序（結束時不去停它）。否則這裡每輪都會啟動一個因埠被占用而立刻結束的程序。
+    if (Test-CaseStore $caseStorePort) {
+      if ($script:caseStore) {
+        Info "本視窗啟動的案例庫服務已結束，但 127.0.0.1:$caseStorePort 上已有本工作樹的案例庫服務（由其他視窗啟動），沿用並繼續看管；本視窗結束時不會停止它。"
+        $script:caseStore = $null
+      }
+      continue
+    }
+    Info "案例庫服務已停止（127.0.0.1:$caseStorePort），重新啟動..."
+    $script:caseStore = Start-CaseStore $caseStorePort
+    if (-not $script:caseStore) {
+      Write-Host "[start] 注意：案例庫服務無法重新啟動，案例庫頁面將無法使用，Composer 繼續執行。請確認 127.0.0.1:$caseStorePort 沒有被其他程式占用後，按 Ctrl+C 停止並重新執行 start.cmd。" -ForegroundColor Yellow
+      $watchCaseStore = $false
+    }
+  }
+}
+function Stop-CaseStore {
+  if ($script:caseStore -and -not $script:caseStore.HasExited) {
+    Info '停止案例庫服務...'
+    & taskkill.exe /PID $script:caseStore.Id /T /F | Out-Null
+  }
+}
 $original = $Port
 while (Test-PortInUse $Port) {
   if (Test-ComposerServer $Port) {
     Info "本工作樹的 Composer 已在 http://127.0.0.1:$Port/ 執行，直接沿用。"
-    if (-not $NoCaseStore -and -not (Test-CaseStore $caseStorePort)) {
-      Info "提醒：127.0.0.1:$caseStorePort 上沒有本工作樹的案例庫服務，案例庫頁面可能無法使用。請關閉現有的 dev server 後重新執行 start.cmd。"
+    $reuseUrl = "http://127.0.0.1:$Port/$Page"
+    if ($NoCaseStore) {
+      Info '略過案例庫服務（-NoCaseStore）。'
+    } elseif (-not $caseStoreNodeOk) {
+      Info "注意：案例庫服務需要 Node 22.13 以上，目前是 $nodeVersion，不啟動案例庫服務，案例庫頁面將無法使用。請升級 Node 後重新執行 start.cmd。"
+    } else {
+      # 這個 dev server 的代理埠在它啟動時就固定了，案例庫必須在那個埠上；以它回報的埠為準，不看目前的環境變數
+      # 讀不到（暫時失敗或較舊版本的 dev server 不回報）就重試幾次；仍無法確認時不用環境變數或預設值猜，
+      # 猜錯會把案例庫啟動在畫面連不到的埠上卻宣告就緒
+      $reported = $null
+      foreach ($attempt in 1..5) {
+        $reported = (Get-Instance "http://127.0.0.1:$Port/__composer-instance").caseStorePort
+        if ($reported) { break }
+        Start-Sleep -Milliseconds 500
+      }
+      if (-not $reported) {
+        Fail "無法確認這個 Composer 的案例庫代理指向哪個連接埠（http://127.0.0.1:$Port/__composer-instance 沒有回報 caseStorePort，可能是較舊版本啟動的 dev server，或讀取失敗），所以不啟動案例庫服務，以免啟動在畫面連不到的埠上。處理方式：關閉既有的 dev server 後重新執行 start.cmd；只想開啟畫面、不需要案例庫時可加 -NoCaseStore。"
+      }
+      $caseStorePort = [int]$reported
+      if (Test-CaseStore $caseStorePort) {
+        Info "本工作樹的案例庫服務已在 127.0.0.1:$caseStorePort 執行（資料檔 $caseStoreDb），直接沿用。"
+      } elseif (Test-PortInUse $caseStorePort) {
+        Write-PortOwner $caseStorePort 'instance' '案例庫服務'
+        Fail "這個 Composer 的案例庫代理固定指向 127.0.0.1:$caseStorePort，但該埠被其他程式或另一份案例庫（不同工作樹或資料檔）占用，無法在上面啟動本工作樹的案例庫服務（資料檔 $caseStoreDb）。處理方式：關閉占用 $caseStorePort 的程式後重新執行 start.cmd；或關閉現有的 dev server 後重新執行，腳本會改用其他可用埠並讓代理對上。"
+      } else {
+        Info "127.0.0.1:$caseStorePort 上沒有案例庫服務，補上啟動。"
+        try {
+          $caseStore = Start-CaseStore $caseStorePort
+          if (-not $caseStore) { Fail '案例庫服務無法啟動，原因見上方訊息；Composer 仍在執行，但案例庫頁面無法使用。' }
+          Info "就緒：$reuseUrl（此視窗負責案例庫服務，按 Ctrl+C 或關閉視窗即停止案例庫；原本的 dev server 不受影響）"
+          if (-not $NoBrowser) { Start-Process $reuseUrl }
+          Wait-WhileRunning { Test-PortInUse $Port } $true
+          Info "http://127.0.0.1:$Port/ 的 dev server 已停止。"
+        } finally {
+          Stop-CaseStore
+        }
+        exit 0
+      }
     }
-    if (-not $NoBrowser) { Start-Process "http://127.0.0.1:$Port/$Page" }
+    if (-not $NoBrowser) { Start-Process $reuseUrl }
     exit 0
   }
   Write-PortOwner $Port '__composer-instance' ' Composer'
@@ -102,14 +194,14 @@ if ($Port -ne $original) { Info "連接埠 $original 已被占用，改用 $Port
 # 5. 啟動案例庫服務（若需要）與 dev server，等待就緒（各最多 60 秒）後開啟瀏覽器；關閉此視窗或按 Ctrl+C 即停止
 #    dev server 的代理在啟動時讀 CASE_STORE_PORT，所以先決定案例庫的連接埠並設進環境變數，兩個程序才會對上。
 $url = "http://127.0.0.1:$Port/$Page"
-$caseStore = $null
-$server = $null
+$caseStoreWanted = $false
 try {
   if ($NoCaseStore) {
     Info '略過案例庫服務（-NoCaseStore）。'
-  } elseif ($nodeVersion -lt [version]'22.13.0') {
-    Info "注意：案例庫服務需要 Node 22.13 以上，目前是 $nodeVersion，案例庫頁面將無法使用。"
+  } elseif (-not $caseStoreNodeOk) {
+    Info "注意：案例庫服務需要 Node 22.13 以上，目前是 $nodeVersion，不啟動案例庫服務，案例庫頁面將無法使用。請升級 Node 後重新執行 start.cmd。"
   } else {
+    $caseStoreWanted = $true
     $csOriginal = $caseStorePort
     $csReused = $false
     while (Test-PortInUse $caseStorePort) {
@@ -118,19 +210,13 @@ try {
       $caseStorePort++
       if ($caseStorePort -gt $csOriginal + 20) { Fail "案例庫連接埠 $csOriginal 到 $caseStorePort 都被占用。" }
     }
+    if ($caseStorePort -ne $csOriginal) { Info "案例庫連接埠 $csOriginal 已被占用，改用 $caseStorePort。" }
     $env:CASE_STORE_PORT = "$caseStorePort"
     if ($csReused) {
       Info "本工作樹的案例庫服務已在 127.0.0.1:$caseStorePort 執行（資料檔 $caseStoreDb），直接沿用。"
     } else {
-      Info "啟動案例庫服務：127.0.0.1:$caseStorePort"
-      $caseStore = Start-Process -FilePath 'node' -ArgumentList @('services/case-store/start.mjs') -NoNewWindow -PassThru
-      $csDeadline = (Get-Date).AddSeconds(60)
-      while (-not (Test-CaseStore $caseStorePort)) {
-        if ($caseStore.HasExited) { Fail "案例庫服務啟動失敗（exit $($caseStore.ExitCode)）。" }
-        if ((Get-Date) -gt $csDeadline) { Fail '案例庫服務 60 秒內未就緒。' }
-        Start-Sleep -Milliseconds 500
-      }
-      Info "案例庫服務就緒（資料檔 $caseStoreDb）。"
+      $caseStore = Start-CaseStore $caseStorePort
+      if (-not $caseStore) { Fail '案例庫服務無法啟動，原因見上方訊息。' }
     }
   }
   Info "啟動 dev server：$url"
@@ -144,14 +230,11 @@ try {
   Info "就緒：$url（按 Ctrl+C 停止）"
   Info "獨立 AoV 畫布：http://127.0.0.1:$Port/aov-canvas.html"
   if (-not $NoBrowser) { Start-Process $url }
-  Wait-Process -Id $server.Id
+  Wait-WhileRunning { -not $server.HasExited } $caseStoreWanted
 } finally {
   if ($server -and -not $server.HasExited) {
     Info '停止 dev server...'
     & taskkill.exe /PID $server.Id /T /F | Out-Null
   }
-  if ($caseStore -and -not $caseStore.HasExited) {
-    Info '停止案例庫服務...'
-    & taskkill.exe /PID $caseStore.Id /T /F | Out-Null
-  }
+  Stop-CaseStore
 }
