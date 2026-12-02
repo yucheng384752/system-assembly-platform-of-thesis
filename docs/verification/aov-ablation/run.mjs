@@ -185,12 +185,13 @@ try {
           schemaVersions: mapDiff(baseSystem.schemaVersions, made.system.schemaVersions), requirements: listDiff(baseSystem.requirements, made.system.requirements),
           forms: { added: forms.added, removed: forms.removed, changed: forms.changed } } };
       const strangers = Object.keys(groups).filter(name => name.startsWith('other:'));
-      verdict.recipe = { ok: sameSet(recipeKeys, expect.recipe), expected: [...expect.recipe].sort(), actual: recipeKeys };
-      verdict.delivery = { ok: sameSet(deliveryPaths, expect.delivery), expected: [...expect.delivery].sort(), actual: deliveryPaths };
-      verdict.system = { ok: sameSet(Object.keys(groups), expect.system) && !strangers.length, expected: [...expect.system].sort(), actual: Object.keys(groups).sort() };
-      verdict.kits = { ok: sameSet(kits.added, expect.kits.added) && sameSet(kits.removed, expect.kits.removed), expected: expect.kits, actual: kits };
+      // 預期失敗的變體沒有寫下這些欄位；它意外做出系統包時，只比有寫下的預期，結果與「outcome 不符」照常記錄。
+      if (expect.recipe) verdict.recipe = { ok: sameSet(recipeKeys, expect.recipe), expected: [...expect.recipe].sort(), actual: recipeKeys };
+      if (expect.delivery) verdict.delivery = { ok: sameSet(deliveryPaths, expect.delivery), expected: [...expect.delivery].sort(), actual: deliveryPaths };
+      if (expect.system) verdict.system = { ok: sameSet(Object.keys(groups), expect.system) && !strangers.length, expected: [...expect.system].sort(), actual: Object.keys(groups).sort() };
+      if (expect.kits) verdict.kits = { ok: sameSet(kits.added, expect.kits.added) && sameSet(kits.removed, expect.kits.removed), expected: expect.kits, actual: kits };
       verdict.tabs = { ok: isDeepStrictEqual(made.system.tabs, expect.tabs ?? BASE_TABS), expected: expect.tabs ?? BASE_TABS, actual: made.system.tabs };
-      verdict.forms = { ok: (/** @type {const} */ (['added', 'removed', 'changed'])).every(kind => sameSet(forms[kind], expect.forms[kind])), expected: expect.forms, actual: { added: forms.added, removed: forms.removed, changed: forms.changed } };
+      if (expect.forms) verdict.forms = { ok: (/** @type {const} */ (['added', 'removed', 'changed'])).every(kind => sameSet(forms[kind], expect.forms[kind])), expected: expect.forms, actual: { added: forms.added, removed: forms.removed, changed: forms.changed } };
       if (expect.details) {
         const claims = expect.details(made.system, baseSystem);
         verdict.details = { ok: claims.every(/** @param {any} c */ c => c.ok), expected: claims.map(/** @param {any} c */ c => c.claim), actual: claims.filter(/** @param {any} c */ c => !c.ok).map(/** @param {any} c */ c => `不成立：${c.claim}`) };
