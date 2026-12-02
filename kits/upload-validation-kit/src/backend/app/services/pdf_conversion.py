@@ -27,6 +27,11 @@ logger = get_logger(__name__)
 
 MAX_CSV_BYTES = 10 * 1024 * 1024
 
+# PDF server 回傳的 zip：成員數與解壓後總大小的上限。PDF server 被攻陷或設定錯誤時可能回傳解壓炸彈，
+# 所以在解壓任何成員之前先用 zip 目錄記載的大小檢查。
+MAX_ZIP_MEMBERS = 100
+MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+
 # Concurrency limiter: prevent overwhelming the external PDF server
 # when multiple conversion jobs run in parallel (BackgroundTasks are concurrent).
 _pdf_convert_semaphore: asyncio.Semaphore | None = None
@@ -172,8 +177,18 @@ def _extract_csv_texts_from_zip_bytes(zip_bytes: bytes) -> dict[str, str]:
     except Exception as e:
         raise ValueError(f"Invalid ZIP content: {e}")
 
+    members = zf.infolist()
+    if len(members) > MAX_ZIP_MEMBERS:
+        raise ValueError(
+            f"ZIP has {len(members)} members; at most {MAX_ZIP_MEMBERS} are accepted"
+        )
+    if sum(info.file_size for info in members) > MAX_ZIP_UNCOMPRESSED_BYTES:
+        raise ValueError(
+            f"ZIP unpacks to more than {MAX_ZIP_UNCOMPRESSED_BYTES // (1024 * 1024)}MB; refused"
+        )
+
     csvs: dict[str, str] = {}
-    for info in zf.infolist():
+    for info in members:
         if info.is_dir():
             continue
 
@@ -183,6 +198,10 @@ def _extract_csv_texts_from_zip_bytes(zip_bytes: bytes) -> dict[str, str]:
             continue
         if not name.lower().endswith(".csv"):
             continue
+
+        if name in csvs:
+            # 不同資料夾的同名檔在只取檔名後會互相覆蓋；拒絕，不默默丟掉其中一份。
+            raise ValueError(f"ZIP contains more than one CSV named {name!r}")
 
         data = zf.read(info)
         # Prefer utf-8-sig to gracefully handle BOM.
