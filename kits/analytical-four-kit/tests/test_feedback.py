@@ -167,6 +167,36 @@ def test_import_size_limits(client):
     assert client.post(f'{API}/feedback/import', headers=MANAGER, json={'records': [huge]}).status_code == 422
 
 
+def test_an_import_larger_than_the_limit_is_refused_even_without_a_declared_length(client, monkeypatch):
+    # 意圖：匯入上限要在讀取本體時就生效。分塊傳輸沒有 Content-Length，舊的檢查只看這個標頭，
+    # 所以超大的本體會被整個讀進記憶體並解析。
+    from app.api import routes_analytical_four as routes
+    monkeypatch.setattr(routes, 'MAX_BODY_BYTES', 20_000)
+    body = json.dumps({'records': [record_for('e-1')], 'padding': 'x' * 30_000}).encode()
+    def chunks():
+        for start in range(0, len(body), 5_000):
+            yield body[start:start + 5_000]
+
+    answer = client.post(f'{API}/feedback/import', headers={**MANAGER, 'content-type': 'application/json'}, content=chunks())
+    assert 'content-length' not in answer.request.headers
+    assert answer.status_code == 413 and '20000' in answer.json()['detail']
+    assert client.get(f'{API}/feedback').json()['feedback'] == []  # 沒有任何一筆被收下
+    # 帶 Content-Length 的超大本體同樣被拒
+    assert client.post(f'{API}/feedback/import', headers={**MANAGER, 'content-type': 'application/json'}, content=body).status_code == 413
+
+
+def test_an_import_within_the_limit_still_works_without_a_declared_length(client):
+    body = json.dumps({'records': [record_for('e-1')]}).encode()
+    answer = client.post(f'{API}/feedback/import', headers={**MANAGER, 'content-type': 'application/json'}, content=iter([body[:50], body[50:]]))
+    assert answer.status_code == 201 and len(answer.json()['feedback']) == 1
+
+
+@pytest.mark.parametrize('content', [b'not json', b'[1, 2]', b'"text"', b''])
+def test_an_import_that_is_not_a_json_object_is_refused_with_the_reason(client, content):
+    answer = client.post(f'{API}/feedback/import', headers={**MANAGER, 'content-type': 'application/json'}, content=content)
+    assert answer.status_code == 422 and 'JSON 物件' in answer.json()['detail']
+
+
 def test_each_entry_gets_one_decision(client):
     entry = client.post(f'{API}/feedback/import', headers=OPERATOR, json={'records': [record_for('e-1')]}).json()['feedback'][0]
     url = f'{API}/feedback/{entry["feedbackId"]}/decision'
