@@ -102,6 +102,14 @@ export function summary(results) {
     '## 6. 與預期不符的項目', '',
     wrong.length ? table(['變體', '項目', '事前的預期', '實際'], wrong.flatMap(/** @param {any} v */ v => Object.entries(v.verdict).filter(([, d]) => !/** @type {any} */ (d).ok)
       .map(([k, d]) => [`\`${v.id}\``, DIMENSIONS[k] ?? k, show(/** @type {any} */ (d).expected), show(/** @type {any} */ (d).actual)]))) : '沒有。', '',
+    '## 7. 事前寫下的預期與依據', '',
+    '取自 `variants.mjs`（在任何變體執行之前提交）。沒有列在「預期會變」裡的類別，就是預期不變。', '',
+    table(['變體', '預期結果', '系統設定檔預期會變的欄位', '交付包預期會變的檔', '系統包預期會變的類別', '依據'], variants.map(/** @param {any} v */ v => [
+      `\`${v.id}\``, (OUTCOMES[v.verdict.outcome.expected] ?? v.verdict.outcome.expected) + (v.verdict.message ? `（${v.verdict.message.expected}）` : ''),
+      // 預期不是「做出系統包」的變體，沒有寫這三欄的預期。
+      v.verdict.recipe ? show(v.verdict.recipe.expected) : (v.verdict.outcome.expected === 'ok' ? '（實際沒有做出系統包，未比對）' : ''),
+      v.verdict.delivery ? v.verdict.delivery.expected.join('、') : '', v.verdict.system ? show(v.verdict.system.expected) : '', v.basis,
+    ])), '',
   ];
   return lines.join('\n');
 }
