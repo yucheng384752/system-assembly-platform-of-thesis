@@ -837,8 +837,8 @@ async def upload_file(
                 detail="未選擇檔案或檔案名稱為空",
             )
 
-        # 2. 檢查檔案大小（10MB 限制）
-        file_content = await file.read()
+        # 2. 檢查檔案大小（10MB 限制）；最多讀到上限再多一個位元組，不把超大的檔案整個讀進記憶體
+        file_content = await file.read(10 * 1024 * 1024 + 1)
         file_size = len(file_content)
 
         if file_size == 0:
@@ -1048,7 +1048,8 @@ async def upload_pdf(
             detail="僅支援 PDF 檔案",
         )
 
-    file_content = await file.read()
+    # 最多讀到上限再多一個位元組，不把超大的檔案整個讀進記憶體
+    file_content = await file.read(10 * 1024 * 1024 + 1)
     file_size = len(file_content)
     if file_size == 0:
         raise HTTPException(

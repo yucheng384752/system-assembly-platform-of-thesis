@@ -130,8 +130,17 @@ def compute_header_fingerprint(headers: list[str]) -> str:
 
 
 async def _read_csv_headers(file: UploadFile) -> list[str]:
-    content = await file.read()
+    # 最多讀到上限再多一個位元組：超大的檔案在這裡就拒絕，不整個讀進記憶體。
+    content = await file.read(settings.max_upload_size_bytes + 1)
     await file.seek(0)
+    if len(content) > settings.max_upload_size_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=(
+                f"File exceeds maximum size "
+                f"({settings.max_upload_size_mb}MB): {file.filename}"
+            ),
+        )
     for encoding in ("utf-8-sig", "cp950"):
         try:
             text_content = content.decode(encoding)
