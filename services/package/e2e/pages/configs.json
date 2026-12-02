@@ -1,5 +1,5 @@
 {
-  "about": "Kit combinations the page operation tests deploy (D219). base is the seven Kits of vertical-slice/recipe.json; each other combination adds Kits to it. The dependencies of every added Kit (kit manifest plus config/kits/overlay.json) are already in its combination. pages lists the page ids each combination must show, in the order of the tabs; it is written here by hand, on purpose, and is not derived from the assembler. navigation, where present, goes into the Recipe as frontendNavigation (D224): logs has one, so that a set order is tested on a deployed system; the others show the order used without it. all is every Kit with a page except analytical-four-kit; a4 has that one, on its own because its stack takes about sixteen minutes to bring up where the others take about three (until 2026-11-25 its image did not fit the test machine either; it does since the Docker data moved to a second disk).",
+  "about": "Kit combinations the page operation tests deploy (D219). base is the seven Kits of vertical-slice/recipe.json; each other combination adds Kits to it. The dependencies of every added Kit (kit manifest plus config/kits/overlay.json) are already in its combination. pages lists the page ids each combination must show, in the order of the tabs; it is written here by hand, on purpose, and is not derived from the assembler. navigation, where present, goes into the Recipe as frontendNavigation (D224): logs has one, so that a set order is tested on a deployed system; the others show the order used without it. all is every Kit with a page except analytical-four-kit; a4 has that one, on its own because its stack takes about sixteen minutes to bring up where the others take about three (until 2026-11-25 its image did not fit the test machine either; it does since the Docker data moved to a second disk). The combinations after all were added on 2026-12-02 for the full matrix (thread 20261202-kit-combination-matrix): every subset of the four Kits with a page, analytical-four-kit only with query-traceability-kit (its overlay dependency); full also has factory-core-kit and mod-subscription-kit, which have no page.",
   "configs": {
     "base": {
       "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit"],
@@ -29,6 +29,30 @@
     "all": {
       "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "analytics-kit", "logs-ops-kit"],
       "pages": ["analysis", "editReasons", "forms", "dataflows", "logs", "query", "upload"]
+    },
+    "query-analytics": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "analytics-kit"],
+      "pages": ["analysis", "editReasons", "forms", "dataflows", "query", "upload"]
+    },
+    "query-logs": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "logs-ops-kit"],
+      "pages": ["editReasons", "forms", "dataflows", "logs", "query", "upload"]
+    },
+    "analytics-logs": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "analytics-kit", "logs-ops-kit"],
+      "pages": ["analysis", "editReasons", "forms", "dataflows", "logs", "upload"]
+    },
+    "a4-analytics": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "analytics-kit", "analytical-four-kit"],
+      "pages": ["analyticalFour", "analysis", "editReasons", "forms", "dataflows", "query", "upload"]
+    },
+    "a4-logs": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "logs-ops-kit", "analytical-four-kit"],
+      "pages": ["analyticalFour", "editReasons", "forms", "dataflows", "logs", "query", "upload"]
+    },
+    "a4-all": {
+      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "analytics-kit", "logs-ops-kit", "analytical-four-kit"],
+      "pages": ["analyticalFour", "analysis", "editReasons", "forms", "dataflows", "logs", "query", "upload"]
     }
   }
 }
