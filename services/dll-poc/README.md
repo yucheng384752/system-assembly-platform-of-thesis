@@ -55,7 +55,7 @@ node services/dll-poc/module/module.mjs lock --modules <模組目錄> --system <
 
 `lock` 把 `--key <私鑰>` 換成 `--out <檔案>` 時只寫出未簽章的清單、不放進模組目錄，供私鑰不在本機時到測試機上簽（`vm/dll.sh install-lock`）。
 
-清單與差異包的 `systemId` 是系統包 `system-manifest.json` 的 `systemId`，也就是 Recipe 的 `name`；不是安裝引擎的 `--system-id`。
+清單與差異包的 `systemId` 是系統包 `system-manifest.json` 的 `systemId`，也就是 Recipe 的 `name`；安裝引擎要求它與安裝時的 `--system-id` 相同。
 
 後端讀取的環境變數：`MODULES_DIR`（預設 `/system/modules`）、`LICENSE_ROOT_KEY_FILE`（預設 `/system/trust/root.pem`，D130 既有的根公鑰）、`SYSTEM_MANIFEST_FILE`、`SYSTEM_KITS_DIR`。
 

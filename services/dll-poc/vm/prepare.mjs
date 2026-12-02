@@ -22,8 +22,9 @@ import { makePatch, patchBytes } from '../patch/recipe-patch.mjs';
 import { mergeDelivery } from '../../package/merge-delivery.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-/** The system id the module lists and patches must name: the Recipe name, which becomes systemId of the manifest. */
-export const SYSTEM_ID = 'dll-measure';
+/** The Recipe name: systemId of the manifest, which the lists and patches name, and which the installation engine requires
+ * to equal its --system-id (vm.sh installs as "upg"). */
+export const SYSTEM_ID = 'upg';
 export const BASE_KITS = ['platform-core-kit', 'entry-permission-kit', 'station-data-link-kit', 'upload-validation-kit',
   'import-pipeline-kit', 'generic-forms-kit', 'audit-edit-kit'];
 const hash = (/** @type {Buffer | string} */ data) => createHash('sha256').update(data).digest('hex');
