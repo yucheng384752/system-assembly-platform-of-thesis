@@ -53,10 +53,6 @@
     "a4-all": {
       "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "analytics-kit", "logs-ops-kit", "analytical-four-kit"],
       "pages": ["analyticalFour", "analysis", "editReasons", "forms", "dataflows", "logs", "query", "upload"]
-    },
-    "full": {
-      "enabledKits": ["platform-core-kit", "entry-permission-kit", "station-data-link-kit", "upload-validation-kit", "import-pipeline-kit", "generic-forms-kit", "audit-edit-kit", "query-traceability-kit", "analytics-kit", "logs-ops-kit", "analytical-four-kit", "factory-core-kit", "mod-subscription-kit"],
-      "pages": ["analyticalFour", "analysis", "editReasons", "forms", "dataflows", "logs", "query", "upload"]
     }
   }
 }

@@ -154,3 +154,9 @@
 - 分頁順序（排列）：待 user 決定。新增組合都用預設順序；只有既有的 logs 帶自訂順序。
 - all 的偶發失敗（A）原因尚未查明。
 - README 列的既有未涵蓋項目照舊：製造數據分析實際執行分析、窄螢幕、Chrome 以外的瀏覽器等；授權只測到兩個合成帳號的範圍。
+
+## Codex 審查第 1 輪（2026-12-02）
+
+- P2：`full` 留在 `configs.json` 會讓不帶參數的 `matrix.sh` 必定失敗，失敗後還留下 `~/pt-full` 擋住後續部署。
+- 處理：把 `full` 從 `configs.json` 移除（user 2026-12-02 已決定 factory-core 與 mod-subscription 先不加）。上面第 13 組的失敗紀錄保留。要再加回來，須先讓 `vertical-slice/make_input.py` 產生合成的 `MOD_WEBHOOK_SECRET`（見 B 的建議修法）。
+- 移除後預設矩陣是 12 組，都在 d8c17aa 上通過過。
