@@ -14,6 +14,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { inventory, pythonCheck, directory as preview, repository } from '../preview/assemble.mjs';
 import { backendTree, missingKits, systemExcluded } from './assemble-system.mjs';
 import { KIT_PAGES } from './frontend.mjs';
+import { catalogKits, readCatalogSources, requiredKitIds } from '../../libs/kit-catalog/node.mjs';
 
 const kitsDir = path.join(repository, 'kits');
 /** @param {string} file */
@@ -31,16 +32,13 @@ export function selectableKits(dir = kitsDir) {
 
 /** @returns {CatalogData} */
 export function catalogData() {
-  return { suite: readJson(path.join(kitsDir, 'form-analysis.kit-manifest.json')), overlay: readJson(path.join(repository, 'config/kits/overlay.json')),
-    flows: readJson(path.join(repository, 'config/flows.json')) };
+  return { ...readCatalogSources(kitsDir), flows: readJson(path.join(repository, 'config/flows.json')) };
 }
 
-/** Declared dependencies, read the way Composer's catalog.ts and the assembler read them.
+/** Declared dependencies, from the loader Composer's catalog.ts and the assembler also use (libs/kit-catalog).
  * @param {CatalogData} data @returns {Map<string, string[]>} */
 export function declaredDependencies({ suite, overlay }) {
-  const replacements = overlay.replacements;
-  return new Map([...suite.kits.filter(k => !Object.hasOwn(replacements, k.id)), ...overlay.add].map(k => [k.id,
-    [...new Set([...k.dependencies.map(id => replacements[id] ?? id), ...(overlay.extraDependencies?.[k.id] ?? [])])]]));
+  return new Map(catalogKits(suite, overlay).map(k => [k.id, k.dependencies]));
 }
 
 /** @param {Map<string, string[]>} dependencies @param {Iterable<string>} roots */
@@ -63,7 +61,7 @@ export function composerMinimum(data) {
   const flowDeps = new Map(data.flows.map(f => [f.id, f.requiresFlows ?? []]));
   const flows = closure(flowDeps, data.flows.filter(f => f.required).map(f => f.id));
   const dependencies = declaredDependencies(data);
-  const required = [...data.suite.kits, ...data.overlay.add].filter(k => k.required && !Object.hasOwn(data.overlay.replacements, k.id)).map(k => k.id);
+  const required = requiredKitIds(data.suite, data.overlay);
   return [...closure(dependencies, [...required, ...[...flows].flatMap(id => flowById.get(id)?.kits ?? [])])].sort();
 }
 

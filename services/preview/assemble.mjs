@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { catalogKits, readCatalogSources } from '../../libs/kit-catalog/node.mjs';
 
 export const directory = path.dirname(fileURLToPath(import.meta.url));
 export const repository = path.resolve(directory, '../..');
@@ -122,14 +123,14 @@ export function adapt(name, text) {
 const readJson = async file => JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
 
 export async function policyData(plan, kits = path.join(repository, 'kits')) {
-  const manifest = await readJson(path.join(kits, 'form-analysis.kit-manifest.json'));
-  const overlay = await readJson(path.join(repository, 'config/kits/overlay.json'));
-  const definitions = [...manifest.kits.filter(k => !overlay.replacements[k.id]), ...overlay.add];
+  // 基線清單與目錄覆寫的合併規則在共用載入器（libs/kit-catalog），與 Composer、kit-check 讀同一份。
+  const { suite, overlay } = readCatalogSources(kits);
+  const definitions = catalogKits(suite, overlay);
   const catalog = { kits: {}, capabilities: {} };
   for (const item of definitions.sort((a, b) => a.id.localeCompare(b.id))) {
     catalog.kits[item.id] = {
       available: plan.included.includes(item.id), assembled: plan.included.includes(item.id),
-      dependencies: [...new Set([...item.dependencies.map(id => overlay.replacements[id] ?? id), ...(overlay.extraDependencies?.[item.id] ?? [])])],
+      dependencies: item.dependencies,
       subfeatures: Object.fromEntries((item.subfeatures ?? []).map(f => [f.id, !!f.defaultSelected])),
     };
     let registry, workflow;
