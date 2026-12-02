@@ -251,21 +251,36 @@ def flag(item, where, kit_flag, value, limit, reference_flag):
 
 
 def ranked(item, where, kit, expected, limit):
-    """名次遇到同分（分數在容許誤差內）時，互換不算不符。"""
+    """名次遇到同分（分數在容許誤差內）時，互換不算不符。
+    成員的判定：個數必須正好是前 limit 名的個數；參考分數明顯高於第 limit 名的特徵必須都在；
+    輸出的每個特徵，參考分數都不得明顯低於第 limit 名。三者都成立時，與參考不同的成員只可能是
+    與第 limit 名同分的特徵互相替換。"""
     ordered = sorted((info['score'] for info in expected.values()), reverse=True)
-    top = {f for f, info in expected.items() if info['rank'] <= limit}
-    cutoff = ordered[limit - 1] if len(ordered) >= limit else -math.inf
-    for feature in set(kit) | top:
-        if feature not in kit or feature not in top:
-            other = expected[feature]['score']
-            if not close(other, cutoff, MATRIX):
-                item.fail('%s／%s 是否在前 %d 名' % (where, feature, limit))
+    size = min(limit, len(ordered))
+    cutoff = ordered[size - 1] if size else -math.inf
+    item.exact('%s 的前 %d 名個數' % (where, limit), len(kit), size)
+    for feature, info in expected.items():
+        above = info['score'] > cutoff and not close(info['score'], cutoff, MATRIX)
+        if above:
             item.checked += 1
+            if feature not in kit:
+                item.fail('%s／%s 應在前 %d 名卻不在輸出' % (where, feature, limit))
+    for feature in kit:
+        if feature not in expected:
+            item.checked += 1
+            item.fail('%s／%s 不是設定的數值特徵' % (where, feature))
+            continue
+        reference_score = expected[feature]['score']
+        item.checked += 1
+        if reference_score < cutoff and not close(reference_score, cutoff, MATRIX):
+            item.fail('%s／%s 的參考分數低於第 %d 名，不應在輸出' % (where, feature, limit))
             continue
         item.value('%s／%s 的 raw' % (where, feature), kit[feature]['raw'], expected[feature]['raw'], MATRIX)
         item.value('%s／%s 的 score' % (where, feature), kit[feature]['score'], expected[feature]['score'], MATRIX)
         item.checked += 1
-        if not (kit[feature]['rank'] == expected[feature]['rank'] or close(expected[feature]['score'], ordered[kit[feature]['rank'] - 1], MATRIX)):
+        rank = kit[feature]['rank']
+        valid = isinstance(rank, int) and not isinstance(rank, bool) and 1 <= rank <= len(ordered)
+        if not (valid and (rank == expected[feature]['rank'] or close(expected[feature]['score'], ordered[rank - 1], MATRIX))):
             item.fail('%s／%s 的名次' % (where, feature))
 
 
@@ -359,19 +374,35 @@ for sample_id in IDS if weighted is not None else []:
         top5.exact('%s／%s 的個數' % (where, key), len(kit_list), len(expected_list))
         expected_by = {entry['feature']: entry for entry in expected_list}
         ordered = [entry['final_score'] for entry in expected_list]
+        # 每個特徵依標準答案算出的加權分數（不取自待驗的輸出）：調節係數 x 參考分數 x max(權重 / 100, 0.01)。
+        record = ref['diagnostics'][sample_id]
+        ratio = record['T2'] / record['T2_UCL'] if key == 'T2_feature' else (record['SPE'] / record['SPE_UCL']) ** 1.5
+        multiplier = max(0.3, min(ratio, 2.0)) if record['T2_UCL' if key == 'T2_feature' else 'SPE_UCL'] > 0 else 1.0
+        candidates = {feature: {'feature': feature, 'raw_score': info['score'], 'weight': importance['feature_scores'].get(feature, 0.0),
+                                'final_score': multiplier * info['score'] * max(importance['feature_scores'].get(feature, 0.0) / 100.0, 0.01)}
+                      for feature, info in record[key].items()}
+        top5.exact('%s／%s 的特徵不重複' % (where, key), len({entry['feature'] for entry in kit_list}), len(kit_list))
         for entry in kit_list:
             largest_weight = max(largest_weight, entry['global_weight(%)'])
             match = expected_by.get(entry['feature'])
             if match is None:
+                # 不在參考前 5 名的特徵：只有它依標準答案算出的分數與第 5 名同分時才算有效的替換，
+                # 而且它的分數、權重與名次照樣要驗。
+                match = candidates.get(entry['feature'])
                 top5.checked += 1
-                if not (ordered and close(entry['final_score'], ordered[-1], MATRIX)):
+                if match is None or not (ordered and close(match['final_score'], ordered[-1], MATRIX)):
                     top5.fail('%s／%s／%s 是否在前 5 名' % (where, key, entry['feature']))
-                continue
+                    final_rank.checked += 1
+                    final_rank.fail('%s／%s／%s' % (where, key, entry['feature']))
+                    continue
+                match = dict(match, final_rank=None)
             top5.value('%s／%s／%s 的 final_score' % (where, key, entry['feature']), entry['final_score'], match['final_score'], MATRIX)
             top5.value('%s／%s／%s 的 raw_score' % (where, key, entry['feature']), entry['raw_score'], match['raw_score'], MATRIX)
             top5.value('%s／%s／%s 的權重' % (where, key, entry['feature']), entry['global_weight(%)'], match['weight'], MATRIX)
             final_rank.checked += 1
-            if not (entry['final_rank'] == match['final_rank'] or close(match['final_score'], ordered[entry['final_rank'] - 1], MATRIX)):
+            rank = entry['final_rank']
+            valid = isinstance(rank, int) and not isinstance(rank, bool) and 1 <= rank <= len(ordered)
+            if not (valid and (rank == match['final_rank'] or close(match['final_score'], ordered[rank - 1], MATRIX))):
                 final_rank.fail('%s／%s／%s' % (where, key, entry['feature']))
 
 # ---- 3.11 事件 ---------------------------------------------------------------------------------------------------

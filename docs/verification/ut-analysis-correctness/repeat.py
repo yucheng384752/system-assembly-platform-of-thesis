@@ -26,6 +26,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOLERANCE = (1e-6, 1e-9)
 TIMESTAMP, RANDOM_ID, ORDER, FLOAT, OTHER = '時間戳', '隨機識別碼', '排序不穩定', '浮點', '其他'
+# 只有這些陣列是集合性質、先後沒有意義；其餘陣列（界限、四分位數、偏度、範圍等）每個位置有固定的意義，逐位置比較。
+UNORDERED_LISTS = {'all_features', 'selected_features'}
 PER_SAMPLE_FILES = ('compare_outliers_result.json', 'pca_spe_t2.json', 'weighted_contributions.json')
 
 
@@ -92,7 +94,7 @@ class Diff:
                 self.leaves += len(a)
                 return
             scalars = all(not isinstance(v, (dict, list)) for v in a + b)
-            if scalars and len(a) == len(b) and sorted(map(repr, a)) == sorted(map(repr, b)):
+            if path[-1] in UNORDERED_LISTS and scalars and len(a) == len(b) and sorted(map(repr, a)) == sorted(map(repr, b)):
                 self.note(ORDER, path + ['（元素的先後）'])
                 return
             if len(a) != len(b):
