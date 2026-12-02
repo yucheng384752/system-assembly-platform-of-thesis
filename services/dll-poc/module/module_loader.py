@@ -1,0 +1,325 @@
+"""PoC-2 (D245): load Kit modules at backend start from the signed module list, and refuse what does not fit.
+
+Isolated from the formal assembly: no template under services/package imports this file. The PoC assembly variant
+(services/dll-poc/module/assemble-modular.mjs) copies it into a system's backend as app/module_loader.py.
+
+Order (docs/dll-adaptation.md section 3.3). Every check runs before any module code is imported, except the last:
+  signature     the list is signed by the trusted root key (Ed25519), as exact bytes; otherwise no module is loaded
+  system        the list names this system
+  integrity     every file of the module has the hash the list records; no file more, none missing
+  contract      module.json is well formed and names the kit and version the list names
+  platform-api  same major version; the module needs no newer minor version than the platform has
+  dependency    every capability the module consumes is provided by the base system or another accepted module
+  schema        the database revision of the module's branch is one the module knows (never a downgrade)
+  shadow        no module file has the name of a module the base system (or another module) already has
+  route         the routes the module serves are exactly the ones its entry points declare (checked on a scratch router
+                before anything is added to the application)
+
+A refused module is never imported, so none of its code runs. Every refusal is reported with the module and the reason in
+business language; nothing is skipped silently.
+"""
+import base64
+import hashlib
+import importlib
+import importlib.util
+import json
+import re
+import sys
+from pathlib import Path
+
+PLATFORM_API = (1, 0)   # what this base system offers to modules (section 3.2)
+LOCK = "modules.lock.json"
+SIGNATURE = "modules.lock.sig"
+ALLOWED_PACKAGES = ("app.api", "app.core", "app.services", "app.models", "app.schemas")
+
+REASONS = {
+    "signature": "模組清單的簽章不符，所有模組都沒有載入",
+    "system": "模組清單不是發給這套系統的，所有模組都沒有載入",
+    "list": "模組清單格式不正確，所有模組都沒有載入",
+    "integrity": "模組的檔案與簽章清單不符",
+    "contract": "模組的載入契約不正確",
+    "platform-api": "模組需要的平台版本與本系統不相容",
+    "dependency": "模組依賴的功能沒有任何已載入的部分提供",
+    "schema": "模組與資料庫的結構版本不相容",
+    "shadow": "模組含有與平台同名的程式，不可覆蓋平台",
+    "route": "模組實際提供的路由與它宣告的入口不一致",
+    "import": "模組的程式無法載入",
+}
+
+
+def refusal(kit, version, code, detail):
+    return {"kit": kit, "version": version, "code": code, "reason": f"{REASONS[code]}：{detail}" if detail else REASONS[code]}
+
+
+def _sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_signature(lock_bytes, signature_text, root_public_key_pem):
+    """True only for a valid Ed25519 signature of exactly these bytes by the root key."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    try:
+        key = serialization.load_pem_public_key(root_public_key_pem.encode("utf-8"))
+        if not isinstance(key, Ed25519PublicKey):
+            return False
+        key.verify(base64.b64decode(signature_text.strip(), validate=True), lock_bytes)
+        return True
+    except (InvalidSignature, ValueError, TypeError):
+        return False
+
+
+def _files_on_disk(root):
+    """module-relative path -> Path, every regular file except byte-code caches. A link is refused, never followed."""
+    found = {}
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root).as_posix()
+        if "__pycache__" in relative.split("/"):
+            continue
+        if path.is_symlink():
+            found[relative] = None
+        elif path.is_file():
+            found[relative] = path
+    return found
+
+
+def _integrity(root, listed):
+    if not root.is_dir():
+        return "模組目錄不存在"
+    on_disk = _files_on_disk(root)
+    expected = {item["path"]: item["sha256"] for item in listed}
+    problems = [f"{name} 是連結" for name, path in on_disk.items() if path is None]
+    problems += [f"多出 {name}" for name in sorted(set(on_disk) - set(expected))]
+    problems += [f"缺少 {name}" for name in sorted(set(expected) - set(on_disk))]
+    problems += [f"{name} 內容被改過" for name in sorted(set(expected) & set(on_disk))
+                 if on_disk[name] is not None and _sha256(on_disk[name]) != expected[name]]
+    return "、".join(problems)
+
+
+def _contract(document, kit, version):
+    if not isinstance(document, dict) or document.get("format") != "composer-kit-module" or document.get("formatVersion") != 1:
+        return "不是第 1 版的模組載入契約"
+    if document.get("kit") != kit or document.get("version") != version:
+        return f"契約寫的是 {document.get('kit')}@{document.get('version')}，清單寫的是 {kit}@{version}"
+    for router in document.get("routers") or [None]:
+        if not isinstance(router, dict) or not re.fullmatch(r"app\.api\.routes_[a-z0-9_]+", str(router.get("module"))):
+            return "路由進入點必須是 app.api.routes_ 開頭的模組"
+    api = document.get("platformApi")
+    if not isinstance(api, dict) or not all(isinstance(api.get(k), int) for k in ("major", "minor")):
+        return "缺少平台 API 版本"
+    return ""
+
+
+def _module_names(root):
+    """Python module names a module adds, from src/app/<package>/<name>.py."""
+    names = []
+    for path in sorted((root / "src").rglob("*.py")):
+        names.append(".".join(path.relative_to(root / "src").with_suffix("").parts))
+    return names
+
+
+def _exists_in_base(name):
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _route_keys(routes):
+    keys = set()
+    for route in routes:
+        for method in sorted(getattr(route, "methods", None) or ()):
+            if method != "HEAD":
+                keys.add(f"{method} {re.sub(r'{[^}]+}', '{}', route.path)}")
+    return keys
+
+
+def _declared_keys(document):
+    return {f"{route['method']} {re.sub(r'{[^}]+}', '{}', route['path'])}"
+            for entry in document.get("entryPoints", []) for route in entry.get("routes", [])}
+
+
+def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capabilities, schema_heads=None,
+                 tenant_dependencies=(), platform_api=PLATFORM_API):
+    """Adds the routers of every accepted module to app. Returns {"loaded": [...], "refused": [...], "list": ...}.
+
+    base_capabilities: {capability: major} the base system provides. schema_heads: {branch: revision} read from the
+    database (kit_schema_versions); None when the caller could not read it, which refuses every module that has a schema.
+    """
+    from fastapi import APIRouter
+
+    root = Path(modules_root)
+    report = {"loaded": [], "refused": [], "list": None}
+    lock_path, signature_path = root / LOCK, root / SIGNATURE
+    if not lock_path.exists() and not signature_path.exists():
+        report["list"] = "沒有模組清單，只執行基礎系統"
+        return report
+    try:
+        lock_bytes, signature = lock_path.read_bytes(), signature_path.read_text(encoding="ascii")
+    except (OSError, UnicodeDecodeError) as error:
+        report["refused"].append(refusal(None, None, "signature", f"清單或簽章檔無法讀取（{type(error).__name__}）"))
+        return report
+    if not verify_signature(lock_bytes, signature, root_public_key_pem):
+        report["refused"].append(refusal(None, None, "signature", ""))
+        return report
+    try:
+        lock = json.loads(lock_bytes.decode("utf-8"))
+        entries = lock["modules"]
+        assert lock["format"] == "composer-kit-module-lock" and lock["formatVersion"] == 1 and isinstance(entries, list)
+    except (ValueError, KeyError, TypeError, AssertionError):
+        report["refused"].append(refusal(None, None, "list", ""))
+        return report
+    if lock.get("systemId") != system_id:
+        report["refused"].append(refusal(None, None, "system", f"清單寫的是 {lock.get('systemId')}，本系統是 {system_id}"))
+        return report
+    report["list"] = f"序號 {lock.get('sequence')}"
+
+    # Checks that need no other module: integrity first, so nothing below reads a file that was not signed.
+    candidates = []
+    for entry in entries:
+        kit, version = entry.get("kit"), entry.get("version")
+        module_root = root / str(kit) / str(version)
+        problem = _integrity(module_root, entry.get("files") or [])
+        if problem:
+            report["refused"].append(refusal(kit, version, "integrity", problem))
+            continue
+        try:
+            document = json.loads((module_root / "module.json").read_text(encoding="utf-8"))
+        except ValueError:
+            document = None
+        problem = _contract(document, kit, version)
+        if problem:
+            report["refused"].append(refusal(kit, version, "contract", problem))
+            continue
+        api = document["platformApi"]
+        if api["major"] != platform_api[0] or api["minor"] > platform_api[1]:
+            report["refused"].append(refusal(kit, version, "platform-api",
+                                             f"模組需要 {api['major']}.{api['minor']}，本系統提供 {platform_api[0]}.{platform_api[1]}"))
+            continue
+        schema = document.get("schema")
+        if schema:
+            if schema_heads is None:
+                report["refused"].append(refusal(kit, version, "schema", "無法讀取資料庫的結構版本"))
+                continue
+            head = schema_heads.get(schema["branch"])
+            if head not in schema["revisions"]:
+                report["refused"].append(refusal(kit, version, "schema",
+                                                 f"資料庫是 {head or '尚未建立'}，模組認得 {'、'.join(schema['revisions'])}"))
+                continue
+        candidates.append((kit, version, module_root, document))
+
+    # Shadowing: against the base system, and between modules.
+    seen, accepted = {}, []
+    for kit, version, module_root, document in candidates:
+        names = _module_names(module_root)
+        clashes = [name for name in names if _exists_in_base(name) or name in seen]
+        outside = [name for name in names if not name.startswith(tuple(p + "." for p in ALLOWED_PACKAGES))]
+        if clashes:
+            report["refused"].append(refusal(kit, version, "shadow", "、".join(clashes)))
+            continue
+        if outside:
+            report["refused"].append(refusal(kit, version, "contract", "PoC 只接受放在既有平台套件下的程式：" + "、".join(outside)))
+            continue
+        seen.update({name: kit for name in names})
+        accepted.append((kit, version, module_root, document))
+
+    # Dependencies: a refused module provides nothing, so repeat until no more are refused.
+    while True:
+        provided = dict(base_capabilities)
+        for _, _, _, document in accepted:
+            provided.update({item["capability"]: item["major"] for item in document.get("provides", [])})
+        keep = []
+        for kit, version, module_root, document in accepted:
+            missing = [f"{item['capability']}（主版本 {item['major']}）" for item in document.get("consumes", [])
+                       if provided.get(item["capability"]) != item["major"]]
+            if missing:
+                report["refused"].append(refusal(kit, version, "dependency", "、".join(missing)))
+            else:
+                keep.append((kit, version, module_root, document))
+        if len(keep) == len(accepted):
+            break
+        accepted = keep
+
+    # Import and route check, one module at a time; a module that fails leaves the application as it was.
+    for kit, version, module_root, document in accepted:
+        added_paths = []
+        try:
+            for package in {name.rsplit(".", 1)[0] for name in _module_names(module_root)}:
+                directory = str(module_root / "src" / Path(*package.split(".")))
+                importlib.import_module(package).__path__.append(directory)
+                added_paths.append((package, directory))
+            importlib.invalidate_caches()
+            scratch, plan = APIRouter(), []
+            for router in document["routers"]:
+                imported = importlib.import_module(router["module"]).router
+                dependencies = list(tenant_dependencies) if router["tenantScoped"] else []
+                plan.append((imported, router["prefix"], dependencies))
+                scratch.include_router(imported, prefix=router["prefix"], dependencies=dependencies)
+        except Exception as error:  # a module that cannot be imported is refused, never half loaded
+            _undo(added_paths, module_root)
+            report["refused"].append(refusal(kit, version, "import", type(error).__name__))
+            continue
+        served, declared = _route_keys(scratch.routes), _declared_keys(document)
+        if served != declared:
+            _undo(added_paths, module_root)
+            detail = [f"沒有宣告入口：{key}" for key in sorted(served - declared)]
+            detail += [f"宣告了但沒有提供：{key}" for key in sorted(declared - served)]
+            report["refused"].append(refusal(kit, version, "route", "；".join(detail)))
+            continue
+        for imported, prefix, dependencies in plan:
+            app.include_router(imported, prefix=prefix, dependencies=dependencies)
+        report["loaded"].append({"kit": kit, "version": version, "routes": sorted(served),
+                                 "entryPoints": [entry["key"] for entry in document.get("entryPoints", [])]})
+    return report
+
+
+def _undo(added_paths, module_root):
+    for package, directory in added_paths:
+        path = sys.modules[package].__path__
+        if directory in path:
+            path.remove(directory)
+    prefix = str(module_root / "src")
+    for name, module in list(sys.modules.items()):
+        if (getattr(module, "__file__", None) or "").startswith(prefix):
+            del sys.modules[name]
+
+
+def load_from_environment(app, tenant_dependencies, environ=None):
+    """What the PoC main.py calls after the base routers: paths from the environment, results in the log.
+
+    The schema revisions are not read from the database in this PoC (schema_heads=None), so a module with tables of its
+    own is refused with that reason; reading kit_schema_versions before the routers are added is listed as open work.
+    """
+    import logging
+    import os
+
+    env = os.environ if environ is None else environ
+    logger = logging.getLogger("app.module_loader")
+    try:
+        root_pem = Path(env.get("LICENSE_ROOT_KEY_FILE", "/system/trust/root.pem")).read_text(encoding="utf-8")
+        manifest = json.loads(Path(env.get("SYSTEM_MANIFEST_FILE", "/system/manifest/system-manifest.json")).read_text(encoding="utf-8"))
+        base = base_capabilities_of(env.get("SYSTEM_KITS_DIR", "/system/kits"))
+    except (OSError, ValueError) as error:
+        report = {"loaded": [], "list": None,
+                  "refused": [refusal(None, None, "signature", f"信任金鑰或系統清單無法讀取（{type(error).__name__}）")]}
+    else:
+        report = load_modules(app, env.get("MODULES_DIR", "/system/modules"), root_public_key_pem=root_pem,
+                              system_id=manifest.get("systemId"), base_capabilities=base, schema_heads=None,
+                              tenant_dependencies=tenant_dependencies)
+    for item in report["loaded"]:
+        logger.info("module loaded: %s@%s", item["kit"], item["version"])
+    for item in report["refused"]:
+        logger.error("module refused: %s@%s %s", item["kit"], item["version"], item["code"])
+    return report
+
+
+def base_capabilities_of(kits_root):
+    """{capability: 1} from the contracts of the Kits assembled into the base system (contracts carry no versions yet)."""
+    provided = {}
+    for contract in sorted(Path(kits_root).glob("*/kit.contract.json")):
+        document = json.loads(contract.read_text(encoding="utf-8"))
+        # Contracts write a capability either as {"capability": ...} or as a bare name.
+        for item in document.get("provides", {}).get("api", []) + document.get("provides", {}).get("db", []):
+            provided[item["capability"] if isinstance(item, dict) else item] = 1
+    return provided

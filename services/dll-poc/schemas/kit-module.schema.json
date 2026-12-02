@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://composer.local/schemas/dll-poc/kit-module.schema.json",
+  "title": "Kit module load contract (PoC, D245)",
+  "description": "module.json of one Kit version that the backend loads at start from the signed module list. PoC only: not a formal contract of the system package (docs/dll-adaptation.md section 3.2).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "formatVersion", "kit", "version", "platformApi", "routers", "entryPoints", "provides", "consumes", "schema"],
+  "properties": {
+    "format": { "const": "composer-kit-module" },
+    "formatVersion": { "const": 1 },
+    "kit": { "type": "string", "pattern": "^[a-z0-9-]+-kit$", "maxLength": 64 },
+    "version": { "$ref": "#/$defs/semver" },
+    "platformApi": {
+      "type": "object", "additionalProperties": false, "required": ["major", "minor"],
+      "properties": { "major": { "type": "integer", "minimum": 0 }, "minor": { "type": "integer", "minimum": 0 } }
+    },
+    "routers": {
+      "type": "array", "minItems": 1, "maxItems": 50,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["module", "prefix", "tenantScoped"],
+        "properties": {
+          "module": { "type": "string", "pattern": "^app\\.api\\.routes_[a-z0-9_]+$" },
+          "prefix": { "type": "string", "pattern": "^(/[A-Za-z0-9_./-]*)?$", "maxLength": 100 },
+          "tenantScoped": { "type": "boolean" }
+        }
+      }
+    },
+    "entryPoints": {
+      "type": "array", "maxItems": 50,
+      "items": {
+        "type": "object", "required": ["key", "label", "access", "defaultRoles", "routes"],
+        "properties": {
+          "key": { "type": "string" },
+          "label": { "type": "string" },
+          "access": { "enum": ["read", "write"] },
+          "defaultRoles": { "type": "array", "items": { "enum": ["admin", "manager", "operator", "audit"] } },
+          "routes": {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object", "required": ["method", "path"],
+              "properties": { "capability": { "type": "string" }, "method": { "type": "string" }, "path": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "provides": { "type": "array", "items": { "$ref": "#/$defs/capability" } },
+    "consumes": { "type": "array", "items": { "$ref": "#/$defs/capability" } },
+    "schema": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["branch", "revisions"],
+          "properties": {
+            "branch": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+            "revisions": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9_]+_[0-9]{4}$" } }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "semver": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+    "capability": {
+      "type": "object", "additionalProperties": false, "required": ["capability", "major"],
+      "properties": { "capability": { "type": "string", "minLength": 1, "maxLength": 100 }, "major": { "type": "integer", "minimum": 0 } }
+    }
+  }
+}

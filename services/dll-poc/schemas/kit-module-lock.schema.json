@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://composer.local/schemas/dll-poc/kit-module-lock.schema.json",
+  "title": "Signed Kit module list (PoC, D245)",
+  "description": "modules.lock.json: which version of each module the backend loads, and the SHA-256 of every file of it. Signed as exact bytes by modules.lock.sig (Ed25519, base64). PoC only (docs/dll-adaptation.md sections 3.1 and 5).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "formatVersion", "systemId", "sequence", "modules"],
+  "properties": {
+    "format": { "const": "composer-kit-module-lock" },
+    "formatVersion": { "const": 1 },
+    "systemId": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "sequence": { "type": "integer", "minimum": 1 },
+    "modules": {
+      "type": "array", "maxItems": 50,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["kit", "version", "files"],
+        "properties": {
+          "kit": { "type": "string", "pattern": "^[a-z0-9-]+-kit$" },
+          "version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+          "files": {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
+              "properties": {
+                "path": { "type": "string", "pattern": "^(module\\.json|src/app/[A-Za-z0-9_./-]+\\.py)$" },
+                "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
