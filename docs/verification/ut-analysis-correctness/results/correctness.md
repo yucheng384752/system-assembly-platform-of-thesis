@@ -4,7 +4,7 @@
 | P02 | 待查樣本數 | 通過 | 1 | 0 | 0 | 0.0e+00 |  |
 | P03 | 正常基準數 | 通過 | 1 | 0 | 0 | 0.0e+00 |  |
 | P04 | 資料中找不到的數值特徵數 | 通過 | 1 | 0 | 0 | 0.0e+00 |  |
-| A01 | count | 通過 | 37 | 0 | 0 | 0.0e+00 |  |
+| A01 | count | 通過 | 38 | 0 | 0 | 0.0e+00 |  |
 | A02 | mean | 通過 | 37 | 0 | 0 | 0.0e+00 |  |
 | A03 | median | 通過 | 37 | 0 | 0 | 0.0e+00 |  |
 | A04 | population_std | 通過 | 37 | 0 | 0 | 0.0e+00 |  |
@@ -23,7 +23,7 @@
 | A17 | corr_abnormal（待查樣本的相關係數） | 不符 | 1369 | 645 | 0 | 2.0e+00 | 與對調後的定義（正常基準的相關係數）比對：0 格不符；例：Semi-finished Length(M) × Weight(Kg)、Semi-finished Length(M) × Actual Temp_C3(℃)、Semi-finished Length(M) × Actual Temp_C4(℃) |
 | A18 | delta_corr（待查樣本減正常基準） | 不符 | 1369 | 594 | 0 | 2.0e+00 | 與對調後的定義（正常基準減待查樣本）比對：0 格不符；例：Semi-finished Length(M) × Weight(Kg)、Semi-finished Length(M) × Actual Temp_C3(℃)、Semi-finished Length(M) × Actual Temp_C4(℃) |
 | A19 | 主成分數 | 通過 | 1 | 0 | 0 | 0.0e+00 |  |
-| A20 | 負荷量（整個主成分差一個正負號視為相同） | 通過 | 518 | 0 | 0 | 7.2e-12 |  |
+| A20 | 負荷量（整個主成分差一個正負號視為相同） | 通過 | 520 | 0 | 0 | 7.2e-12 |  |
 | A21 | contribution | 通過 | 37 | 0 | 0 | 1.2e-14 |  |
 | A22 | T2 | 通過 | 11 | 0 | 0 | 4.8e-15 |  |
 | A23 | T2_UCL | 通過 | 11 | 0 | 0 | 1.1e-14 |  |
@@ -36,18 +36,18 @@
 | A30 | delta_norm | 通過 | 21 | 0 | 0 | 4.4e-13 |  |
 | A31 | pca_norm | 通過 | 38 | 0 | 0 | 1.7e-14 |  |
 | A32 | feature_scores | 通過 | 38 | 0 | 0 | 1.1e-13 |  |
-| A33 | feature_pct、cumsum_ratio | 通過 | 75 | 0 | 0 | 9.9e-14 |  |
-| A34 | selected_features | 通過 | 1 | 0 | 0 | 0.0e+00 |  |
+| A33 | feature_pct、cumsum_ratio | 通過 | 112 | 0 | 0 | 9.9e-14 |  |
+| A34 | selected_features | 通過 | 2 | 0 | 0 | 0.0e+00 |  |
 | A35 | boundary_count | 通過 | 25 | 0 | 0 | 0.0e+00 |  |
 | A36 | t2_score、spe_score（只累計異常樣本） | 不符 | 50 | 43 | 0 | 1.0e+00 | 與「所有樣本都累加，不只異常樣本」的算法比對：0 個值不符；例：t2_score／Actual Temp_Bottom(℃)、t2_score／Actual Temp_C3(℃)、t2_score／Actual Temp_C4(℃) |
 | A37 | final_raw_score | 不符 | 25 | 24 | 0 | 1.0e+00 | 與「所有樣本都累加，不只異常樣本」的算法比對：0 個值不符；例：final_raw_score／Actual Temp_Bottom(℃)、final_raw_score／Actual Temp_C3(℃)、final_raw_score／Actual Temp_C4(℃) |
 | A38 | x_T2、x_SPE | 通過 | 22 | 0 | 0 | 0.0e+00 |  |
-| A39 | 加權前 5 名特徵與 final_score | 通過 | 375 | 0 | 0 | 6.5e-13 |  |
+| A39 | 加權前 5 名特徵與 final_score | 通過 | 463 | 0 | 0 | 6.5e-13 |  |
 | A40 | final_rank | 通過 | 110 | 0 | 0 | 0.0e+00 |  |
 | A41 | 事件數與對應的樣本 | 通過 | 4 | 0 | 0 | 0.0e+00 |  |
 | A42 | 事件的情境欄位 | 通過 | 99 | 0 | 0 | 0.0e+00 |  |
 | A43 | 事件內的 IQR 超界與 T2、SPE 摘要 | 通過 | 99 | 0 | 0 | 4.2e-13 |  |
-| A44 | 事件內各特徵的 csv_measurement | 通過 | 110 | 0 | 0 | 0.0e+00 |  |
+| A44 | 事件內各特徵的 csv_measurement | 通過 | 132 | 0 | 0 | 0.0e+00 |  |
 | B01 | 分布庫的不良代碼與 sample_count | 通過 | 2 | 0 | 0 | 0.0e+00 |  |
 | B02 | anomaly_profile | 通過 | 11 | 0 | 0 | 0.0e+00 |  |
 | B03 | t2_profile、spe_profile | 通過 | 24 | 0 | 0 | 0.0e+00 |  |

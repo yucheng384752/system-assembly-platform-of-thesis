@@ -44,7 +44,10 @@ def load(folder):
     events, event_names = {}, []
     for path in sorted(glob.glob(os.path.join(folder, 'serialized_events', '*.json'))):
         event = read_json(path)
-        events[str(event.get('context', {}).get('Produce_No.'))] = event
+        context = event.get('context') if isinstance(event, dict) else None
+        key = str(context.get('Produce_No.')) if isinstance(context, dict) else 'None'
+        # 同一個樣本有第二個事件（或事件沒有產品編號）時不可蓋掉前一個：另外給鍵，比較時鍵的集合就會不同。
+        events[key if key not in events else '（重複的事件 %d）' % len(events)] = event
         event_names.append(os.path.basename(path))
     if events:
         files['serialized_events'] = dict(sorted(events.items()))  # 檔名的先後是隨機識別碼決定的，不拿來比
@@ -105,9 +108,11 @@ class Diff:
         self.leaves += 1
         if a == b and type(a) is type(b):
             return
-        if path[-1] == 'event_date':
+        # 時間戳與隨機識別碼只在兩邊都有非空的文字時才豁免；一邊是空值或其他型別歸「其他」。
+        both_text = isinstance(a, str) and isinstance(b, str) and a != '' and b != ''
+        if path[-1] == 'event_date' and both_text:
             return self.note(TIMESTAMP, path)
-        if path[-1] == 'event_id':
+        if path[-1] == 'event_id' and both_text:
             return self.note(RANDOM_ID, path)
         numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, b))
         if numbers and a == b:
@@ -125,23 +130,31 @@ class Diff:
         return by_category
 
 
+def feature_table(record, key):
+    """一個樣本的 T2 或 SPE 特徵表；結構不對時回傳空的（差異本身由 Diff 記錄，這裡只做同分的調查）。"""
+    table = record.get(key) if isinstance(record, dict) else None
+    return {name: info for name, info in table.items() if isinstance(info, dict)} if isinstance(table, dict) else {}
+
+
 def ties(base, other):
     """名次或前 10 名成員不同的特徵，它的分數與最接近的另一個特徵差多少（相對差）。
     差距都在浮點誤差的大小時，表示不同是同分的特徵之間取捨不同，不是分數不同。"""
     rank_changes = member_changes = 0
     widest = 0.0
-    for sample, record in base.items():
+    for sample, record in base.items() if isinstance(base, dict) and isinstance(other, dict) else []:
         for key in ('T2_feature', 'SPE_feature'):
-            a, b = record[key], other.get(sample, {}).get(key, {})
+            a, b = feature_table(record, key), feature_table(other.get(sample), key)
             everything = {**b, **a}
             for feature in set(a) | set(b):
                 both = feature in a and feature in b
-                if both and a[feature]['rank'] == b[feature]['rank']:
+                if both and a[feature].get('rank') == b[feature].get('rank'):
                     continue
                 rank_changes += both
                 member_changes += not both
-                score = everything[feature]['score']
-                others = [abs(score - info['score']) for name, info in everything.items() if name != feature]
+                score = everything[feature].get('score')
+                if not isinstance(score, (int, float)):
+                    continue
+                others = [abs(score - info['score']) for name, info in everything.items() if name != feature and isinstance(info.get('score'), (int, float))]
                 widest = max(widest, min(others) / abs(score) if others and score else 0.0)
     return rank_changes, member_changes, widest
 
@@ -149,11 +162,12 @@ def ties(base, other):
 def compare_runs(folders, per_sample_only=False):
     """第 1 個資料夾當基準。回傳逐檔的逐位元相同次數與分類後的差異。"""
     base, base_digests, base_names = load(folders[0])
-    samples = list(base.get('pca_spe_t2.json', {}))
-    features = set(base.get('baseline.json', {}))
+    samples = list(base.get('pca_spe_t2.json') or {})
+    features = set(base.get('baseline.json') or {})
     for folder in folders:
-        for record in load(folder)[0].get('pca_spe_t2.json', {}).values():
-            features.update(record['T2_feature'], record['SPE_feature'])
+        diagnostics = load(folder)[0].get('pca_spe_t2.json')
+        for record in diagnostics.values() if isinstance(diagnostics, dict) else []:
+            features.update(feature_table(record, 'T2_feature'), feature_table(record, 'SPE_feature'))
     tie = {'rankDifferences': 0, 'top10MembershipDifferences': 0, 'largestRelativeGapToNearestScore': 0.0}
     swaps = {}
     identical = {name: 1 for name in base_digests}
@@ -170,6 +184,9 @@ def compare_runs(folders, per_sample_only=False):
         for name in wanted:
             if name in other:
                 diff.walk(base[name], other[name], [name])
+        if not diff.leaves:
+            # 資料夾是空的或路徑不對時兩邊都沒有檔案：一個值都沒有比到，不可以顯示成「沒有差異」。
+            diff.note(OTHER, ['（沒有比對到任何值）'])
         runs.append(diff.summary())
         for path, times in diff.swaps.items():
             swaps[path] = swaps.get(path, 0) + times
@@ -230,11 +247,15 @@ def merge_batches(folders, target):
 
 
 def per_sample(folder, target, order):
-    """只留逐樣本的結果檔，並依給定的樣本順序排列（比較時不受樣本先後影響）。"""
+    """只留逐樣本的結果檔，並依給定的樣本順序排列（比較時不受樣本先後影響）。
+    回傳結果檔裡找不到的樣本數（各檔合計）；呼叫端要把它記進 failures，不可以悄悄略過。"""
     os.makedirs(target, exist_ok=True)
+    absent = 0
     for name in PER_SAMPLE_FILES:
         content = read_json(os.path.join(folder, name))
+        absent += sum(1 for k in order if k not in content)
         json.dump({k: content[k] for k in order if k in content}, io.open(os.path.join(target, name), 'w', encoding='utf-8'), ensure_ascii=False)
+    return absent
 
 
 def run(source, work, out, n, fixed, shuffles):
@@ -288,6 +309,10 @@ def run(source, work, out, n, fixed, shuffles):
     write_csv(baseline_path, header, baseline_rows)
     report['c3'] = {}
 
+    def incomplete(label, absent):
+        if absent:
+            report['failures'].append({'set': label, 'run': '合併後', 'reason': ['逐樣本的結果檔缺少待查樣本，共 %d 處' % absent]})
+
     def batches(label, sizes):
         folders, start = [], 0
         for index, size in enumerate(sizes, start=1):
@@ -303,7 +328,7 @@ def run(source, work, out, n, fixed, shuffles):
         merged = os.path.join(work, label, 'merged')
         merge_batches(folders, merged)
         ordered = os.path.join(work, label, 'ordered')
-        per_sample(merged, ordered, order)
+        incomplete(label, per_sample(merged, ordered, order))
         return ordered
 
     count = len(sample_rows)
@@ -312,7 +337,7 @@ def run(source, work, out, n, fixed, shuffles):
     single = batches('batch-each', [1] * count)
     if same:
         daily = os.path.join(work, 'daily-ordered')
-        per_sample(same[0], daily, order)
+        incomplete('daily', per_sample(same[0], daily, order))
         report['c3']['dailyVsComplainAllAtOnce'] = compare_runs([daily, whole], per_sample_only=True) if whole else None
     report['c3']['allAtOnceVsThreeBatches'] = compare_runs([whole, three], per_sample_only=True) if whole and three else None
     report['c3']['allAtOnceVsOnePerBatch'] = compare_runs([whole, single], per_sample_only=True) if whole and single else None
