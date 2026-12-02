@@ -1,0 +1,149 @@
+{
+  "productionSettings": {
+    "version": 1,
+    "formats": [
+      {
+        "id": "3e22d10c-4db9-46ff-995b-ad9e1d04ac04",
+        "name": "半成品批號",
+        "pattern": "{日期}_{流水號}"
+      }
+    ],
+    "defaultFormatId": "3e22d10c-4db9-46ff-995b-ad9e1d04ac04",
+    "products": [
+      {
+        "id": "PR04",
+        "name": "PR04 產品",
+        "formatId": "3e22d10c-4db9-46ff-995b-ad9e1d04ac04",
+        "formId": "form-3",
+        "fieldId": "field-15",
+        "lower": 250,
+        "upper": 400,
+        "unit": "μm"
+      }
+    ]
+  },
+  "clientName": "client-a",
+  "recipeVersion": "0.3.0",
+  "name": "my-system",
+  "sourceManifest": "form-analysis.kit-manifest.json",
+  "database": {
+    "engine": "sqlite"
+  },
+  "enabledKits": [
+    "platform-core-kit",
+    "entry-permission-kit",
+    "station-data-link-kit",
+    "audit-edit-kit",
+    "generic-forms-kit",
+    "upload-validation-kit",
+    "query-traceability-kit",
+    "analytical-four-kit",
+    "import-pipeline-kit",
+    "logs-ops-kit"
+  ],
+  "selectedSubfeatures": {
+    "platform-core-kit": [
+      "app-shell",
+      "configuration-management",
+      "database-connection",
+      "health-check",
+      "api-client-foundation"
+    ],
+    "entry-permission-kit": [],
+    "station-data-link-kit": [
+      "station-data-model",
+      "new-station-definition",
+      "lot-normalization",
+      "product-id-generation",
+      "generic-record"
+    ],
+    "audit-edit-kit": [
+      "edit-reason",
+      "record-correction",
+      "before-after-diff",
+      "audit-event-query"
+    ],
+    "generic-forms-kit": [
+      "form-type-management",
+      "form-schema-editor",
+      "form-record-upload",
+      "form-record-browser"
+    ],
+    "upload-validation-kit": [
+      "csv-excel-upload-validation",
+      "csv-excel-error-summary",
+      "csv-content-correction",
+      "pdf-upload-option",
+      "pdf-to-csv-binding",
+      "converted-result-ingest-upload-job"
+    ],
+    "query-traceability-kit": [
+      "lot-query",
+      "product-id-query",
+      "advanced-filter",
+      "traceability-detail",
+      "dynamic-field-query"
+    ],
+    "analytical-four-kit": [
+      "layer-a",
+      "layer-b"
+    ],
+    "import-pipeline-kit": [
+      "create-import-job",
+      "create-import-job-from-upload-job",
+      "staging-row-validation",
+      "import-error-query",
+      "commit-production-records",
+      "cancel-import"
+    ],
+    "logs-ops-kit": [
+      "log-list",
+      "log-search",
+      "log-statistics",
+      "cleanup-and-download"
+    ]
+  },
+  "selectedSubfeatureOptions": {},
+  "uiOverrides": {},
+  "workflowRef": {
+    "path": "workflow.aov.json",
+    "sha256": "fc5c228aee49a331b8de76434f5b37876ca0910dadca874c67fc1f2a0e627b29"
+  },
+  "frontendNavigation": [
+    {
+      "tab": "upload",
+      "labelKey": "tabs.upload",
+      "kit": "upload-validation-kit"
+    },
+    {
+      "tab": "query",
+      "labelKey": "tabs.query",
+      "kit": "query-traceability-kit"
+    },
+    {
+      "tab": "analyticalFour",
+      "labelKey": "tabs.analyticalFour",
+      "kit": "analytical-four-kit"
+    },
+    {
+      "tab": "editReasons",
+      "labelKey": "tabs.editReasons",
+      "kit": "audit-edit-kit"
+    },
+    {
+      "tab": "forms",
+      "labelKey": "tabs.forms",
+      "kit": "generic-forms-kit"
+    },
+    {
+      "tab": "dataflows",
+      "labelKey": "tabs.dataflows",
+      "kit": "generic-forms-kit"
+    },
+    {
+      "tab": "logs",
+      "labelKey": "tabs.logs",
+      "kit": "logs-ops-kit"
+    }
+  ]
+}
