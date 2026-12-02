@@ -1,0 +1,6172 @@
+{
+  "format": "aov-ablation-results",
+  "version": 1,
+  "decision": "D243",
+  "baseline": {
+    "source": "docs/verification/composer-package-end-to-end/output/my-system-delivery-f01feae3fb26.zip",
+    "sourceZipSha256": "de1cbc93eaecad086b805294c952a999f27557bbc9f5855d65d29145ae0c3604",
+    "workflowSameAsSource": true,
+    "recipeDiffersFromSourceAt": {
+      "added": [],
+      "removed": [],
+      "changed": [
+        "database"
+      ],
+      "same": 9
+    },
+    "workflowSha256": "16216a81d47f4d5bcde05335b6d4e18a76c5230c5ceaed46931ba06558cc468e",
+    "recipeSha256": "13f760680d0c8aab8de6c2763dfcfd7ba8a76dde852b40d7a8d53536047eb82b",
+    "packageSha256": "13e303ca579908be7360f9dfd71ea8b0604fe97c6a79a8e62c69a66e2f70f4a8",
+    "deliveryFile": "my-system-delivery-9f0e81de7794.zip",
+    "document": {
+      "factories": 1,
+      "graphs": 6,
+      "nodes": 52,
+      "edges": 83,
+      "forms": 15,
+      "relations": 0
+    },
+    "derivedKits": [
+      "analytical-four-kit",
+      "audit-edit-kit",
+      "entry-permission-kit",
+      "generic-forms-kit",
+      "import-pipeline-kit",
+      "logs-ops-kit",
+      "platform-core-kit",
+      "query-traceability-kit",
+      "station-data-link-kit",
+      "upload-validation-kit"
+    ],
+    "gaps": 3,
+    "ambiguities": 0,
+    "enabledKits": [
+      "platform-core-kit",
+      "entry-permission-kit",
+      "station-data-link-kit",
+      "audit-edit-kit",
+      "generic-forms-kit",
+      "upload-validation-kit",
+      "query-traceability-kit",
+      "analytical-four-kit",
+      "import-pipeline-kit",
+      "logs-ops-kit"
+    ],
+    "deliveryArtifacts": [
+      "README.md",
+      "config/system.recipe.json",
+      "aov/workflow.aov.json",
+      "aov/kit-workflows.json",
+      "aov/kit-workflows.md",
+      "validation/report.json",
+      "docs/manual-user.md",
+      "docs/manual-mis.md",
+      "docs/manual-developer.md"
+    ],
+    "system": {
+      "files": 354,
+      "kits": [
+        "analytical-four-kit",
+        "audit-edit-kit",
+        "entry-permission-kit",
+        "generic-forms-kit",
+        "import-pipeline-kit",
+        "logs-ops-kit",
+        "platform-core-kit",
+        "query-traceability-kit",
+        "station-data-link-kit",
+        "upload-validation-kit"
+      ],
+      "kitVersions": {
+        "analytical-four-kit": "c4b2b7b-ui.1",
+        "audit-edit-kit": "c4b2b7b-ui.1",
+        "entry-permission-kit": "c4b2b7b-ui.1",
+        "generic-forms-kit": "c4b2b7b-ui.1",
+        "import-pipeline-kit": "c4b2b7b-ui.1",
+        "logs-ops-kit": "c4b2b7b-ui.1",
+        "platform-core-kit": "c4b2b7b-ui.1",
+        "query-traceability-kit": "c4b2b7b-ui.1",
+        "station-data-link-kit": "c4b2b7b-ui.1",
+        "upload-validation-kit": "c4b2b7b-ui.1"
+      },
+      "tabs": [
+        "analyticalFour",
+        "editReasons",
+        "forms",
+        "dataflows",
+        "logs",
+        "query",
+        "upload"
+      ],
+      "routers": [
+        "routes_admin_permissions ",
+        "routes_analytical_four ",
+        "routes_analytics_records ",
+        "routes_audit_events ",
+        "routes_constants ",
+        "routes_edit /api/edit",
+        "routes_ep_auth ",
+        "routes_ep_entry_points ",
+        "routes_ep_roles ",
+        "routes_ep_scopes ",
+        "routes_ep_users ",
+        "routes_form_links ",
+        "routes_form_records ",
+        "routes_generic_forms /api",
+        "routes_import /api",
+        "routes_import_v2 /api/v2/import",
+        "routes_kit_broker /api/kit",
+        "routes_log_files /api/logs",
+        "routes_logs /api/logs",
+        "routes_query_records /api/v2/query",
+        "routes_query_v2 /api/v2/query",
+        "routes_traceability ",
+        "routes_upload /api",
+        "routes_validate /api"
+      ],
+      "entryPoints": 32,
+      "entryRoutes": 113,
+      "publicPaths": [
+        "/healthz",
+        "/api/auth/login"
+      ],
+      "schemaVersions": {
+        "audit-edit-kit": "audit_edit_kit_0001",
+        "entry-permission-kit": "entry_permission_kit_0002",
+        "generic-forms-kit": "generic_forms_kit_0002",
+        "import-pipeline-kit": "import_pipeline_kit_0001",
+        "platform-core-kit": "platform_core_kit_0003",
+        "station-data-link-kit": "station_data_link_kit_0003",
+        "upload-validation-kit": "upload_validation_kit_0001"
+      },
+      "requirements": 53,
+      "deliveredForms": [
+        "form-1",
+        "form-2",
+        "form-3",
+        "form-4",
+        "form-5",
+        "form-6",
+        "form-7",
+        "form-8",
+        "form-9",
+        "form-10",
+        "form-11",
+        "form-12",
+        "form-13",
+        "form-14",
+        "form-15"
+      ],
+      "filesByGroup": {
+        "deployment": 6,
+        "kit-workflow": 10,
+        "kit-workflow-summary": 2,
+        "flow-document": 1,
+        "backend-source": 219,
+        "delivered-forms": 15,
+        "backend-entry": 6,
+        "backend-main": 1,
+        "recipe": 1,
+        "migration-plan": 1,
+        "requirements": 1,
+        "delivery-readme": 1,
+        "operations-manual": 1,
+        "manuals": 3,
+        "frontend-source": 61,
+        "frontend-app": 1,
+        "kit-metadata": 20,
+        "endpoint-permissions": 1,
+        "entry-points": 1,
+        "delivery-report": 1,
+        "validation-report": 1
+      }
+    },
+    "determinism": {
+      "composerTwice": true,
+      "assembledTwice": true
+    },
+    "tabsAsWritten": true
+  },
+  "variants": [
+    {
+      "id": "v01-node-rename",
+      "group": "節點",
+      "level": "L0",
+      "title": "改節點顯示名稱",
+      "change": "上傳的 u3「建立匯入工作並驗證」改名為「建立匯入工作並檢查內容」",
+      "basis": "D16：節點名稱只當文件；組裝程式只讀已選功能與分頁順序（assemble-system.mjs），手冊與功能流程總表不含節點名稱（manual.ts、kitWorkflows.ts）。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "aa43f39f09e12acfd99f8a71e6620f4b4951686c8d2afc2bee4e2433fd766467",
+        "recipeSha256": "7fe755b3bf1d0273b7089aac535ef011d0ebcc5a525acce4ea4fbdebfc9bd929",
+        "packageSha256": "03f817abba113425adfba8a9d85c2155e1be215b2a8ef815fbcc118e571919de",
+        "deliveryFile": "my-system-delivery-415c88f68cb5.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v02-node-when-owner",
+      "group": "節點",
+      "level": "L0",
+      "title": "改節點的時機與負責職務",
+      "change": "查詢的 q6「修改已匯入的紀錄」填入時機「發現紀錄有誤時」與負責職務「品管」",
+      "basis": "D16：時機與負責職務只當文件；Composer 沒有身分機制，負責職務不轉成權限（CLAUDE.md 安全基準線「角色只是提示」）。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "05c92a264c8c8b5430ef67994d94df096b033e8b756cefbfa2b0cef8efbc3ba6",
+        "recipeSha256": "7d912d8b0caf9900480b3eff39b059635b3dd7469fc348e580219839c7302f43",
+        "packageSha256": "01cd8d1d835bf6213287eabd20ccdc10648f6fd485d98d5f6bf3b5676f6e564b",
+        "deliveryFile": "my-system-delivery-095bd3572c72.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v03-edge-reorder",
+      "group": "流程先後",
+      "level": "L5",
+      "title": "改流程先後（連線）",
+      "change": "管理的 m7「讀取站點設定」與 m8「修改站點設定」先後對調（三條連線改接）",
+      "basis": "D16、D18：先後連線只表示「在前」，通用系統執行期不讀；deriveKits 只看動作的集合，與順序無關（actions.ts 以 Set 去重）。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "73282a288271ff4d4a8cc65e8dc5fa74a6ab3db71930370104ba4a25734be891",
+        "recipeSha256": "f882442e5e32ff982ca2c063f1deb333906b431ccfa08678cba58fba2ca8bf4c",
+        "packageSha256": "12d50bfe6cb35a2d550ac4de458a0ed1eecab9c4f074656a090c75bd1e1d80d1",
+        "deliveryFile": "my-system-delivery-6d201750d8ae.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v04-node-delete",
+      "group": "節點",
+      "level": "L5",
+      "title": "刪除一個節點（沒有動作與表單）",
+      "change": "刪除登入的 l6「登出」與它的兩條連線",
+      "basis": "這個節點沒有動作，不參與 Kit 推導；登出按鈕寫在前端外框（frontend.mjs 的 appSource），與流程節點無關。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "59cef76a6bddc0d48b2558d61f78c9345df9fc27153c8ae7cb9ae5c968c84eaa",
+        "recipeSha256": "dc7b3719b783a2c93dd9eb79dbefdb07cffbe18b598f202f66f9cb042231a97d",
+        "packageSha256": "37474566524677d14dd462c220d18a0014eae866c97db7e6244e0d3962d55b44",
+        "deliveryFile": "my-system-delivery-52f1d17fb205.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v05-node-add-existing-action",
+      "group": "節點",
+      "level": "L5",
+      "title": "新增一個既有動作的節點",
+      "change": "查詢新增 q9「再以批號查詢一次」，動作是流程中已有的「以批號查詢紀錄」，接在 q3 之後",
+      "basis": "deriveKits 以動作識別碼的集合推導（actions.ts 第 42 行 new Set），同一個動作出現幾次結果相同。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "9efb3a679978de1eab6eda3e0d8ff99e48c5a7f1e721d605b048ac396b21268e",
+        "recipeSha256": "1162af7fc55294f13bacbfe16e197ccee84eea77e07d36c335cc51acb0057733",
+        "packageSha256": "4c39b3d1f089d8af7a77a2a1497f288b87d91ff95f9bb77e7018294b7c73ec54",
+        "deliveryFile": "my-system-delivery-15f5e4e8144c.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v06-subflow-add",
+      "group": "流程先後",
+      "level": "L5",
+      "title": "新增子流程",
+      "change": "上傳的 u7「在表格中修正內容」加一層子流程，裡面一個沒有動作的節點",
+      "basis": "D71、D79：子流程是文件結構；組裝程式不讀流程圖。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "61b1c5d41db375e58869a067da4af3e0d59453a91e2d94846d5dfd95f5bb0ccb",
+        "recipeSha256": "8e5250df68d264ce7e15ede283b3c810176189e0b87e911451173a22a656bbce",
+        "packageSha256": "591309c6f527afffb03fd7099a0f4b77df220a38b335047d932248e8fed5a152",
+        "deliveryFile": "my-system-delivery-fcf7ab32b487.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v07-action-change-removes-kit",
+      "group": "動作與 Kit",
+      "level": "L6",
+      "title": "改節點的動作，推導出的 Kit 減少",
+      "change": "管理的 m6 動作由「管理系統日誌檔」改為「稽核事件檢視」；日誌是唯一需要 logs-ops-kit 的動作",
+      "basis": "D62、D69：Kit 由動作推導；logs-ops-kit 有 2 支路由與一個分頁（config/kits/pages.json），沒有自己的依賴檔與結構版本，所以依賴、資料庫結構版本、部署檔預期不變。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "26b8b5622766026bf70453b1a9634adf014bca62172a2be4c5682502e0beae7c",
+        "recipeSha256": "a7be883cedb24f57a94777d4283026c60e0a3079d22928238c8197d5069f81d6",
+        "packageSha256": "322eae3f51bd8c597238ce86b60a64b5f6254a582f3c32c2b148318d652f0725",
+        "deliveryFile": "my-system-delivery-44e0d6de8a20.zip",
+        "recipe": {
+          "keys": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": [
+              "logs-ops-kit"
+            ]
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "same": 1,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "kit-workflow": {
+              "added": 0,
+              "removed": 1,
+              "changed": 0
+            },
+            "backend-source": {
+              "added": 0,
+              "removed": 3,
+              "changed": 1
+            },
+            "frontend-source": {
+              "added": 0,
+              "removed": 1,
+              "changed": 0
+            },
+            "kit-metadata": {
+              "added": 0,
+              "removed": 2,
+              "changed": 0
+            },
+            "kit-workflow-summary": {
+              "added": 0,
+              "removed": 0,
+              "changed": 2
+            },
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "backend-main": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "manuals": {
+              "added": 0,
+              "removed": 0,
+              "changed": 3
+            },
+            "frontend-app": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "entry-points": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivery-report": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 7,
+            "changed": 12,
+            "same": 335
+          },
+          "changedFiles": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "backend/app/core/monitoring.py",
+            "backend/app/main.py",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "frontend/src/App.tsx",
+            "permissions/entry_points.json",
+            "validation/delivery-report.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": [
+              "logs-ops-kit"
+            ]
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": [
+              "routes_log_files /api/logs",
+              "routes_logs /api/logs"
+            ]
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [
+              "logs.read",
+              "logs.cleanup"
+            ],
+            "routes": -8,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ],
+          "actual": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "actual": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "entry-points",
+            "flow-document",
+            "frontend-app",
+            "frontend-source",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "recipe"
+          ],
+          "actual": [
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "entry-points",
+            "flow-document",
+            "frontend-app",
+            "frontend-source",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [
+              "logs-ops-kit"
+            ]
+          },
+          "actual": {
+            "added": [],
+            "removed": [
+              "logs-ops-kit"
+            ]
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v08-action-change-adds-kit",
+      "group": "動作與 Kit",
+      "level": "L6",
+      "title": "改節點的動作，推導出的 Kit 增加",
+      "change": "管理的 m9 動作由「稽核事件檢視」改為「上傳歷史查詢」；後者需要 analytics-kit",
+      "basis": "D62、D69；audit-edit-kit 仍被「修正紀錄」需要所以留著。analytics-kit 有 1 支路由與「分析」分頁，沒有自己的依賴檔與結構版本；它的相依（station-data-link、upload-validation）基準已有。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "aca5772cee1d2e6ff1d4c8c93850c5fc8085b656d0df8a55bbe321e37428b9a5",
+        "recipeSha256": "a02b24bbb017330b53bdc92d0bd8e50e7cee1b4032f48b19588a5cabd5723ed2",
+        "packageSha256": "5c1c1d5f5926c049566e6af951f8e4d6c328e503a9b9d9abc5b570ee0898e8ad",
+        "deliveryFile": "my-system-delivery-32a69cfb9de0.zip",
+        "recipe": {
+          "keys": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [
+              "analytics-kit"
+            ],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "same": 1,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "kit-workflow": {
+              "added": 1,
+              "removed": 0,
+              "changed": 0
+            },
+            "backend-source": {
+              "added": 1,
+              "removed": 0,
+              "changed": 0
+            },
+            "frontend-source": {
+              "added": 3,
+              "removed": 0,
+              "changed": 0
+            },
+            "kit-metadata": {
+              "added": 2,
+              "removed": 0,
+              "changed": 0
+            },
+            "kit-workflow-summary": {
+              "added": 0,
+              "removed": 0,
+              "changed": 2
+            },
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "backend-main": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "manuals": {
+              "added": 0,
+              "removed": 0,
+              "changed": 3
+            },
+            "frontend-app": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "entry-points": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivery-report": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 7,
+            "removed": 0,
+            "changed": 11,
+            "same": 343
+          },
+          "changedFiles": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "backend/app/main.py",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "frontend/src/App.tsx",
+            "permissions/entry_points.json",
+            "validation/delivery-report.json"
+          ],
+          "kits": {
+            "added": [
+              "analytics-kit"
+            ],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "analysis",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [
+              "routes_analytics "
+            ],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [
+              "analytics.read"
+            ],
+            "removed": [],
+            "routes": 3,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ],
+          "actual": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "actual": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "entry-points",
+            "flow-document",
+            "frontend-app",
+            "frontend-source",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "recipe"
+          ],
+          "actual": [
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "entry-points",
+            "flow-document",
+            "frontend-app",
+            "frontend-source",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [
+              "analytics-kit"
+            ],
+            "removed": []
+          },
+          "actual": {
+            "added": [
+              "analytics-kit"
+            ],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "analysis",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "analysis",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v09-actions-drop-analytical-four",
+      "group": "動作與 Kit",
+      "level": "L6",
+      "title": "拿掉四個分析動作，推導出的 Kit 減少（analytical-four）",
+      "change": "分析的 a2、a4、a5 與外部讀取的 x1 改為沒有動作；這四個是需要 analytical-four-kit 的全部動作",
+      "basis": "analytical-four-kit 自帶依賴檔（torch 等，services/package/README.md「依賴檔選項」），所以依賴會變；它有多處以 try 包住的匯入，預期組裝檢查報告的 optionalImports 會少幾項（這一項把握較低）。query-traceability-kit 仍被批號查詢等動作需要。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "8b0e5fac96a3a388be38dbd421b317bf2de669ba50b1a6fdd48e6ee4e6ab8561",
+        "recipeSha256": "32c5cc7010f69b431bb637ba80aed06c8c1262d8a7eeae32d0ce341173b006f2",
+        "packageSha256": "0584e1e785f11d67cf30b46d2e3d66562c1121b90e2d14048faad3bd55afc0ea",
+        "deliveryFile": "my-system-delivery-dad4975a700e.zip",
+        "recipe": {
+          "keys": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": [
+              "analytical-four-kit"
+            ]
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "same": 1,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "kit-workflow": {
+              "added": 0,
+              "removed": 1,
+              "changed": 0
+            },
+            "backend-source": {
+              "added": 0,
+              "removed": 72,
+              "changed": 0
+            },
+            "frontend-source": {
+              "added": 0,
+              "removed": 9,
+              "changed": 0
+            },
+            "kit-metadata": {
+              "added": 0,
+              "removed": 2,
+              "changed": 0
+            },
+            "kit-workflow-summary": {
+              "added": 0,
+              "removed": 0,
+              "changed": 2
+            },
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "backend-main": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "requirements": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "manuals": {
+              "added": 0,
+              "removed": 0,
+              "changed": 3
+            },
+            "frontend-app": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "entry-points": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivery-report": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 84,
+            "changed": 12,
+            "same": 258
+          },
+          "changedFiles": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "backend/app/main.py",
+            "config/system.recipe.json",
+            "deployment/backend/requirements.txt",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "frontend/src/App.tsx",
+            "permissions/entry_points.json",
+            "validation/delivery-report.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": [
+              "analytical-four-kit"
+            ]
+          },
+          "tabs": [
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": [
+              "routes_analytical_four ",
+              "routes_analytics_records "
+            ]
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [
+              "analytical_four.view",
+              "analytical_four.run",
+              "analytical_four.configure",
+              "analytical_four.feedback_submit",
+              "analytical_four.feedback_approve",
+              "analytical_four.upload",
+              "analytical_four.records_view",
+              "analytical_four.records_analyze"
+            ],
+            "routes": -36,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": [
+              "--extra-index-url https://download.pytorch.org/whl/cpu",
+              "chromadb==1.5.9",
+              "requests==2.34.2",
+              "scikit-learn==1.7.2",
+              "scipy==1.15.3",
+              "sentence-transformers==5.6.0",
+              "torch==2.14.1+cpu"
+            ]
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ],
+          "actual": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "actual": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ]
+        },
+        "system": {
+          "ok": false,
+          "expected": [
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "entry-points",
+            "flow-document",
+            "frontend-app",
+            "frontend-source",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "recipe",
+            "requirements",
+            "validation-report"
+          ],
+          "actual": [
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "entry-points",
+            "flow-document",
+            "frontend-app",
+            "frontend-source",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "recipe",
+            "requirements"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [
+              "analytical-four-kit"
+            ]
+          },
+          "actual": {
+            "added": [],
+            "removed": [
+              "analytical-four-kit"
+            ]
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": false
+    },
+    {
+      "id": "v10-node-add-new-kit",
+      "group": "動作與 Kit",
+      "level": "L6",
+      "title": "新增一個節點，動作是流程原本沒有的（Kit 增加，無分頁）",
+      "change": "管理新增 m10「查詢生產計畫」，動作「查詢生產計畫」需要 factory-core-kit",
+      "basis": "factory-core-kit 沒有前端頁面（pages.json 沒有它），分頁不變；組裝時多帶求值器（assemble-system.mjs 第 182 行）、Dockerfile 多一段、system_init.py 多一段建表（deployment.mjs 的 factoryInit、evaluatorStage），並自帶依賴檔。它的結構版本檔不在 schema_migrations 目錄下，預期 plan.json 不變。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "92c6392e3455b47b37169b33a5655f0a28f6291070d11839a60b951617ff82d8",
+        "recipeSha256": "c3da21118115a67917caea4f2b691ff67c8456a4b3ed8f55faf9634d9c0e55f4",
+        "packageSha256": "db16bc953b3129d8e1b2f2e2f1fcc1b129c42a08c5304e610ed7e51009b926b9",
+        "deliveryFile": "my-system-delivery-674ffd07a18d.zip",
+        "recipe": {
+          "keys": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [
+              "factory-core-kit"
+            ],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "same": 1,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "kit-workflow": {
+              "added": 1,
+              "removed": 0,
+              "changed": 0
+            },
+            "backend-source": {
+              "added": 24,
+              "removed": 0,
+              "changed": 0
+            },
+            "evaluator": {
+              "added": 1,
+              "removed": 0,
+              "changed": 0
+            },
+            "kit-metadata": {
+              "added": 2,
+              "removed": 0,
+              "changed": 0
+            },
+            "kit-workflow-summary": {
+              "added": 0,
+              "removed": 0,
+              "changed": 2
+            },
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "backend-main": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "backend-entry": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "deployment": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "requirements": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "manuals": {
+              "added": 0,
+              "removed": 0,
+              "changed": 3
+            },
+            "entry-points": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivery-report": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 28,
+            "removed": 0,
+            "changed": 13,
+            "same": 341
+          },
+          "kits": {
+            "added": [
+              "factory-core-kit"
+            ],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [
+              "routes_factory "
+            ],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [
+              "factory.plan_view",
+              "factory.plan_publish",
+              "factory.order_manage",
+              "factory.params_propose",
+              "factory.params_approve",
+              "factory.alarm_raise",
+              "factory.alarm_acknowledge",
+              "factory.alarm_remind"
+            ],
+            "removed": [],
+            "routes": 15,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [
+              "psycopg-binary==3.2.3",
+              "psycopg==3.2.3"
+            ],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ],
+          "actual": [
+            "enabledKits",
+            "selectedSubfeatures",
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "actual": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "aov/workflow.aov.json",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "backend-entry",
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "deployment",
+            "entry-points",
+            "evaluator",
+            "flow-document",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "recipe",
+            "requirements"
+          ],
+          "actual": [
+            "backend-entry",
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "deployment",
+            "entry-points",
+            "evaluator",
+            "flow-document",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "recipe",
+            "requirements"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [
+              "factory-core-kit"
+            ],
+            "removed": []
+          },
+          "actual": {
+            "added": [
+              "factory-core-kit"
+            ],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v11-manual-optional-kit",
+      "group": "選配",
+      "level": "L6",
+      "title": "改選配：手動加選一個功能（流程不變）",
+      "change": "流程頁手動勾選 mod-subscription-kit（訂閱同步）；流程文件不動",
+      "basis": "D217：選配功能與流程推導的 Kit 合併（catalog.ts 的 selectKits）。mod-subscription-kit 沒有分頁；有 webhook 秘密值，所以 Compose、.env 範例、部署說明、secret_files.py 與維運手冊的 MOD 段落會變（deployment.mjs、assemble-system.mjs 第 195 行）；它帶一個結構版本檔（D213），plan.json 會多一項。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "16216a81d47f4d5bcde05335b6d4e18a76c5230c5ceaed46931ba06558cc468e",
+        "recipeSha256": "2f167ff7bfc426ba18923727aeeb711ab885bda2a30ce90ccbdd7d6ed21a9a41",
+        "packageSha256": "b863a30b4b8205166cfdf6ab3959501987837846e2dd5ff540fcd4b3104af992",
+        "deliveryFile": "my-system-delivery-fa93223b5478.zip",
+        "recipe": {
+          "keys": [
+            "enabledKits",
+            "selectedSubfeatures"
+          ],
+          "enabledKits": {
+            "added": [
+              "mod-subscription-kit"
+            ],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "same": 2,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "kit-workflow": {
+              "added": 1,
+              "removed": 0,
+              "changed": 0
+            },
+            "backend-source": {
+              "added": 5,
+              "removed": 0,
+              "changed": 1
+            },
+            "kit-metadata": {
+              "added": 2,
+              "removed": 0,
+              "changed": 0
+            },
+            "kit-workflow-summary": {
+              "added": 0,
+              "removed": 0,
+              "changed": 2
+            },
+            "backend-main": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "backend-entry": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "migration-plan": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "deployment": {
+              "added": 0,
+              "removed": 0,
+              "changed": 3
+            },
+            "operations-manual": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "manuals": {
+              "added": 0,
+              "removed": 0,
+              "changed": 3
+            },
+            "entry-points": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivery-report": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 8,
+            "removed": 0,
+            "changed": 16,
+            "same": 338
+          },
+          "kits": {
+            "added": [
+              "mod-subscription-kit"
+            ],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [
+              "routes_mod_subscription "
+            ],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [
+              "subscription.read",
+              "subscription.sync"
+            ],
+            "removed": [],
+            "routes": 3,
+            "publicPaths": {
+              "added": [
+                "/api/mod/subscriptions/webhook"
+              ],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [
+              "mod-subscription-kit"
+            ],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "enabledKits",
+            "selectedSubfeatures"
+          ],
+          "actual": [
+            "enabledKits",
+            "selectedSubfeatures"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ],
+          "actual": [
+            "aov/kit-workflows.json",
+            "aov/kit-workflows.md",
+            "config/system.recipe.json",
+            "docs/manual-developer.md",
+            "docs/manual-mis.md",
+            "docs/manual-user.md",
+            "validation/report.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "backend-entry",
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "deployment",
+            "entry-points",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "migration-plan",
+            "operations-manual",
+            "recipe"
+          ],
+          "actual": [
+            "backend-entry",
+            "backend-main",
+            "backend-source",
+            "delivery-report",
+            "deployment",
+            "entry-points",
+            "kit-metadata",
+            "kit-workflow",
+            "kit-workflow-summary",
+            "manuals",
+            "migration-plan",
+            "operations-manual",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [
+              "mod-subscription-kit"
+            ],
+            "removed": []
+          },
+          "actual": {
+            "added": [
+              "mod-subscription-kit"
+            ],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v12-form-rename",
+      "group": "表單",
+      "level": "L0",
+      "title": "改表單名稱",
+      "change": "form-1「P1 擠出紀錄」改名為「P1 押出紀錄」",
+      "basis": "D229：流程文件的表單隨系統包帶出，一張一個定義檔（delivered-forms.mjs），名稱取自表單名稱；表單代碼是表單識別碼，不受改名影響。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "4b79752b3ab03284ec54cc4573376c717dea14aa15e143f90e590244f5da9aaa",
+        "recipeSha256": "5b49c77679a0b998375a5132b681eb3af0abbc1bb35d2231079710e012c5ea4a",
+        "packageSha256": "f4060ecddd8019c860df4c1eab1508d425800fa3067ee5ea4b7d80923a916535",
+        "deliveryFile": "my-system-delivery-fa4c49d45b69.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivered-forms": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 3,
+            "same": 351
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "backend/app/form_definitions_delivered/form-1.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-1"
+            ]
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-1"
+            ]
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-1"
+            ]
+          }
+        },
+        "details": {
+          "ok": true,
+          "expected": [
+            "form-1 的定義只有名稱改變"
+          ],
+          "actual": []
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v13-field-rename",
+      "group": "表單",
+      "level": "L0（畫面上是改名；系統包裡連檔案欄名一起變）",
+      "title": "改欄位顯示名稱",
+      "change": "form-7 的 field-24「operator」改名為「作業員」",
+      "basis": "delivered-forms.mjs：欄位沒有另記「檔案中的欄名」時，sourceName 取欄位名稱（D228 只在樣本欄名前後有空白時才自動記入）。所以改名會連同上傳比對用的欄名一起改。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "514bc59edaa7bcb4b5f95f41c58c41d7aeb06635f98d1ba9b4dda00eb14b3e11",
+        "recipeSha256": "9033ad7e59cb38ed93e2a0505e48752165a2065f1c08e383e037b222d3f081fe",
+        "packageSha256": "c51f248d2ded9bf43657147c9d56bd05fd2b739fcb5674f79f97e5d0a1e6b78a",
+        "deliveryFile": "my-system-delivery-cc2a0e157185.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivered-forms": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 3,
+            "same": 351
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "backend/app/form_definitions_delivered/form-7.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        },
+        "details": {
+          "ok": true,
+          "expected": [
+            "欄位鍵不變（field_24）",
+            "顯示名稱變為「作業員」",
+            "比對上傳檔的欄名（sourceName）也變為「作業員」，舊檔的 operator 欄不再對得上"
+          ],
+          "actual": []
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v14-field-add-optional",
+      "group": "表單",
+      "level": "L2",
+      "title": "改表單欄位：加一個選填欄位",
+      "change": "form-7 加 field-25「備註」（文字、選填）",
+      "basis": "D229、D214：新增選填欄位屬第一級，升級時自動發布。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "c0ee159fdc39ff52120b6f6e99d0796e00620353a9dcd36f226afaae3011e97e",
+        "recipeSha256": "f85193889bbb2e4661353064e0facb1a8da1544e3a9671ae6a4faf0a6076c70a",
+        "packageSha256": "07361469c41661fabe330c0cc7098063e6ce9831e0c07d80cfeaadef9b057c02",
+        "deliveryFile": "my-system-delivery-ba0ca14dc87c.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivered-forms": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 3,
+            "same": 351
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "backend/app/form_definitions_delivered/form-7.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        },
+        "details": {
+          "ok": true,
+          "expected": [
+            "form-7 由 24 欄變 25 欄，新欄位選填"
+          ],
+          "actual": []
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v15-field-required",
+      "group": "表單",
+      "level": "L1",
+      "title": "改表單欄位：選填改必填",
+      "change": "form-7 的 field-12「lot no」改為必填",
+      "basis": "delivered-forms.mjs：required 原樣帶出。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "2d2a51fb2d65dcd8d27e401fc1e4fc685e7b7bc5e6e6b32f839de55c32989695",
+        "recipeSha256": "d54ee19f6b2556628405361376a28164a95b108f7b08dd9505f93012368fbd3f",
+        "packageSha256": "5f23dbeba2bb12b979c9c2c18ccd9d74987cde575ba31a359486ee75dd454ef8",
+        "deliveryFile": "my-system-delivery-35b74a25c36f.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivered-forms": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 3,
+            "same": 351
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "backend/app/form_definitions_delivered/form-7.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        },
+        "details": {
+          "ok": true,
+          "expected": [
+            "field_12 的 required 為 true"
+          ],
+          "actual": []
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v16-field-type",
+      "group": "表單",
+      "level": "L3",
+      "title": "改表單欄位：改型別",
+      "change": "form-7 的 field-23「Finish」由小數改為文字",
+      "basis": "delivered-forms.mjs 的 TYPES 對照（text 對 string）。組裝與併入不比對舊版定義，所以預期做得出系統包；改型別在已安裝的系統上能否升級是第二階段的事（D214：改型別需工程師）。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "0cc667a6e31d29067c7b4b58e12fda89fd7fb61a9434234896e75af5a71ab544",
+        "recipeSha256": "76ac88a907adf9e4f148b26d439375ce1db827a08bd06020a803ab66de5dbe72",
+        "packageSha256": "8e06d7727bab10b38fa38b347298c860f3ec577fc3d991e06b0e94e3e90128c3",
+        "deliveryFile": "my-system-delivery-32ed7df96c83.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivered-forms": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 3,
+            "same": 351
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "backend/app/form_definitions_delivered/form-7.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        },
+        "details": {
+          "ok": true,
+          "expected": [
+            "field_23 的型別為 string"
+          ],
+          "actual": []
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v17-field-key",
+      "group": "表單",
+      "level": "L3",
+      "title": "改表單欄位：改識別欄位",
+      "change": "form-7 的 field-12「lot no」勾為識別欄位（基準的 form-7 沒有識別欄位）",
+      "basis": "delivered-forms.mjs：isKey 的欄位鍵列入 uniqueKeyFields。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "6454fb53287505f59f7a74a69ae7f67968bac978284d1b1f8974e2bce3847d3b",
+        "recipeSha256": "f13dbce9bdeb171fa21a3882197d47304a2a7ded5a0f58cd59c4e911f254c0ac",
+        "packageSha256": "ab2408b50e2303b25b4a6b498d45fa338a3246268bc04bd722fd05253af34562",
+        "deliveryFile": "my-system-delivery-521428ec77c3.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivered-forms": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 3,
+            "same": 351
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "backend/app/form_definitions_delivered/form-7.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        },
+        "details": {
+          "ok": true,
+          "expected": [
+            "uniqueKeyFields 為 [field_12]"
+          ],
+          "actual": []
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v18-field-range",
+      "group": "表單",
+      "level": "L1",
+      "title": "改表單欄位：加上下限",
+      "change": "form-7 的 field-15「Burr」加下限 0、上限 5",
+      "basis": "delivered-forms.mjs：數字欄位的上下限以十進位文字帶出（契約 13.2）。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "91b185691677d5c94ccff8655c5c34a3a15aa5b80ba849912a0b0cb1056b2237",
+        "recipeSha256": "a0ea7c219169a3e188e8b5d86ea9ea30c8ccdd6f8aafe68ec6c327dccdacf02c",
+        "packageSha256": "e59ef36aceaf387f4edad83332ae9f2bcc297ecc5ef50382cda9cd8c13931e84",
+        "deliveryFile": "my-system-delivery-d1a368a24f52.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "delivered-forms": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 3,
+            "same": 351
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "backend/app/form_definitions_delivered/form-7.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": [
+              "form-7"
+            ]
+          }
+        },
+        "details": {
+          "ok": true,
+          "expected": [
+            "field_15 帶 min \"0\"、max \"5\""
+          ],
+          "actual": []
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v19-field-maxlength",
+      "group": "表單",
+      "level": "L1",
+      "title": "改表單欄位：加最大長度",
+      "change": "form-7 的 field-24「operator」加最大長度 20",
+      "basis": "Composer 允許文字欄位設最大長度（workflowGraph.ts 的 rulesFor），但系統的欄位定義沒有這種規則；D229 決定拒絕而不是默默丟掉（delivered-forms.mjs 的 UNSUPPORTED_RULES = refuse）。預期交付包做得出來、組裝成功，併入時被拒。",
+      "actual": {
+        "outcome": "merge-failed",
+        "message": "流程規格的表單無法帶進系統：表單「P3 沖孔檢驗」（form-7）的欄位「operator」設有最大長度（maxLength），系統的欄位定義沒有這種規則"
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "merge-failed",
+          "actual": "merge-failed"
+        },
+        "message": {
+          "ok": true,
+          "expected": "訊息含「最大長度」",
+          "actual": "流程規格的表單無法帶進系統：表單「P3 沖孔檢驗」（form-7）的欄位「operator」設有最大長度（maxLength），系統的欄位定義沒有這種規則"
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v20-form-add",
+      "group": "表單",
+      "level": "L2",
+      "title": "新增表單",
+      "change": "新增 form-16「批號查詢紀錄」（2 欄），指派給查詢的 q3",
+      "basis": "D229：每張表單一個定義檔。節點的動作不需要表單時仍可擁有表單（workflowGraph.ts 的 nodeErrors 只檢查「需要而沒有」）。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "452e322640ba24b31e43eba35b0723ae6d5ef0bb2399ab635fa9fe7fb9dc19f7",
+        "recipeSha256": "f81dbecd00a0f783171bd6f6a7ceac72e55e103c8a0120e17c75657fbad969c7",
+        "packageSha256": "13d272a21c690679283016e3bceb23e0d6c53a02f7e70d33966bdcf77d6bae93",
+        "deliveryFile": "my-system-delivery-5ff35d8366b1.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "delivered-forms": {
+              "added": 1,
+              "removed": 0,
+              "changed": 0
+            },
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 1,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [
+              "form-16"
+            ],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [
+              "form-16"
+            ],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [
+              "form-16"
+            ],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v21-form-delete-only",
+      "group": "表單",
+      "level": "L3（刪除整張表單；分級表沒有明列）",
+      "title": "刪除表單（節點留著）",
+      "change": "刪除 form-13，上傳的 u17「取消匯入工作」不再有表單",
+      "basis": "u17 的動作「取消匯入」需要表單（config/actions.json 的 needs: form）；workflowGraph.ts 的 nodeErrors 會擋下，交付包不產生。",
+      "actual": {
+        "outcome": "composer-blocked",
+        "message": "節點「取消匯入工作」的動作「取消匯入」需要一張已建立欄位的標準表單。"
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "composer-blocked",
+          "actual": "composer-blocked"
+        },
+        "message": {
+          "ok": true,
+          "expected": "訊息含「需要一張已建立欄位的標準表單」",
+          "actual": "節點「取消匯入工作」的動作「取消匯入」需要一張已建立欄位的標準表單。"
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v22-node-delete-with-form",
+      "group": "表單",
+      "level": "L5 加 L3（節點與它的表單一起刪）",
+      "title": "刪除一個節點連同它的表單",
+      "change": "刪除上傳的 u17「取消匯入工作」、它的連線與 form-13",
+      "basis": "「取消匯入」是 u17 獨有的動作，但它要的能力由 import-pipeline-kit 提供，該 Kit 仍被「匯入工作追蹤」需要，所以 Kit 不變；系統包少一個定義檔。已安裝系統上那張表單會怎樣是第二階段的事。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "b350c106d72c87e7a183b72be14628307d4e667dabb003e607cb3d5d438be966",
+        "recipeSha256": "56d4b6425652cdbf3ffddac1f78941866695be059d3b9e17e1b525ca52e2e825",
+        "packageSha256": "d65a1ee9511c4ea2d38e5f4bb21c264ea96801c10abedee70e144b0811691013",
+        "deliveryFile": "my-system-delivery-b4c339e634fa.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "delivered-forms": {
+              "added": 0,
+              "removed": 1,
+              "changed": 0
+            },
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 1,
+            "changed": 2,
+            "same": 351
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [
+              "form-13"
+            ],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "delivered-forms",
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [
+              "form-13"
+            ],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [
+              "form-13"
+            ],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v23-relation-add",
+      "group": "表單關聯",
+      "level": "分級表沒有明列（暫歸 L5：只當文件）",
+      "title": "改表單關聯：新增一條已確認的關聯",
+      "change": "form-1 的「LOT NO.」連到 form-3 的「Semi-finished productsLOT NO」（都是文字）",
+      "basis": "delivered-forms.mjs 只讀 forms，不讀 relations；系統裡的表單關聯要在產出系統的畫面上另外設定（generic-forms-kit 的 form-links）。所以預期關聯只留在流程規格裡。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "1305e7029c157dfa8e8e14d486c681d33483cf88b2fbfe787e52b9341d50bb78",
+        "recipeSha256": "a7bbcd38a5ea2a83d07c23b0801335ec8e9d00d625d32fbfb04324658dff5387",
+        "packageSha256": "b6458009b4a4fce45c9b246b311f03d80256b89140e3cb123e83a188ccac3952",
+        "deliveryFile": "my-system-delivery-d3e6522391b3.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v24-param-number",
+      "group": "動作參數",
+      "level": "L4",
+      "title": "改動作參數（數字）",
+      "change": "查詢的 q5「依收卷機編號追溯」的收卷機編號由 1 改為 2",
+      "basis": "動作參數只存在流程規格；組裝程式不讀（Claude outputs 的收斂草案 A2 第 24 點）。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "325d6e39be7566fe99517a542cb95e747605334dd99c691323eb55c3d1e7e236",
+        "recipeSha256": "788fe022ceadbddad1cce6734f07d96c3249223a9dcb32bfb5eeea187039bdec",
+        "packageSha256": "9ffe9db393625a671cee80a5ed1982c107dde069e22aebe3cd45c9e1beff39a6",
+        "deliveryFile": "my-system-delivery-c0fb50dae5d4.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v25-param-boolean",
+      "group": "動作參數",
+      "level": "L4",
+      "title": "改動作參數（開關）",
+      "change": "上傳的 u3「建立匯入工作並驗證」的「允許重複檔案」設為是",
+      "basis": "同上；產出系統是否允許重複由上傳當下的請求決定，不讀流程規格。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "6733af519dc6e41e62a219045e48fe7c17bc34984275646312b97df159ec768c",
+        "recipeSha256": "a9cd3f43f6b1ca166b972351096b2e6fb0e17d41ee0956ac6db1a0d7acb68d95",
+        "packageSha256": "8cd48e4eec80d44db9d5b1c97f4a848b7e61f81a480700b09dd032462953f7a3",
+        "deliveryFile": "my-system-delivery-b7b4a707b599.zip",
+        "recipe": {
+          "keys": [
+            "workflowRef"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "same": 7,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "flow-document": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "workflowRef"
+          ],
+          "actual": [
+            "workflowRef"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "aov/workflow.aov.json",
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "flow-document",
+            "recipe"
+          ],
+          "actual": [
+            "flow-document",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v26-subfeature-deselect",
+      "group": "選配",
+      "level": "L4（設定值；語意上是減功能）",
+      "title": "改子功能：取消勾選一個子功能",
+      "change": "logs-ops-kit 取消「清理與下載」（cleanup-and-download）",
+      "basis": "組裝程式不讀 selectedSubfeatures（assemble-system.mjs 只用 enabledKits、frontendNavigation、name、recipeVersion）。logs-ops-kit 的流程描述只有 log-list 掛子功能，所以功能流程總表不變；手冊只列已選子功能的設定項目，而這個 Kit 沒有設定項目，所以手冊不變。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "16216a81d47f4d5bcde05335b6d4e18a76c5230c5ceaed46931ba06558cc468e",
+        "recipeSha256": "186166e6ada548f15716db24cdf6b9eb37a1aee467d5b4559f713b2ee3dc0bd5",
+        "packageSha256": "98e85e4a5b8ad87265c235e8bef9c74f952e5ddbd8f523f2c410241d12a9c144",
+        "deliveryFile": "my-system-delivery-482abbc8a93d.zip",
+        "recipe": {
+          "keys": [
+            "selectedSubfeatures"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "config/system.recipe.json"
+          ],
+          "same": 8,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 1,
+            "same": 353
+          },
+          "changedFiles": [
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "selectedSubfeatures"
+          ],
+          "actual": [
+            "selectedSubfeatures"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "recipe"
+          ],
+          "actual": [
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v27-subfeature-option",
+      "group": "選配",
+      "level": "L4",
+      "title": "改子功能選項",
+      "change": "query-traceability-kit 的批號查詢，把結果表「lot」欄的顯示名稱改為「批次號碼」",
+      "basis": "子功能選項只有 Composer 的預覽讀；組裝程式不讀，產出系統的查詢頁是 Kit 自己的前端原始碼。手冊刻意不讀覆寫值（manual.ts 的註解）。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "16216a81d47f4d5bcde05335b6d4e18a76c5230c5ceaed46931ba06558cc468e",
+        "recipeSha256": "52f11a1efa238bb8416f774f81011deac24eec9ce015bbf50202282eef9ff51a",
+        "packageSha256": "6b88a8ec92ad09fb9d9882a7be5248a5e0bcd2a5969686c11df6ddc1bf9d1287",
+        "deliveryFile": "my-system-delivery-8e6bb3d6ff8b.zip",
+        "recipe": {
+          "keys": [
+            "selectedSubfeatureOptions",
+            "uiOverrides"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "config/system.recipe.json"
+          ],
+          "same": 8,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 1,
+            "same": 353
+          },
+          "changedFiles": [
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "selectedSubfeatureOptions",
+            "uiOverrides"
+          ],
+          "actual": [
+            "selectedSubfeatureOptions",
+            "uiOverrides"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "recipe"
+          ],
+          "actual": [
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v28-production-settings",
+      "group": "選配",
+      "level": "L4",
+      "title": "改生產設定（批號格式與產品規格）",
+      "change": "加一個批號格式「{日期}_{流水號}」與一個產品規格（檢驗欄位 form-3 的厚度上限、250 至 400 μm）",
+      "basis": "UT 實跑紀錄第 1 節與走查文件第 5 節第 6 項已記：批號格式與產品規格沒有帶進產出系統；組裝程式不讀 productionSettings。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "16216a81d47f4d5bcde05335b6d4e18a76c5230c5ceaed46931ba06558cc468e",
+        "recipeSha256": "fcce6862526d11f350e1e6b2d78b362b40c38587f9987e6610523df36a48fbf0",
+        "packageSha256": "2bcad8eb869f62092a51941674a2b0a6d30f5ffd728ee4e972f1750c388a4bca",
+        "deliveryFile": "my-system-delivery-2e2ebf866d8a.zip",
+        "recipe": {
+          "keys": [
+            "productionSettings"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "config/system.recipe.json"
+          ],
+          "same": 8,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 1,
+            "same": 353
+          },
+          "changedFiles": [
+            "config/system.recipe.json"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "productionSettings"
+          ],
+          "actual": [
+            "productionSettings"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "recipe"
+          ],
+          "actual": [
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ],
+          "actual": [
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query",
+            "upload"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    },
+    {
+      "id": "v29-tab-order",
+      "group": "分頁順序",
+      "level": "L0",
+      "title": "改分頁順序",
+      "change": "把「檔案上傳」分頁移到第一個",
+      "basis": "D224、D225：分頁順序寫在系統設定檔的 frontendNavigation，組裝時決定前端的 App.tsx（frontend.mjs 的 selectedPages 與 appSource）；其他檔案不受影響。",
+      "actual": {
+        "outcome": "ok",
+        "deterministic": true,
+        "workflowSha256": "16216a81d47f4d5bcde05335b6d4e18a76c5230c5ceaed46931ba06558cc468e",
+        "recipeSha256": "edf8d557ae0c8086c3ecb42f16af1ddd6c46154dd7da5bc595d57ba0634f665e",
+        "packageSha256": "0ed2824a08094096777493ddfcf27426d169af344f7dff6bec1e2c9c8013ac32",
+        "deliveryFile": "my-system-delivery-fd0a3cfc18c8.zip",
+        "recipe": {
+          "keys": [
+            "frontendNavigation"
+          ],
+          "enabledKits": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "delivery": {
+          "added": [],
+          "removed": [],
+          "changed": [
+            "config/system.recipe.json"
+          ],
+          "same": 8,
+          "notProvided": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "system": {
+          "groups": {
+            "recipe": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            },
+            "frontend-app": {
+              "added": 0,
+              "removed": 0,
+              "changed": 1
+            }
+          },
+          "files": {
+            "added": 0,
+            "removed": 0,
+            "changed": 2,
+            "same": 352
+          },
+          "changedFiles": [
+            "config/system.recipe.json",
+            "frontend/src/App.tsx"
+          ],
+          "kits": {
+            "added": [],
+            "removed": []
+          },
+          "tabs": [
+            "upload",
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query"
+          ],
+          "routers": {
+            "added": [],
+            "removed": []
+          },
+          "entryPoints": {
+            "added": [],
+            "removed": [],
+            "routes": 0,
+            "publicPaths": {
+              "added": [],
+              "removed": []
+            }
+          },
+          "schemaVersions": {
+            "added": [],
+            "removed": [],
+            "changed": [],
+            "same": 7
+          },
+          "requirements": {
+            "added": [],
+            "removed": []
+          },
+          "forms": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        }
+      },
+      "verdict": {
+        "outcome": {
+          "ok": true,
+          "expected": "ok",
+          "actual": "ok"
+        },
+        "recipe": {
+          "ok": true,
+          "expected": [
+            "frontendNavigation"
+          ],
+          "actual": [
+            "frontendNavigation"
+          ]
+        },
+        "delivery": {
+          "ok": true,
+          "expected": [
+            "config/system.recipe.json"
+          ],
+          "actual": [
+            "config/system.recipe.json"
+          ]
+        },
+        "system": {
+          "ok": true,
+          "expected": [
+            "frontend-app",
+            "recipe"
+          ],
+          "actual": [
+            "frontend-app",
+            "recipe"
+          ]
+        },
+        "kits": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": []
+          }
+        },
+        "tabs": {
+          "ok": true,
+          "expected": [
+            "upload",
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query"
+          ],
+          "actual": [
+            "upload",
+            "analyticalFour",
+            "editReasons",
+            "forms",
+            "dataflows",
+            "logs",
+            "query"
+          ]
+        },
+        "forms": {
+          "ok": true,
+          "expected": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          },
+          "actual": {
+            "added": [],
+            "removed": [],
+            "changed": []
+          }
+        },
+        "deterministic": {
+          "ok": true,
+          "expected": true,
+          "actual": true
+        }
+      },
+      "match": true
+    }
+  ]
+}
