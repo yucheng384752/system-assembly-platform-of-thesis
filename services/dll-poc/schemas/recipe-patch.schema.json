@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://composer.local/schemas/dll-poc/recipe-patch.schema.json",
   "title": "Recipe patch (PoC, D245)",
-  "description": "What changed between two versions of a Composer flow document, for a deployed system to apply without re-assembly. Signed as exact bytes (Ed25519, base64, a separate .sig file). Forms are applied by the system's publish service under the D229 rules; nodes and edges are recorded only (D16). PoC only (docs/dll-adaptation.md section 4).",
+  "description": "What changed between two versions of a Composer flow document, for a deployed system to apply without re-assembly. Signed as exact bytes (RSA-PSS-SHA256 with a 32-byte salt, the root key's algorithm; base64, a separate .sig file). Forms are applied by the system's publish service under the D229 rules; nodes and edges are recorded only (D16). PoC only (docs/dll-adaptation.md section 4).",
   "type": "object",
   "additionalProperties": false,
   "required": [

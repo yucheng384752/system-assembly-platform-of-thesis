@@ -1,6 +1,6 @@
 // PoC-2 (D245): a Kit as a separately replaceable backend module, loaded at start from a signed module list.
 // Isolated from the formal assembly: nothing under services/package imports this file. See docs/dll-adaptation.md section 3.
-import { createHash, sign as signBytes, createPrivateKey } from 'node:crypto';
+import { constants, createHash, sign as signBytes, createPrivateKey } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,13 +77,14 @@ export async function buildModule(kitDir, { kit, version, platformApi = PLATFORM
   if (problems.length) throw new Error(`無法建立模組 ${kit}@${version}：${problems.join('；')}`);
   // Contracts carry no capability versions yet: every capability is major 1 until they do (section 3.3).
   // Contracts write a capability either as {capability} or as a bare name.
-  const capability = (/** @type {{capability: string} | string} */ c) => ({ capability: typeof c === 'string' ? c : c.capability, major: 1 });
+  const capability = (/** @type {'api' | 'db'} */ kind) => (/** @type {{capability: string} | string} */ c) =>
+    ({ capability: typeof c === 'string' ? c : c.capability, kind, major: 1 });
   const document = {
     format: 'composer-kit-module', formatVersion: 1, kit, version, platformApi,
     routers: routers.sort((a, b) => a.module < b.module ? -1 : 1),
     entryPoints: contract.entryPoints ?? [],
-    provides: [...(contract.provides?.api ?? []), ...(contract.provides?.db ?? [])].map(capability),
-    consumes: [...(contract.consumes?.api ?? []), ...(contract.consumes?.db ?? [])].map(capability),
+    provides: [...(contract.provides?.api ?? []).map(capability('api')), ...(contract.provides?.db ?? []).map(capability('db'))],
+    consumes: [...(contract.consumes?.api ?? []).map(capability('api')), ...(contract.consumes?.db ?? []).map(capability('db'))],
     schema: branch ? { branch, revisions: revisions.sort() } : null,
   };
   const { module: validate } = await schemas();
@@ -127,10 +128,12 @@ export async function makeLock(modulesRoot, { systemId, sequence, modules }) {
   return json(lock);
 }
 
-/** Ed25519 signature of the exact bytes, base64. The private key never enters the repository (thread rule).
+/** The project's root signature, RSA-PSS-SHA256 with a 32-byte salt (scripts/security/lib.mjs, license.py), over the exact
+ * bytes, base64. The private key never enters the repository (thread rule).
  * @param {Buffer} bytes @param {string} privateKeyPem */
 export function signLock(bytes, privateKeyPem) {
-  return signBytes(null, bytes, createPrivateKey(privateKeyPem)).toString('base64') + '\n';
+  return signBytes('sha256', bytes, { key: createPrivateKey(privateKeyPem), padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 })
+    .toString('base64') + '\n';
 }
 
 /** Puts a signed list in place: the current one becomes modules.lock.prev.json (for rollback), the new one is written to a
@@ -163,6 +166,8 @@ export async function restorePreviousLock(modulesRoot) {
 const USAGE = `用法：
   node services/dll-poc/module/module.mjs build --kit <kit> --version <x.y.z> --modules <目錄> [--kits <Kit 目錄>] [--platform-api <主.次>]
   node services/dll-poc/module/module.mjs lock --modules <目錄> --system <systemId> --sequence <n> --key <私鑰 PEM 檔> <kit@x.y.z> ...
+  node services/dll-poc/module/module.mjs lock --modules <目錄> --system <systemId> --sequence <n> --out <檔案> <kit@x.y.z> ...
+    （--out：只寫出未簽章的清單，不放進模組目錄；到持有私鑰的機器上簽並放入，例如 services/dll-poc/vm/dll.sh install-lock）
   node services/dll-poc/module/module.mjs restore --modules <目錄>`;
 
 /** @param {string[]} argv */
@@ -187,10 +192,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       if (named['platform-api'] && !api) throw new Error('--platform-api 要寫成 <主版本>.<次版本>');
       const platformApi = api ? { major: Number(api[1]), minor: Number(api[2]) } : PLATFORM_API;
       console.log(await writeModule(named.modules, await buildModule(path.join(kits, named.kit), { kit: named.kit, version: named.version, platformApi })));
-    } else if (command === 'lock' && named.modules && named.system && named.sequence && named.key && rest.length) {
+    } else if (command === 'lock' && named.modules && named.system && named.sequence && (named.key ? !named.out : named.out) && rest.length) {
       const bytes = await makeLock(named.modules, { systemId: named.system, sequence: Number(named.sequence), modules: rest });
-      await installLock(named.modules, bytes, signLock(bytes, await readFile(named.key, 'utf8')));
-      console.log(`已寫入模組清單（序號 ${named.sequence}）：${rest.join('、')}`);
+      if (named.out) {
+        await writeFile(named.out, bytes);
+        console.log(`已寫出未簽章的模組清單（序號 ${named.sequence}）：${named.out}`);
+      } else {
+        await installLock(named.modules, bytes, signLock(bytes, await readFile(named.key, 'utf8')));
+        console.log(`已寫入模組清單（序號 ${named.sequence}）：${rest.join('、')}`);
+      }
     } else if (command === 'restore' && named.modules) {
       await restorePreviousLock(named.modules);
       console.log('已放回上一份模組清單');

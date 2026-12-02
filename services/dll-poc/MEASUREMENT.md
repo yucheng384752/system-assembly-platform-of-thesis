@@ -1,6 +1,6 @@
 # 量測計畫（D245）
 
-狀態：**計畫，尚未在測試 VM 執行**。使用測試 VM 之前要先問 leader（VM 之後還要排消融測試與 UT 分析測試）。
+狀態：**計畫與腳本已備妥，尚未在測試 VM 執行**。使用測試 VM 之前要先問 leader（VM 之後還要排消融測試與 UT 分析測試）。
 本機已有的數字只供參考，列在第 5 節，不能當停機時間。
 
 ## 1. 要回答的問題
@@ -47,67 +47,124 @@ DLL 方式（模組冷替換、Recipe 差異包）相對於 D213 完整升級，
 
 ## 4. VM 上的步驟與指令（尚未執行）
 
-### 4.1 執行 M1 之前必須先完成的事
+前提與限制：
 
-PoC-2 在本機證明：不擴充現場自檢（D182），載入的模組路由會被判為「沒有入口宣告」，後端會回 503（`tests/test_cold_swap.py` 的 `test_2`）。所以 VM 上量 M1 之前，至少要有以下其中一種，**都需要 leader 或 user 先同意**：
+- **收到 leader 通知之前不連測試機。** 測試機之後還要排消融測試與 UT 分析測試。
+- D130、D132、D182、D213、D229 都還沒有決定，量測不以它們已被修改為前提：系統包、安裝引擎、授權、正式自檢都用現行版本；模組要能服務，用的是**只供量測**的自檢替代（README「量測用的自檢替代」），不是 D182 的擴充。結果要標明這一點。
+- 私鑰只在測試機上使用（`~/upg/keys` 的測試根金鑰，後端信任的 `root.pem` 就是它的公鑰）。開發機產生的清單與差異包一律未簽章。
+- 清單與差異包的 `systemId` 是 Recipe 的 `name`（`dll-measure`），不是安裝引擎的 `--system-id upg`。
+- 所有資料是合成的：流程文件取自 `fixtures/aov-merge/b/v5.valid.json`，寫入者與種子資料沿用 `services/package/e2e/upgrade`。
 
-- (a) PoC 專用的自檢變體：`assemble-modular.mjs` 另外把模組的 `entryPoints` 併入入口目錄、把模組契約併入自檢讀的契約；只用於量測。
-- (b) 等 user 決定 D182 擴充後，正式實作。
-
-另外需要：
-
-- 後端映像：以 `assemble-modular.mjs` 產生的系統目錄，用既有的 `bundle-images.mjs` 建置（發布前測試閘門照跑）。
-- `docker-compose.override.yml`：把 VM 上的模組目錄以唯讀方式掛到後端的 `/system/modules`。
-- 測試金鑰：沿用 VM 上 `~/upg/keys` 的測試根金鑰簽模組清單（後端已有對應的 `root.pem`）。私鑰不離開 VM。
-
-### 4.2 M1 指令（草稿）
+### 4.1 開發機
 
 ```text
-# 開發機：產生系統與模組（Recipe 不含 logs-ops-kit）
-node services/dll-poc/module/assemble-modular.mjs <out>/dll-sys --recipe <vertical-slice 的 Recipe>
-node services/dll-poc/module/module.mjs build --kit logs-ops-kit --version 1.0.0 --modules <out>/modules
-node services/dll-poc/module/module.mjs build --kit logs-ops-kit --version 1.1.0 --modules <out>/modules --kits <1.1.0 的 Kit 目錄>
-
-# VM：照 vm.sh bundle/pack/install 裝好 dll-sys（安裝時已簽發一次授權）
-node services/dll-poc/module/module.mjs lock --modules ~/dll/modules --system upg --sequence 1 --key ~/upg/keys/root/signing-private-key.pem logs-ops-kit@1.0.0
-sh vm.sh compose up -d --no-deps --force-recreate backend
-python3 upgrade_e2e.py seed && python3 upgrade_e2e.py snapshot before.json
-
-# 量測開始
-python3 upgrade_e2e.py watch m1-health.log &            # 每 0.5 秒查 /healthz
-python3 upgrade_extra.py writer m1-writes.log &          # 每 0.3 秒上傳一筆（沿用 D213 的寫入者）
-t0=$(date +%s.%N)
-node services/dll-poc/module/module.mjs lock --modules ~/dll/modules --system upg --sequence 2 --key ~/upg/keys/root/signing-private-key.pem logs-ops-kit@1.1.0
-sh vm.sh compose restart backend
-until curl -fsS http://127.0.0.1:18090/healthz; do sleep 0.5; done
-t1=$(date +%s.%N)
-# 量測結束：停止 watch 與 writer
-
-python3 upgrade_e2e.py snapshot after.json && python3 upgrade_e2e.py same before.json after.json
-curl -fsS -H "Authorization: Bearer <token>" http://127.0.0.1:18090/api/logs/files/count   # 1.1.0 的新路由
-sha256sum /var/lib/upg/install/current/license.lic          # 與換版前相同：沒有重簽授權
-docker image ls --digests | grep upg                         # 與換版前相同：沒有新映像
+PREVIEW_PYTHON=<python> node services/dll-poc/vm/prepare.mjs <out>
 ```
 
-`upgrade_extra.py writer` 與 `watch` 的確切參數以該處 README 為準；上面只是順序。
+`<out>` 內有 `dll-sys`（基礎系統）、`modules`（`logs-ops-kit` 1.0.0、1.1.0 與 M3 的六個失敗版本）、`locks`（九份未簽章清單）、`patches`（五份未簽章差異包）。把 `<out>` 複製到測試機 `~/dll/prep`，`dll-sys` 另放到 `~/upg/pkgs/dll-sys`；把這個分支的快照放到 `~/dll/repo`。
 
-### 4.3 M2 指令（草稿）
+### 4.2 測試機：安裝與準備（一次）
+
+需要先確認：測試機上是否已有 `upg` 的安裝（`vm.sh` 的 ID 固定是 `upg`）。若有，要由 leader 決定先移除或重置，**本計畫不自行移除**。
 
 ```text
-# 開發機：v1 是安裝時的流程文件，v2 是更新後的
-node services/dll-poc/patch/recipe-patch.mjs v1.json v2.json --out patch.json --system upg --key <VM 上簽，私鑰不離開 VM>
-
-# VM：套用（PoC 沒有引擎子命令，以後端映像執行一次性程序）
-python3 upgrade_e2e.py watch m2-health.log & python3 upgrade_extra.py writer m2-writes.log &
-sh vm.sh compose run --rm -v $PWD/patch:/patch -v $PWD/apply:/apply backend \
-  python -c "<讀 /patch/patch.json 與 .sig、/system/trust/root.pem，呼叫 apply_patch.verify 與 apply_patch.apply_patch>"
+cd ~/dll/repo/services/package/e2e/upgrade
+UPG_REPO=~/dll/repo sh vm.sh bundle dll-sys 1.0.0      # 既有的 bundle-images.mjs；發布前測試閘門照跑
+sh vm.sh pack dll-sys 1.0.0                            # 以測試根金鑰簽系統包
+sh vm.sh install dll-sys                               # 安裝引擎；授權在這裡簽發一次
+python3 upgrade_e2e.py seed && python3 upgrade_extra.py forms
+D=~/dll/repo/services/dll-poc/vm/dll.sh
+sh $D setup                                            # 加掛模組目錄與套用進入點，後端重建一次（還沒有清單：只服務基礎系統）
+sh $D install-lock m1-1.0.0 && sh $D restart           # 載入 logs-ops-kit 1.0.0
+sh $D routes                                           # /api/logs/files 200；/api/logs/files/count 404
+sh $D evidence ~/dll/logs/evidence-before.txt
+python3 upgrade_e2e.py snapshot ~/dll/logs/before.json
 ```
 
-套用程式要用到資料庫連線設定，與 `system_init` 的執行方式相同；這部分的包裝（一個小的進入點腳本）要在 VM 量測前補上，**目前沒有寫**。
+### 4.3 M1：模組冷替換（每項做三次，取中位數）
 
-### 4.4 結果要記的欄位
+`measure` 只接一個 `dll.sh` 子命令，所以換版用兩步：先 `sh $D install-lock m1-1.1.0`（只換檔案，後端不受影響），再 `sh $D measure m1-swap-1 restart`。量到的停機只來自重啟後端。
 
-每次量測記一列：情境、資料量、停機秒數（`/healthz` 非 200 的第一筆到最後一筆）、套用秒數（`t1 - t0`）、寫入者送出、回 200、事後存在、重複的筆數、是否重簽授權、是否新映像、比對項目通過數、回復秒數、備註。
+```text
+sh $D install-lock m1-1.1.0
+sh $D measure m1-swap-1 restart                 # 輸出一行 JSON：downSeconds、untilHealthySeconds、writes…
+python3 upgrade_extra.py written ~/dll/logs/m1-swap-1/writes.log
+sh $D routes                                    # /api/logs/files/count 200：新路由生效
+sh $D evidence ~/dll/logs/evidence-m1.txt       # 與 evidence-before.txt 相同：沒有重簽授權、沒有新映像、系統清單不變
+python3 upgrade_e2e.py snapshot ~/dll/logs/m1-after.json && python3 upgrade_e2e.py same ~/dll/logs/before.json ~/dll/logs/m1-after.json
+```
+
+第二、三次：`sh $D restore` 回到 1.0.0（這也是 M4 的一次），再重複上面。
+
+### 4.4 M4：回復
+
+```text
+sh $D restore
+sh $D measure m4-restore-1 restart
+sh $D routes                                    # /api/logs/files/count 404：回到 1.0.0
+```
+
+### 4.5 M2：Recipe 差異包（不重啟）
+
+```text
+sh $D measure m2-patch-1 apply m2-aov-update    # 結束碼 0；published 三張（兩張更新、一張新增）；downSeconds 預期 0
+python3 upgrade_extra.py written ~/dll/logs/m2-patch-1/writes.log
+sh $D apply m2-aov-update                       # 再套一次：unchanged，沒有新版本
+sh $D evidence ~/dll/logs/evidence-m2.txt
+```
+
+`station_schemas` 與筆數：`python3 upgrade_e2e.py snapshot` 前後比對（`same` 會把 `station_schemas` 列為不同，因為差異包就是要新增版本；其餘部分要相同）。
+
+M2 只能做一次正向套用（第二次是「再套一次不變」）。要重複三次，需重新安裝或另備 v1→v2'、v2'→v3' 的差異包；**目前只準備了一組**，重複次數以實際為準並記錄。
+
+### 4.6 M3：失敗注入
+
+模組（預設被拒時自檢失敗、回 503，`/healthz` 的內容就是原因；`restart` 等不到 200 會印出 `FAIL` 與 `/healthz` 的內容，所以 M3 一律用 `DLL_WAIT=60 sh $D restart`，不用等滿預設的 300 秒）：
+
+| 項目 | 指令 |
+|---|---|
+| 清單簽章不符 | `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out ~/dll/other.pem`（只在測試機，用完刪除）；`sh $D install-lock m1-1.0.0 ~/dll/other.pem`，再 `DLL_WAIT=60 sh $D restart` |
+| 不是發給本系統 | `sh $D install-lock m3-system`，再 `DLL_WAIT=60 sh $D restart` |
+| 簽章後檔案被改 | `sh $D install-lock m3-tamper`，再改 `~/dll/modules/logs-ops-kit/1.0.9/src/app/api/routes_logs.py`，`DLL_WAIT=60 sh $D restart` |
+| 平台 API 主版本不符 | `sh $D install-lock m3-platform`，再 `DLL_WAIT=60 sh $D restart` |
+| 缺依賴 | 同上，清單 `m3-dependency` |
+| 與平台同名的程式 | `m3-shadow` |
+| 路由與入口宣告不一致 | `m3-route` |
+| 有資料表但讀不到結構版本 | `m3-schema` |
+| 模組目錄整個不見 | `sh $D install-lock m1-1.0.0`，把 `~/dll/modules/logs-ops-kit/1.0.0` 改名，`DLL_WAIT=60 sh $D restart`，之後改回 |
+
+每項記錄 `/healthz` 的內容（被拒的原因）、`compose logs backend` 中載入器的訊息；再以 `DLL_REFUSAL=serve-base sh $D setup` 重做一項，確認不帶被拒的模組時基礎系統照常服務，做完 `sh $D setup` 改回預設。全部做完 `sh $D install-lock m1-1.0.0 && sh $D restart` 回到正常狀態。
+
+差異包：
+
+| 項目 | 指令 | 預期 |
+|---|---|---|
+| 簽章不符 | `sh $D apply m2-aov-update ~/dll/other.pem` | 結束碼 2 |
+| 別的系統 | `sh $D apply m3-other-system` | 結束碼 2 |
+| 第二級變更 | **在 M2 之前**做：`sh $D apply m3-second-tier`（M2 之後 `example-form-2` 已是 v2，會先因交付版本不符被擋，量不到這一項） | 結束碼 2，原因含「不能直接發布」 |
+| 以舊交付版本產生 | M2 之後 `sh $D apply m3-stale` | 結束碼 2，原因含「不是從這套系統目前的交付版本產生的」（新表單那一張另有「已有交付建立的版本」） |
+| 現場已改過表單 | 先在表單畫面改 `example-form-3`（例如改一個欄位名稱）並發布，再 `sh $D apply m3-site-changed` | 結束碼 2，原因含「現場已改過」；`example-form-3` 維持現場的版本 |
+| 資料庫不可用 | `sh $D compose stop postgres; sh $D apply …; sh $D compose start postgres` | 結束碼 1，沒有寫入。**這是「套用前就斷」，不是「套用中途斷」**；差異包套用約 1 秒，中途中斷很難穩定重現，結果要照實標明 |
+| 鎖等候逾時 | 另一個終端機在資料庫持有鎖（例如 `sh $D compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "begin; lock table station_schemas in exclusive mode; select pg_sleep(30);"'`），同時套用 | 結束碼 3。**本機沒有驗證這個做法會碰到套用用的鎖**，做不出來時照實記錄 |
+
+每一項都記錄：被擋下與否、訊息原文、系統是否仍以原狀態提供服務、`station_schemas` 與筆數前後是否相同。
+
+### 4.7 M5：20 萬筆
+
+```text
+python3 upgrade_extra.py bulk 200000
+python3 upgrade_extra.py sizes
+```
+
+然後重做 4.3（M1，一次）與 4.5（M2 需要新的一組差異包，見 4.5 的說明）。
+
+### 4.8 結果要記的欄位
+
+每次量測記一列：情境、資料量、停機秒數（`measure` 的 `downSeconds`：`/healthz` 非 200 的第一筆到最後一筆）、指令秒數（`commandSeconds`）、到恢復 200 的秒數（`untilHealthySeconds`）、寫入者送出、回 200、事後存在、重複的筆數（`written`）、是否重簽授權與是否新映像（`evidence` 前後比對）、比對項目通過數、回復秒數、備註（含「使用量測用自檢替代」）。
+
+### 4.9 預計測試機使用時間
+
+約 3 至 5 小時（不含移除既有安裝與等待 leader 排程）：建置映像與發布前測試閘門 20 至 40 分鐘、打包安裝與種子資料 15 至 30 分鐘、M1 與 M4 各三次 20 至 30 分鐘、M2 15 至 20 分鐘、M3 十六項 60 至 90 分鐘、M5 灌資料與重做 40 至 70 分鐘，另留 30 至 60 分鐘處理第一次在測試機上跑的問題。主要不確定因素：測試機上既有的 `upg` 安裝如何處理、建置映像的時間（網路與快取）、`setup` 第一次在容器內跑量測替代（本機只以程序模擬）、M5 灌 20 萬筆的時間、兩項標明「沒有驗證」或「不是中途中斷」的失敗注入。
 
 ## 5. 本機已有的參考數字（不是停機時間）
 
@@ -124,4 +181,6 @@ sh vm.sh compose run --rm -v $PWD/patch:/patch -v $PWD/apply:/apply backend \
 - 單機、單 worker、小資料量（D44 的威脅模型照舊）。
 - 本機與 VM 的 Python 版本不同（3.13 與 3.12）。
 - M1 的對照組（D213 1.1.0 升到 1.2.0）與 M1 的變更內容不完全相同；兩者都是「無結構變更、新增路由」，比較時要說明。
-- PoC 的自檢變體（4.1 (a)）不是正式設計，量到的時間可能與正式擴充 D182 後不同。
+- 量測用的自檢替代（README「量測用的自檢替代」）不是正式設計，量到的時間可能與正式擴充 D182 後不同。
+- M1 的基礎系統不含 `logs-ops-kit`（它以模組載入），D213 基線的系統則把它組進系統包；兩者的 Kit 組合相同，但載入方式不同。
+- M2 的停機預期為 0，但套用期間寫入者與套用競爭同一張表單的鎖時，寫入可能等候；`writes.log` 的 `took` 會顯示。

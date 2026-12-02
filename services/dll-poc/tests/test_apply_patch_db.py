@@ -4,11 +4,12 @@ Why it matters: an AoV update should reach a running system without a new packag
 but never at the cost of what the site changed. So a patch may only take a delivered form from the version it was made
 from to the next one, through the same publish path an installation uses, all or nothing.
 
-Runs in the services/dbtests harness (README there): copy this file and services/dll-poc/patch/apply_patch.py into the
-harness's dbtests/ directory, next to support.py. All data is synthetic.
+Runs in the services/dbtests harness (README there): copy this file, services/dll-poc/patch/apply_patch.py and
+apply_main.py into the harness's dbtests/ directory, next to support.py. All data is synthetic.
 """
 import copy
 import json
+import os
 import secrets
 import tempfile
 from pathlib import Path
@@ -144,3 +145,52 @@ class ApplyPatchTests(DbCase):
             await apply_patch(self.Session, self.tenant_id, patch_of(item))
         self.assertIn("指紋不符", str(raised.exception))
         self.assertEqual(len(await self.versions(self.code)), 1)
+
+    # ---- the M2 entry point: what an operator runs inside the backend container (patch/apply_main.py) -------------------
+
+    async def entry_point(self, patch, *, key=None, system="dbtests"):
+        """Runs apply_main.py as its own process, as `docker compose exec backend` does. The patch is signed by a key made
+        here; the trusted root key, the system id and the tenant come from files and variables, as in the container."""
+        import base64, subprocess, sys
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding, rsa
+        signer = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        trusted = key or signer
+        (self.folder / "root.pem").write_bytes(trusted.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+        (self.folder / "manifest.json").write_text(json.dumps({"systemId": system}), encoding="utf-8")
+        data = json.dumps(patch, ensure_ascii=False).encode("utf-8")
+        (self.folder / "p.json").write_bytes(data)
+        (self.folder / "p.json.sig").write_text(base64.b64encode(signer.sign(data, padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32),
+                                                                            hashes.SHA256())).decode() + "\n", encoding="ascii")
+        env = dict(os.environ, LICENSE_ROOT_KEY_FILE=str(self.folder / "root.pem"), SYSTEM_MANIFEST_FILE=str(self.folder / "manifest.json"),
+                   DEFAULT_TENANT_ID=str(self.tenant_id), BACKEND_DIR="/work/backend")
+        done = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("apply_main.py")), str(self.folder / "p.json")],
+                              capture_output=True, text=True, encoding="utf-8", env=env)
+        return done.returncode, json.loads(done.stdout.strip().splitlines()[-1])
+
+    async def test_the_entry_point_applies_a_signed_patch_and_says_what_it_published(self):
+        await self.install(self.v1)
+        code, out = await self.entry_point(patch_of(update(self.v1, self.v2)))
+        self.assertEqual((code, out["status"], out["published"]), (0, "applied", [self.code]), out)
+        self.assertEqual(len(await self.versions(self.code)), 2)
+
+    async def test_the_entry_point_refuses_a_patch_the_root_key_did_not_sign_and_writes_nothing(self):
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        await self.install(self.v1)
+        code, out = await self.entry_point(patch_of(update(self.v1, self.v2)), key=rsa.generate_private_key(public_exponent=65537, key_size=2048))
+        self.assertEqual((code, out["status"]), (2, "rejected"), out)
+        self.assertEqual(len(await self.versions(self.code)), 1)
+
+    async def test_the_entry_point_refuses_a_patch_for_another_system(self):
+        await self.install(self.v1)
+        code, out = await self.entry_point(patch_of(update(self.v1, self.v2), system="another-system"))
+        self.assertEqual((code, out["status"]), (2, "rejected"), out)
+        self.assertEqual(len(await self.versions(self.code)), 1)
+
+    async def test_the_entry_point_reports_a_conflict_as_rejected_with_the_reason(self):
+        await self.install(self.v1)
+        stricter = copy.deepcopy(self.v1)
+        stricter["recordFields"][1]["required"] = True
+        code, out = await self.entry_point(patch_of(update(self.v1, stricter)))
+        self.assertEqual((code, out["status"]), (2, "rejected"), out)
+        self.assertIn("不能直接發布", out["reason"])

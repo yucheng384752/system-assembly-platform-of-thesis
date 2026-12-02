@@ -95,7 +95,7 @@
 
 account2，2026-12-02。
 
-1. 設計文件 `docs/dll-adaptation.md`：L0 至 L7 分級與各級機制；模組載入契約 `module.json`；九項相容規則（signature、system、integrity、contract、platform-api、dependency、schema、shadow、route）；信任鏈（Ed25519，後端以 D130 既有根公鑰與已釘選的 `cryptography==50.0.2` 驗章，不新增依賴）；回復；與 D16、D130、D132、D182、D213、D229 的關係（需修改者列在第 7 節「待 user 決定」，未推翻任何決議）。`docs/decision-log.md` 補 D245，只記 user 的定位與 PoC 範圍。
+1. 設計文件 `docs/dll-adaptation.md`：L0 至 L7 分級與各級機制；模組載入契約 `module.json`；九項相容規則（signature、system、integrity、contract、platform-api、dependency、schema、shadow、route）；信任鏈（RSA-PSS-SHA256，鹽長 32，與授權同一種演算法；初版寫 Ed25519，前置工作時更正，見下方「量測前置工作」；後端以 D130 既有根公鑰與已釘選的 `cryptography==50.0.2` 驗章，不新增依賴）；回復；與 D16、D130、D132、D182、D213、D229 的關係（需修改者列在第 7 節「待 user 決定」，未推翻任何決議）。`docs/decision-log.md` 補 D245，只記 user 的定位與 PoC 範圍。
 2. PoC 全放 `services/dll-poc/`，`services/package/` 沒有任何檔案 import 它（`tests/module.test.mjs` 檢查），`kits/` 一行未改。說明見 `services/dll-poc/README.md`。
 3. PoC-2（`module/`）：`module.mjs` 把 Kit 建成模組（與正式組裝相同的 `systemSource` 轉換）、寫簽章清單、放回上一份清單；`module_loader.py` 啟動時檢查九項規則後載入；`assemble-modular.mjs` 先跑未修改的正式組裝再加入載入器。
 4. PoC-1（`patch/`）：`recipe-patch.mjs`（Composer 端）比對兩版流程文件，表單用 `deliveredForms()` 轉換，記 baseStamp、targetStamp（與 `delivered.stamp()` 同算法），節點差異沿用 kit-changelog 的 `NodeChange` 形狀加 `graphId`，不能生效的項目列入 `notApplied` 並標級別；`apply_patch.py`（系統端，不進系統包）驗章後呼叫 `delivered._plan`、`_write`，另加 baseStamp 前置條件。
@@ -117,9 +117,21 @@ account2，2026-12-02。
 
 需要改 `kits/` 才能正式化套用端的地方（未改）：`form_data/delivered.py` 加 baseStamp 條件或新增以差異包為輸入的函式；`system_init` 樣板或安裝引擎新增 `apply-patch` 子命令；若用管理員頁面套用，新增路由與入口宣告。
 
+## 量測前置工作（2026-12-02，leader 轉達 user 同意 VM 量測 M1 至 M5）
+
+| 項目 | 內容與驗證 |
+|---|---|
+| 簽章演算法更正 | 專案根金鑰是 RSA（`scripts/security/lib.mjs` 的 RSA-PSS-SHA256、鹽長 32；`license.py` 要求 RSA 至少 2048 位元）。PoC 原本用 Ed25519，測試機上後端信任的 `root.pem` 是 RSA，清單與差異包會全部被拒，設計文件的說法也與現行信任鏈不一致。已全面改為 RSA-PSS：`module.mjs`、`recipe-patch.mjs` 簽，`module_loader.py`、`apply_patch.py` 驗（只認 RSA ≥2048 + PSS），schema 說明、設計文件、README 同步。新增測試：信任的金鑰是別的演算法（Ed25519）時一律拒絕 |
+| M1 用的自檢替代（只供量測） | `module/selfcheck_modules.py`，只有 `assemble-modular.mjs --measure-selfcheck` 會放進後端；正式 `selfcheck.py` 與 D182 的規則都沒改。說明見 README「量測用的自檢替代」。`tests/test_measure_selfcheck.py` 5 項通過 |
+| M2 套用進入點 | `patch/apply_main.py`，在後端容器內執行；根金鑰、系統代號、租戶、資料庫都從系統本身讀。`test_apply_patch_db.py` 新增 4 項（獨立程序執行進入點）。dbtests 全套 192 通過、10 略過（既有） |
+| VM 腳本與步驟 | `vm/prepare.mjs`（開發機：系統、九份清單、五份差異包，全部未簽章）、`vm/dll.sh`（測試機：openssl 簽章、放清單、重啟、套用、量測、證據）；步驟在 `MEASUREMENT.md` 第 4 節。本機驗證：openssl 簽的清單與差異包通過載入器與 `apply_patch.verify`；放入與放回清單正確；準備好的系統（含交付表單與模組）自檢通過 |
+| 其他測試 | Node 14 項通過；`test_cold_swap.py` 11 項、`test_patch_verify.py` 5 項通過；`npm.cmd run typecheck` 通過；`npm.cmd test` 全過（vitest 1237 通過、1 略過） |
+
+發現：清單與差異包的 `systemId` 是 Recipe 名稱（manifest 的 `systemId`），不是安裝引擎的 `--system-id`；計畫初稿寫成 `upg`，已更正。
+
 ## 未涵蓋的部分
 
-- 測試 VM 上的量測（停機時間、套用時間、寫入一致性、20 萬筆）全部沒有做：使用 VM 前要先問 leader。量測指令已寫在 `MEASUREMENT.md`，執行 M1 之前還需要 D182 擴充或 PoC 專用自檢變體（需同意），M2 需要一個小的套用進入點腳本（尚未寫）。
+- 測試 VM 上的量測（停機時間、套用時間、寫入一致性、20 萬筆）：前置工作已完成，尚未執行，結果另記。
 - PoC-2：沒有啟動容器與資料庫；載入器沒有讀資料庫的結構版本（有資料表的模組一律拒絕）；模組入口沒有實際併入入口權限目錄；自檢沒有擴充；沒有 import 白名單（只有 shadow 檢查）；新增 ORM 模型不會自動註冊；前端沒有模組化；授權沒有改。
 - PoC-1：套用端沒有接安裝引擎或頁面；沒有反向差異包；節點差異只記錄（D16）；沒有記錄整份流程文件的套用版本（以最後一個交付版本的指紋代替）。
 - PoC-3：fastapi 0.137 的 `app.routes` 行為只引用 leader 的紀錄，沒有實測。實驗在 Windows、Python 3.13 執行，正式映像是 Linux、Python 3.12。

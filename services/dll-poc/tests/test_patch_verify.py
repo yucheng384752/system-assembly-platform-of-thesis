@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 REPO = Path(__file__).resolve().parents[3]
 NODE = shutil.which("node")
@@ -52,7 +52,7 @@ class PatchAcrossLanguages(unittest.TestCase):
         sys.path[:0] = [str(root / "system/backend"), str(REPO / "services/dll-poc/patch")]
         cls.keys = {}
         for name in ("root", "other"):
-            key = Ed25519PrivateKey.generate()   # test keys, made here and never stored
+            key = rsa.generate_private_key(public_exponent=65537, key_size=2048)   # test keys, made here and never stored
             (root / f"{name}.key.pem").write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                                                      serialization.NoEncryption()))
             cls.keys[name] = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()

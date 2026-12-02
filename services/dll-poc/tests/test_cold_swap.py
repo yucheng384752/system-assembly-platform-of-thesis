@@ -20,7 +20,7 @@ import unittest
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
 
 REPO = Path(__file__).resolve().parents[3]
 MODULE_CLI = REPO / "services/dll-poc/module/module.mjs"
@@ -83,12 +83,17 @@ class ColdSwap(unittest.TestCase):
         cls.modules.mkdir()
         cls.keys = {}
         for name in ("root", "other"):
-            key = Ed25519PrivateKey.generate()
+            key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
             private = cls.root / f"{name}.key.pem"
             private.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
             public = cls.root / f"{name}.pub.pem"
             public.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
             cls.keys[name] = (private, public)
+        # A trusted key of another algorithm: the loader accepts only what license.py accepts (RSA >= 2048, PSS).
+        weak = cls.root / "ed25519.pub.pem"
+        weak.write_bytes(ed25519.Ed25519PrivateKey.generate().public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+        cls.keys["ed25519"] = (None, weak)
         cls.sequence = 0
         cls.base_hash = tree_hash(cls.system)
         cls.kits = cls.root / "kits"
@@ -201,6 +206,10 @@ class ColdSwap(unittest.TestCase):
     def test_3_a_list_signed_by_another_key_loads_nothing(self):
         self.lock("logs-ops-kit@1.0.0", key="other")
         self.assertIn("簽章", self.assert_refused_alone(self.start(), "signature"))
+
+    def test_3b_a_trusted_key_of_another_algorithm_loads_nothing(self):
+        self.lock("logs-ops-kit@1.0.0")
+        self.assertIn("簽章", self.assert_refused_alone(self.start(trusted="ed25519"), "signature"))
 
     def test_4_a_list_for_another_system_loads_nothing(self):
         self.lock("logs-ops-kit@1.0.0", system="another-customer")

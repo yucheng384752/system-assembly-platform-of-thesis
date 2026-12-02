@@ -1,6 +1,6 @@
 // PoC-2 (D245): what the module builder and the signed list must guarantee before a backend ever reads them.
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, verify } from 'node:crypto';
+import { constants, generateKeyPairSync, verify } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { PLATFORM_HOOKS, buildModule, installLock, makeLock, restorePreviousLock, signLock, writeModule } from '../module/module.mjs';
 import { ANCHOR, withLoader } from '../module/assemble-modular.mjs';
 
+/** The root key's padding (scripts/security/lib.mjs). */
+const PSS = { padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 };
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const kit = path.join(repository, 'kits/logs-ops-kit');
 
@@ -42,14 +44,14 @@ test('the list is signed as exact bytes and a swap keeps the previous list for r
   const root = await mkdtemp(path.join(tmpdir(), 'dll-lock-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   // Test key made here, never stored in the repository (thread rule).
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const pem = /** @type {string} */ (privateKey.export({ type: 'pkcs8', format: 'pem' }));
   await writeModule(root, await buildModule(kit, { kit: 'logs-ops-kit', version: '1.0.0' }));
   await writeModule(root, await buildModule(kit, { kit: 'logs-ops-kit', version: '1.1.0' }));
   const first = await makeLock(root, { systemId: 'demo', sequence: 1, modules: ['logs-ops-kit@1.0.0'] });
   const signature = signLock(first, pem);
-  assert.ok(verify(null, first, publicKey, Buffer.from(signature.trim(), 'base64')));
-  assert.equal(verify(null, Buffer.concat([first, Buffer.from(' ')]), publicKey, Buffer.from(signature.trim(), 'base64')), false);
+  assert.ok(verify('sha256', first, { key: publicKey, ...PSS }, Buffer.from(signature.trim(), 'base64')));
+  assert.equal(verify('sha256', Buffer.concat([first, Buffer.from(' ')]), { key: publicKey, ...PSS }, Buffer.from(signature.trim(), 'base64')), false);
   await installLock(root, first, signature);
   const second = await makeLock(root, { systemId: 'demo', sequence: 2, modules: ['logs-ops-kit@1.1.0'] });
   await installLock(root, second, signLock(second, pem));

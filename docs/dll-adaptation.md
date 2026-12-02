@@ -61,7 +61,7 @@ user 的定位（2026-12-02 原話）：「DLL 主要應對系統更新（例如
 ```
 /system/modules/
   modules.lock.json          目前使用的簽章清單
-  modules.lock.sig           清單的簽章（Ed25519，base64）
+  modules.lock.sig           清單的簽章（RSA-PSS-SHA256，鹽長 32，base64；與授權同一種，見 5.1）
   modules.lock.prev.json     上一份清單（回復用），連同 .prev.sig
   <kit>/<version>/
     module.json              載入契約
@@ -171,7 +171,9 @@ Composer 端比對流程文件的兩個版本（例如已交付的 v1 與修改�
 | 模組清單 `modules.lock.json`（新增） | 根金鑰（待 user 決定，見第 7 節） | 後端的模組載入器，以 `/system/trust/root.pem`（D130 已有） | 每次後端啟動、import 之前 |
 | 差異包（新增） | 根金鑰（同上） | 套用程式 | 寫入資料庫之前 |
 
-PoC 使用 Ed25519：Node 端用內建 `node:crypto` 簽章，Python 端用已釘選的 `cryptography==50.0.2` 驗章（`services/preview/requirements.txt` 已列，D142 既有依賴），不新增依賴。**測試金鑰在測試執行時產生在暫存目錄，不提交。**
+PoC 使用專案根金鑰既有的演算法：RSA-PSS-SHA256、鹽長 32、金鑰至少 2048 位元（與 `scripts/security/lib.mjs` 簽授權、`license.py` 驗授權相同）。後端只認這一種，信任的金鑰是別的演算法（例如 Ed25519）也一律拒絕。Node 端用內建 `node:crypto` 簽章，測試機上用 `openssl dgst` 簽（`services/dll-poc/vm/dll.sh sign`，私鑰不離開測試機）；Python 端用已釘選的 `cryptography==50.0.2` 驗章（`services/preview/requirements.txt` 已列，D142 既有依賴），不新增依賴。**測試金鑰在測試執行時產生在暫存目錄，不提交。**
+
+（PoC 初版曾用 Ed25519；改用 RSA-PSS 的原因是後端信任的 `root.pem` 是專案的 RSA 根金鑰，用 Ed25519 簽的清單與差異包在測試機上會全部被拒。）
 
 ### 5.2 自檢如何不被繞過
 

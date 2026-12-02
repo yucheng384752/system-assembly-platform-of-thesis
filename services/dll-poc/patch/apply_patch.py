@@ -3,7 +3,7 @@
 Not part of any system package. It runs inside an assembled backend (PYTHONPATH = <system>/backend) and reuses the
 platform-core-kit publish path of the delivered forms (form_data/delivered.py, D229) unchanged:
 
-- the patch must be signed by the trusted root key (Ed25519, exact bytes) and name this system;
+- the patch must be signed by the trusted root key (RSA-PSS-SHA256 as licenses, exact bytes) and name this system;
 - every definition must pass the same checks as a Kit's form definitions (form_data/bundled.read_bundled) and match the
   fingerprint the patch records for it;
 - for each form, delivered._plan takes the code lock and the publish lock and applies the D229 rules (changed on site,
@@ -33,13 +33,14 @@ from app.form_data.publish import LOCK_NOT_AVAILABLE, LOCK_TIMEOUT_MS, Busy
 def verify(patch_bytes, signature_text, root_public_key_pem, system_id):
     """The patch as a dict, or Rejected saying why it cannot be used. Nothing is read from an unverified patch."""
     from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
     try:
         key = serialization.load_pem_public_key(root_public_key_pem.encode("utf-8"))
-        if not isinstance(key, Ed25519PublicKey):
-            raise ValueError("not an Ed25519 key")
-        key.verify(base64.b64decode(signature_text.strip(), validate=True), patch_bytes)
+        if not isinstance(key, rsa.RSAPublicKey) or key.key_size < 2048:
+            raise ValueError("the root key must be RSA of at least 2048 bits, as license.py requires")
+        key.verify(base64.b64decode(signature_text.strip(), validate=True), patch_bytes,
+                   padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32), hashes.SHA256())
     except (InvalidSignature, ValueError, TypeError):
         raise Rejected("差異包的簽章不符，沒有套用任何變更") from None
     try:

@@ -2,7 +2,7 @@
 // deployed system can apply without re-assembly. Forms are converted by the same deliveredForms() the assembler uses (D229),
 // so a patch carries exactly the definitions a new system package would. Not wired into the Composer screens.
 // See docs/dll-adaptation.md section 4 and services/dll-poc/schemas/recipe-patch.schema.json.
-import { createHash, createPrivateKey, sign as signBytes } from 'node:crypto';
+import { constants, createHash, createPrivateKey, sign as signBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,18 +130,23 @@ export async function makePatch(baseBytes, targetBytes, { systemId }) {
 
 /** @param {unknown} patch */
 export const patchBytes = patch => Buffer.from(JSON.stringify(patch, null, 2) + '\n');
-/** Ed25519 over the exact bytes, base64. @param {Buffer} bytes @param {string} privateKeyPem */
-export const signPatch = (bytes, privateKeyPem) => signBytes(null, bytes, createPrivateKey(privateKeyPem)).toString('base64') + '\n';
+/** RSA-PSS-SHA256 with a 32-byte salt, the root key's algorithm (scripts/security/lib.mjs), over the exact bytes, base64.
+ * @param {Buffer} bytes @param {string} privateKeyPem */
+export const signPatch = (bytes, privateKeyPem) =>
+  signBytes('sha256', bytes, { key: createPrivateKey(privateKeyPem), padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 }).toString('base64') + '\n';
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [, , base, target, flag, out, systemFlag, systemId, keyFlag, key, ...extra] = process.argv;
-    if (!base || !target || flag !== '--out' || !out || systemFlag !== '--system' || !systemId || keyFlag !== '--key' || !key || extra.length) {
-      throw new Error('用法：node services/dll-poc/patch/recipe-patch.mjs <已交付的流程文件> <新的流程文件> --out <差異包.json> --system <systemId> --key <私鑰 PEM>');
+    if (!base || !target || flag !== '--out' || !out || systemFlag !== '--system' || !systemId || extra.length
+        || (keyFlag !== undefined && (keyFlag !== '--key' || !key))) {
+      throw new Error('用法：node services/dll-poc/patch/recipe-patch.mjs <已交付的流程文件> <新的流程文件> --out <差異包.json> --system <systemId> [--key <私鑰 PEM>]'
+        + '\n（不給 --key 只寫出未簽章的差異包，到持有私鑰的機器上簽，例如 services/dll-poc/vm/dll.sh sign）');
     }
     const bytes = patchBytes(await makePatch(await readFile(base), await readFile(target), { systemId }));
     await writeFile(out, bytes);
-    await writeFile(`${out}.sig`, signPatch(bytes, await readFile(key, 'utf8')));
+    if (key) await writeFile(`${out}.sig`, signPatch(bytes, await readFile(key, 'utf8')));
+    else console.log(`未簽章：${out}.sig 要在持有根私鑰的機器上產生`);
     const patch = JSON.parse(String(bytes));
     console.log(`差異包：表單 ${patch.forms.length} 張、節點變更 ${patch.nodes.length} 筆、連線變更 ${patch.edges.length} 筆、不套用 ${patch.notApplied.length} 項`);
   } catch (error) { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; }

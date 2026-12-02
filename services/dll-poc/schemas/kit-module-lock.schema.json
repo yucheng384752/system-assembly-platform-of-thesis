@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://composer.local/schemas/dll-poc/kit-module-lock.schema.json",
   "title": "Signed Kit module list (PoC, D245)",
-  "description": "modules.lock.json: which version of each module the backend loads, and the SHA-256 of every file of it. Signed as exact bytes by modules.lock.sig (Ed25519, base64). PoC only (docs/dll-adaptation.md sections 3.1 and 5).",
+  "description": "modules.lock.json: which version of each module the backend loads, and the SHA-256 of every file of it. Signed as exact bytes by modules.lock.sig (RSA-PSS-SHA256 with a 32-byte salt, the root key's algorithm; base64). PoC only (docs/dll-adaptation.md sections 3.1 and 5).",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "formatVersion", "systemId", "sequence", "modules"],

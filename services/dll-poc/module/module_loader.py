@@ -4,7 +4,7 @@ Isolated from the formal assembly: no template under services/package imports th
 (services/dll-poc/module/assemble-modular.mjs) copies it into a system's backend as app/module_loader.py.
 
 Order (docs/dll-adaptation.md section 3.3). Every check runs before any module code is imported, except the last:
-  signature     the list is signed by the trusted root key (Ed25519), as exact bytes; otherwise no module is loaded
+  signature     the list is signed by the trusted root key (RSA-PSS-SHA256, as licenses), as exact bytes; otherwise no module is loaded
   system        the list names this system
   integrity     every file of the module has the hash the list records; no file more, none missing
   contract      module.json is well formed and names the kit and version the list names
@@ -56,15 +56,17 @@ def _sha256(path):
 
 
 def verify_signature(lock_bytes, signature_text, root_public_key_pem):
-    """True only for a valid Ed25519 signature of exactly these bytes by the root key."""
+    """True only for a valid signature of exactly these bytes by the root key, in the root key's own algorithm: RSA of at
+    least 2048 bits, RSA-PSS-SHA256 with a 32-byte salt, as platform-core-kit license.py verifies licenses (D130)."""
     from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
     try:
         key = serialization.load_pem_public_key(root_public_key_pem.encode("utf-8"))
-        if not isinstance(key, Ed25519PublicKey):
+        if not isinstance(key, rsa.RSAPublicKey) or key.key_size < 2048:
             return False
-        key.verify(base64.b64decode(signature_text.strip(), validate=True), lock_bytes)
+        key.verify(base64.b64decode(signature_text.strip(), validate=True), lock_bytes,
+                   padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32), hashes.SHA256())
         return True
     except (InvalidSignature, ValueError, TypeError):
         return False
@@ -270,8 +272,21 @@ def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capa
         for imported, prefix, dependencies in plan:
             app.include_router(imported, prefix=prefix, dependencies=dependencies)
         report["loaded"].append({"kit": kit, "version": version, "routes": sorted(served),
-                                 "entryPoints": [entry["key"] for entry in document.get("entryPoints", [])]})
+                                 "entryPoints": [entry["key"] for entry in document.get("entryPoints", [])],
+                                 # As a kit.contract.json would say it, from the verified module.json: what the measurement
+                                 # self-check variant (selfcheck_modules.py) merges into the permission directory and contracts.
+                                 "contract": contract_of(document)})
     return report
+
+
+def contract_of(document):
+    """module.json in the shape of kit.contract.json (kit, provides, consumes, entryPoints)."""
+    def by_kind(items, kind):
+        return [{"capability": item["capability"]} for item in items if item.get("kind") == kind]
+    return {"kit": document["kit"],
+            "provides": {kind: by_kind(document.get("provides", []), kind) for kind in ("api", "db")},
+            "consumes": {kind: by_kind(document.get("consumes", []), kind) for kind in ("api", "db")},
+            "entryPoints": document.get("entryPoints", [])}
 
 
 def _undo(added_paths, module_root):

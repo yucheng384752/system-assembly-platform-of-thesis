@@ -1,7 +1,7 @@
 // PoC-1 (D245), Composer side: a Recipe patch must say exactly what a new system package would have delivered, and name
 // everything it cannot make take effect.
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, verify } from 'node:crypto';
+import { constants, generateKeyPairSync, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,8 @@ import { deliveredForms } from '../../package/delivered-forms.mjs';
 import { canonical, diffFlows, formStamp, makePatch, patchBytes, signPatch } from '../patch/recipe-patch.mjs';
 import { diffGraphs } from '../../../libs/kit-changelog/index.ts';
 
+/** The root key's padding (scripts/security/lib.mjs). */
+const PSS = { padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 };
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const v1Bytes = readFileSync(path.join(repository, 'fixtures/aov-merge/b/v5.valid.json'));
 const v1 = JSON.parse(String(v1Bytes));
@@ -79,11 +81,11 @@ test('a form the system cannot hold stops the patch the way it stops the assembl
 });
 
 test('the patch is signed as exact bytes', async () => {
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519');   // test key, never stored
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });   // test key, never stored
   const bytes = patchBytes(await makePatch(v1Bytes, v2Bytes, { systemId: 'demo' }));
   const signature = Buffer.from(signPatch(bytes, /** @type {string} */ (privateKey.export({ type: 'pkcs8', format: 'pem' }))).trim(), 'base64');
-  assert.ok(verify(null, bytes, publicKey, signature));
-  assert.equal(verify(null, Buffer.from(String(bytes).replace('"demo"', '"other"')), publicKey, signature), false);
+  assert.ok(verify('sha256', bytes, { key: publicKey, ...PSS }, signature));
+  assert.equal(verify('sha256', Buffer.from(String(bytes).replace('"demo"', '"other"')), { key: publicKey, ...PSS }, signature), false);
 });
 
 test('canonical JSON matches what the system hashes: sorted keys, no spaces, characters unescaped', () => {
