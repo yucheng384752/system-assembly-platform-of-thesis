@@ -16,5 +16,6 @@
 !config/kits/overlay.json
 !schemas/
 !schemas/recipe.schema.json
+!libs/kit-catalog/
 **/__pycache__/
 **/*.pyc

@@ -292,3 +292,62 @@ test('inventory takes a caller-supplied exclusion map; the preview default still
   assert.ok(system.included.includes('entry-permission-kit'), 'a system package may include the kit the preview excludes');
   assert.deepEqual(system.excluded.map(k => k.kit), ['analytical-four-kit', 'factory-core-kit', 'station-admin-kit', 'tenant-auth-kit']);
 });
+
+// 預覽的映像內只有 node 執行檔與 Dockerfile 複製進去的檔案，沒有 node_modules；assemble.mjs 是在映像建置時執行的。
+// 所以 assemble.mjs（連同它匯入的檔案）只要多匯入一個沒複製進映像的檔案或任何套件，`preview.mjs up` 就會在建置時
+// 以 ERR_MODULE_NOT_FOUND 失敗，而主機上的測試全部照樣通過。這個測試把「匯入了什麼」與「映像裡有什麼」綁在一起。
+// 範圍：只看 import，不看程式用 readFile 讀的資料檔。
+/** 一段原始碼匯入的模組名稱（靜態 import、export from 與 import()）。 */
+const specifiersOf = source => [...source.matchAll(/^\s*(?:import|export)\s[^'"\n]*?from\s+['"]([^'"]+)['"]/gm), ...source.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm),
+  ...source.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match => match[1]);
+/** assemble.mjs 與它（遞迴）匯入的本專案檔案，以及匯入的非內建模組。 */
+async function importClosure(entry) {
+  const files = new Set(), packages = new Set(), queue = [entry];
+  while (queue.length) {
+    const file = queue.pop();
+    if (files.has(file)) continue;
+    files.add(file);
+    const source = await readFile(file, 'utf8');
+    const specifiers = specifiersOf(source);
+    for (const specifier of specifiers) {
+      if (specifier.startsWith('node:')) continue;
+      if (specifier.startsWith('.')) queue.push(path.resolve(path.dirname(file), specifier));
+      else packages.add(`${path.relative(repository, file).split(path.sep).join('/')} 匯入 ${specifier}`);
+    }
+  }
+  return { files: [...files].map(file => path.relative(repository, file).split(path.sep).join('/')).sort(), packages: [...packages].sort() };
+}
+/** .dockerignore 的判斷：最後一條符合的規則決定，! 開頭是保留；規則符合上層資料夾時也算符合底下的檔案（Docker 的做法）。 */
+function ignoredBy(rules, file) {
+  let ignored = false;
+  for (const rule of rules) {
+    const keep = rule.startsWith('!'), pattern = (keep ? rule.slice(1) : rule).replace(/\/$/, '');
+    const expression = pattern.replace(/[.+^${}()|[\]]/g, '[$&]').replace(/\*\*\//g, '<<ANY-DIR>>').replace(/\*\*/g, '<<ANY>>').replace(/\*/g, '[^/]*').replaceAll('<<ANY-DIR>>', '(?:.*/)?').replaceAll('<<ANY>>', '.*');
+    if (new RegExp(`^${expression}(?:/.*)?$`).test(file)) ignored = !keep;
+  }
+  return ignored;
+}
+/** Dockerfile 的 COPY 是否把這個檔案放進映像（只看從建置內容複製的 COPY，不含 --from）。 */
+const copiedBy = (dockerfile, file) => [...dockerfile.matchAll(/^COPY (?!--from)(\S+) \S+$/gm)].map(match => match[1])
+  .some(source => source.endsWith('/') ? file.startsWith(source) : file === source);
+
+test('everything assemble.mjs imports is inside the preview image, and it imports no package', async () => {
+  const dockerfile = await readFile(path.join(directory, 'Dockerfile'), 'utf8');
+  const rules = (await readFile(path.join(directory, 'Dockerfile.dockerignore'), 'utf8')).split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+  const { files, packages } = await importClosure(path.join(directory, 'assemble.mjs'));
+  assert.ok(files.includes('libs/kit-catalog/catalog.mjs'), 'the shared catalog loader is part of what the image must contain');
+  assert.deepEqual(packages, [], '映像內沒有 node_modules，assemble.mjs 與它匯入的檔案不可匯入任何套件');
+  assert.deepEqual(files.filter(file => !copiedBy(dockerfile, file)), [], 'Dockerfile 沒有 COPY 這些被匯入的檔案');
+  assert.deepEqual(files.filter(file => ignoredBy(rules, file)), [], 'Dockerfile.dockerignore 把這些被匯入的檔案排除在建置內容之外');
+});
+
+test('the import check itself notices a missing COPY, an ignored file and a package import', async () => {
+  const rules = ['**', '!libs/kit-catalog/', '**/*.pyc'];
+  assert.equal(ignoredBy(rules, 'libs/kit-catalog/catalog.mjs'), false);
+  assert.equal(ignoredBy(rules, 'libs/kit-catalog/cache.pyc'), true);
+  assert.equal(ignoredBy(rules, 'libs/ui-runtime/navigation.ts'), true);
+  assert.equal(copiedBy('COPY libs/kit-catalog/ /source/libs/kit-catalog/\nCOPY --from=assembly /usr/local/bin/node /usr/local/bin/node\n', 'libs/kit-catalog/node.mjs'), true);
+  assert.equal(copiedBy('COPY services/preview/ /source/services/preview/\n', 'libs/kit-catalog/node.mjs'), false);
+  const source = ["import path from 'node:path';", "import { transformSync } from 'esbuild';", "export { a } from './a.mjs';", "const b = await import('../b.mjs');"].join('\n');
+  assert.deepEqual(specifiersOf(source), ['node:path', 'esbuild', './a.mjs', '../b.mjs']);
+});

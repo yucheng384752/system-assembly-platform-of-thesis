@@ -10,6 +10,7 @@ COPY config/registry/ /source/config/registry/
 COPY config/kits/overlay.json /source/config/kits/overlay.json
 COPY schemas/recipe.schema.json /source/schemas/recipe.schema.json
 COPY services/preview/ /source/services/preview/
+COPY libs/kit-catalog/ /source/libs/kit-catalog/
 ARG PREVIEW_RECIPE_JSON=
 RUN if [ -n "$PREVIEW_RECIPE_JSON" ]; then \
       printf '%s' "$PREVIEW_RECIPE_JSON" > /source/recipe.json && \

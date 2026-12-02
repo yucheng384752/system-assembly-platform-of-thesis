@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { catalogKits, packagedKitVersion, requiredKitIds, type CatalogOverlay, type CatalogSuite } from '../../../libs/kit-catalog/catalog';
+import { catalogKits, packagedKitVersion, requiredKitIds, type CatalogOverlay, type CatalogSuite } from '../../../libs/kit-catalog/catalog.mjs';
 import { kits as composerKits, selectKits } from './catalog';
 import { KNOWN_INCONSISTENCIES, type CheckId } from './configConsistency.known';
 

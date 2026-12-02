@@ -40,7 +40,7 @@ export const KNOWN_INCONSISTENCIES: KnownInconsistency[] = [
     current: 'upload.validation.get', expected: 'validate.result.get（kits/upload-validation-kit/kit.contract.json 的 entryPoints）', draftIssue: '9',
     note: '草案只舉 dataflows 一例，這一筆是同類問題，由本檢查找出' },
 
-  // C2：系統包組裝只查基線清單的版本，覆寫新增的三個 Kit 自己寫的 0.1.0 沒被採用（libs/kit-catalog/catalog.ts 的 packagedKitVersion）。
+  // C2：系統包組裝只查基線清單的版本，覆寫新增的三個 Kit 自己寫的 0.1.0 沒被採用（libs/kit-catalog/catalog.mjs 的 packagedKitVersion）。
   // services/package/tests/package.test.mjs 目前把這個結果寫成預期值；修正會改變 system-manifest 的內容，需另行決定。
   ...['entry-permission-kit', 'factory-core-kit', 'analytical-four-kit'].map((kit): KnownInconsistency => ({
     check: 'C2', key: `C2:system-manifest:${kit}`, file: 'services/package/assemble-system.mjs（system-manifest.json 的 kits[].version）', field: `kits[${kit}].version`,

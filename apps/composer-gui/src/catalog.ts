@@ -2,7 +2,7 @@ import rawManifest from '../../../kits/form-analysis.kit-manifest.json?raw';
 import overlay from '../../../config/kits/overlay.json';
 import flowData from '../../../config/flows.json';
 import { validateSchema } from '../../../libs/ui-runtime/schema';
-import { catalogKits } from '../../../libs/kit-catalog/catalog';
+import { catalogKits } from '../../../libs/kit-catalog/catalog.mjs';
 import type { Kit } from '../../../libs/ui-runtime/types';
 
 interface ManifestKit extends Omit<Kit, 'version' | 'subfeatures'> {
