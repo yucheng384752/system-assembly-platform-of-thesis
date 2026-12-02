@@ -22,7 +22,7 @@ updated: 2026-12-02
 
 ### M1 共用載入器（提交 09e5feb）
 
-新增 `libs/kit-catalog/catalog.ts`（合併規則，不匯入任何東西）與 `libs/kit-catalog/node.mjs`（Node 端入口：用 esbuild 只編譯那一個檔案，並負責讀兩份來源檔；做法比照 D225 的 `frontend.mjs` 對 `navigation.ts`）。
+新增 `libs/kit-catalog/catalog.mjs`（合併規則，純 JavaScript，不匯入任何東西）、`libs/kit-catalog/catalog.d.mts`（型別）與 `libs/kit-catalog/node.mjs`（Node 端入口，負責讀兩份來源檔，只用 Node 內建模組）。最初的版本是 `catalog.ts` 加 esbuild 執行期編譯（比照 D225），Codex 審查指出預覽映像內跑不起來，已改掉，見文末「Codex 審查後的修正」。
 
 | 原本的位置 | 原本做的事 | 現在 |
 | --- | --- | --- |
@@ -152,10 +152,33 @@ C7（草案問題 13；應有值都是 `^[a-z][a-z0-9-]*-kit$`）
 - `services/package/frontend.mjs` 的 `selectedPages` 另外寫死了兩條相依（generic-forms 需要 audit-edit、upload-validation 需要 generic-forms），與 `overlay.json` 的 `extraDependencies` 重複（草案問題 3）。
 - 契約內 `logs.list` 同時指向 `/api/logs` 與 `/api/logs/` 兩條路由（logs-ops-kit）。
 - `overlay.json` 中 entry-permission-kit 的說明文字「目前僅提供功能設定，尚未串接身分驗證」與現況不符（草案問題 23）。
-- 預覽組裝（`services/preview/assemble.mjs`）現在經由 `libs/kit-catalog/node.mjs` 載入 esbuild；之前它只用 Node 內建模組。在本專案目錄執行沒有差別（系統包組裝本來就需要 esbuild），但若有人把 `services/preview` 單獨拿到沒有 `node_modules` 的環境執行會失敗。
 
 ## 需要協調者或 user 決定
 
 1. 系統包版本規則（C2 的 3 筆）要不要改成與目錄一致。改了會改變 system-manifest 內容與 `package.test.mjs` 的預期。
 2. 已知清單各筆的處理順序（對應草案待決問題 2、3、6、14）。
 3. 是否需要決議編號記錄 M1、M2。
+
+## Codex 審查後的修正（P1，2026-12-02）
+
+問題：`services/preview/Dockerfile` 在映像建置時執行 `assemble.mjs`（`preview.mjs up` 走 `docker compose up --build`，建置內容是專案根目錄，由 `Dockerfile.dockerignore` 白名單限制）。映像內只有從 node 映像複製來的 node 執行檔，沒有 `node_modules`，也沒有 `libs/kit-catalog/`。M1 的第一版讓 `assemble.mjs` 匯入 `libs/kit-catalog/node.mjs`，後者在執行期用 esbuild 編譯 `catalog.ts`，所以映像建置會以 ERR_MODULE_NOT_FOUND 失敗；主機上的測試都在有 `node_modules` 的專案目錄執行，全部通過，沒有發現。
+
+修法（不在映像裡安裝任何套件）：
+
+- 合併規則改成純 JavaScript 的 `libs/kit-catalog/catalog.mjs`，不匯入任何東西；型別放在同資料夾的 `catalog.d.mts`。原本的 `catalog.ts` 移除。Composer 的 `catalog.ts` 與一致性測試改為匯入 `catalog.mjs`，型別檢查照常。
+- `libs/kit-catalog/node.mjs` 不再使用 esbuild，只用 Node 內建模組。
+- `Dockerfile` 加一行 `COPY libs/kit-catalog/ /source/libs/kit-catalog/`，`Dockerfile.dockerignore` 加 `!libs/kit-catalog/`。
+
+選這個做法而不是「建置階段先產生再複製」的理由：後者要在主機多一個產生步驟與一份產出檔，產出檔過期時又是一種不同步；純 `.mjs` 沒有中間產物。代價是實作（`.mjs`）與型別（`.d.mts`）分成兩個檔，改函式時要一起改；型別錯了會由 Composer 端的 typecheck 與測試發現，但 `.mjs` 本身沒有被型別檢查。
+
+其他三個呼叫端：`kit-check.mjs` 與 `assemble-system.mjs` 都在專案目錄執行（`npm test`、`e2e/pages/deploy.sh`、`e2e/vertical-slice/run.sh` 都先 `cd` 到專案），而且它們本來就經由 `frontend.mjs` 匯入 esbuild，不會在沒有 `node_modules` 的環境執行；專案內的 Dockerfile 只有預覽這一個會執行這些程式（`services/package/templates/backend.Dockerfile` 與 thesis-s4 的不會）。安裝引擎是 Python，不讀這個載入器。所以只有預覽需要處理。
+
+防止再發生：`services/preview/tests/preview.test.mjs` 新增兩個測試。第一個從 `assemble.mjs` 走訪所有（遞迴）匯入，任何一個檔案沒有被 Dockerfile 的 COPY 涵蓋、被 dockerignore 排除，或匯入了任何套件，就失敗。第二個用假資料確認判斷函式本身。範圍只含 import，不含程式用 readFile 讀的資料檔。
+
+驗證：
+
+- 實際建置：`docker build -f services/preview/Dockerfile -t convergence-min-preview-check:tmp .`（Docker 29.9.3）成功，通過映像內的 `assemble.mjs` 與 `check_tree.py` 兩步；映像內 `/source/libs/kit-catalog/` 有三個檔，`/source/node_modules` 不存在。只建置映像，沒有啟動容器與資料庫，沒有動到既有的 `composer-preview` 專案；建完已移除該映像。
+- 沒有做的：沒有用修正前的提交實際建置一次來重現失敗（失敗是由 Dockerfile 內容與 Codex 的審查推定的）；沒有跑完整的 `preview.mjs up`（含資料庫與健康檢查）。
+- 變異確認：還原 Dockerfile 與 dockerignore 的修改，新測試失敗並列出 `libs/kit-catalog/catalog.mjs`、`node.mjs`；在 `node.mjs` 加一行匯入 esbuild，新測試失敗。兩者都已還原。
+- `npm.cmd run typecheck` 通過。`npm.cmd test` 全部通過：Vitest 92 檔、1282 通過、1 略過；預覽測試由 14 變 16；案例庫 45 與 18；其餘 22、19、23、53、29 不變。`node --test services/package/tests`（以 `services/preview/.test-venv` 的 Python）111 通過。
+
