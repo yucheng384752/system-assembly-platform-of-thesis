@@ -116,6 +116,15 @@ function Wait-WhileRunning([scriptblock]$running, [bool]$watchCaseStore) {
     if (-not $watchCaseStore) { continue }
     $stopped = if ($script:caseStore) { $script:caseStore.HasExited } else { -not (Test-PortInUse $caseStorePort) }
     if (-not $stopped -or -not (& $running)) { continue }
+    # 另一個 start.cmd 視窗可能已經在這個埠補啟動了本工作樹同資料檔的案例庫：沿用並繼續看管，
+    # 不再擁有那個程序（結束時不去停它）。否則這裡每輪都會啟動一個因埠被占用而立刻結束的程序。
+    if (Test-CaseStore $caseStorePort) {
+      if ($script:caseStore) {
+        Info "本視窗啟動的案例庫服務已結束，但 127.0.0.1:$caseStorePort 上已有本工作樹的案例庫服務（由其他視窗啟動），沿用並繼續看管；本視窗結束時不會停止它。"
+        $script:caseStore = $null
+      }
+      continue
+    }
     Info "案例庫服務已停止（127.0.0.1:$caseStorePort），重新啟動..."
     $script:caseStore = Start-CaseStore $caseStorePort
     if (-not $script:caseStore) {
