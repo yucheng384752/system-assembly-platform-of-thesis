@@ -24,7 +24,7 @@ from fastapi import (
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.routes_import_v2 import process_import_job_background
+from app.api.routes_import_v2 import _stored_upload_path, process_import_job_background
 from app.core import database
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -268,9 +268,9 @@ async def _create_v2_import_job_from_upload_job(
     upload_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        filename = Path(upload_job.filename).name
+        file_path = _stored_upload_path(upload_dir, upload_job.filename)
+        filename = file_path.name
         content = bytes(upload_job.file_content or b"")
-        file_path = upload_dir / filename
         file_hash = hashlib.sha256(content).hexdigest()
         file_size = len(content)
         file_path.write_bytes(content)

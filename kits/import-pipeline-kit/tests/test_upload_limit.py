@@ -70,3 +70,30 @@ def test_the_header_of_an_ordinary_file_is_still_read(routes):
 
     with patch.object(routes, "settings", LIMITS):
         assert asyncio.run(routes._read_csv_headers(Small(size=0))) == ["批號", "數量"]
+
+
+# ---- 補掃第 12 項：先前上傳紀錄的檔名寫到磁碟前要過同一道檢查 ----------------------------------------------------
+
+@pytest.mark.parametrize("name", ["", None, ".", "..", "sub/.."])
+def test_a_stored_file_name_that_names_no_file_is_refused_with_the_reason(routes, tmp_path, name):
+    # 意圖：舊上傳端點把原始檔名直接存進資料庫。拿它組路徑時，「..」這類名稱要得到說明原因的 400，
+    # 而不是寫檔失敗後的伺服器錯誤，更不可寫到工作資料夾之外。
+    with pytest.raises(HTTPException) as refused:
+        routes._stored_upload_path(tmp_path, name)
+    assert refused.value.status_code == 400 and refused.value.detail == "Invalid upload filename"
+
+
+@pytest.mark.parametrize("name,stored", [("P1_9901011_01.csv", "P1_9901011_01.csv"), ("../../etc/P1_a.csv", "P1_a.csv"),
+                                         ("sub/dir/P2_b.csv", "P2_b.csv")])
+def test_a_stored_file_name_keeps_only_its_last_part_and_stays_in_the_job_folder(routes, tmp_path, name, stored):
+    path = routes._stored_upload_path(tmp_path, name)
+    assert path == (tmp_path / stored).resolve() and path.parent == tmp_path.resolve()
+
+
+def test_both_places_that_write_a_stored_upload_use_the_same_check():
+    # 兩個端點都要資料庫才能呼叫，所以這裡檢查原始碼：不可再有自己組路徑的寫法。
+    upload_routes = SOURCE.parents[5] / "upload-validation-kit/src/backend/app/api/routes_upload.py"
+    for source in (SOURCE, upload_routes):
+        text = source.read_text(encoding="utf-8-sig")
+        assert "_stored_upload_path(upload_dir, upload_job.filename)" in text, source.name
+        assert "upload_dir / filename" not in text, source.name

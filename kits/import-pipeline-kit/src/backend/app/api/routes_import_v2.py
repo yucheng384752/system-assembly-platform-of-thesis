@@ -119,6 +119,21 @@ async def _require_job_scope(request: Request, db: AsyncSession, job: ImportJob,
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Import job not found")
 
 
+def _stored_upload_path(upload_dir: Path, raw_filename: str | None) -> Path:
+    """已收下的上傳工作要寫到磁碟時的路徑：只取檔名，而且一定落在這個工作的資料夾內。
+
+    這裡的檔名來自先前的上傳紀錄，沒有經過 _safe_upload_filename。空的檔名、「.」與「..」在這裡拒絕並說明原因，
+    不等到寫檔失敗才變成伺服器錯誤。
+    """
+    filename = Path(raw_filename or "").name
+    if not filename or filename in {".", ".."}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid upload filename",
+        )
+    return _safe_child_path(upload_dir, filename)
+
+
 def _started_by(request: Request) -> str | None:
     actor = getattr(getattr(request, "state", None), "actor_user_id", None)
     return str(actor)[:100] if actor else None
@@ -646,8 +661,8 @@ async def create_import_job_from_upload_job(
     upload_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        filename = Path(upload_job.filename).name
-        file_path = upload_dir / filename
+        file_path = _stored_upload_path(upload_dir, upload_job.filename)
+        filename = file_path.name
         file_hash = hashlib.sha256(content).hexdigest()
         file_size = len(content)
         file_path.write_bytes(content)
