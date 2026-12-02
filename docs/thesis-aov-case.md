@@ -133,3 +133,7 @@ Codex 不得修改這個 JSON 的內容（它是依據）；發現與 `kits/anal
 - 示範資料極小，量到的是固定開銷為主，不代表真實場域。
 - 輪詢精度約 20 毫秒，短於此的階段只能得到上限。
 - 程序內 TestClient 不含網路與瀏覽器時間。
+
+## 8. 另一組前後比較：Form-analysis（2026-12-02，D241）
+
+本文件只規範以 analytical-four 為標的的案例（D200、D201）。以 Form-analysis 為標的的使用 AoV 前後比較是另一組材料，放在 `docs/thesis-case/form-analysis-compare/`（說明見該資料夾的 `README.md`），由 D241 納入論文範圍；它不沿用本文件的批次與量測規則，也不改本文件的產生檔。
