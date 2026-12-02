@@ -13,7 +13,11 @@ import { openToolGroups, startLogic } from './testNav';
 import * as transfers from './fileTransfer';
 import { validateAovBundle, type AovBundle } from '../../../libs/aov-integration';
 import { bundleCanvas } from './canvasBundle.fixture';
-import { exportAovGraph } from './workflowGraph';
+import { exportAovGraph, importAovGraph } from './workflowGraph';
+import faBefore from '../../../docs/thesis-case/form-analysis-compare/form-analysis-before.aov.json';
+import { emptyFormLibrary } from '../../../libs/aov-integration/formLibrary';
+import { emptyProjectDetails } from '../../../libs/aov-integration/projectDetails';
+import { NON_MATERIAL_PATH } from './canvasBundle';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const ok = <T,>(value: T): CaseResult<T> => ({ ok: true, value });
@@ -610,4 +614,34 @@ test('an unreadable answer to a later request is also not blamed only on a stopp
   const client = clientMock(); client.listVersions.mockResolvedValue(fail('E-RESPONSE'));
   render(<CaseLibraryPage client={client} />);
   expect((await screen.findByRole('alert')).textContent).toContain('案例庫服務尚未啟動，或服務的版本與這個畫面不符。');
+});
+
+// D242。為什麼重要：案例庫頁是保存版本的另一個入口，與畫布頁共用同一組欄位。沒有物料流的流程在這裡也必須存得進去，
+// 而且只在人開啟開關之後；開關不可推動其下的欄位（D239），所以生產邏輯選單留在原位並停用。
+// 這一頁的「可否保存」若仍要求選生產邏輯、或開關沒有接到送出的內容，這個測試會失敗。
+test('案例庫頁：宣告「這份流程沒有物料流」後不必選生產邏輯，保存的版本帶著這項宣告', async () => {
+  const flow = importAovGraph(JSON.stringify(faBefore)).value;
+  const { client } = await readyWithCanvas({ graph: flow, details: emptyProjectDetails, forms: emptyFormLibrary });
+  change('版本內的專案名稱', 'Form-analysis'); change(/版本內的專案識別碼/, 'form-analysis');
+  change(/修改原因（必填/, '初版'); change(/作者（必填/, '測試者');
+  const declare = screen.getByRole<HTMLInputElement>('switch', { name: '這份流程沒有物料流' });
+  expect(declare.checked, '預設不宣告').toBe(false);
+  expect(button('保存新版本').disabled, '沒宣告也沒選生產邏輯時不能保存').toBe(true);
+  fireEvent.click(declare);
+  const logic = screen.getByLabelText<HTMLSelectElement>('要保存節點細項的生產邏輯');
+  expect(logic.disabled).toBe(true);
+  expect(logic.selectedOptions[0].textContent).toBe('不適用：已宣告沒有物料流，不保存節點細項');
+  expect(button('保存新版本').disabled).toBe(false);
+  click('保存新版本');
+  await screen.findByText('已保存版本 3。');
+  const [caseId, sent] = client.saveVersion.mock.calls[0];
+  expect([caseId, sent.expectedParent]).toEqual(['a', 2]);
+  const bundle = JSON.parse(sent.content) as AovBundle;
+  expect(bundle.migrationReport.map(r => r.sourcePath)).toEqual([NON_MATERIAL_PATH]);
+  expect(bundle.aov.nodes).toEqual([]);
+  expect(bundle.platform).toEqual(JSON.parse(exportAovGraph(flow)));
+  // 關閉開關後回到原本的規則：選單恢復可用，沒選生產邏輯就不能保存。
+  fireEvent.click(declare);
+  expect(screen.getByLabelText<HTMLSelectElement>('要保存節點細項的生產邏輯').disabled).toBe(false);
+  expect(button('保存新版本').disabled).toBe(true);
 });

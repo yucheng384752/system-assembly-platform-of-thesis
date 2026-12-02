@@ -239,8 +239,10 @@ test('宣告「這份流程沒有物料流」後不必選生產邏輯，送出�
   expect(declare.checked, '預設不宣告').toBe(false);
   expect(button('保存為新版本').disabled, '沒宣告也沒選生產邏輯時不能保存').toBe(true);
   fireEvent.click(declare);
-  expect(screen.queryByLabelText('要保存節點細項的生產邏輯')).toBeNull();
-  expect(screen.getByText('整張畫布的流程都會保存；不保存任何節點細項，保存後會列出。')).toBeTruthy();
+  // D239：宣告不可推動其下的欄位，所以生產邏輯選單留在原位、停用，並以選項文字說明原因；隱藏它的話這裡會失敗。
+  const logic = screen.getByLabelText<HTMLSelectElement>('要保存節點細項的生產邏輯');
+  expect(logic.disabled).toBe(true);
+  expect(logic.selectedOptions[0].textContent).toBe('不適用：已宣告沒有物料流，不保存節點細項');
   expect(button('保存為新版本').disabled).toBe(false);
   fireEvent.click(button('保存為新版本'));
   await screen.findByText('已保存版本 3。');

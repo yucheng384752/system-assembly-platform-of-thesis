@@ -34,9 +34,10 @@ export function CanvasVersionFields({ canvas, value, onChange, disabled }: { can
     <label><input type="checkbox" role="switch" checked={value.nonMaterial} disabled={disabled} aria-describedby="canvas-version-non-material-note"
       onChange={e => onChange({ ...value, nonMaterial: e.target.checked, choice: '' })} />這份流程沒有物料流</label>
     <p id="canvas-version-non-material-note">步驟是登入、上傳、查詢這類操作，沒有領料、填單、入庫或出庫時才開啟。開啟後不必設定節點的物料流類別，版本會記下這項宣告。</p>
-    <p>{value.nonMaterial ? '整張畫布的流程都會保存；不保存任何節點細項，保存後會列出。' : '整張畫布的流程都會保存；節點細項只保存所選生產邏輯的部分，其餘會在保存後列出。'}</p>
-    {!value.nonMaterial && <label>要保存節點細項的生產邏輯<select value={value.choice} disabled={disabled} onChange={e => onChange({ ...value, choice: e.target.value, projectName: logics.find(l => l.key === e.target.value)?.name ?? '' })}>
-      <option value="">請選擇</option>{logics.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}</select></label>}
+    <p>整張畫布的流程都會保存；節點細項只保存所選生產邏輯的部分，其餘會在保存後列出。</p>
+    {/* D239: declaring must not move the fields below, so the choice stays where it is, disabled, and says why. */}
+    <label>要保存節點細項的生產邏輯<select value={value.nonMaterial ? '' : value.choice} disabled={disabled || value.nonMaterial} onChange={e => onChange({ ...value, choice: e.target.value, projectName: logics.find(l => l.key === e.target.value)?.name ?? '' })}>
+      <option value="">{value.nonMaterial ? '不適用：已宣告沒有物料流，不保存節點細項' : '請選擇'}</option>{logics.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}</select></label>
     <label>版本內的專案名稱<input maxLength={80} value={value.projectName} disabled={disabled} onChange={e => onChange({ ...value, projectName: e.target.value })} /></label>
     <label>版本內的專案識別碼（英文字母、數字、底線與連字號）<input maxLength={60} value={value.projectId} disabled={disabled} onChange={e => onChange({ ...value, projectId: e.target.value })} /></label>
     <label>版本內的專案版本<input type="number" min={1} step={1} value={value.version} disabled={disabled} onChange={e => onChange({ ...value, version: e.target.value })} /></label>
