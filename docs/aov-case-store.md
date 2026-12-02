@@ -172,3 +172,18 @@ schema 第 2 版新增一張表，其餘不變。
 - `listCases` 的每一筆多三個欄位：`state`、`state_reason`、`state_at`（沒有事件時後兩者為 null）。
 - 備份：第 2 版的備份多 `case_lifecycle`；第 1 版的備份可以匯入第 2 版的資料庫（沒有這張表，案例都是使用中），schema 版本高於資料庫或宣稱舊版卻帶這張表的拒絕。
 - 仍然沒有刪除案例的操作。
+
+## 10. 補充：沒有物料流的流程（2026-12-02，D242）
+
+資料表、儲存層介面、服務路由與整合包外殼都沒有改，沒有 migration。改的是畫布組整合包的這一步（`apps/composer-gui/src/canvasBundle.ts`）。
+
+- 保存版本的表單多一個開關「這份流程沒有物料流」，預設關閉。關閉時第 8 節的規則完全不變：專案是所選生產邏輯轉出的結果，沒有物料流類別的節點逐一列出，不送出。
+- 開啟時（整份流程的宣告，不是個別節點的設定）：
+  - `platform` 仍是整張畫布的流程文件。
+  - `aov` 是空的專案：`nodes`、`flows`、`artifactTypes` 都是空陣列，`meta` 照表單填的名稱、識別碼與版本。`bindings.nodes` 是空的。
+  - `migrationReport` 第一筆的 `sourcePath` 固定為 `/declaration/non-material-flow`，`summary` 寫明節點數與「沒有領料、填單、入庫或出庫」，`suggestedAction` 寫明規則檢查的對象是空的專案。其後才是沒有保存的物料型別與表單庫表單。
+  - 畫布上有任何節點設定了物料流類別時不組整合包，逐一指出節點；流程完整度與專案名稱、識別碼、版本照舊檢查。
+- 判斷一個已保存的版本是不是宣告保存的：`migrationReport` 有 `sourcePath` 為 `/declaration/non-material-flow` 的項目，而且 `aov.nodes` 是空的。匯回畫布時依此顯示「這個版本保存時宣告沒有物料流，只匯入流程」。
+- 第 4 節的四項檢查不變。第 3 項（淘汰的 node 與組合）看的是 `platform` 各 graph 的 `actionId`，宣告保存的版本照樣受檢查，`scanUsage` 也照樣掃得到。
+- 限制：宣告保存的版本，伺服器的規則編譯（D180）對象是空的專案，報告的 `compile` 為通過不代表檢查過物料流。伺服器原本就接受專案為空的整合包，本次沒有改成「專案為空就必須帶宣告」。
+- 測試：`apps/composer-gui/src/canvasBundle.test.ts`（規則的邊界）、`apps/composer-gui/src/CanvasCaseSave.test.tsx`（開關）、`services/case-store/tests/non-material-flow.test.ts`（以暫存資料檔把 Form-analysis 前後兩份流程存成版本，關閉再開啟後讀回）。

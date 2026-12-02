@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import faBefore from '../../../docs/thesis-case/form-analysis-compare/form-analysis-before.aov.json';
 import { contentSha256, validateAovBundle, type AovBundle } from '../../../libs/aov-integration';
 import { emptyFormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { emptyProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { App as StandaloneCanvas } from './AovCanvasApp';
 import { CanvasCaseSave } from './CanvasCaseSave';
-import { canvasToBundle } from './canvasBundle';
+import { canvasToBundle, NON_MATERIAL_PATH } from './canvasBundle';
 import { bundleCanvas, bundleInput } from './canvasBundle.fixture';
 import { createCaseStoreClient, type CaseResult, type CaseStoreClient, type FlowVersion } from './caseStoreClient';
 import { WorkflowTransfer } from './WorkflowTransfer';
-import { exportAovGraph } from './workflowGraph';
+import { exportAovGraph, importAovGraph } from './workflowGraph';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const ok = <T,>(value: T): CaseResult<T> => ({ ok: true, value });
@@ -219,4 +220,51 @@ test('a case retired after it was chosen is no longer chosen once the panel read
   await waitFor(() => expect([...screen.getByLabelText<HTMLSelectElement>('案例').options].map(option => option.textContent)).toEqual(['請選擇', '另一個案例']));
   expect(screen.getByLabelText<HTMLSelectElement>('案例').value).toBe('');
   expect(button('保存為新版本').disabled).toBe(true);
+});
+
+// D242。為什麼重要：沒有物料流的流程（登入、上傳、查詢）要能存進案例庫，但只能在人明確宣告之後；
+// 宣告是開關，預設關閉，所以一般的物料流流程照舊要選生產邏輯、照舊檢查節點細項。
+// 開關被拿掉、預設變成開啟、或宣告後仍要求選生產邏輯，這個測試都會失敗。
+test('宣告「這份流程沒有物料流」後不必選生產邏輯，送出的版本內容帶著這項宣告', async () => {
+  const client = clientMock();
+  const flow = importAovGraph(JSON.stringify(faBefore)).value;
+  render(<CanvasCaseSave canvas={{ graph: flow, details: emptyProjectDetails, forms: emptyFormLibrary }} client={client} />);
+  fireEvent.click(button('保存到案例庫'));
+  await screen.findByLabelText('案例');
+  change('案例', 'a');
+  await screen.findByText('此案例目前最新是版本 2，保存後是版本 3。');
+  change(/版本內的專案名稱/, 'Form-analysis'); change(/版本內的專案識別碼/, 'form-analysis');
+  change(/修改原因（必填/, '初版'); change(/作者（必填/, '測試者');
+  const declare = screen.getByRole<HTMLInputElement>('switch', { name: '這份流程沒有物料流' });
+  expect(declare.checked, '預設不宣告').toBe(false);
+  expect(button('保存為新版本').disabled, '沒宣告也沒選生產邏輯時不能保存').toBe(true);
+  fireEvent.click(declare);
+  expect(screen.queryByLabelText('要保存節點細項的生產邏輯')).toBeNull();
+  expect(screen.getByText('整張畫布的流程都會保存；不保存任何節點細項，保存後會列出。')).toBeTruthy();
+  expect(button('保存為新版本').disabled).toBe(false);
+  fireEvent.click(button('保存為新版本'));
+  await screen.findByText('已保存版本 3。');
+  const sent = JSON.parse(client.saveVersion.mock.calls[0][1].content) as AovBundle;
+  expect(sent.migrationReport.map(r => r.sourcePath)).toEqual([NON_MATERIAL_PATH]);
+  expect(sent.aov.nodes).toEqual([]);
+  expect(screen.getByText(/^保存時宣告這份流程沒有物料流：52 個節點是操作步驟/)).toBeTruthy();
+});
+
+// 為什麼重要：宣告涵蓋整份流程。畫布上已有節點設定了物料流類別時照樣保存，等於悄悄丟掉那些設定，
+// 也讓宣告變成繞過節點細項檢查的捷徑。
+test('畫布上有節點設定了物料流類別時，宣告沒有物料流會被拒絕，什麼都不送出', async () => {
+  const client = clientMock();
+  render(<CanvasCaseSave canvas={source()} client={client} />);
+  fireEvent.click(button('保存到案例庫'));
+  await screen.findByLabelText('案例');
+  change('案例', 'a');
+  await screen.findByText('此案例目前最新是版本 2，保存後是版本 3。');
+  change(/版本內的專案名稱/, '錫棒入庫'); change(/版本內的專案識別碼/, 'tin-bar');
+  change(/修改原因（必填/, '由畫布保存'); change(/作者（必填/, '測試者');
+  fireEvent.click(screen.getByRole('switch', { name: '這份流程沒有物料流' }));
+  fireEvent.click(button('保存為新版本'));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('畫布內容還不能保存為版本；未保存。');
+  expect(alert.textContent).toContain('已宣告這份流程沒有物料流，但節點「');
+  expect(client.saveVersion).not.toHaveBeenCalled();
 });

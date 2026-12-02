@@ -31,11 +31,17 @@ export const noCapabilities: CapabilityMap = { format: 'composer-action-capabili
 
 const fromBuild = (e: PlanBuildError): PrepIssue => ({ message: e.message, nodeId: e.nodeId });
 
+/** The first problem with the project's version, identifier or name; shared with the bundle of a flow that has no material flow (D242). */
+export function projectFieldIssue({ projectId, projectName, version }: Pick<PrepInput, 'projectId' | 'projectName' | 'version'>): PrepIssue | undefined {
+  if (!Number.isInteger(version) || version < 1) return { message: '版本必須是 1 以上的整數。' };
+  if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(projectId)) return { message: '專案識別碼只能用英文字母、數字、底線與連字號，且必須以英文字母開頭。' };
+  if (!projectName.trim()) return { message: '請填寫專案名稱。' };
+}
+
 export async function preparePlan(input: PrepInput): Promise<PrepResult> {
   const { doc, factoryId, graphId, details, projectId, projectName, version } = input;
-  if (!Number.isInteger(version) || version < 1) return { ok: false, issues: [{ message: '版本必須是 1 以上的整數。' }] };
-  if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(projectId)) return { ok: false, issues: [{ message: '專案識別碼只能用英文字母、數字、底線與連字號，且必須以英文字母開頭。' }] };
-  if (!projectName.trim()) return { ok: false, issues: [{ message: '請填寫專案名稱。' }] };
+  const field = projectFieldIssue(input);
+  if (field) return { ok: false, issues: [field] };
 
   const converted = convertCanvas({ doc, factoryId, graphId, details, forms: input.forms, meta: { id: projectId, name: projectName.trim(), version, status: 'published' } });
   if (!converted.ok) return { ok: false, issues: converted.issues.map(i => ({ message: i.message, nodeId: i.nodeId })) };

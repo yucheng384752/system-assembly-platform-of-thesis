@@ -5,7 +5,7 @@ import { caseStoreClient, type CaseStoreClient, type CaseResult, type FlowCase, 
 import { actionName, isOffline, Problems, validText, type Failure } from './CaseProblems';
 import { Modal } from './Modal';
 import { CaseRetirement } from './CaseRetirement';
-import { CanvasIssues, CanvasLosses, CanvasVersionFields, canvasVersionContent, chosenLogic, emptyVersionFields, type CanvasSource } from './CanvasVersionFields';
+import { CanvasIssues, CanvasLosses, CanvasVersionFields, canvasVersionContent, emptyVersionFields, versionSourceReady, type CanvasSource } from './CanvasVersionFields';
 
 function CaseVersions({ caseId, client, onOffline, canvas, retired = false, onRetired, onSaved, children }: {
   caseId: string; client: CaseStoreClient; onOffline: (failure?: Failure) => void; canvas?: CanvasSource; retired?: boolean; onRetired?: () => void; onSaved?: () => void; children?: ReactNode;
@@ -26,7 +26,7 @@ function CaseVersions({ caseId, client, onOffline, canvas, retired = false, onRe
   const [issues, setIssues] = useState<string[]>([]);
   const [losses, setLosses] = useState<string[]>([]);
   const fromCanvas = canvas !== undefined && source === 'canvas';
-  const sourceReady = fromCanvas ? Boolean(chosenLogic(canvas, fields)) : Boolean(file);
+  const sourceReady = fromCanvas ? versionSourceReady(canvas, fields) : Boolean(file);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   function failed(result: Failure) { setFailure(result); if (isOffline(result)) onOffline(result); }

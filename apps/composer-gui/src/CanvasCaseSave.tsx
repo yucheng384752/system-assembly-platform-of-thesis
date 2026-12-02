@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { caseStoreClient, type CaseStoreClient, type FlowCase } from './caseStoreClient';
 import { isOffline, Problems, validText, type Failure } from './CaseProblems';
-import { CanvasIssues, CanvasLosses, CanvasVersionFields, canvasVersionContent, chosenLogic, emptyVersionFields, type CanvasSource } from './CanvasVersionFields';
+import { CanvasIssues, CanvasLosses, CanvasVersionFields, canvasVersionContent, emptyVersionFields, versionSourceReady, type CanvasSource } from './CanvasVersionFields';
 
 // D230: the standalone canvas saves what is on it as a new version of a case. The page does not talk to the case library
 // until the person opens this panel, and when the library cannot be reached it says so and saves nothing.
@@ -47,7 +47,7 @@ function SavePanel({ canvas, client }: { canvas: CanvasSource; client: CaseStore
     return () => { current = false; };
   }, [client, caseId, status, reload]);
   const conflict = failure?.errors.some(e => e.code === 'E-VERSION-CONFLICT');
-  const ready = latest !== undefined && !conflict && Boolean(chosenLogic(canvas, fields)) && validText(reason, 2000) && validText(author, 100);
+  const ready = latest !== undefined && !conflict && versionSourceReady(canvas, fields) && validText(reason, 2000) && validText(author, 100);
   async function save() {
     if (!ready || busy || latest === undefined) return;
     const target = caseId;
