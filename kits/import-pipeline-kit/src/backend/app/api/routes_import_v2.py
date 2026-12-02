@@ -134,6 +134,21 @@ def _stored_upload_path(upload_dir: Path, raw_filename: str | None) -> Path:
     return _safe_child_path(upload_dir, filename)
 
 
+def _remove_job_upload_dir(job_id: uuid.UUID) -> None:
+    """刪除這個匯入工作的上傳檔資料夾。
+
+    上傳檔只在解析時讀一次：解析後資料列已在暫存表，或工作已標為失敗，原始檔都不再需要。
+    留著會讓磁碟持續成長，也讓原始資料一直放在伺服器上。
+    """
+    upload_dir = Path(settings.upload_temp_dir) / str(job_id)
+    try:
+        shutil.rmtree(upload_dir)
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        logger.error(f"Could not remove uploaded files of import job {job_id}: {error}")
+
+
 def _started_by(request: Request) -> str | None:
     actor = getattr(getattr(request, "state", None), "actor_user_id", None)
     return str(actor)[:100] if actor else None
@@ -324,6 +339,7 @@ async def process_import_job_background(
     """
     if not database.async_session_factory:
         await _mark_job_failed(job_id, "Async session factory not initialized")
+        _remove_job_upload_dir(job_id)
         return
 
     async with database.async_session_factory() as db:
@@ -348,6 +364,8 @@ async def process_import_job_background(
         except Exception as e:
             logger.exception(f"Background processing failed for job {job_id}: {e}")
             await _mark_job_failed(job_id, e)
+        finally:
+            _remove_job_upload_dir(job_id)
 
 
 @router.post("/jobs", response_model=ImportJobRead, status_code=status.HTTP_201_CREATED)

@@ -97,3 +97,69 @@ def test_both_places_that_write_a_stored_upload_use_the_same_check():
         text = source.read_text(encoding="utf-8-sig")
         assert "_stored_upload_path(upload_dir, upload_job.filename)" in text, source.name
         assert "upload_dir / filename" not in text, source.name
+
+
+# ---- 補掃第 11 項：匯入工作的上傳檔在處理完之後刪除 --------------------------------------------------------------
+
+class Session:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        pass
+
+
+def process(routes, tmp_path, parse):
+    """跑真正的背景處理函式；解析與驗證換成替身，回傳 (工作資料夾, 解析當下檔案是否還在)。"""
+    import uuid
+    from unittest.mock import AsyncMock
+
+    job_id = uuid.uuid4()
+    folder = tmp_path / str(job_id)
+    folder.mkdir()
+    (folder / "P1_a.csv").write_text("lot_no\n9901011_01\n", encoding="utf-8")
+    seen = []
+
+    async def parse_job(*args, **kwargs):
+        seen.append((folder / "P1_a.csv").exists())
+        await parse()
+
+    service = SimpleNamespace(parse_job=parse_job, validate_job=AsyncMock())
+    limits = SimpleNamespace(upload_temp_dir=str(tmp_path))
+    with patch.object(routes, "settings", limits), patch.object(routes, "ImportService", return_value=service), \
+         patch.object(routes.database, "async_session_factory", Session, create=True), \
+         patch.object(routes, "_mark_job_failed", AsyncMock()) as failed:
+        asyncio.run(routes.process_import_job_background(job_id))
+    return folder, seen, failed
+
+
+def test_the_uploaded_files_are_removed_once_the_job_has_been_parsed_and_validated(routes, tmp_path):
+    # 意圖：原始製造資料只在解析時需要；處理完還留在伺服器上，磁碟會一直長，也違反資料最小化。
+    async def parse():
+        pass
+
+    folder, seen, failed = process(routes, tmp_path, parse)
+    assert seen == [True]          # 解析時檔案還在：不可以提早刪
+    assert not folder.exists()
+    failed.assert_not_called()
+
+
+def test_the_uploaded_files_are_removed_when_processing_fails_too(routes, tmp_path):
+    async def parse():
+        raise RuntimeError("bad file")
+
+    folder, seen, failed = process(routes, tmp_path, parse)
+    assert seen == [True] and not folder.exists()
+    failed.assert_called_once()    # 失敗仍照原本的方式記在工作上
+
+
+def test_other_jobs_files_are_left_alone(routes, tmp_path):
+    other = tmp_path / "another-job"
+    other.mkdir()
+    (other / "P2_b.csv").write_text("x", encoding="utf-8")
+
+    async def parse():
+        pass
+
+    process(routes, tmp_path, parse)
+    assert (other / "P2_b.csv").exists()
