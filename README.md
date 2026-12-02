@@ -58,7 +58,13 @@ composer-refactor/
 .\start.cmd -NoCaseStore # 不啟動案例庫服務
 ```
 
-腳本（`scripts/start.ps1`）會依序：檢查 Node 版本（需 ^20.19.0 或 >=22.12.0）並印出目前簽出的分支與提交（啟動的就是這份工作樹的內容）→ `node_modules` 不存在或 `package-lock.json` 較新時執行 `npm ci` → 若目前這個工作樹的 dev server 已在執行就直接沿用（以服務回報的工作樹路徑判斷），連接埠被其他工作樹的服務或其他程式占用則往後找可用埠 → 啟動案例庫服務（AoV 管理的後端，預設 127.0.0.1:18788，資料在 `data/case-store.sqlite3`，需 Node 22.13 以上；同一工作樹且同一資料檔的服務已在執行就沿用，否則往後找可用埠，並讓 dev server 的代理對上同一個埠）→ 啟動 dev server 並等待就緒（各最多 60 秒）→ 開啟瀏覽器。同一個 dev server 也提供獨立 AoV 畫布（`/aov-canvas.html`，終端機會印出網址）。按 Ctrl+C 或關閉視窗會一併停止 dev server 與案例庫服務。Node 低於 22.13 時會提示並略過案例庫服務。任何一步失敗都會顯示原因並以非 0 結束。`start.cmd` 以 `-ExecutionPolicy Bypass` 呼叫 PowerShell，不需要修改系統執行政策。
+腳本（`scripts/start.ps1`）會依序：檢查 Node 版本（需 ^20.19.0 或 >=22.12.0）並印出目前簽出的分支與提交（啟動的就是這份工作樹的內容）→ `node_modules` 不存在或 `package-lock.json` 較新時執行 `npm ci` → 若目前這個工作樹的 dev server 已在執行就直接沿用（以服務回報的工作樹路徑判斷；此時若案例庫服務沒有在執行，會在那個 dev server 的代理實際指向的埠上補啟動，見下段），連接埠被其他工作樹的服務或其他程式占用則往後找可用埠 → 啟動案例庫服務（AoV 管理的後端，預設 127.0.0.1:18788，資料在 `data/case-store.sqlite3`，需 Node 22.13 以上；同一工作樹且同一資料檔的服務已在執行就沿用，否則往後找可用埠，並讓 dev server 的代理對上同一個埠）→ 啟動 dev server 並等待就緒（各最多 60 秒）→ 開啟瀏覽器。同一個 dev server 也提供獨立 AoV 畫布（`/aov-canvas.html`，終端機會印出網址）。按 Ctrl+C 或關閉視窗會一併停止 dev server 與案例庫服務。Node 低於 22.13 時會提示並略過案例庫服務（硬限制，需升級 Node）。任何一步失敗都會顯示原因並以非 0 結束。`start.cmd` 以 `-ExecutionPolicy Bypass` 呼叫 PowerShell，不需要修改系統執行政策。
+
+案例庫會跟著 Composer 一起在：除了 `-NoCaseStore` 與 Node 低於 22.13 兩種情況，`start.cmd` 結束前都會確認案例庫服務在執行。
+
+- 沿用既有 dev server 時：dev server 的案例庫代理埠在它啟動時就固定，腳本向 `/__composer-instance` 讀取它實際代理的埠（`caseStorePort`，不看目前的 `CASE_STORE_PORT`），該埠上沒有案例庫就補啟動。補啟動後這個視窗留在前景負責案例庫，按 Ctrl+C 或關閉視窗只停止案例庫，原本的 dev server 不受影響；dev server 停止時這個視窗也會結束並停掉案例庫。案例庫本來就在執行則照舊直接結束（結束碼 0）。
+- 該埠被其他程式或另一份案例庫（不同工作樹或資料檔）占用時，腳本以非 0 結束並說明處理方式：關閉占用者後重新執行，或關閉現有的 dev server 後重新執行（腳本會改用其他可用埠並讓代理對上）。
+- 視窗在前景期間每 2 秒檢查一次；案例庫若中途停止，會在同一個埠重新啟動。重新啟動失敗時顯示原因並停止看管，Composer 繼續執行。
 
 ## GUI 骨架開發
 
