@@ -39,6 +39,8 @@ and expired/wrong-signature/missing-claim JWTs.
   `endpoint_permission_middleware` downstream. Merely adding EP inside the old
   API-key gate will reject Bearer users. Do not disable the machine validator:
   it must still execute its baseline `AUTH_MODE=api_key` checks.
+- 機器標頭的名稱取自 `ADMIN_API_KEY_HEADER`（預設 `X-Admin-API-Key`），與原本的閘門一致。啟用本 Kit 後不再接受
+  tenant API key（`X-API-Key`）：只帶該標頭的請求一律回 401，整合呼叫要改用管理金鑰或使用者的 Bearer token。
 - An `X-Admin-API-Key` request without Authorization uses that original validator;
   its downstream continuation requires validated `is_admin`, then checks tenant
   headers, then continues into the old endpoint gate. Bearer requests always use

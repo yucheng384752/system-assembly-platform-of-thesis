@@ -5,6 +5,7 @@ only the database lookup and deployed endpoint configuration are substituted.
 """
 import json
 import os
+import tempfile
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
@@ -47,6 +48,7 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
         self.app.state.ep_secret = SECRET
         self.app.state.ep_attempts = AttemptSettings()
         self.app.state.ep_tenant_id = TENANT
+        self.app.state.ep_machine_header = "X-Admin-API-Key"
         self.app.state.ep_directory = Directory({"format": "composer-entry-points", "version": 1,
             "publicPaths": ["/healthz", "/api/auth/login"], "entryPoints": [
                 {"key": "records.edit", "label": "Edit", "access": "write", "kitId": "test-kit",
@@ -227,6 +229,30 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
             response, _ = await self.invoke(bearer=False, tenant_headers=values,
                                             extra_headers=[(b"x-admin-api-key", b"test")])
             self.assertEqual(response.status_code, expected)
+
+    async def test_machine_header_name_follows_the_deployment_setting(self):
+        # 意圖：部署把 ADMIN_API_KEY_HEADER 改名後，原本的閘門只認新名稱；這一層若還寫死舊名稱，
+        # 機器呼叫永遠到不了閘門，功能整個失效。舊名稱也不可再被當成機器憑證。
+        async def authenticated(req, next_call):
+            req.state.is_admin = True
+            req.state.actor_role = "machine"
+            return await next_call(req)
+        directory = self.app.state.ep_directory
+        with tempfile.TemporaryDirectory() as folder,              patch.dict(os.environ, {"ENTRY_PERMISSION_JWT_SECRET": SECRET}),              patch("app.core.config.get_settings", return_value=SimpleNamespace(admin_api_key_header="X-Site-Machine-Key")),              patch("app.entry_permission.middleware.Directory.load", return_value=directory):
+            configure_entry_permission(self.app, directory_path=os.path.join(folder, "unused.json"),
+                                       default_tenant_id=TENANT, machine_auth=authenticated)
+        response, _ = await self.invoke(bearer=False, extra_headers=[(b"x-site-machine-key", b"test")])
+        self.assertEqual(response.status_code, 200)
+        response, _ = await self.invoke(bearer=False, extra_headers=[(b"x-admin-api-key", b"test")])
+        self.assertEqual(response.status_code, 401)
+
+    async def test_a_tenant_api_key_alone_is_refused(self):
+        # 意圖：啟用本 Kit 後 tenant API key 不是有效憑證；必須被拒絕，而且不可走到機器閘門。
+        self.app.state.ep_machine_auth = AsyncMock()
+        response, _ = await self.invoke(bearer=False, extra_headers=[(b"x-api-key", b"tenant-key")])
+        self.assertEqual(response.status_code, 401)
+        self.app.state.ep_machine_auth.assert_not_called()
+        self.assertEqual(self.endpoint_calls, 0)
 
     async def test_me_reports_entry_layer_even_when_old_layer_denies(self):
         from app.api.routes_ep_entry_points import available

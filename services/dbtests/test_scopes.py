@@ -182,6 +182,7 @@ class HttpCase(ScopeCase):
         app.state.ep_tenant_id = str(self.tenant_id)
         app.state.ep_directory = Directory.load(os.environ["ENTRY_POINTS_FILE"])
         app.state.ep_machine_auth = None
+        app.state.ep_machine_header = "X-Admin-API-Key"
         app.state.form_access = access_for
         app.middleware("http")(entry_permission_middleware)
         for module in (routes_form_records, routes_ep_scopes, routes_ep_roles, routes_ep_users):
