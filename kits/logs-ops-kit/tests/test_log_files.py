@@ -79,3 +79,43 @@ def test_the_folder_read_is_the_one_the_system_writes_to(monkeypatch, tmp_path):
     finally:
         monkeypatch.delenv("LOG_DIR")
         importlib.reload(logs)
+
+
+class SyncDb:
+    """把同步的 SQLite 連線包成查詢函式用到的非同步介面。"""
+
+    def __init__(self, connection):
+        self.connection = connection
+
+    async def execute(self, statement, params=None):
+        return self.connection.execute(statement, params or {})
+
+
+def test_the_action_filter_matches_the_typed_text_literally():
+    # 意圖：action 是「部分比對」，使用者輸入的 % 與 _ 只能比對字面；否則輸入 % 就等於沒有篩選，
+    # 輸入 a_b 會比對到不相干的動作名稱。
+    import asyncio
+
+    from sqlalchemy import create_engine, text
+
+    from app.api import routes_logs
+
+    tenant = "00000000-0000-0000-0000-000000000001"
+    engine = create_engine("sqlite://")
+    with engine.connect() as connection:
+        connection.execute(text("CREATE TABLE system_logs (id INTEGER PRIMARY KEY, timestamp TEXT, log_type TEXT, level TEXT,"
+                                " action TEXT, state TEXT, describe TEXT, metadata_json TEXT, tenant_id TEXT)"))
+        for number, action in enumerate(["upload_file", "uploadXfile", "rate 50% reached", "login"]):
+            connection.execute(text("INSERT INTO system_logs VALUES (:id, '2099-01-01', 'system', 'INFO', :action, '', '', '{}', :tenant)"),
+                               {"id": number, "action": action, "tenant": tenant})
+
+        def actions(term):
+            found = asyncio.run(routes_logs.list_logs(SyncDb(connection), SimpleNamespace(id=tenant), log_type=None, level=None,
+                                                      action=term, since=None, until=None, limit=50, offset=0))
+            assert found["total"] == len(found["items"])
+            return sorted(item["action"] for item in found["items"])
+
+        assert actions("%") == ["rate 50% reached"]
+        assert actions("upload_file") == ["upload_file"]
+        assert actions("load") == ["uploadXfile", "upload_file"]  # 一般的部分比對不受影響
+    engine.dispose()

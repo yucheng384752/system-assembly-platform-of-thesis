@@ -172,12 +172,18 @@ async def trace_by_product_id(
                 parts = product_id.split("_")
                 if len(parts) >= 4:
                     base_product_id = "_".join(parts[:4])
+                    # product_id 本身含底線；不跳脫的話 _ 與 % 會被當成萬用字元，比對到不相干的紀錄。
+                    like_prefix = (
+                        base_product_id.replace("\\", "\\\\")
+                        .replace("%", "\\%")
+                        .replace("_", "\\_")
+                    )
                     p3_v2_prefix_stmt = (
                         select(P3Record)
                         .options(selectinload(P3Record.items_v2))
                         .where(
                             P3Record.tenant_id == current_tenant.id,
-                            P3Record.product_id.ilike(f"{base_product_id}%"),
+                            P3Record.product_id.ilike(f"{like_prefix}%", escape="\\"),
                         )
                     )
                     p3_v2_prefix_result = await db.execute(p3_v2_prefix_stmt)

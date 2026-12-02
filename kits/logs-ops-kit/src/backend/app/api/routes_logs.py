@@ -24,6 +24,11 @@ from app.models.core.tenant import Tenant
 router = APIRouter()
 
 
+def _escape_like(term: str) -> str:
+    """跳脫 LIKE 的萬用字元，讓使用者輸入的 % 與 _ 只比對字面；搭配 ESCAPE 反斜線使用。"""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _row_to_dict(row: Any) -> dict[str, Any]:
     try:
         metadata = json.loads(row.metadata_json or "{}")
@@ -66,8 +71,8 @@ async def list_logs(
         filters.append("level = :level")
         params["level"] = level.upper()
     if action:
-        filters.append("action LIKE :action")
-        params["action"] = f"%{action}%"
+        filters.append("action LIKE :action ESCAPE '\\'")
+        params["action"] = f"%{_escape_like(action)}%"
     if since:
         filters.append("timestamp >= :since")
         params["since"] = since
