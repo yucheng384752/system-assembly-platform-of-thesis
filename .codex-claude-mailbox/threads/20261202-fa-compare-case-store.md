@@ -177,3 +177,15 @@ user 2026-12-02 的兩個決定：
 - `npm.cmd run typecheck`：通過。
 - `npm.cmd test`：結束碼 0。Composer vitest 89 個檔，1256 通過、0 失敗、1 略過（既有的「未涵蓋：授權邊界」）；`libs/case-store` 45 通過；`services/case-store` 18 通過；六組 node:test 14、22、19、23、53、29 全部通過，0 失敗、0 略過。
 - `git log main..HEAD --format=%B | grep -ciE "Co-Authored|Claude"`：0。
+
+## 存入正式案例庫（2026-12-02）
+
+user 指示由 Claude 存入、作者標記為 yucheng。
+
+- 存入前正式案例庫是空的（0 個案例、0 個版本）；存入後 2 個案例、2 個版本。動手前已備份原檔。
+- 案例「Form-analysis 使用 AoV 前」版本 1，內容雜湊 `9e18e9448e2b3a64033164208c780b7c0e33835b582f565bd5957edba827d461`。
+- 案例「Form-analysis 使用 AoV 加 Kit 後」版本 1，內容雜湊 `9a1ce6ea3f17e630c1cf4cbc08b752afce0e29824836780db5bab30c0634de23`。
+- 寫入方式：產品的 `importAovGraph` 與 `canvasToBundle`（宣告沒有物料流）組出整合包，經 Composer 的代理送到案例庫服務；沒有直接寫資料表，也沒有在畫面上點擊。
+- 讀回驗證：作者、修改原因、保存紀錄第一筆 `/declaration/non-material-flow`、6 個生產邏輯與 52 個節點、流程內容與來源檔相同、伺服器驗證報告通過。
+- 服務開檔時把資料檔的結構版本由 1 升為 2（多一張 `case_lifecycle` 資料表，0 筆），是產品自己的升級。
+- 案例名稱與版本內專案名稱用字不同（「使用 AoV 加 Kit 後」對「使用 AoV 後」）；版本只增不改，是否另存一版待 user 決定。
