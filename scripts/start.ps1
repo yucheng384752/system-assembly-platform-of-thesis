@@ -150,12 +150,18 @@ while (Test-PortInUse $Port) {
       Info "注意：案例庫服務需要 Node 22.13 以上，目前是 $nodeVersion，不啟動案例庫服務，案例庫頁面將無法使用。請升級 Node 後重新執行 start.cmd。"
     } else {
       # 這個 dev server 的代理埠在它啟動時就固定了，案例庫必須在那個埠上；以它回報的埠為準，不看目前的環境變數
-      $reported = (Get-Instance "http://127.0.0.1:$Port/__composer-instance").caseStorePort
-      if ($reported) {
-        $caseStorePort = [int]$reported
-      } else {
-        Info "這個 dev server 沒有回報它代理的案例庫連接埠（較舊版本啟動的），改以 $caseStorePort 判斷。"
+      # 讀不到（暫時失敗或較舊版本的 dev server 不回報）就重試幾次；仍無法確認時不用環境變數或預設值猜，
+      # 猜錯會把案例庫啟動在畫面連不到的埠上卻宣告就緒
+      $reported = $null
+      foreach ($attempt in 1..5) {
+        $reported = (Get-Instance "http://127.0.0.1:$Port/__composer-instance").caseStorePort
+        if ($reported) { break }
+        Start-Sleep -Milliseconds 500
       }
+      if (-not $reported) {
+        Fail "無法確認這個 Composer 的案例庫代理指向哪個連接埠（http://127.0.0.1:$Port/__composer-instance 沒有回報 caseStorePort，可能是較舊版本啟動的 dev server，或讀取失敗），所以不啟動案例庫服務，以免啟動在畫面連不到的埠上。處理方式：關閉既有的 dev server 後重新執行 start.cmd；只想開啟畫面、不需要案例庫時可加 -NoCaseStore。"
+      }
+      $caseStorePort = [int]$reported
       if (Test-CaseStore $caseStorePort) {
         Info "本工作樹的案例庫服務已在 127.0.0.1:$caseStorePort 執行（資料檔 $caseStoreDb），直接沿用。"
       } elseif (Test-PortInUse $caseStorePort) {
