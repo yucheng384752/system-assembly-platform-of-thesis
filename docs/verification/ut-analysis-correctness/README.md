@@ -285,13 +285,157 @@ LLM 部分的指標（同一輸入重跑 N 次，逐事件統計）：
 
 **本輪沒有跑第三層**，原因是缺上列輸入，不是缺 LLM。要跑有兩條路，需要 user 決定（第 11 節）。
 
-## 8. 第一階段結果
+## 8. 第一階段結果（2026-12-02，本機）
 
-（執行後填寫。）
+### 8.1 環境與做法
+
+| 項目 | 內容 |
+|---|---|
+| 程式碼 | 本分支（`kits/` 與 `main` 的 03a9ac4 相同，沒有修改） |
+| 執行方式 | `run_kit.py` 直接呼叫引擎的 `prepare_data`、`descriptive_stage`、`diagnostic_stage`、`ng_code_analysis`，順序照 Kit 的 `runs.py`；沒有經過 HTTP、上傳驗證、資料檢查與就緒檢查 |
+| Python 環境 | 在 repo 之外另建：`python -m venv %TEMP%\ut-analysis-env`（Python 3.13.15），再以 pip 裝入釘選版本：`services/preview/requirements.txt` 中的 pandas 2.2.3、numpy 2.1.3、pydantic 2.9.2、pydantic-settings 2.5.2、fastapi 0.136.3、starlette 1.10.0、httpx 0.27.2、python-multipart 0.0.33，加上 `kits/analytical-four-kit/requirements.txt` 全部（scikit-learn 1.7.2、scipy 1.15.3、chromadb 1.5.9、requests 2.34.2、torch 2.14.1+cpu、sentence-transformers 5.6.0）與 pytest 9.1.1。沒有安裝或升級全域套件，repo 沒有新增依賴 |
+| 與產出系統的差別 | 產出系統的容器是 Linux 與 Python 3.12；這裡是 Windows 11 與 Python 3.13。資料庫連線用的套件（asyncpg、psycopg2）沒有裝，直接呼叫引擎用不到 |
+| 工作資料夾 | `%TEMP%\ut-analysis-work`（repo 之外）：分析輸入、標準答案、Kit 的結果檔、重跑的結果 |
+| 引擎耗時 | 一次分析的四個階段合計不到 0.2 秒（不含載入套件）；只供參考，量測時機器上同時在跑其他工作 |
+
+### 8.2 正確性
+
+逐項的表在 `results/correctness.md`，完整內容在 `results/correctness.json`。
+
+| 範圍 | 可驗算項目 | 通過 | 不符 | 形狀不符 | 臨界 |
+|---|---:|---:|---:|---:|---:|
+| 資料整理（P01 至 P04） | 4 | 4 | 0 | 0 | 0 |
+| 第一層（A01 至 A44） | 44 | 38 | 5 | 1 | 0 |
+| 第二層每日模式（B01 至 B04） | 4 | 4 | 0 | 0 | 0 |
+| 合計 | 52 | 46 | 5 | 1 | 0 |
+
+共比對 7770 個值，1951 個不符，全部落在下面 5 個不符的項目裡。通過的項目中，系統值與參考值的相對誤差最大為 1.2e-11（A29），遠小於容許誤差。
+
+不符與形狀不符的 6 個項目，都是 6.2 節事前寫下會不符的那幾項，沒有預期之外的不符：
+
+| 項目 | 現象 | 原因（程式位置） | 對後續計算的影響 |
+|---|---|---|---|
+| A16 `corr_normal` | 1369 格中 645 格與正常基準的相關係數不符；與待查樣本的相關係數比對則 0 格不符 | `pipeline.py` 的 `correlation_analysis` 呼叫 `compare_corr(abnormal_df=baseline_df, normal_df=sample_df)`，把基準傳給 abnormal、把待查樣本傳給 normal。結果檔的兩個名稱裝的內容對調了 | 讀這個結果檔的人會把兩個矩陣看反 |
+| A17 `corr_abnormal` | 同上，對調後 0 格不符 | 同上 | 同上 |
+| A18 `delta_corr` | 594 格不符；與「正常基準減待查樣本」比對則 0 格不符 | 同上：算出來的是基準減待查樣本，欄位說明是 abnormal − normal | 後續只取絕對值（`extract_delta_corr`），所以特徵重要性（A30 至 A34）不受影響，那幾項都通過 |
+| A36 `t2_score`、`spe_score` | 50 個值中 43 個不符；與「所有樣本都累加」的算法比對則 0 個不符 | `extraction.py` 的 `merge_boundary_spe_with_t2`：判定存成文字 `"True"`、`"False"`，程式用 `if is_t2:` 判斷，非空文字一律為真，所以 11 個樣本全部被累加，不只 1 個異常樣本。程式註解寫的是「只處理異常事件」 | 這個結果檔（`ut_bou_spe_t2_extraction_result.json`）目前沒有被後面的階段使用，只寫成檔案 |
+| A37 `final_raw_score` | 25 個值中 24 個不符 | 由 A36 而來 | 同上 |
+| A11 `skewness`（形狀） | 11 個沒有變異的特徵回傳 4 個 0，定義是 3 個值（偏度、M2、M3）；值本身都相符 | `statistical_calculator.py` 的 `calculate_skewness` 在標準差為 0 時回傳 `[0, 0, 0, 0]` | 讀這個欄位的程式若照位置取值不受影響；長度不一致 |
+
+這 5 加 1 項的來源都是自 Analytical-Four 複製來的引擎程式（`kits/analytical-four-kit/SOURCE.md`），本輪沒有修改，是否修正需要 user 決定（第 11 節）。
+
+觀察（不計入通過與否）：
+
+| 觀察 | 結果 |
+|---|---|
+| 事件 | 11 個；6 個至少有一個特徵 IQR 超界；T2 異常 1 個、SPE 異常 1 個；與 2026-11-26 經系統實跑的 `result-summary.json` 相同 |
+| 基準中沒有變異的特徵 | 11 個 |
+| 四分位數的取法 | Kit 取排序後第 floor(n × q) 個、不內插。改用線性內插重算界限，11 × 37 = 407 個超界判定中有 0 個會改變。所以在這份資料上兩種取法的判定相同；界限的數值本身可能不同，沒有逐一列出 |
+| 加權排名的權重 | 系統輸出的 `global_weight(%)` 最大為 0.996；公式是 max(權重 / 100, 0.01)，權重除以 100 後最大約 0.00996，永遠小於 0.01，所以每個特徵的有效權重都是 0.01，權重不改變任何分數與名次。欄位名稱帶百分號，傳進去的卻是 0 到 1 的分數；是單位不一致還是原作者的本意，無法由程式判斷 |
+| 佔位的不良代碼 | 第二層把 `0` 當成一種不良代碼，建立了代碼 `0` 的分布（11 個事件）；資料檢查則把 0 當成「沒有有效的不良代碼」並提出警告。兩處對 0 的認定不同 |
+| 空值的認定 | 資料中沒有任何一格是 pandas 會當成空值、而參考實作不會的字樣（0 格） |
+
+比對程式本身的檢查：把 Kit 結果檔的副本人為改動三處（一個平均值乘上 1 + 1e-6、拿掉一筆超界紀錄、一個 T2 乘上 1 + 1e-4），比對程式把 A02、A14、A22 各報出 1 個不符；改動的副本用完即刪。
+
+### 8.3 一致性
+
+逐欄位的表在 `results/consistency.md`，完整內容在 `results/consistency.json`。共執行 45 次分析（同一輸入 20 次、固定雜湊種子 5 次、列順序打亂 5 次、分批 15 次），沒有任何一次執行失敗。
+
+**C1 同一輸入重跑 20 次（每次新的行程）**
+
+| 項目 | 結果 |
+|---|---|
+| 20 次都逐位元相同的結果檔 | 10 個中的 7 個：`baseline.json`、`compare_outliers_result.json`、`correlation_comparison.json`、`pca_loadings.json`、`pca_spe_t2.json`、`weighted_contributions.json`、`known_base.json`。統計值、超界判定、T2 與 SPE、加權排名、分布庫每次都相同 |
+| 不是每次都逐位元相同的結果檔 | 3 個：`categorical_statistics.json`、`ut_bou_spe_t2_extraction_result.json`、`ut_corr_pca_extraction_result.json`；另加 11 個事件檔 |
+| 浮點類差異 | 0 個 |
+
+不同之處的分類（19 次與第 1 次比較的合計）：
+
+| 分類 | 個數 | 欄位 | 說明 |
+|---|---:|---|---|
+| 時間戳 | 209 | 事件的 `event_date` | 每個事件寫入產生時間（19 次 × 11 個事件） |
+| 隨機識別碼 | 209 | 事件的 `event_id`，以及用它命名的事件檔 | 每次以 uuid4 重新產生，所以同一個樣本每次的事件識別碼與檔名都不同 |
+| 排序不穩定 | 188 | `categorical_statistics.json` 的欄位順序；`ut_bou_spe_t2_extraction_result.json` 四個物件的鍵順序；`ut_corr_pca_extraction_result.json` 的 `all_features`、`selected_features` 元素先後與三個物件的鍵順序 | 內容相同，只有先後不同 |
+| 其他 | 41 | `ut_corr_pca_extraction_result.json` 的 `cumsum_ratio`（17 次） | 調查結果見下 |
+
+「其他」類的調查：
+
+- 17 次都是「整組值相同，只是對應的特徵互換」。`cumsum_ratio` 是依分數排序後的累積百分比；分數相同的特徵誰先誰後沒有定義，排在前面的那個拿到較小的累積值。
+- 分數相同的特徵來自輸入中內容完全相同的欄位：`Actual Temp_C1` 與 `Actual Temp_C2`；`Actual Temp_Top`、`Actual Temp_Mid`、`Actual Temp_Bottom`（另有 `Heat gun temperature` 與 `Rewind torque` 也相同）。
+- 固定雜湊種子（`PYTHONHASHSEED=0`）重跑 5 次：10 個結果檔全部逐位元相同，只剩時間戳與隨機識別碼。所以排序類與這一項「其他」的來源相同：引擎把特徵放進集合再取出（`config_manager.py` 的 `all_categorical_cols`、`extraction.py` 的 `set(...)`），Python 的集合走訪順序隨行程的雜湊種子改變。
+- 影響：同一份輸入，`cumsum_ratio` 裡某個特徵的數字每次執行可能不同；`selected_features` 這 20 次選出的集合相同，但若同分的特徵剛好跨在 80% 的界線上，選出的集合就會隨執行改變。這份資料上沒有發生，沒有另外構造資料驗證。
+
+**C2 輸入列順序打亂（5 種順序，與原順序比較）**
+
+| 項目 | 結果 |
+|---|---|
+| 逐位元相同的結果檔 | `baseline.json`（摘要統計與界限）。預期「排序得到的統計逐位元相同」成立；平均與標準差也逐位元相同 |
+| IQR 超界判定、T2 與 SPE 的異常判定、事件數、情境欄位 | 全部相同 |
+| 浮點類差異 | 18610 個（相關係數、負荷量、T2、SPE、各特徵的分數等），最大相對差 1.7e-11，都在容許誤差之內 |
+| 排序不穩定 | 90 個（樣本的先後隨輸入順序，以及 C1 已有的鍵順序） |
+| 其他 | 159 個，調查結果見下 |
+
+「其他」類的調查：
+
+- 發生在 T2、SPE 各特徵的名次（30 處）、前 10 名的成員（10 處），以及由它們往下算出的結果：加權排名前 5 名的特徵與名次、`ut_bou_spe_t2_extraction_result.json` 的分數、第二層分布庫 `known_base.json` 的 `t2_profile`（5 種順序中有 3 種與原順序不同，共 7 個值，例如 0.05 變成 0.03、0.06 或 0.08）。
+- 名次或成員不同的特徵，它的分數與最接近的另一個特徵的相對差最大只有 3.2e-14：也就是兩個特徵同分，差別只在浮點誤差，誰排前面被浮點誤差決定。
+- 補充實驗（`results/consistency-without-duplicate-columns.md`）：把內容相同的三個欄位從設定的數值特徵中拿掉（`Actual Temp_C2`、`Actual Temp_Mid`、`Actual Temp_Bottom`，37 個剩 34 個），同樣五種順序重跑，「其他」類是 0 個，只剩時間戳、隨機識別碼、排序與浮點（最大相對差 1.7e-11）。所以 159 個「其他」的原因就是輸入中有內容相同的欄位。
+- 影響：輸入有內容相同（或完全線性相依到分數相同）的欄位時，同一批資料只是列的順序不同，第一層的特徵排名與第二層的分布庫就會不同。差異只在那幾個同分的特徵之間互換，不會讓其他特徵的名次改變。
+
+**C3 分批與一次（客訴模式，基準固定為 323 列，待查樣本 11 列）**
+
+| 比較 | 結果 |
+|---|---|
+| 每日模式 與 客訴模式一次全送 | 逐樣本的三個結果檔（IQR 超界、T2 與 SPE、加權排名）逐位元相同 |
+| 一次全送 與 分 3 批（4、4、3） | IQR 超界、T2 與 SPE 兩個檔逐位元相同；加權排名的特徵、分數、名次都相同，只有 `global_weight(%)` 不同（99 個值）：它來自該批樣本的相關係數，每批不同。因為權重不起作用（8.2 節），分數與名次沒有變 |
+| 一次全送 與 每列一批（11 批） | IQR 超界逐位元相同；T2、SPE 與各特徵的分數有 478 個浮點類差異，最大相對差 1.0e-14；T2、SPE 特徵名次有 4 處不同、加權排名前 5 名的特徵有 3 處不同，都發生在同分的特徵之間（相對差最大 1.7e-16），原因同 C2；`global_weight(%)` 85 個值不同。每列一批時相關係數無法計算，分析仍然完成並產生事件 |
+
+### 8.4 與事前預期的對照
+
+| 預期（6.2 節） | 實際 |
+|---|---|
+| 資料整理 334、11、323、0；11 個事件、6 個有 IQR 超界、T2 異常 1、SPE 異常 1；11 個特徵沒有變異 | 相同 |
+| A16、A17、A18、A36、A37 不符；A11 形狀不符；其餘通過 | 相同，沒有預期之外的不符 |
+| 權重不起作用 | 成立 |
+| B01 只有代碼 `0`、11 個事件；B02 至 B04 通過 | 相同 |
+| C1：沒有「其他」類 | **不成立**。`cumsum_ratio` 出現「其他」類（同分特徵互換）。事前沒有想到輸入中有內容相同的欄位 |
+| C1 固定雜湊種子後排序類的差異消失 | 成立，「其他」類也一併消失 |
+| C2：判定與集合全部相同 | **部分不成立**。IQR、T2、SPE 的判定相同；但 T2、SPE 特徵的前 10 名與加權前 5 名的成員、第二層分布庫的 `t2_profile` 會隨列順序改變，原因同上 |
+| C2：排序得到的統計逐位元相同，其餘在容許誤差內 | 成立 |
+| C3：分 3 批時只有 `global_weight(%)` 不同 | 成立 |
+| C3：每列一批時加權排名前 5 名相同 | **不成立**。3 處不同，原因同上 |
+| 每日與客訴一次全送相同 | 成立（逐位元相同） |
+
+### 8.5 本輪沒有跑到的
+
+| 項目 | 原因 | 缺什麼 |
+|---|---|---|
+| 經由系統（HTTP 與頁面）的比對 | 本輪只做本機可完成的部分，不部署 | 第 10 節 |
+| 上傳驗證、資料檢查、就緒檢查、執行紀錄 | 直接呼叫引擎不會經過 | 同上 |
+| 第二層客訴模式的不良類型推估 | UT 的去識別化資料沒有不良代碼；分布庫只有佔位代碼 `0` | 有真實不良代碼的每日資料與一批客訴樣本 |
+| 第二層經就緒檢查的正式路徑 | 直接呼叫引擎時沒有不良代碼表也能跑（引擎記錄一筆讀檔失敗後繼續）；經系統執行時就緒檢查會要求這個檔 | 不良代碼表 |
+| 第三層全部（拓樸對應、SOP 檢索、彙整、相似案例、LLM） | 缺輸入，不是缺 LLM | 製程拓樸檔、SOP 知識檔、不良代碼表、案例紀錄、客訴樣本；LLM 部分另需本機 Ollama |
+| Linux 與 Python 3.12 上的數值 | 本機是 Windows 與 Python 3.13 | 第二階段 |
+| IQR 以外的判定方式（3 個標準差、最小最大） | 設定用的是 IQR；另外兩種沒有跑，參考實作也只做了 IQR | 需要時再加 |
+| 觀察站為單一製程（P1、P2、P3） | 設定用的是 `All` | 需要時再加 |
+
+同一個環境也跑了 Kit 自己的測試（`python -B -m pytest -p no:cacheprovider -q kits/analytical-four-kit/tests`，為此在同一個環境補裝釘選的 sqlalchemy 2.0.36、structlog 24.4.0、openpyxl 3.1.5）：179 通過、1 略過（需要合併後的後端才能跑的那一個檔）、0 失敗。先前紀錄中一直失敗的 `test_demo_cleanup_error_keeps_completed_measurement` 這次通過；沒有調查先前為何失敗。
+
+`npm.cmd run typecheck` 通過。`npm.cmd test` 通過：vitest 88 個檔 1237 個通過、1 個略過；其餘各組 node 測試全部通過、沒有略過。新增的檔案都是 Python、Markdown 與 JSON，不在這些測試的收集範圍內。
 
 ## 9. 看到 Kit 輸出之後對參考實作與比對程式的修改
 
-（執行後填寫；沒有就寫沒有。）
+事前設計與參考實作在提交 6aad1f7（執行 Kit 之前）。之後的修改：
+
+| 檔案 | 修改 | 是否影響標準答案 |
+|---|---|---|
+| `reference.py` | 輸出多一個欄位 `configuredNumerical`（設定檔列出的數值特徵清單），給比對程式算 P04 用 | 否。沒有改任何計算 |
+| `compare.py` | 第一次執行 Kit 之後才寫（需要知道結果檔的結構）。之後改了兩處：相對誤差的統計不計入兩邊都接近 0 的值；A36、A37 的「所有樣本都累加」對照改用系統自己的前 10 名來累加（原本用參考實作的前 10 名，同分特徵誰進前 10 名的取捨不同，使對照多出 4 個值不符）。兩處都只影響說明欄位，不影響通過與否 | 否 |
+| `repeat.py` | 第一次執行之後加上：同分分析、「整組值相同只是鍵互換」的偵測、內容相同欄位的清單、只重新比較的模式（`analyse`）。分類規則沒有改；「其他」類仍照 5.1 節逐項調查，沒有把它改列為別的分類 | 不適用 |
+
+第一次執行一致性測試（修改 `repeat.py` 之前）得到的分類與這次相同，個數因雜湊種子每次不同而略有差別（排序 179、其他 29）；`results/` 放的是修改後重新執行的那一次。
+
+沒有為了讓結果相符而修改參考實作的任何計算。
 
 ## 10. 第二階段：在測試機上要做的事（本輪沒有做，也沒有連線）
 
@@ -306,7 +450,9 @@ LLM 部分的指標（同一輸入重跑 N 次，逐事件統計）：
    確認 current_daily.csv 的 SHA-256 與第 2 節相同
 5. python docs/verification/ut-analysis-correctness/reference.py <輸出>/input <輸出>/reference
 6. python docs/verification/ut-deidentified-system-run/run_a4.py http://127.0.0.1:18090 <帳號檔> <輸出>/input <輸出>/vm-run-01
-7. python docs/verification/ut-analysis-correctness/compare.py <輸出>/reference/reference.json <輸出>/vm-run-01/results <輸出>/vm-compare
+7. python docs/verification/ut-analysis-correctness/compare.py <輸出>/reference/reference.json <輸出>/vm-run-01/results <輸出>/input <輸出>/vm-compare
+   再與第一階段的結果檔比較（預期只差時間戳、隨機識別碼、排序與浮點）：
+   python docs/verification/ut-analysis-correctness/repeat.py compare <輸出>/vm-vs-local <第一階段的結果檔資料夾> <輸出>/vm-run-01/results
 8. 第 6 步重複到 20 次（輸出資料夾各自換掉），再執行
    python docs/verification/ut-analysis-correctness/repeat.py compare <輸出>/vm-consistency <輸出>/vm-run-01/results <輸出>/vm-run-02/results ...
 9. 用瀏覽器登入，在製造數據分析頁確認畫面顯示的事件數、超界特徵、T2 與 SPE 判定與第 7 步的結果檔相同，截圖
@@ -322,11 +468,21 @@ LLM 部分的指標（同一輸入重跑 N 次，逐事件統計）：
 | 拆除與檢查 | 5 分鐘 | |
 | 合計 | 約 35 至 80 分鐘 | |
 
+第 2 步也可以改用只裝製造數據分析的安裝流程（`services/package/e2e/kit-matrix/run-config.sh analytical-four`，`docs/analytical-four-kit.md` 第 17 節，上次安裝 80 秒），部署時間可以壓到 5 分鐘以內；它的帳號與埠與上面不同，`run_a4.py` 的登入方式要先確認是否相同。這次沒有試。
+
 第二階段才會涵蓋、第一階段沒有的：上傳驗證與資料檢查、就緒檢查、執行紀錄的階段狀態、結果檔經介面取回後的內容、Linux 與 Python 3.12 上的數值（第一階段是 Windows 與 Python 3.13）、畫面顯示。第二層若要經系統執行，還需要上傳不良代碼表（就緒檢查會要求）。
 
 ## 11. 需要 user 決定的事
 
-（執行後依結果補充。）
+1. **引擎輸出與定義不符的 5 加 1 項（8.2 節）要不要修。** 相關係數兩個名稱對調與正負號、彙總時把所有樣本都累加、沒有變異時偏度多一個值。它們都在自 Analytical-Four 複製來的程式裡；修了就與來源專案不同。本輪只記錄。
+2. **加權排名的權重不起作用（8.2 節）是不是原作者的本意。** 若應該起作用，要先決定權重的單位（0 到 1 的分數，還是百分比）。
+3. **內容相同的欄位造成排名隨執行與列順序改變（8.3 節）怎麼處理。** 可以的方向：在資料檢查提醒「這幾個欄位內容相同」、同分時用固定的次序（例如設定檔的欄位順序）、或維持現狀並在論文中說明。第二層的分布庫會受影響，所以這不只是顯示上的差別。
+4. **結果檔中鍵的順序隨行程改變（8.3 節 C1）要不要固定。** 目前數值相同、順序不同；若論文要主張「重跑逐位元相同」，需要把集合改成固定順序，並把事件識別碼與時間戳排除在比較之外。
+5. **「分批與一次」的定義（5.3 節）。** 系統沒有累加上傳，本輪改用「基準固定時，待查樣本分幾次送」。若 user 指的是表單資料分批上傳（通用表格那一側），那是另一個測試，不在製造數據分析的範圍內。
+6. **佔位不良代碼 `0` 被第二層當成一種不良代碼。** 資料檢查把 0 當成沒有代碼，引擎卻為它建立分布。要不要讓引擎跳過 0。
+7. **第三層要用什麼資料測。** 兩條路：（甲）為 UT 的欄位另外編寫拓樸、SOP、不良代碼表與案例（都是自編的示意內容，不是 UT 的實際知識），配本機 Ollama 跑；（乙）UT 資料只測第一、二層，第三層的一致性指標改用 Kit 內附的合成示範資料來量。本輪兩條都沒有做。
+8. **容許誤差（1e-9、1e-6）與重跑次數（20）是否採用。** 目前通過的項目實際誤差最大 1.2e-11，門檻收緊到 1e-9 也都會通過。
+9. **四分位數的取法。** Kit 不內插；在這份資料上與線性內插的判定相同（0 個改變）。論文若要說明界限的定義，需要寫明是 Kit 的取法。
 
 ## 12. 檔案
 
@@ -335,5 +491,21 @@ LLM 部分的指標（同一輸入重跑 N 次，逐事件統計）：
 | `reference.py` | 獨立參考實作，輸出標準答案 `reference.json` |
 | `run_kit.py` | 直接呼叫 Kit 的分析引擎跑一次 |
 | `compare.py` | 讀 Kit（或系統）的結果檔與標準答案，輸出逐項通過與否的表 |
-| `repeat.py` | 重複執行、列順序打亂、分批，並把差異分類 |
-| `results/` | 統計結果與比對表；不含資料列 |
+| `repeat.py` | 重複執行、列順序打亂、分批，並把差異分類；`compare` 模式只比較已有的結果檔資料夾（第二階段用） |
+| `results/correctness.md`、`correctness.json` | 正確性逐項比對表（8.2 節） |
+| `results/consistency.md`、`consistency.json` | 一致性逐欄位的差異與分類（8.3 節） |
+| `results/consistency-without-duplicate-columns.md`、`.json` | 補充實驗：拿掉內容相同的欄位後，列順序打亂的比較（8.3 節） |
+
+`results/` 只有項目、個數、欄位名稱、分類與誤差；樣本以「樣本 n」或 `<樣本>` 表示，不含產品編號、資料列與個別量測值。
+
+重做方式（在專案根目錄；`<環境>` 是 8.1 節的 Python，`<工作>` 在 repo 之外）：
+
+```text
+1. python docs/verification/ut-deidentified-system-run/build_analysis.py <侑特資料-去識別化> <工作>/input
+2. <環境> docs/verification/ut-analysis-correctness/reference.py <工作>/input <工作>/reference
+3. <環境> docs/verification/ut-analysis-correctness/run_kit.py <工作>/input <工作>/kit-ab --layers ab
+4. python docs/verification/ut-analysis-correctness/compare.py <工作>/reference/reference.json <工作>/kit-ab/results <工作>/input <工作>/compare-ab
+5. <環境> docs/verification/ut-analysis-correctness/repeat.py run <工作>/input <工作>/consistency-work <工作>/consistency-out     (45 次分析，約 6 分鐘)
+6. 補充實驗：複製 <工作>/input 為 <工作>/nodup-input，從 analysis_config.json 的數值特徵拿掉三個內容相同的欄位；
+   以 run_kit.py 跑原順序與第 5 步產生的五個 shuffled-n.csv（--csv），再用 repeat.py compare 比較
+```

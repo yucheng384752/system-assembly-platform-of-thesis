@@ -1,0 +1,392 @@
+{
+  "format": "ut-analysis-consistency",
+  "version": 1,
+  "tolerance": [
+    1e-06,
+    1e-09
+  ],
+  "failures": [],
+  "compare": {
+    "runs": 6,
+    "valuesComparedPerRun": 8184,
+    "filesByteIdenticalInAllRuns": [
+      "baseline.json"
+    ],
+    "filesNotByteIdentical": {
+      "categorical_statistics.json": "1 / 6 次與第 1 次逐位元相同",
+      "compare_outliers_result.json": "1 / 6 次與第 1 次逐位元相同",
+      "correlation_comparison.json": "1 / 6 次與第 1 次逐位元相同",
+      "known_base.json": "1 / 6 次與第 1 次逐位元相同",
+      "pca_loadings.json": "1 / 6 次與第 1 次逐位元相同",
+      "pca_spe_t2.json": "1 / 6 次與第 1 次逐位元相同",
+      "ut_bou_spe_t2_extraction_result.json": "1 / 6 次與第 1 次逐位元相同",
+      "ut_corr_pca_extraction_result.json": "1 / 6 次與第 1 次逐位元相同",
+      "weighted_contributions.json": "1 / 6 次與第 1 次逐位元相同"
+    },
+    "eventFileNamesSameAsFirst": "1 / 6",
+    "differencesByCategory": {
+      "排序不穩定": 85,
+      "浮點": 17500,
+      "隨機識別碼": 55,
+      "時間戳": 55
+    },
+    "runsWithOther": 0,
+    "largestRelativeFloatDifference": 1.7032368479503235e-11,
+    "tiesInT2AndSpeFeatureRanks": {
+      "rankDifferences": 0,
+      "top10MembershipDifferences": 0,
+      "largestRelativeGapToNearestScore": 0.0
+    },
+    "objectsWithSameValuesUnderDifferentKeys": {},
+    "fields": [
+      {
+        "category": "排序不穩定",
+        "path": "categorical_statistics.json / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "compare_outliers_result.json / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "known_base.json / <值> / anomaly_profile / <值>",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "known_base.json / <值> / p3_machine_profile / <值>",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "known_base.json / <值> / spe_profile / <值>",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "known_base.json / <值> / t2_profile / <值>",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "known_base.json / <值> / winder_profile / <值>",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "pca_spe_t2.json / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "ut_bou_spe_t2_extraction_result.json / boundary_count / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "ut_bou_spe_t2_extraction_result.json / final_raw_score / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "ut_bou_spe_t2_extraction_result.json / spe_score / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "ut_bou_spe_t2_extraction_result.json / t2_score / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "ut_corr_pca_extraction_result.json / all_features / （元素的先後）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "ut_corr_pca_extraction_result.json / cumsum_ratio / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "ut_corr_pca_extraction_result.json / feature_pct / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "ut_corr_pca_extraction_result.json / feature_scores / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "排序不穩定",
+        "path": "weighted_contributions.json / （鍵的順序）",
+        "runs": 5,
+        "occurrences": 5
+      },
+      {
+        "category": "時間戳",
+        "path": "serialized_events / <樣本> / event_date",
+        "runs": 5,
+        "occurrences": 55
+      },
+      {
+        "category": "浮點",
+        "path": "correlation_comparison.json / corr_abnormal / <特徵> / <特徵>",
+        "runs": 5,
+        "occurrences": 2748
+      },
+      {
+        "category": "浮點",
+        "path": "correlation_comparison.json / corr_normal / <特徵> / <特徵>",
+        "runs": 5,
+        "occurrences": 2484
+      },
+      {
+        "category": "浮點",
+        "path": "correlation_comparison.json / delta_corr / <特徵> / <特徵>",
+        "runs": 5,
+        "occurrences": 2520
+      },
+      {
+        "category": "浮點",
+        "path": "pca_loadings.json / [n] / contribution",
+        "runs": 5,
+        "occurrences": 159
+      },
+      {
+        "category": "浮點",
+        "path": "pca_loadings.json / [n] / loadings_detail / <主成分>",
+        "runs": 5,
+        "occurrences": 2318
+      },
+      {
+        "category": "浮點",
+        "path": "pca_spe_t2.json / <樣本> / SPE",
+        "runs": 5,
+        "occurrences": 55
+      },
+      {
+        "category": "浮點",
+        "path": "pca_spe_t2.json / <樣本> / SPE_UCL",
+        "runs": 5,
+        "occurrences": 55
+      },
+      {
+        "category": "浮點",
+        "path": "pca_spe_t2.json / <樣本> / SPE_feature / <特徵> / raw",
+        "runs": 5,
+        "occurrences": 541
+      },
+      {
+        "category": "浮點",
+        "path": "pca_spe_t2.json / <樣本> / SPE_feature / <特徵> / score",
+        "runs": 5,
+        "occurrences": 492
+      },
+      {
+        "category": "浮點",
+        "path": "pca_spe_t2.json / <樣本> / T2",
+        "runs": 5,
+        "occurrences": 53
+      },
+      {
+        "category": "浮點",
+        "path": "pca_spe_t2.json / <樣本> / T2_feature / <特徵> / raw",
+        "runs": 5,
+        "occurrences": 542
+      },
+      {
+        "category": "浮點",
+        "path": "pca_spe_t2.json / <樣本> / T2_feature / <特徵> / score",
+        "runs": 5,
+        "occurrences": 487
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / SPE_feature / [n] / contribution_value",
+        "runs": 5,
+        "occurrences": 267
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / SPE_feature / [n] / feature_score",
+        "runs": 5,
+        "occurrences": 220
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / SPE_feature / [n] / final_score",
+        "runs": 5,
+        "occurrences": 220
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / SPE_feature / [n] / global_weight(%)",
+        "runs": 5,
+        "occurrences": 275
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / SPE_feature / [n] / weighted_raw_score",
+        "runs": 5,
+        "occurrences": 220
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / T2_feature / [n] / contribution_value",
+        "runs": 5,
+        "occurrences": 270
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / T2_feature / [n] / feature_score",
+        "runs": 5,
+        "occurrences": 218
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / T2_feature / [n] / final_score",
+        "runs": 5,
+        "occurrences": 242
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / T2_feature / [n] / global_weight(%)",
+        "runs": 5,
+        "occurrences": 275
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / T2_feature / [n] / weighted_raw_score",
+        "runs": 5,
+        "occurrences": 218
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / summary / SPE",
+        "runs": 5,
+        "occurrences": 55
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / summary / SPE_UCL",
+        "runs": 5,
+        "occurrences": 55
+      },
+      {
+        "category": "浮點",
+        "path": "serialized_events / <樣本> / ranked_features / summary / T2",
+        "runs": 5,
+        "occurrences": 53
+      },
+      {
+        "category": "浮點",
+        "path": "ut_bou_spe_t2_extraction_result.json / final_raw_score / <特徵>",
+        "runs": 5,
+        "occurrences": 99
+      },
+      {
+        "category": "浮點",
+        "path": "ut_bou_spe_t2_extraction_result.json / spe_score / <特徵>",
+        "runs": 5,
+        "occurrences": 95
+      },
+      {
+        "category": "浮點",
+        "path": "ut_bou_spe_t2_extraction_result.json / t2_score / <特徵>",
+        "runs": 5,
+        "occurrences": 90
+      },
+      {
+        "category": "浮點",
+        "path": "ut_corr_pca_extraction_result.json / cumsum_ratio / <特徵>",
+        "runs": 5,
+        "occurrences": 170
+      },
+      {
+        "category": "浮點",
+        "path": "ut_corr_pca_extraction_result.json / delta_norm / <特徵>",
+        "runs": 5,
+        "occurrences": 75
+      },
+      {
+        "category": "浮點",
+        "path": "ut_corr_pca_extraction_result.json / feature_pct / <特徵>",
+        "runs": 5,
+        "occurrences": 165
+      },
+      {
+        "category": "浮點",
+        "path": "ut_corr_pca_extraction_result.json / feature_scores / <特徵>",
+        "runs": 5,
+        "occurrences": 159
+      },
+      {
+        "category": "浮點",
+        "path": "ut_corr_pca_extraction_result.json / pca_norm / <特徵>",
+        "runs": 5,
+        "occurrences": 155
+      },
+      {
+        "category": "浮點",
+        "path": "weighted_contributions.json / <樣本> / SPE_feature / [n] / final_score",
+        "runs": 5,
+        "occurrences": 220
+      },
+      {
+        "category": "浮點",
+        "path": "weighted_contributions.json / <樣本> / SPE_feature / [n] / global_weight(%)",
+        "runs": 5,
+        "occurrences": 275
+      },
+      {
+        "category": "浮點",
+        "path": "weighted_contributions.json / <樣本> / SPE_feature / [n] / raw_score",
+        "runs": 5,
+        "occurrences": 220
+      },
+      {
+        "category": "浮點",
+        "path": "weighted_contributions.json / <樣本> / T2_feature / [n] / final_score",
+        "runs": 5,
+        "occurrences": 242
+      },
+      {
+        "category": "浮點",
+        "path": "weighted_contributions.json / <樣本> / T2_feature / [n] / global_weight(%)",
+        "runs": 5,
+        "occurrences": 275
+      },
+      {
+        "category": "浮點",
+        "path": "weighted_contributions.json / <樣本> / T2_feature / [n] / raw_score",
+        "runs": 5,
+        "occurrences": 218
+      },
+      {
+        "category": "隨機識別碼",
+        "path": "serialized_events / <樣本> / event_id",
+        "runs": 5,
+        "occurrences": 55
+      }
+    ]
+  }
+}

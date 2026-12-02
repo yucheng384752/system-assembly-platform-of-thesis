@@ -329,7 +329,7 @@ def main():
 
     reference = {
         'format': 'ut-analysis-reference', 'version': 1,
-        'preparation': preparation, 'sampleIds': ids, 'numerical': numerical, 'categorical': categorical,
+        'preparation': preparation, 'sampleIds': ids, 'configuredNumerical': feature['numerical'], 'numerical': numerical, 'categorical': categorical,
         'statistics': statistics, 'categoricalDistribution': distribution,
         'outliers': outliers, 'outliersWithLinearQuartiles': outliers_linear,
         'correlation': {'baseline': as_dict(corr_base), 'sample': as_dict(corr_sample), 'baselineMinusSample': as_dict(difference)},
