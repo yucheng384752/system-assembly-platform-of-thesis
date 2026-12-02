@@ -56,8 +56,9 @@ if ($Check) {
 }
 
 # 4. 連接埠：只有服務回報的工作樹（案例庫另加資料檔）與目前這份相同才沿用；另一個工作樹的服務或其他程式占用則改用下一個可用埠
+#    占用檢查不限位址：綁在 0.0.0.0、::、::1 或其他本機位址的監聽都算占用，否則會把別的程式正在用的埠當成可用
 function Test-PortInUse([int]$p) {
-  return [bool](Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $p -State Listen -ErrorAction SilentlyContinue)
+  return [bool](Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue)
 }
 function Get-Instance([string]$uri) {
   try { return (Invoke-WebRequest -Uri $uri -UseBasicParsing -TimeoutSec 2).Content | ConvertFrom-Json } catch { return $null }
