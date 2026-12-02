@@ -18,7 +18,11 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request, status
 
-from app.core.permission_config import config_path, get_permission_map
+from app.core.permission_config import (
+    PermissionConfigUnavailable,
+    config_path,
+    get_permission_map,
+)
 
 router = APIRouter(tags=["Admin"])
 
@@ -32,7 +36,15 @@ def _require_system_admin(request: Request) -> None:
 @router.get("/api/admin/endpoint-permissions")
 async def get_endpoint_permissions(request: Request) -> dict[str, Any]:
     _require_system_admin(request)
-    return {"path": str(config_path()), "permissions": get_permission_map()}
+    try:
+        permissions = get_permission_map()
+    except PermissionConfigUnavailable:
+        # 設定檔讀不到時不可回報成「沒有任何限制」；PUT 一份合法內容即可恢復。
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"endpoint permissions config is missing or invalid: {config_path()}",
+        )
+    return {"path": str(config_path()), "permissions": permissions}
 
 
 @router.put("/api/admin/endpoint-permissions")
