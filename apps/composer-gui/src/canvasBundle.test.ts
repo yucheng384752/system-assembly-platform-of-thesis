@@ -1,13 +1,15 @@
 import { expect, test } from 'vitest';
+import faAfter from '../../../docs/thesis-case/form-analysis-compare/form-analysis-after.aov.json';
+import faBefore from '../../../docs/thesis-case/form-analysis-compare/form-analysis-before.aov.json';
 import legacyBundle from '../../../fixtures/aov-merge/bundle/v1.valid.json';
 import { canonicalJson, contentSha256, validateAovBundle, type AovBundle } from '../../../libs/aov-integration';
 import { emptyFormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { emptyProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { convertCanvas } from '../../../libs/aov-integration/canvasToProject';
-import { bundleToCanvas, canvasToBundle } from './canvasBundle';
+import { bundleToCanvas, canvasToBundle, NON_MATERIAL_PATH } from './canvasBundle';
 import { bundleCanvas, bundleInput } from './canvasBundle.fixture';
 import { importAny, importAnyFile } from './importAny';
-import { exportAovGraph, integrityErrors } from './workflowGraph';
+import { exportAovGraph, importAovGraph, integrityErrors } from './workflowGraph';
 
 async function made(input = bundleInput()) {
   const result = await canvasToBundle(input);
@@ -169,4 +171,58 @@ test('匯入入口認得整合包；其他檔案的結果與原本相同', async
   const flow = exportAovGraph(bundleCanvas().doc);
   expect(importAnyFile(flow)).toEqual(importAny(flow));
   expect(() => importAnyFile('{broken')).toThrow('無法辨識的檔案格式。原流程已保留。');
+});
+
+// D242。為什麼重要：Form-analysis 前後比較的兩份流程（D241）的步驟是登入、上傳、查詢這類操作，沒有物料流。
+// 要存進案例庫，只有兩條路：替每個節點編一個它沒有的物料流類別（失真），或由人明確宣告整份流程沒有物料流。
+// 下面四個測試釘住後者的邊界：沒宣告照舊被擋、宣告後存的是空專案加一筆宣告紀錄、宣告不能拿來繞過已有的物料流設定、
+// 匯回時說的是實情。拿掉其中任何一條規則，對應的測試會失敗。
+const faFlow = (doc: unknown) => ({ doc: importAovGraph(JSON.stringify(doc)).value, details: emptyProjectDetails, forms: emptyFormLibrary,
+  factoryId: 'login', graphId: 'login', projectId: 'form-analysis', projectName: 'Form-analysis', version: 1 });
+
+test.each([['使用前', faBefore], ['使用後', faAfter]])('沒有宣告時，%s流程的節點沒有物料流類別，照舊不能組成整合包', async (_label, doc) => {
+  const result = await canvasToBundle(faFlow(doc));
+  expect(result.ok).toBe(false);
+  expect(!result.ok && result.issues.length).toBeGreaterThan(0);
+  expect(!result.ok && result.issues.every(issue => issue.includes('還沒有設定物料流類別'))).toBe(true);
+});
+
+test.each([['使用前', faBefore], ['使用後', faAfter]])('宣告沒有物料流後，%s流程組成整合包：流程是整張畫布，專案是空的，宣告寫在保存紀錄第一筆', async (_label, doc) => {
+  const input = { ...faFlow(doc), factoryId: '', graphId: '', nonMaterial: true };
+  const { text, bundle } = await made(input);
+  expect((await validateAovBundle(text)).ok).toBe(true);
+  expect(bundle.platform).toEqual(JSON.parse(exportAovGraph(input.doc)));
+  expect(bundle.platform.graphs.flatMap(g => g.nodes).filter(n => n.kind === 'node')).toHaveLength(52);
+  // 沒有任何節點被編上物料流類別：專案與節點對應表都是空的。
+  expect(bundle.aov).toEqual({ formatVersion: 1, meta: { id: 'form-analysis', name: 'Form-analysis', version: 1, status: 'published' }, artifactTypes: [], nodes: [], flows: [] });
+  expect(bundle.bindings).toEqual({ nodes: [], forms: [], actions: [] });
+  expect(bundle.migrationReport).toHaveLength(1);
+  expect(bundle.migrationReport[0].sourcePath).toBe(NON_MATERIAL_PATH);
+  expect(bundle.migrationReport[0].summary).toBe('保存時宣告這份流程沒有物料流：52 個節點是操作步驟，沒有領料、填單、入庫或出庫，所以版本內的專案沒有節點、連線與物料。');
+  expect(bundle.migrationReport[0].suggestedAction).toContain('沒有檢查任何物料流');
+});
+
+test('宣告不能用來繞過物料流設定：有節點設定了物料流類別時拒絕，並指出每一個節點', async () => {
+  const result = await canvasToBundle({ ...bundleInput(), nonMaterial: true });
+  expect(result.ok).toBe(false);
+  // 測試畫布的 n1 至 n4 與另一條生產邏輯的 m1 都有物料流設定。
+  const named = !result.ok ? result.issues.filter(issue => issue.startsWith('已宣告這份流程沒有物料流，但節點「')) : [];
+  expect(named).toHaveLength(Object.keys(bundleCanvas().details.nodes).length);
+  expect(named[0]).toContain('請取消宣告，或先移除這個節點的物料流設定。');
+});
+
+test('宣告時仍檢查流程完整度與專案欄位：識別碼不合規則時不組成整合包', async () => {
+  const result = await canvasToBundle({ ...faFlow(faBefore), nonMaterial: true, projectId: '1 壞識別碼' });
+  expect(result).toEqual({ ok: false, issues: ['專案識別碼只能用英文字母、數字、底線與連字號，且必須以英文字母開頭。'] });
+});
+
+test('宣告保存的整合包匯回畫布：流程相同，說明這個版本宣告沒有物料流，不說成「對應不到節點」', async () => {
+  const input = { ...faFlow(faAfter), nonMaterial: true };
+  const { text } = await made(input);
+  const loaded = await bundleToCanvas(text);
+  expect(canonicalJson(JSON.parse(exportAovGraph(loaded.value)))).toBe(canonicalJson(JSON.parse(exportAovGraph(input.doc))));
+  expect(loaded.details).toEqual(emptyProjectDetails);
+  expect(loaded.notices[0]).toBe('這個版本保存時宣告沒有物料流，只匯入流程；節點細項與表單庫已清空，原本畫布上的設定不再套用。');
+  expect(loaded.notices.some(n => n.includes('沒有對應到畫布上的節點'))).toBe(false);
+  expect(loaded.notices.some(n => n.startsWith('保存時的紀錄：保存時宣告這份流程沒有物料流'))).toBe(true);
 });
