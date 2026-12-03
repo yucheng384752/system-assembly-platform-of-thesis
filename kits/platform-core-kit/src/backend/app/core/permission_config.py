@@ -35,6 +35,8 @@ _UNCHECKED = object()
 _cache: dict[str, str] | None = None
 _cache_mtime: object = _UNCHECKED
 _cache_path: Path | None = None
+# 上一次記進日誌的載入失敗；同樣的失敗不重複記。
+_failure_logged: object = None
 
 
 class PermissionConfigUnavailable(Exception):
@@ -62,7 +64,7 @@ def get_permission_map() -> dict[str, str]:
 
     載入失敗時沿用上一次成功載入的結果；從未成功載入過就拋出 PermissionConfigUnavailable。
     """
-    global _cache, _cache_mtime, _cache_path
+    global _cache, _cache_mtime, _cache_path, _failure_logged
     path = config_path()
     try:
         mtime = path.stat().st_mtime
@@ -72,20 +74,29 @@ def get_permission_map() -> dict[str, str]:
         _cache = None
         _cache_mtime = _UNCHECKED
         _cache_path = path
+        _failure_logged = None
     if mtime != _cache_mtime:
-        # 檔案狀態有變才重讀，所以同一個壞檔只記錄一次，不會每個請求都寫日誌。
-        _cache_mtime = mtime
         try:
             _cache = _load(path)
+            _cache_mtime = mtime
+            _failure_logged = None
         except (OSError, ValueError) as exc:
-            logger.error(
-                "Endpoint permissions config (%s) could not be loaded: %s. %s",
-                path,
-                exc,
-                "Keeping the last valid restrictions."
-                if _cache is not None
-                else "No valid config was ever loaded; requests are refused until it is restored.",
-            )
+            # 內容不合法：要改檔案才會好，改了 mtime 就變，所以同一個 mtime 不必再讀。
+            # 讀不到（權限、暫時性的讀取錯誤）：修好之後 mtime 不會變，所以不記 mtime，下一個請求再試。
+            if isinstance(exc, ValueError):
+                _cache_mtime = mtime
+            # 是否重試與是否寫日誌分開：同樣的失敗只記一次，不會每個請求都寫。
+            failure = (mtime, type(exc).__name__, str(exc))
+            if failure != _failure_logged:
+                _failure_logged = failure
+                logger.error(
+                    "Endpoint permissions config (%s) could not be loaded: %s. %s",
+                    path,
+                    exc,
+                    "Keeping the last valid restrictions."
+                    if _cache is not None
+                    else "No valid config was ever loaded; requests are refused until it is restored.",
+                )
     if _cache is None:
         raise PermissionConfigUnavailable(str(path))
     return _cache

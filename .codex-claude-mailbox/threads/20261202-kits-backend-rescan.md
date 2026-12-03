@@ -392,3 +392,11 @@ Codex 審查這個分支，回一項 P2：第 4 項（最後一位管理員不�
 - 把 `routes_ep_users.py` 換回修正前的版本跑同一份測試：第 50 項失敗，20 輪中出現 500（另有一次 401）；其餘 49 項通過。所以死鎖確實存在，新檢查也抓得到。
 - `kits/entry-permission-kit/tests` 以重新組裝的後端執行：81 通過、60 個子測試通過。
 - 沒有重跑：其他 Kit 的測試、`npm.cmd run typecheck`、`npm.cmd test`（這次只改了一個 Kit 的一個路由檔與一份端到端測試）；`services/dbtests` 與 `services/package/e2e` 仍然沒有跑。
+
+### Codex 複審（2026-12-03）：設定檔讀取失敗後不會重試
+
+複審沒有再提死鎖，另回一項 P2，在第 3 項（端點權限設定檔）：檔案在、但當下讀不到（權限或暫時性的讀取錯誤）時，程式仍把這個 mtime 記成「看過了」；修好權限後 mtime 不會變，所以之後都不再讀，要等有人再改一次檔案或重啟才恢復。
+
+修正（`kits/platform-core-kit/src/backend/app/core/permission_config.py`）：只有成功載入、或內容不合法（要改檔案才會好）時才記 mtime；讀不到時不記，下一個請求再試。是否寫日誌另外判斷，同樣的失敗只記一次。
+
+驗證：新增測試 `test_a_file_that_could_not_be_read_is_tried_again_without_being_touched`。在修正前的程式上它以斷言失敗（1 失敗、11 通過）；修正後 12 通過。`kits/platform-core-kit/tests` 全部：210 通過、39 個子測試通過。其他 Kit、`npm.cmd run typecheck`、`npm.cmd test` 沒有重跑。

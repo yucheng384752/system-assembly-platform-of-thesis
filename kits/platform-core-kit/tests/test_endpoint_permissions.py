@@ -24,6 +24,7 @@ def config(tmp_path, monkeypatch):
     monkeypatch.setattr(permission_config, "_cache", None)
     monkeypatch.setattr(permission_config, "_cache_mtime", permission_config._UNCHECKED)
     monkeypatch.setattr(permission_config, "_cache_path", None)
+    monkeypatch.setattr(permission_config, "_failure_logged", None)
     ticks = iter(range(1_000_000_000, 2_000_000_000, 10))
 
     def write(text):
@@ -94,6 +95,25 @@ def test_a_repaired_file_takes_effect_on_the_next_request(config):
     config.write("not json")
     assert call(request("/api/edit/1", role="operator"))[0] == 503
     config.write('{"/api/edit": "manager"}')
+    assert call(request("/api/edit/1", role="operator"))[0] == 403
+    assert call(request("/api/edit/1", role="manager"))[0] == 200
+
+
+def test_a_file_that_could_not_be_read_is_tried_again_without_being_touched(config, monkeypatch, caplog):
+    # 檔案在、內容也對，只是當下讀不到（權限、暫時性的讀取錯誤）。修好之後檔案的 mtime 不會變，
+    # 所以不能因為「這個 mtime 看過了」就不再讀：否則限制要等有人再改一次檔案或重啟才會生效。
+    config.write('{"/api/edit": "manager"}')
+    real_load = permission_config._load
+
+    def unreadable(path):
+        raise PermissionError("permission denied")
+
+    monkeypatch.setattr(permission_config, "_load", unreadable)
+    with caplog.at_level(logging.ERROR, logger=permission_config.__name__):
+        assert call(request("/api/edit/1", role="operator"))[0] == 503
+        assert call(request("/api/edit/1", role="operator"))[0] == 503
+    assert len([r for r in caplog.records if r.levelno == logging.ERROR]) == 1  # 每個請求都重試，但同樣的失敗只記一次
+    monkeypatch.setattr(permission_config, "_load", real_load)  # 權限修好了，檔案沒有被動過
     assert call(request("/api/edit/1", role="operator"))[0] == 403
     assert call(request("/api/edit/1", role="manager"))[0] == 200
 
