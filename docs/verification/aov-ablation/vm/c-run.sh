@@ -22,6 +22,12 @@ case "$OUT/" in "$REPO"/*) echo "結果資料夾要在 repo 之外" >&2; exit 2;
 remote() { ssh -o BatchMode=yes "$VM" "$@"; }
 step() { name=$1; shift; began=$SECONDS; "$@" > "$OUT/$name.txt" 2>&1; code=$?; echo "$name $((SECONDS - began))s exit=$code" | tee -a "$OUT/steps.txt"; return $code; }
 
+# 測試機上已經有 ~/pt-abl 時，那不是這一輪建立的（deploy.sh up 會拒絕）：直接結束，不可走到下面的拆除把別人的堆疊刪掉。
+# RESUME=1 是呼叫的人明說「那個堆疊是我的，接著做」，不在此限。連不上測試機也在這裡結束。
+if [ "${RESUME:-}" != 1 ] && ! remote "test ! -e \$HOME/pt-abl"; then
+  echo "測試機上已經有 ~/pt-abl（或連不上測試機）：沒有安裝，也沒有拆除任何東西。確定是自己的再用 RESUME=1，或先自己拆除" | tee -a "$OUT/steps.txt" >&2
+  exit 2
+fi
 [ "${RESUME:-}" = 1 ] || remote "docker images -a -q --no-trunc | sort -u" > "$OUT/images-before.txt"
 if [ "${RESUME:-}" = 1 ] || step up env PT_DELIVERY="$VARIANT/delivery" bash "$DEPLOY" up abl; then
   cat "$VARIANT/delivery/aov/workflow.aov.json" | remote "cat > $U/flows/c-current.json"

@@ -46,6 +46,8 @@ if (on && /** @type {any} */ (on.expect).outcome !== 'ok') { console.error(`不�
 if (on && only?.includes(on.id)) { console.error(`${on.id} 已經是底，不能再疊自己`); process.exit(2); }
 /** 套用「底」的修改；沒有 --on 時什麼都不做。@param {any} doc @param {any} settings */
 const applyOn = (doc, settings) => { if (on) /** @type {(doc: any, settings: any) => void} */ (on.apply)(doc, settings); };
+/** 設定的副本：patch 是函式，structuredClone 不能複製，原樣帶過去。@param {{manual?: string[], patch?: any}} settings */
+const copySettings = ({ patch, ...plain }) => ({ ...structuredClone(plain), ...(patch ? { patch } : {}) });
 
 /** @param {Uint8Array | string} data */
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -137,11 +139,11 @@ try {
   const baseSettings = {};
   // --on：底是「基準加上 --on 的變體」；之後每個變體都從這份文件與這份設定的副本開始。
   applyOn(baseDoc, baseSettings);
-  const base = await produce('baseline', structuredClone(baseDoc), structuredClone(baseSettings));
+  const base = await produce('baseline', structuredClone(baseDoc), copySettings(baseSettings));
   if (base.outcome !== 'ok' || !base.composer || !base.system) throw new Error(`基準做不出系統包（${base.outcome}）：${base.message}`);
   const baseRecipe = base.composer.recipe, baseSystem = base.system, baseComposer = base.composer;
   // 基準的系統包再組一次，逐檔比對。
-  const repeat = await produce('baseline-again', structuredClone(baseDoc), structuredClone(baseSettings));
+  const repeat = await produce('baseline-again', structuredClone(baseDoc), copySettings(baseSettings));
   if (repeat.outcome !== 'ok' || !repeat.system) throw new Error(`基準第二次組裝失敗：${repeat.message}`);
   const repeatDiff = mapDiff(baseSystem.files, repeat.system.files);
   const baseline = {
@@ -180,8 +182,13 @@ try {
     if (variant === on) continue;
     const doc = structuredClone(baseDoc);
     /** @type {{manual?: string[], patch?: any}} */
-    const settings = structuredClone(baseSettings);
+    const settings = copySettings(baseSettings);
     /** @type {(doc: any, settings: any) => void} */ (variant.apply)(doc, settings);
+    // 底與變體都有 patch 時先套底的、再套變體的；否則變體的會蓋掉底的，疊出來的就不是「底加變體」。
+    if (baseSettings.patch && settings.patch !== baseSettings.patch) {
+      const under = baseSettings.patch, over = settings.patch;
+      settings.patch = /** @param {any} recipe @param {any} context */ (recipe, context) => over(under(recipe, context), context);
+    }
     const made = await produce(variant.id, doc, settings);
     const expect = /** @type {any} */ (variant.expect);
     /** @type {Record<string, {ok: boolean, expected: unknown, actual: unknown}>} */
@@ -220,7 +227,9 @@ try {
       if (expect.delivery) verdict.delivery = { ok: sameSet(deliveryPaths, expect.delivery), expected: [...expect.delivery].sort(), actual: deliveryPaths };
       if (expect.system) verdict.system = { ok: sameSet(Object.keys(groups), expect.system) && !strangers.length, expected: [...expect.system].sort(), actual: Object.keys(groups).sort() };
       if (expect.kits) verdict.kits = { ok: sameSet(kits.added, expect.kits.added) && sameSet(kits.removed, expect.kits.removed), expected: expect.kits, actual: kits };
-      verdict.tabs = { ok: isDeepStrictEqual(made.system.tabs, expect.tabs ?? baseTabs), expected: expect.tabs ?? baseTabs, actual: made.system.tabs };
+      // 變體寫下的分頁預期是對基準寫的；疊在底上時，底已經拿掉的分頁不該再出現（變體自己新增的分頁照留）。
+      const wantTabs = !expect.tabs ? baseTabs : on ? expect.tabs.filter(/** @param {string} tab */ tab => baseTabs.includes(tab) || !BASE_TABS.includes(tab)) : expect.tabs;
+      verdict.tabs = { ok: isDeepStrictEqual(made.system.tabs, wantTabs), expected: wantTabs, actual: made.system.tabs };
       if (expect.forms) verdict.forms = { ok: (/** @type {const} */ (['added', 'removed', 'changed'])).every(kind => sameSet(forms[kind], expect.forms[kind])), expected: expect.forms, actual: { added: forms.added, removed: forms.removed, changed: forms.changed } };
       if (expect.details) {
         const claims = expect.details(made.system, baseSystem);
