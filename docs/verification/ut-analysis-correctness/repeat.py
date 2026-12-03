@@ -93,11 +93,10 @@ class Diff:
                     self.walk(a[key], b[key], path + [key])
             return
         if isinstance(a, list) and isinstance(b, list):
-            if a == b:
-                self.leaves += len(a)
-                return
+            # 不以整份清單的 == 提前返回：清單裡 True == 1 也成立，字典的鍵順序也不會被比較；一律逐項往下走。
             scalars = all(not isinstance(v, (dict, list)) for v in a + b)
-            if path[-1] in UNORDERED_LISTS and scalars and len(a) == len(b) and sorted(map(repr, a)) == sorted(map(repr, b)):
+            reordered = list(map(repr, a)) != list(map(repr, b)) and sorted(map(repr, a)) == sorted(map(repr, b))
+            if path[-1] in UNORDERED_LISTS and scalars and len(a) == len(b) and reordered:
                 self.note(ORDER, path + ['（元素的先後）'])
                 return
             if len(a) != len(b):
@@ -117,7 +116,8 @@ class Diff:
         numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, b))
         if numbers and a == b:
             return  # 整數與小數寫法不同、值相同
-        if numbers and not (math.isnan(a) or math.isnan(b)) and abs(a - b) <= TOLERANCE[0] * max(abs(a), abs(b)) + TOLERANCE[1]:
+        # 只有兩邊都是有限值才用容差：無窮大會讓容差也變成無窮大，任何值都會被歸成浮點差異。
+        if numbers and math.isfinite(a) and math.isfinite(b) and abs(a - b) <= TOLERANCE[0] * max(abs(a), abs(b)) + TOLERANCE[1]:
             if max(abs(a), abs(b)) > 1e-6:
                 self.largest = max(self.largest, abs(a - b) / max(abs(a), abs(b)))
             return self.note(FLOAT, path)

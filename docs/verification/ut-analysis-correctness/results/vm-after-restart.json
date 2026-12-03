@@ -8,7 +8,7 @@
   "failures": [],
   "compare": {
     "runs": 2,
-    "valuesComparedPerRun": 6579,
+    "valuesComparedPerRun": 8894,
     "filesByteIdenticalInAllRuns": [
       "baseline.json",
       "compare_outliers_result.json",

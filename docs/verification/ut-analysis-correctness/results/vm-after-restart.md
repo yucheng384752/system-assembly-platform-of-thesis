@@ -1,6 +1,6 @@
 ### 同一輸入重跑
 
-- 次數：2；每次比較的值：6579 個
+- 次數：2；每次比較的值：8894 個
 - 每一次都與第 1 次逐位元相同的結果檔：6 個
 - `categorical_statistics.json`：1 / 2 次與第 1 次逐位元相同
 - `ut_bou_spe_t2_extraction_result.json`：1 / 2 次與第 1 次逐位元相同

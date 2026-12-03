@@ -81,6 +81,8 @@ def close(a, b, tolerance):
         return a == b
     if math.isnan(a) or math.isnan(b):
         return math.isnan(a) and math.isnan(b)
+    if math.isinf(a) or math.isinf(b):
+        return a == b  # 無窮大會讓容差也變成無窮大，任何值都會通過；只接受同號的無窮大
     return abs(a - b) <= tolerance[0] * max(abs(a), abs(b)) + tolerance[1]
 
 

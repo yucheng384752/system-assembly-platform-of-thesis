@@ -8,7 +8,7 @@
   "failures": [],
   "compare": {
     "runs": 20,
-    "valuesComparedPerRun": 6635,
+    "valuesComparedPerRun": 8950,
     "filesByteIdenticalInAllRuns": [
       "baseline.json",
       "categorical_statistics.json",

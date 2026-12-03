@@ -17,7 +17,7 @@
   },
   "c1": {
     "runs": 20,
-    "valuesComparedPerRun": 6630,
+    "valuesComparedPerRun": 8945,
     "filesByteIdenticalInAllRuns": [
       "baseline.json",
       "compare_outliers_result.json",
@@ -137,7 +137,7 @@
   },
   "c1FixedHashSeed": {
     "runs": 5,
-    "valuesComparedPerRun": 6686,
+    "valuesComparedPerRun": 9001,
     "filesByteIdenticalInAllRuns": [
       "baseline.json",
       "categorical_statistics.json",
@@ -686,7 +686,7 @@
   "c3": {
     "dailyVsComplainAllAtOnce": {
       "runs": 2,
-      "valuesComparedPerRun": 928,
+      "valuesComparedPerRun": 1588,
       "filesByteIdenticalInAllRuns": [
         "compare_outliers_result.json",
         "pca_spe_t2.json",
