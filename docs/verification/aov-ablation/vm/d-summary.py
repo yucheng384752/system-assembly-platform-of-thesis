@@ -54,8 +54,10 @@ for name in NAMES:
                                       for code in sorted(set(a) & set(b)) if (b[code][0], b[code][1], b[code][4]) != (a[code][0], a[code][1], a[code][4])}
         entry['recordsBefore'], entry['recordsAfter'] = before['totalRecords'], after['totalRecords']
         # 升級前後每張表單的紀錄（識別碼、所記的版本、值、附帶內容）雜湊是否都相同
-        entry['recordsUnchanged'] = all(b[code][2:4] == a[code][2:4] for code in b if code in a)
-        entry['recordsStillOnOldVersion'] = all(before['forms'][c]['recordsByVersionId'] == after['forms'][c]['recordsByVersionId'] for c in b if c in a)
+        # 升級前有的表單升級後不見了，它的紀錄就不算「還在」：兩個判定都不成立（不可只比還在的表單）。
+        kept = not entry['formsGone']
+        entry['recordsUnchanged'] = kept and all(b[code][2:4] == a[code][2:4] for code in b)
+        entry['recordsStillOnOldVersion'] = kept and all(before['forms'][c]['recordsByVersionId'] == after['forms'][c]['recordsByVersionId'] for c in b)
         entry['form7Before'] = {'watched': before['forms']['form-7']['watched'], 'uniqueKeys': before['forms']['form-7']['uniqueKeys'], 'field24': before['forms']['form-7']['field24'], 'db': before.get('db', {}).get('form7')}
         entry['form7After'] = {'watched': after['forms']['form-7']['watched'], 'uniqueKeys': after['forms']['form-7']['uniqueKeys'], 'field24': after['forms']['form-7']['field24'], 'db': after.get('db', {}).get('form7')}
         entry['versionsAfter'] = [v for v in after.get('db', {}).get('versions', []) if isinstance(v, list) and (v[1] != '1' or v[2] != 'published')]

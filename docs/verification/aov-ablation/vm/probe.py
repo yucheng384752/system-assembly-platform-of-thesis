@@ -185,7 +185,9 @@ def dry(token):
 def measure(token, link, forms):
     """起點表單每筆紀錄在另一端找到幾筆。"""
     by_id = {form['id']: code for code, form in forms.items()}
-    status, total, rows = records_of(token, link['from_station_id'])
+    read_status, total, rows = records_of(token, link['from_station_id'])
+    # 起點的紀錄沒有讀完（第一頁就失敗，或讀到一半失敗）時，下面的數字只涵蓋讀到的那一部分：明白標出來，不可當成完整的量測。
+    complete = read_status == 200 and total == len(rows)
     counts = []
     for row in sorted(rows, key=lambda r: r['id']):
         status, body = call('GET', '/api/form-links/%s/records/%s?direction=forward&limit=1' % (link['id'], row['id']), token)
@@ -193,7 +195,8 @@ def measure(token, link, forms):
     numbers = [c for _, c in counts if isinstance(c, int)]
     return {'id': link['id'][:8], 'from': by_id.get(link['from_station_id']), 'to': by_id.get(link['to_station_id']), 'rules': link['rules'],
             'fromRecords': len(rows), 'answered': len(numbers), 'recordsWithMatches': sum(n > 0 for n in numbers), 'matchesTotal': sum(numbers),
-            'failed': len(counts) - len(numbers), 'sha': sha(counts)}
+            'failed': len(counts) - len(numbers), 'sha': sha(counts),
+            'fromReadStatus': read_status, 'fromReadComplete': complete}
 
 
 def link(token):
