@@ -56,7 +56,13 @@ if ($Check) {
 }
 
 # 4. 連接埠：只有服務回報的工作樹（案例庫另加資料檔）與目前這份相同才沿用；另一個工作樹的服務或其他程式占用則改用下一個可用埠
+#    占用檢查不限位址：綁在 0.0.0.0、::、::1 或其他本機位址的監聽都算占用，否則會把別的程式正在用的埠當成可用
 function Test-PortInUse([int]$p) {
+  return [bool](Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue)
+}
+# 看管用：dev server 與案例庫都綁在 127.0.0.1，判斷服務「還在不在」只看這個位址；
+# 若用上面的全位址檢查，服務停止後同埠另有程式綁在 ::1 或其他位址時會一直被當成還在
+function Test-ServiceListening([int]$p) {
   return [bool](Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $p -State Listen -ErrorAction SilentlyContinue)
 }
 function Get-Instance([string]$uri) {
@@ -114,7 +120,7 @@ function Wait-WhileRunning([scriptblock]$running, [bool]$watchCaseStore) {
   while (& $running) {
     Start-Sleep -Seconds 2
     if (-not $watchCaseStore) { continue }
-    $stopped = if ($script:caseStore) { $script:caseStore.HasExited } else { -not (Test-PortInUse $caseStorePort) }
+    $stopped = if ($script:caseStore) { $script:caseStore.HasExited } else { -not (Test-ServiceListening $caseStorePort) }
     if (-not $stopped -or -not (& $running)) { continue }
     # 另一個 start.cmd 視窗可能已經在這個埠補啟動了本工作樹同資料檔的案例庫：沿用並繼續看管，
     # 不再擁有那個程序（結束時不去停它）。否則這裡每輪都會啟動一個因埠被占用而立刻結束的程序。
@@ -174,7 +180,7 @@ while (Test-PortInUse $Port) {
           if (-not $caseStore) { Fail '案例庫服務無法啟動，原因見上方訊息；Composer 仍在執行，但案例庫頁面無法使用。' }
           Info "就緒：$reuseUrl（此視窗負責案例庫服務，按 Ctrl+C 或關閉視窗即停止案例庫；原本的 dev server 不受影響）"
           if (-not $NoBrowser) { Start-Process $reuseUrl }
-          Wait-WhileRunning { Test-PortInUse $Port } $true
+          Wait-WhileRunning { Test-ServiceListening $Port } $true
           Info "http://127.0.0.1:$Port/ 的 dev server 已停止。"
         } finally {
           Stop-CaseStore
