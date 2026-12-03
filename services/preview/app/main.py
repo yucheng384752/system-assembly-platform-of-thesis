@@ -22,6 +22,18 @@ import app.models  # Register every assembled model before create_all.
 
 @asynccontextmanager
 async def lifespan(app):
+    # The permissions file lives on the preview volume and does not exist on a first start. To platform-core a
+    # missing file means "refuse" (the admin route answers 503), so the preview writes an explicit empty config
+    # (no restrictions) once. A file that is already there is left alone. Only the preview does this: a system
+    # package gets its file from the install flow and keeps failing closed.
+    permissions = os.environ.get("ENDPOINT_PERMISSIONS_FILE")
+    if permissions and not os.path.exists(permissions):
+        os.makedirs(os.path.dirname(permissions) or ".", exist_ok=True)
+        try:
+            with open(permissions, "x", encoding="utf-8") as handle:
+                handle.write("{}\n")
+        except FileExistsError:
+            pass
     await database.init_db()
     try:
         async with database.engine.begin() as connection:

@@ -400,3 +400,13 @@ Codex 審查這個分支，回一項 P2：第 4 項（最後一位管理員不�
 修正（`kits/platform-core-kit/src/backend/app/core/permission_config.py`）：只有成功載入、或內容不合法（要改檔案才會好）時才記 mtime；讀不到時不記，下一個請求再試。是否寫日誌另外判斷，同樣的失敗只記一次。
 
 驗證：新增測試 `test_a_file_that_could_not_be_read_is_tried_again_without_being_touched`。在修正前的程式上它以斷言失敗（1 失敗、11 通過）；修正後 12 通過。`kits/platform-core-kit/tests` 全部：210 通過、39 個子測試通過。其他 Kit、`npm.cmd run typecheck`、`npm.cmd test` 沒有重跑。
+
+### Codex 第三輪審查（2026-12-03）：全新的預覽環境讀不到端點權限
+
+前兩輪的項目沒有再被提出。新的一項 P2：第 3 項把「設定檔不存在」改成拒絕之後，預覽環境第一次啟動時設定檔本來就不存在，`services/preview/smoke.mjs` 的「端點權限讀取與寫回」會在 GET 拿到 503。第 3 項的紀錄提過這個行為變更，但當時沒有改預覽，也沒有在預覽容器實測。
+
+修正（`services/preview/app/main.py`）：預覽啟動時，`ENDPOINT_PERMISSIONS_FILE` 指的檔案不存在才寫入一份 `{}`；已經有檔案就不動。只有預覽這樣做，正式系統包仍然是讀不到就拒絕。
+
+驗證：在本機以另一個專案名稱（`kits-rescan-preview`）與埠 18077 建置並啟動一套全新的預覽（沒有動到 `composer-preview`），跑 `smoke.mjs`：「GET /healthz」與「端點權限讀取與寫回」通過，容器內的設定檔內容是 `{}`。跑完已拆除容器、資料卷與映像。
+
+同一次冒煙測試其餘的檢查有 16 項失敗、1 項已知缺口，訊息都是「Tenant not found」或由它連帶：全新的資料卷沒有租戶（`preview.mjs` 自己的訊息也寫「未建立租戶或業務資料」），而 `tenant_resolver.py` 在這個分支上沒有任何變更。所以這些失敗來自我沒有先建立租戶，不是這個分支造成的；但也因此，這次沒有在有租戶的預覽上跑過完整的冒煙測試。
