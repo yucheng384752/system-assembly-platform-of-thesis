@@ -108,10 +108,45 @@ def _contract(document, kit, version):
     for router in document.get("routers") or [None]:
         if not isinstance(router, dict) or not re.fullmatch(r"app\.api\.routes_[a-z0-9_]+", str(router.get("module"))):
             return "路由進入點必須是 app.api.routes_ 開頭的模組"
+        if not isinstance(router.get("prefix"), str) or not isinstance(router.get("tenantScoped"), bool):
+            return "路由進入點缺少前綴或租戶範圍"
     api = document.get("platformApi")
-    if not isinstance(api, dict) or not all(isinstance(api.get(k), int) for k in ("major", "minor")):
+    if not isinstance(api, dict) or not all(_is_int(api.get(k)) for k in ("major", "minor")):
         return "缺少平台 API 版本"
+    # Everything the loader reads later is checked here, so a malformed field refuses this module instead of stopping the start.
+    for field in ("provides", "consumes"):
+        items = document.get(field, [])
+        if not isinstance(items, list) or not all(isinstance(item, dict) and isinstance(item.get("capability"), str)
+                                                  and _is_int(item.get("major")) for item in items):
+            return f"{field} 的每一項都要有功能名稱與主版本"
+    entries = document.get("entryPoints", [])
+    if not isinstance(entries, list) or not all(
+            isinstance(entry, dict) and isinstance(entry.get("key"), str) and isinstance(entry.get("routes"), list)
+            and all(isinstance(route, dict) and isinstance(route.get("method"), str) and isinstance(route.get("path"), str)
+                    for route in entry["routes"]) for entry in entries):
+        return "入口的每一項都要有代號，以及寫明方法與路徑的路由"
+    schema = document.get("schema")
+    if schema is not None and not (isinstance(schema, dict) and isinstance(schema.get("branch"), str)
+                                   and isinstance(schema.get("revisions"), list)
+                                   and all(isinstance(revision, str) for revision in schema["revisions"])):
+        return "資料庫結構的宣告格式不正確"
     return ""
+
+
+def _is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _providers_first(items):
+    """The same items with every module after the ones whose capabilities it consumes, otherwise in list order: a module
+    may import the code of its provider, so the result must not depend on the order of the list. A cycle keeps list order."""
+    ordered, left = [], list(items)
+    while left:
+        later = lambda item: {p["capability"] for other in left if other is not item for p in other[3].get("provides", [])}
+        pick = next((item for item in left if not later(item) & {c["capability"] for c in item[3].get("consumes", [])}), left[0])
+        left.remove(pick)
+        ordered.append(pick)
+    return ordered
 
 
 def _module_names(root):
@@ -253,7 +288,7 @@ def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capa
 
     # Import and route check, one module at a time, on a scratch router; nothing is added to the application until every
     # module has been through it. A module that fails takes with it the modules that needed what it provided.
-    staged, waiting = [], list(accepted)
+    staged, waiting = [], _providers_first(accepted)
 
     def drop_dependents():
         nonlocal staged, waiting

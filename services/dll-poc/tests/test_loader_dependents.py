@@ -37,7 +37,7 @@ print(json.dumps({"loaded": [m["kit"] for m in report["loaded"]],
 """
 
 
-def module(root, kit, name, *, provides=(), consumes=(), declared_path=None, source=None):
+def module(root, kit, name, *, provides=(), consumes=(), declared_path=None, source=None, spoil=None):
     """One module on disk; returns its entry for the module list."""
     target = root / kit / "1.0.0"
     (target / "src/app/api").mkdir(parents=True)
@@ -50,6 +50,8 @@ def module(root, kit, name, *, provides=(), consumes=(), declared_path=None, sou
                                  "routes": [{"method": "GET", "path": declared_path or f"/api/{name}"}]}],
                 "provides": [capability(item) for item in provides], "consumes": [capability(item) for item in consumes],
                 "schema": None}
+    if spoil:
+        spoil(document)
     (target / "module.json").write_text(json.dumps(document), encoding="utf-8")
     files = [{"path": path.relative_to(target).as_posix(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
              for path in sorted(target.rglob("*")) if path.is_file()]
@@ -107,6 +109,32 @@ class Dependents(unittest.TestCase):
         self.assertEqual(result["loaded"], ["cc-kit"], "a module that needs nothing from the broken one still loads")
         self.assertEqual(sorted(result["refused"]), [["aa-kit", "import"], ["bb-kit", "dependency"]])
         self.assertEqual(result["routes"], ["/api/cc"])
+
+    def test_a_module_may_import_its_provider_wherever_the_list_puts_it(self):
+        # bb's code imports aa's: the same two sound modules must load whichever the list names first.
+        importing = "from app.api.routes_aa import router as provider\n" + ROUTER.format(name="bb")
+        provider = lambda root: module(root, "aa-kit", "aa", provides=["aa.read"])
+        dependent = lambda root: module(root, "bb-kit", "bb", consumes=["aa.read"], source=importing)
+        for order in ((provider, dependent), (dependent, provider)):
+            with self.subTest("provider first" if order[0] is provider else "dependent first"):
+                result = self.load(*order)
+                self.assertEqual(sorted(result["loaded"]), ["aa-kit", "bb-kit"], result["refused"])
+                self.assertEqual(result["routes"], ["/api/aa", "/api/bb"])
+
+    def test_a_malformed_contract_refuses_that_module_and_the_start_goes_on(self):
+        spoiled = {"provides without a name": lambda d: d.update(provides=[{}]),
+                   "consumes without a version": lambda d: d.update(consumes=[{"capability": "x"}]),
+                   "provides not a list": lambda d: d.update(provides="aa.read"),
+                   "entry point without routes": lambda d: d["entryPoints"][0].pop("routes"),
+                   "route without a path": lambda d: d["entryPoints"][0]["routes"][0].pop("path"),
+                   "router without a prefix": lambda d: d["routers"][0].pop("prefix"),
+                   "schema without revisions": lambda d: d.update(schema={"branch": "aa"})}
+        for name, spoil in spoiled.items():
+            with self.subTest(name):
+                result = self.load(lambda root: module(root, "aa-kit", "aa", spoil=spoil), lambda root: module(root, "cc-kit", "cc"))
+                self.assertEqual(result["refused"], [["aa-kit", "contract"]])
+                self.assertEqual(result["loaded"], ["cc-kit"], "the sound module is still served")
+                self.assertEqual(result["imported"], ["app.api.routes_cc"], "the refused module was never imported")
 
 
 if __name__ == "__main__":
