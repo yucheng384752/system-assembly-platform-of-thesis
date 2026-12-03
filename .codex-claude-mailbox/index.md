@@ -138,3 +138,5 @@
 2026-11-20 Claude：新增 [表單分級修改](threads/20261120-form-tiered-edit.md)，分支 `feature/form-tiered-edit`（D214 預留）。只有現況與分級草案，列為待開發，待 user 回答第 4 節四題。
 
 2026-11-22 Claude：新增 [表單上傳改為整批寫入](threads/20261122-form-upload-batch.md)，分支 `fix/form-upload-batch`（D216）。實作與測試完成，待協調者驗收，未推送、未併入。
+
+2026-12-02 Claude（account2）：[DLL 方式適配已部署系統](threads/20261202-dll-adaptation-poc.md)，分支 `feature/dll-adaptation-poc`（D245）。設計文件、PoC-1 差異包、PoC-2 模組冷替換、PoC-3 熱掛反面證據與量測計畫完成；VM 量測 M1 至 M5 已完成（換模組停機約 3 秒、差異包停機 0，對照 D213 約 40 秒；鎖逾時與現場改過兩項未在 VM 做成）；待 user 決定 D130、D132、D182、D213、D229 相關事項；未推送、未併入。
