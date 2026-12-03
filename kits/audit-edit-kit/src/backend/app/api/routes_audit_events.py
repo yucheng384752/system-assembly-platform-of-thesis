@@ -35,6 +35,11 @@ def _require_system_admin(request: Request) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="system-admin only")
 
 
+def _escape_like(term: str) -> str:
+    """跳脫 LIKE 的萬用字元，讓使用者輸入的 % 與 _ 只比對字面；搭配 ESCAPE 反斜線使用。"""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _event_dict(row: AuditEvent) -> dict[str, Any]:
     return {
         "id": str(row.id),
@@ -70,7 +75,7 @@ async def list_audit_events(
     if tenant_id is not None:
         stmt = stmt.where(AuditEvent.tenant_id == tenant_id)
     if action:
-        stmt = stmt.where(AuditEvent.action.like(f"%{action}%"))
+        stmt = stmt.where(AuditEvent.action.like(f"%{_escape_like(action)}%", escape="\\"))
     if since:
         stmt = stmt.where(AuditEvent.created_at >= since)
     if until:

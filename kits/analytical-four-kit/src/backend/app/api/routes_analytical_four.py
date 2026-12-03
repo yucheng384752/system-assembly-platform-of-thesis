@@ -4,10 +4,11 @@ Who may call which route is decided by the shared entry-permission middleware an
 assembled from kit.contract.json. These routes trust only the actor that middleware sets on the request and answer 401
 without it. Nothing here touches the database: settings, runs and results live as files in the Kit data directory.
 """
+import json
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -72,6 +73,31 @@ def refused(error: FeedbackError) -> HTTPException:
 
 
 MAX_BODY_BYTES = 5_000_000
+
+
+async def import_body(request: Request) -> dict:
+    """匯入的本體：先限制大小，再解析。
+
+    參數若宣告成 body: dict，框架會在進入端點之前就把整個本體讀完並解析，事後才看 Content-Length 等於沒有限制；
+    分塊傳輸沒有 Content-Length，更是直接繞過。這裡邊讀邊數，超過上限就停。
+    """
+    actor_id(request)  # 沒有身分的呼叫者不讀本體
+    too_big = HTTPException(413, f'一次匯入最多 {MAX_BODY_BYTES} 位元組')
+    declared = request.headers.get('content-length') or ''
+    if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+        raise too_big
+    received = bytearray()
+    async for chunk in request.stream():
+        received.extend(chunk)
+        if len(received) > MAX_BODY_BYTES:
+            raise too_big
+    try:
+        body = json.loads(received)
+    except ValueError as error:
+        raise HTTPException(422, '匯入內容必須是 JSON 物件') from error
+    if not isinstance(body, dict):
+        raise HTTPException(422, '匯入內容必須是 JSON 物件')
+    return body
 
 
 def settings_or_422() -> Settings:
@@ -193,10 +219,8 @@ def submit_feedback(body: dict, request: Request):
 
 
 @router.post('/api/analytical-four/feedback/import', status_code=201)
-def import_feedback(body: dict, request: Request):
+def import_feedback(request: Request, body: dict = Depends(import_body)):
     who, role = actor_id(request), actor_role(request)
-    if int(request.headers.get('content-length') or 0) > MAX_BODY_BYTES:
-        raise HTTPException(413, f'一次匯入最多 {MAX_BODY_BYTES} 位元組')
     try:
         return {'feedback': feedback().import_records(settings_or_422(), body.get('records'), who, role)}
     except FeedbackError as error:

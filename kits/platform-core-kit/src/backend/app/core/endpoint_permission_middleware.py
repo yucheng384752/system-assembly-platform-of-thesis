@@ -14,11 +14,23 @@ from __future__ import annotations
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from app.core.permission_config import get_required_role
+from app.core.permission_config import PermissionConfigUnavailable, get_required_role
 
 
 async def endpoint_permission_middleware(request: Request, call_next):
-    required_role = get_required_role(request.url.path)
+    try:
+        required_role = get_required_role(request.url.path)
+    except PermissionConfigUnavailable:
+        # 不知道這個路徑原本有沒有限制，所以只放行本來就不受任何限制約束的 system-admin。
+        if not bool(getattr(getattr(request, "state", None), "is_admin", False)):
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "detail": "Endpoint permission configuration is unavailable; "
+                    "requests are refused until it is restored"
+                },
+            )
+        required_role = None
     if required_role:
         state = getattr(request, "state", None)
         is_admin = bool(getattr(state, "is_admin", False))

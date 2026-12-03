@@ -16,6 +16,7 @@ from sqlalchemy import delete as sql_delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_tenant
+from app.core.config import get_settings
 from app.core.database import get_db, get_db_context
 from app.core.db_capabilities import DB_CAPABILITIES, safe_identifier
 from app.core.monitoring import report_user_action
@@ -284,6 +285,21 @@ def _threshold_bytes() -> int:
         return int(float(os.environ.get("GENERIC_FORMS_ASYNC_THRESHOLD_MB", "1")) * 1024 * 1024)
     except (ValueError, TypeError):
         return 1048576
+
+
+async def _read_upload(file: UploadFile) -> bytes:
+    """讀取上傳檔，最多讀到上限再多一個位元組；超過就回 413。
+
+    不帶上限的 read() 會把整個檔案讀進記憶體，之後才有機會檢查大小。
+    """
+    settings = get_settings()
+    content = await file.read(settings.max_upload_size_bytes + 1)
+    if len(content) > settings.max_upload_size_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"檔案大小超過 {settings.max_upload_size_mb}MB 限制",
+        )
+    return content
 
 
 def _parse_csv_content(content: bytes) -> tuple["pd.DataFrame | None", "HTTPException | None"]:
@@ -1023,7 +1039,7 @@ async def upload_csv(
                else "請先在「欄位定義」頁儲存欄位定義，再按「發布」。")
         raise HTTPException(status_code=422, detail="這張表單尚未發布，還不能上傳資料。" + how)
 
-    content = await file.read()
+    content = await _read_upload(file)
     try:
         df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig", dtype=str)
     except Exception as exc:
@@ -1124,7 +1140,7 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     if allow_duplicate:
         raise HTTPException(status_code=422, detail="已發布的表單不接受重複的紀錄")
     scope_code = (await request.form()).get("scope_code") or None
-    content = await file.read()
+    content = await _read_upload(file)
     try:
         df = pd.read_csv(io.BytesIO(content), encoding="utf-8-sig", dtype=str)
     except Exception as exc:
@@ -1271,7 +1287,7 @@ async def import_preview(
     if not schema:
         raise HTTPException(422, "這張表單還沒有欄位定義，請先在「欄位定義」頁儲存欄位定義")
 
-    content = await file.read()
+    content = await _read_upload(file)
     df, exc = _parse_csv_content(content)
     if exc:
         raise exc
@@ -1336,7 +1352,7 @@ async def import_commit(
     if not schema:
         raise HTTPException(422, "這張表單還沒有欄位定義，請先在「欄位定義」頁儲存欄位定義")
 
-    content = await file.read()
+    content = await _read_upload(file)
     fields: list[dict] = schema.record_fields or []
     key_fields = [
         f.get("fieldKey") or f.get("name")

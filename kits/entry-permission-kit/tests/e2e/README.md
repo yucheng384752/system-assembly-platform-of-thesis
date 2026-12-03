@@ -57,3 +57,11 @@ is checked on a running system by `services/package/e2e/client_address_e2e.py`: 
 Claude on the test VM on 2026-11-17 with real nginx and the real backend: 9 of 9; with the earlier templates, where
 the backend saw the proxy as every client, the same script failed T4 and the check that one address cannot use up
 another's attempts).
+
+## Two administrators deactivating each other (2026-12-03)
+
+`run_e2e.py` has a 50th check: two concurrent requests, each deactivating one of the two administrators, 20 rounds.
+One must succeed, the other must be refused (409 as the last administrator, or 401 when the acting administrator was
+the one deactivated first), and one administrator must stay active. Run by Claude on 2026-12-03 on the development
+machine (Docker, Python 3.12.8 and PostgreSQL 16.6 containers): 50/50, then 27/27 and 29/29. The same run with
+`routes_ep_users.py` as it was before the lock order was fixed fails this check with 500 answers (deadlock).

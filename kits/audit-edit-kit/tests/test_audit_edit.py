@@ -245,3 +245,36 @@ def test_an_audit_event_without_a_method_is_recorded_as_internal():
     finally:
         database.async_session_factory = original
     assert saved[0].method == "INTERNAL" and saved[0].status_code == 0
+
+
+def test_the_audit_action_filter_matches_the_typed_text_literally():
+    # 意圖：action 是「部分比對」，使用者輸入的 % 與 _ 只能比對字面；否則輸入 % 就等於沒有篩選。
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models.core.audit_event import AuditEvent
+
+    class SyncDb:
+        def __init__(self, session):
+            self.session = session
+
+        async def execute(self, statement):
+            return self.session.execute(statement)
+
+    engine = create_engine("sqlite://")
+    AuditEvent.__table__.create(engine)
+    with Session(engine) as session:
+        for action in ["record_edit", "recordXedit", "rate 50% reached", "login"]:
+            session.add(AuditEvent(method="POST", path="/api/x", status_code=200, action=action))
+        session.commit()
+
+        def actions(term):
+            found = asyncio.run(audit_routes.list_audit_events(request(is_admin=True), SyncDb(session), tenant_id=None, action=term,
+                                                               since=None, until=None, limit=50, offset=0))
+            assert found["total"] == len(found["items"])
+            return sorted(item["action"] for item in found["items"])
+
+        assert actions("%") == ["rate 50% reached"]
+        assert actions("record_edit") == ["record_edit"]
+        assert actions("edit") == ["recordXedit", "record_edit"]  # 一般的部分比對不受影響
+    engine.dispose()

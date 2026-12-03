@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.entry_permission import attempt_store
 from app.entry_permission.attempts import attempt_key
+from app.entry_permission.create_admin import active_admin_ids
 from app.entry_permission.middleware import admin_actor, commit, grants_for, user_manager
 from app.entry_permission.policy import builtin_admin, may_manage_role, may_set_overrides
 from app.entry_permission.security import hash_password
@@ -87,12 +88,22 @@ async def create_user(body: UserCreate, request: Request, actor=Depends(user_man
 
 @router.patch("/{user_id}", response_model=UserRead)
 async def update_user(user_id: UUID, body: UserUpdate, request: Request, actor=Depends(user_manager), db: AsyncSession = Depends(get_db)):
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("is_active") is False or "role_id" in changes:
+        # 可能讓管理員變少的修改：在鎖目標之前，先依 id 的順序鎖住所有啟用中的管理員。
+        # 每個請求都照同一個順序取鎖，兩位管理員同時互相停用時是一個等另一個，不會互等而被資料庫中止。
+        await db.execute(active_admin_ids().order_by(EpUser.id).with_for_update(of=EpUser))
     user = await target_user(db, user_id)
     await check_managed(request, db, actor, user.role, user)
-    changes = body.model_dump(exclude_unset=True)
     if "role_id" in changes:
         role = await target_role(db, body.role_id)
         await check_managed(request, db, actor, role, user)
+    if (builtin_admin(user.role.name, user.role.is_builtin) and user.is_active
+            and (changes.get("is_active") is False or changes.get("role_id", user.role_id) != user.role_id)):
+        # 最後一位啟用中的管理員不可停用或改成別的角色，否則沒有人能再管理帳號，只能直接改資料庫。
+        # 管理員的資料列已在上面鎖住，這裡看到的是前一個請求提交之後的狀態，兩邊不會都通過。
+        if await db.scalar(active_admin_ids(excluding=user.id).limit(1)) is None:
+            raise HTTPException(409, "The last active administrator cannot be deactivated or given another role")
     for key, value in changes.items():
         setattr(user, key, value)
     await commit(db)

@@ -3,6 +3,9 @@
 Pass the original API-key middleware as machine_auth, and keep the original
 endpoint_permission_middleware downstream. Do not register both user auth gates.
 Call configure_entry_permission during startup, before accepting requests.
+
+機器呼叫只認管理金鑰標頭（名稱取自 ADMIN_API_KEY_HEADER，預設 X-Admin-API-Key）。啟用本 Kit 後不再接受
+tenant API key（X-API-Key）：只帶該標頭的請求沒有 Bearer token，一律回 401。
 """
 import logging
 from uuid import UUID
@@ -37,6 +40,7 @@ def configure_entry_permission(app, *, directory_path, default_tenant_id, machin
     if not callable(machine_auth):
         raise ValueError("Original machine API-key middleware is required")
     from .scopes import access_for  # imported here: it needs the platform's form data package, the pure checks above do not
+    from app.core.config import get_settings  # 同上：平台設定要等前面的純檢查通過後才讀
     app.state.ep_secret = secret
     app.state.ep_attempts = attempts
     # The common data entry asks this for the caller's tenant and scopes (D209).
@@ -44,6 +48,8 @@ def configure_entry_permission(app, *, directory_path, default_tenant_id, machin
     app.state.ep_tenant_id = str(default_tenant_id)
     app.state.ep_directory = directory
     app.state.ep_machine_auth = machine_auth
+    # 標頭名稱與原本的閘門讀同一個設定；寫死的話，部署改名後機器呼叫會全部落到 Bearer 分支而被拒。
+    app.state.ep_machine_header = get_settings().admin_api_key_header
 
 
 def forbidden():
@@ -72,7 +78,7 @@ async def entry_permission_middleware(request: Request, call_next):
         return await call_next(request)
 
     # Machine credentials are validated by the original gate, never by presence alone.
-    if request.headers.get("X-Admin-API-Key") and not request.headers.get("Authorization"):
+    if request.headers.get(request.app.state.ep_machine_header) and not request.headers.get("Authorization"):
         request.state.is_admin = False
         async def machine_next(authenticated_request):
             if not getattr(authenticated_request.state, "is_admin", False):

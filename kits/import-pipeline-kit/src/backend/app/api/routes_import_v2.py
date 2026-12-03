@@ -119,6 +119,36 @@ async def _require_job_scope(request: Request, db: AsyncSession, job: ImportJob,
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Import job not found")
 
 
+def _stored_upload_path(upload_dir: Path, raw_filename: str | None) -> Path:
+    """已收下的上傳工作要寫到磁碟時的路徑：只取檔名，而且一定落在這個工作的資料夾內。
+
+    這裡的檔名來自先前的上傳紀錄，沒有經過 _safe_upload_filename。空的檔名、「.」與「..」在這裡拒絕並說明原因，
+    不等到寫檔失敗才變成伺服器錯誤。
+    """
+    filename = Path(raw_filename or "").name
+    if not filename or filename in {".", ".."}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid upload filename",
+        )
+    return _safe_child_path(upload_dir, filename)
+
+
+def _remove_job_upload_dir(job_id: uuid.UUID) -> None:
+    """刪除這個匯入工作的上傳檔資料夾。
+
+    上傳檔只在解析時讀一次：解析後資料列已在暫存表，或工作已標為失敗，原始檔都不再需要。
+    留著會讓磁碟持續成長，也讓原始資料一直放在伺服器上。
+    """
+    upload_dir = Path(settings.upload_temp_dir) / str(job_id)
+    try:
+        shutil.rmtree(upload_dir)
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        logger.error(f"Could not remove uploaded files of import job {job_id}: {error}")
+
+
 def _started_by(request: Request) -> str | None:
     actor = getattr(getattr(request, "state", None), "actor_user_id", None)
     return str(actor)[:100] if actor else None
@@ -130,8 +160,17 @@ def compute_header_fingerprint(headers: list[str]) -> str:
 
 
 async def _read_csv_headers(file: UploadFile) -> list[str]:
-    content = await file.read()
+    # 最多讀到上限再多一個位元組：超大的檔案在這裡就拒絕，不整個讀進記憶體。
+    content = await file.read(settings.max_upload_size_bytes + 1)
     await file.seek(0)
+    if len(content) > settings.max_upload_size_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=(
+                f"File exceeds maximum size "
+                f"({settings.max_upload_size_mb}MB): {file.filename}"
+            ),
+        )
     for encoding in ("utf-8-sig", "cp950"):
         try:
             text_content = content.decode(encoding)
@@ -300,6 +339,7 @@ async def process_import_job_background(
     """
     if not database.async_session_factory:
         await _mark_job_failed(job_id, "Async session factory not initialized")
+        _remove_job_upload_dir(job_id)
         return
 
     async with database.async_session_factory() as db:
@@ -324,6 +364,8 @@ async def process_import_job_background(
         except Exception as e:
             logger.exception(f"Background processing failed for job {job_id}: {e}")
             await _mark_job_failed(job_id, e)
+        finally:
+            _remove_job_upload_dir(job_id)
 
 
 @router.post("/jobs", response_model=ImportJobRead, status_code=status.HTTP_201_CREATED)
@@ -637,8 +679,8 @@ async def create_import_job_from_upload_job(
     upload_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        filename = Path(upload_job.filename).name
-        file_path = upload_dir / filename
+        file_path = _stored_upload_path(upload_dir, upload_job.filename)
+        filename = file_path.name
         file_hash = hashlib.sha256(content).hexdigest()
         file_size = len(content)
         file_path.write_bytes(content)

@@ -24,6 +24,18 @@ router = APIRouter(prefix="/api/analytics", tags=["Analytics"])
 
 MAX_RANGE_DAYS = 366
 EXPORT_LIMIT = 5000
+# 試算表軟體會把這些字元開頭的儲存格當成公式執行。
+CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(value: Any) -> Any:
+    """匯出的文字若以公式字元開頭，前面加單引號，讓試算表把它當成純文字。
+
+    檔名等欄位是使用者上傳時決定的；不處理的話，管理者用試算表開啟匯出檔時公式會被執行。
+    """
+    if isinstance(value, str) and value.startswith(CSV_FORMULA_PREFIXES):
+        return "'" + value
+    return value
 NUMERIC_TYPES = {"integer", "decimal", "float", "number"}
 
 
@@ -248,7 +260,9 @@ async def export_upload_history(
     ]
     writer = csv.DictWriter(output, fieldnames=columns, extrasaction="ignore")
     writer.writeheader()
-    writer.writerows(result["items"])
+    writer.writerows(
+        {key: _csv_safe(value) for key, value in item.items()} for item in result["items"]
+    )
     content = output.getvalue().encode("utf-8-sig")
     return StreamingResponse(
         iter([content]),

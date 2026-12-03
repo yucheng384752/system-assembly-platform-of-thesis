@@ -102,3 +102,40 @@ def test_the_optional_range_used_by_upload_history_may_be_open_ended_but_not_rev
 def test_the_export_limit_and_the_numeric_field_types_are_the_documented_ones():
     assert analytics.EXPORT_LIMIT == 5000
     assert analytics.NUMERIC_TYPES == {"integer", "decimal", "float", "number"}
+
+
+def exported(items):
+    import asyncio
+    import csv
+    import io
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    async def jobs(**_):
+        return {"total": len(items), "items": items}
+
+    async def run():
+        with patch.dict(analytics.DB_CAPABILITIES, {"db.upload.jobs.list": jobs}):
+            response = await analytics.export_upload_history(date_from=None, date_to=None, status=None,
+                                                             tenant=SimpleNamespace(id="t"), db=None)
+        return b"".join([chunk async for chunk in response.body_iterator])
+
+    return list(csv.DictReader(io.StringIO(asyncio.run(run()).decode("utf-8-sig"), newline="")))
+
+
+@pytest.mark.parametrize("filename", ['=HYPERLINK("http://x","a").csv', "+1+1.csv", "-2+3.csv", "@SUM(A1).csv",
+                                      "\t=1+1.csv", "\r=1+1.csv"])
+def test_an_uploaded_file_name_cannot_become_a_formula_in_the_exported_history(filename):
+    # 意圖：檔名是上傳者決定的。管理者用試算表開啟匯出檔時，以公式字元開頭的儲存格會被執行，
+    # 所以匯出時必須讓它變成純文字，而且原本的內容要看得出來。
+    row = exported([{"created_at": "2099-01-01T00:00:00", "process_id": "p1", "filename": filename, "status": "COMPLETED",
+                     "total_rows": 3, "valid_rows": 3, "invalid_rows": 0, "actor": "=cmd"}])[0]
+    assert row["filename"] == "'" + filename
+    assert row["actor"] == "'=cmd"
+
+
+def test_ordinary_values_are_exported_unchanged():
+    row = exported([{"created_at": "2099-01-01T00:00:00", "process_id": "p1", "filename": "P1_9901011_01.csv",
+                     "status": "COMPLETED", "total_rows": 3, "valid_rows": 2, "invalid_rows": -1, "actor": None}])[0]
+    assert row["filename"] == "P1_9901011_01.csv"
+    assert (row["total_rows"], row["invalid_rows"], row["actor"]) == ("3", "-1", "")  # 數字不是文字，不加引號
