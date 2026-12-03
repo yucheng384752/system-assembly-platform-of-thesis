@@ -138,6 +138,21 @@ test('a patch is never empty while the delivered content of the two documents di
   const renamed = await patched(doc => { doc.graphs[0].name = '新的流程名稱'; });
   assert.deepEqual(renamed.graphs, [{ graphId: graph.id, op: 'edit', fields: { name: { before: graph.name, after: '新的流程名稱' } } }]);
 
+  // A part of the document this file does not know is named as not applied, not passed over. (A document without forms is
+  // not checked against the flow schema, so such a part can reach the comparison.)
+  const bare = { ...structuredClone(base), forms: [], relations: [] };
+  for (const g of bare.graphs) for (const n of g.nodes) n.formId = null;
+  bare.graphs[0].edges = bare.graphs[0].edges.filter((/** @type {any} */ e) => e.kind !== 'dataflow');
+  const unknown = await makePatch(Buffer.from(JSON.stringify(bare)), Buffer.from(JSON.stringify({ ...bare, futureSettings: { a: 1 } })), { systemId: 'demo' });
+  assert.deepEqual(unknown.notApplied.map((/** @type {any} */ n) => `${n.level} ${n.what}`), ['L4 流程文件的「futureSettings」']);
+
+  // Two edges alike between the same nodes: a change to the first would be hidden by the second, so the document is refused.
+  await assert.rejects(patched(doc => { doc.graphs[0].edges.push({ ...doc.graphs[0].edges[0], id: 'twin' }); }), /兩條起點、終點與種類都相同的連線/);
+
+  // An older flow document keeps its flow where this comparison does not look: refused, not answered with an empty patch.
+  const old = Buffer.from(JSON.stringify({ ...structuredClone(v1), version: 4 }));
+  await assert.rejects(makePatch(old, old, { systemId: 'demo' }), /第 4 版；差異包只處理第 5 版以上/);
+
   // Where nodes sit on the canvas is not delivered to a system: moving them is not a change of the patch.
   const moved = await patched(doc => { const id = Object.keys(doc.layout)[0]; doc.layout[id] = structuredClone(doc.layout[id]); bump(doc.layout[id]); });
   assert.deepEqual([moved.forms, moved.nodes, moved.edges, moved.graphs, moved.notApplied], [[], [], [], [], []]);

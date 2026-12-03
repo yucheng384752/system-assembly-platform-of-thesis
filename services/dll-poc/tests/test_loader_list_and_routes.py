@@ -144,6 +144,44 @@ class OlderLists(Case):
         self.site.put(self.one)
         self.assertEqual(self.codes(self.site.start()), [[None, "replay"]])
 
+    def test_the_way_back_is_one_exact_list_not_any_list_with_its_sequence(self):
+        self.accept(self.one, "aa-kit")
+        self.accept(self.two, "bb-kit")
+        self.site.put(self.site.signed(1, ["cc-kit"]))   # signed, sequence 1, but not the list that was accepted as 1
+        result = self.site.start()
+        self.assertEqual([self.codes(result), result["loaded"]], [[[None, "replay"]], []])
+
+    def test_a_load_that_cannot_be_recorded_refuses_every_module_and_leaves_the_record_as_it_was(self):
+        self.accept(self.one, "aa-kit")
+        kept = self.site.state.read_bytes()
+        (self.site.state.parent / ("." + self.site.state.name + ".tmp")).mkdir()   # the write of the record fails here
+        self.site.put(self.two)
+        result = self.site.start()
+        self.assertEqual([self.codes(result), result["loaded"]], [[[None, "replay"]], []])
+        self.assertEqual(self.site.state.read_bytes(), kept)
+        self.accept(self.one, "aa-kit")   # the list the record names still starts: nothing is stuck
+
+    def test_a_record_in_a_place_that_cannot_be_read_is_not_taken_for_no_record(self):
+        self.site.state.mkdir()           # reading it raises an OSError
+        self.site.put(self.one)
+        result = self.site.start()
+        self.assertEqual([self.codes(result), result["loaded"]], [[[None, "replay"]], []])
+
+    def test_a_record_without_its_way_back_field_is_refused_and_the_start_goes_on(self):
+        self.accept(self.two, "bb-kit")
+        record = json.loads(self.site.state.read_text(encoding="utf-8"))
+        del record["previous"]
+        self.site.state.write_text(json.dumps(record), encoding="utf-8")
+        self.site.put(self.one)
+        self.assertEqual(self.codes(self.site.start()), [[None, "replay"]])
+
+    def test_a_sequence_that_is_not_a_positive_whole_number_refuses_the_list(self):
+        for sequence in ("2", 1.5, 0, -1, True):
+            with self.subTest(repr(sequence)):
+                self.site.put(self.site.signed(sequence, ["aa-kit"]))
+                result = self.site.start(remember=False)
+                self.assertEqual([self.codes(result), result["loaded"]], [[[None, "list"]], []])
+
     def test_another_list_with_the_same_sequence_is_refused(self):
         self.accept(self.two, "bb-kit")
         self.site.put(self.site.signed(2, ["aa-kit"]))
@@ -178,7 +216,8 @@ class OlderLists(Case):
         self.assertEqual(result["loaded"], ["aa-kit"])
         self.assertIn("不檢查", result["list"])
         logged = self.site.start(remember=False, through_environment=True)["log"]
-        self.assertTrue(any("不檢查" in message for _, message in logged), logged)
+        # A warning, so it is still written where only warnings and errors are kept.
+        self.assertTrue(any(level == "WARNING" and "不檢查" in message for level, message in logged), logged)
 
     def test_a_start_without_modules_and_every_refusal_reason_are_in_the_log(self):
         logged = self.site.start(through_environment=True)["log"]
@@ -208,6 +247,21 @@ class Routes(Case):
         result = self.start("aa-kit")
         self.assertEqual([self.codes(result), result["loaded"], result["routes"]], [[["aa-kit", "route"]], [], []])
         self.assertIn("沒有宣告入口：WEBSOCKET /api/aa/live", result["refused"][0][2])
+
+    def test_a_websocket_cannot_be_declared_either(self):
+        # The permission directory and the self-check know HTTP routes only: declaring the socket must not let it through.
+        def declare(document):
+            document["entryPoints"][0]["routes"].append({"method": "WEBSOCKET", "path": "/api/aa/live"})
+        self.site.add("aa-kit", "aa", source=WEBSOCKET, spoil=declare)
+        result = self.start("aa-kit")
+        self.assertEqual([self.codes(result), result["loaded"], result["routes"]], [[["aa-kit", "contract"]], [], []])
+
+    def test_the_same_route_under_another_parameter_name_is_still_the_same_route(self):
+        item = ROUTER.format(name="aa/{item_id}")
+        self.site.add("aa-kit", "aa", source=item, declared_path="/api/aa/{item_id}")
+        self.site.add("bb-kit", "bb", source=ROUTER.format(name="aa/{other}"), declared_path="/api/aa/{other}")
+        result = self.start("aa-kit", "bb-kit")
+        self.assertEqual([result["loaded"], self.codes(result)], [["aa-kit"], [["bb-kit", "route"]]])
 
     def test_a_route_another_module_already_serves_refuses_the_later_module(self):
         # bb's own file, but it serves aa's route and declares it, so the declared-equals-served check alone passes.

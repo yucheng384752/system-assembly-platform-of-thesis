@@ -47,6 +47,11 @@ const NODE_FIELDS = ['kind', 'name', 'when', 'owner', 'actionId', 'params', 'for
 const EDGE_IDENTITY = ['id', 'from', 'to', 'kind'];
 /** A graph's own content besides its nodes and edges (its name, and whatever a later flow format adds). */
 const GRAPH_PARTS = ['id', 'nodes', 'edges'];
+/** The parts of a flow document compared one by one, and the two that are not content of a patch: version is in base and
+ * target, layout only places nodes on the canvas and is not delivered to a system. Any other part that differs is named. */
+const DOCUMENT_PARTS = ['format', 'graphs', 'forms', 'factories', 'relations', 'version', 'layout'];
+/** Flow documents before version 5 keep their flow elsewhere (steps, rootGraphId); a patch from one would look empty. */
+const FIRST_VERSION = 5;
 /** @param {any} a @param {any} b @param {string[]} skip @returns {Record<string, {before: unknown, after: unknown}>} */
 function changedFields(a, b, skip) {
   /** @type {Record<string, {before: unknown, after: unknown}>} */
@@ -91,8 +96,18 @@ export function diffFlows(before, after) {
     }
     for (const id of [...a.keys()].sort()) if (!b.has(id)) nodes.push({ graphId, op: 'remove', nodeId: id, nodeName: a.get(id).name, before: a.get(id) });
     const key = (/** @type {any} */ e) => `${e.from}\0${e.to}\0${edgeKind(e)}`;
-    const had = new Map((was.get(graphId)?.edges ?? []).map((/** @type {any} */ e) => [key(e), e]));
-    const has = new Map((is.get(graphId)?.edges ?? []).map((/** @type {any} */ e) => [key(e), e]));
+    // Edges are matched by their ends and kind. Two of them alike in one graph cannot be told apart that way, and the
+    // second would hide a change to the first, so such a document is refused instead of compared wrongly.
+    const keyed = (/** @type {any[]} */ list) => {
+      const map = new Map();
+      for (const e of list) {
+        if (map.has(key(e))) throw new Error(`流程圖 ${graphId} 有兩條起點、終點與種類都相同的連線（${e.from} 到 ${e.to}），差異包無法分辨，請先合併成一條`);
+        map.set(key(e), e);
+      }
+      return map;
+    };
+    const had = keyed(was.get(graphId)?.edges ?? []);
+    const has = keyed(is.get(graphId)?.edges ?? []);
     for (const [k, e] of [...has].sort(byKey)) {
       if (!had.has(k)) { edges.push({ graphId, op: 'add', from: e.from, to: e.to, kind: edgeKind(e) }); continue; }
       const fields = changedFields(had.get(k), e, EDGE_IDENTITY);
@@ -121,8 +136,10 @@ function notApplied(before, after, nodes, removedForms) {
   }
   if (!same(before.factories, after.factories)) out.push({ level: 'L4', what: '工廠與生產邏輯', reason: '工廠計畫有自己的上傳與核准流程，差異包不繞過它' });
   if (!same(before.relations, after.relations)) out.push({ level: 'L5', what: '表單關聯', reason: '表單關聯目前不隨交付帶入系統（D229 只帶表單）' });
-  // The flow schema allows no other part (schemas/aov.schema.json, checked by deliveredForms) besides version, which is in
-  // base and target, and layout, which only places nodes on the canvas and is not part of what a system is delivered.
+  // Any other part of the document that differs is named as a whole: a patch never looks empty while the content differs.
+  for (const key of Object.keys(changedFields(before, after, DOCUMENT_PARTS))) {
+    out.push({ level: 'L4', what: `流程文件的「${key}」`, reason: '差異包不認得這一部分，沒有逐項比對，套用後也不會生效' });
+  }
   return out;
 }
 
@@ -139,6 +156,9 @@ async function schema() {
 export async function makePatch(baseBytes, targetBytes, { systemId }) {
   const parse = (/** @type {Buffer | string} */ bytes) => JSON.parse(String(bytes).replace(/^﻿/, ''));
   const before = parse(baseBytes), after = parse(targetBytes);
+  for (const [name, doc] of [['已交付的', before], ['新的', after]]) {
+    if (!Number.isInteger(doc.version) || doc.version < FIRST_VERSION) throw new Error(`${name}流程文件是第 ${doc.version} 版；差異包只處理第 ${FIRST_VERSION} 版以上的流程文件，請先以 Composer 開啟並另存成目前的版本`);
+  }
   const was = formsOf(baseBytes), is = formsOf(targetBytes);
   const forms = [];
   for (const code of [...is.keys()].sort()) {

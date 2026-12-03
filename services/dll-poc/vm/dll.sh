@@ -61,10 +61,15 @@ sign() {
     echo "FAIL signing $1: no signature was written" >&2
     return 1
   fi
-  base64 -w0 "$1.sig.bin" > "$1.sig.tmp"
+  # Every step is checked by hand: install-lock calls this on the left of ||, where set -e does not apply.
+  if ! base64 -w0 "$1.sig.bin" > "$1.sig.tmp" || [ ! -s "$1.sig.tmp" ]; then
+    rm -f "$1.sig.bin" "$1.sig.tmp"
+    echo "FAIL signing $1: the signature could not be encoded" >&2
+    return 1
+  fi
   rm -f "$1.sig.bin"
-  echo >> "$1.sig.tmp"
-  mv "$1.sig.tmp" "$1.sig"
+  echo >> "$1.sig.tmp" || return 1
+  mv "$1.sig.tmp" "$1.sig" || return 1
 }
 
 wait_ok() {

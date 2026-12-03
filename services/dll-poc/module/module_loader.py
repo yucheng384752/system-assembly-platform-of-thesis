@@ -35,6 +35,7 @@ from pathlib import Path
 PLATFORM_API = (1, 0)   # what this base system offers to modules (section 3.2)
 LOCK = "modules.lock.json"
 SIGNATURE = "modules.lock.sig"
+HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 ALLOWED_PACKAGES = ("app.api", "app.core", "app.services", "app.models", "app.schemas")
 
 REASONS = {
@@ -134,6 +135,9 @@ def _contract(document, kit, version):
             and all(isinstance(route, dict) and isinstance(route.get("method"), str) and isinstance(route.get("path"), str)
                     for route in entry["routes"]) for entry in entries):
         return "入口的每一項都要有代號，以及寫明方法與路徑的路由"
+    # The permission directory and the self-check know HTTP routes only, so nothing else can be declared (a WebSocket).
+    if any(route["method"] not in HTTP_METHODS for entry in entries for route in entry["routes"]):
+        return "入口的路由只能是 HTTP 方法（" + "、".join(HTTP_METHODS) + "）"
     schema = document.get("schema")
     if schema is not None and not (isinstance(schema, dict) and isinstance(schema.get("branch"), str)
                                    and isinstance(schema.get("revisions"), list)
@@ -196,7 +200,7 @@ def _read_state(path):
     state = json.loads(path.read_text(encoding="utf-8"))
     def point(value):
         return isinstance(value, dict) and _is_int(value.get("sequence")) and isinstance(value.get("sha256"), str)
-    if not point(state) or not (state.get("previous") is None or point(state["previous"])):
+    if not point(state) or "previous" not in state or not (state["previous"] is None or point(state["previous"])):
         raise ValueError("state")
     return state
 
@@ -267,7 +271,7 @@ def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capa
         lock = json.loads(lock_bytes.decode("utf-8"))
         entries = lock["modules"]
         assert lock["format"] == "composer-kit-module-lock" and lock["formatVersion"] == 1 and isinstance(entries, list)
-        assert _is_int(lock.get("sequence"))
+        assert _is_int(lock.get("sequence")) and lock["sequence"] >= 1
         # Every entry is read below as {kit, version, files: [{path, sha256}]}: a signed list of another shape is refused
         # here instead of stopping the start.
         assert all(isinstance(entry, dict) and isinstance(entry.get("kit"), str) and isinstance(entry.get("version"), str)
@@ -472,7 +476,8 @@ def load_from_environment(app, tenant_dependencies, environ=None):
                               system_id=manifest.get("systemId"), base_capabilities=base, schema_heads=None,
                               tenant_dependencies=tenant_dependencies, state_file=env.get("MODULES_STATE_FILE") or None)
     # A start without modules, or without the replay check, is written down: neither is silent.
-    (logger.info if report["loaded"] else logger.warning)("module list: %s", report["list"] or "not accepted")
+    quiet = report["loaded"] and env.get("MODULES_STATE_FILE")
+    (logger.info if quiet else logger.warning)("module list: %s", report["list"] or "not accepted")
     for item in report["loaded"]:
         logger.info("module loaded: %s@%s", item["kit"], item["version"])
     for item in report["refused"]:
