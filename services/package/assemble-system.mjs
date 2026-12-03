@@ -8,6 +8,7 @@ import { deploymentArtifacts, entryDirectory } from './deployment.mjs';
 import { frontendTree } from './frontend.mjs';
 import { bundleEvaluator } from '../evaluator/build.mjs';
 import { formEntries } from './forms.mjs';
+import { packagedKitVersion, readCatalogSources } from '../../libs/kit-catalog/node.mjs';
 
 /** @typedef {(command: string, args: string[], options: import('node:child_process').SpawnSyncOptionsWithStringEncoding) =>
  * {status?: number | null, stdout?: string | Buffer | null, stderr?: string | Buffer | null, error?: Error}} Run */
@@ -149,8 +150,7 @@ export async function assembleSystem(output, { recipe: recipeFile, kits = path.j
     }
   }
   const plan = await inventory(kits, recipe.enabledKits, systemExcluded);
-  const suite = await readJson(path.join(kits, 'form-analysis.kit-manifest.json'));
-  const overlay = await readJson(path.join(repository, 'config/kits/overlay.json'));
+  const { suite, overlay } = readCatalogSources(kits);
   /** @type {Map<string, Buffer>} */
   const tree = new Map();
   /** @type {Map<string, string>} */
@@ -166,12 +166,12 @@ export async function assembleSystem(output, { recipe: recipeFile, kits = path.j
   const versions = [];
   const missingWorkflows = [];
   for (const kit of plan.included) {
-    const definition = suite.kits.find(/** @param {{id: string, version?: string}} k */ k => k.id === kit);
-    const version = definition?.version ?? overlay.version;
+    // 版本的查找規則在共用載入器；它與 Composer 目錄的版本規則不同，見 packagedKitVersion 的說明。
+    const { version, versionSource } = packagedKitVersion(suite, overlay, kit);
     if (!version) throw new Error(`Kit 缺少版本：${kit}`);
     const sourceFiles = [...plan.sources].filter(([, item]) => item.kit === kit)
       .sort(([a], [b]) => compare(a, b)).map(([name, item]) => ({ path: name, sha256: sha256(item.data) }));
-    versions.push({ kit, version, versionSource: definition?.version ? 'kit-manifest' : 'config/kits/overlay.json', sourceSha256: sha256(json(sourceFiles)) });
+    versions.push({ kit, version, versionSource, sourceSha256: sha256(json(sourceFiles)) });
     for (const name of ['kit.contract.json', 'manifest.json']) put(`kits/${kit}/${name}`, await readFile(path.join(kits, kit, name)), 'kit-metadata');
     try { put(`aov/${kit}/workflow.aov.json`, await readFile(path.join(kits, kit, 'workflow.aov.json')), 'kit-workflow'); }
     catch (error) {

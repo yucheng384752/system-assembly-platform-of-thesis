@@ -2,6 +2,7 @@ import rawManifest from '../../../kits/form-analysis.kit-manifest.json?raw';
 import overlay from '../../../config/kits/overlay.json';
 import flowData from '../../../config/flows.json';
 import { validateSchema } from '../../../libs/ui-runtime/schema';
+import { catalogKits } from '../../../libs/kit-catalog/catalog.mjs';
 import type { Kit } from '../../../libs/ui-runtime/types';
 
 interface ManifestKit extends Omit<Kit, 'version' | 'subfeatures'> {
@@ -17,13 +18,9 @@ export function parseManifest(text: string): { kits: ManifestKit[] } {
 }
 export function loadKits(text: string): Kit[] {
   const manifest = parseManifest(text);
-  const replacements: Record<string, string> = overlay.replacements;
-  // Dependencies the baseline manifest omits but the assembled frontend needs.
-  const extraDependencies: Record<string, string[]> = overlay.extraDependencies;
-  const presentation: Record<string, { displayName: string; businessCapability: string }> = overlay.presentation;
-  const result = [...manifest.kits.filter(k => !Object.hasOwn(replacements, k.id)), ...overlay.add].map(k => ({
-    ...k, ...presentation[k.id], version: k.version ?? overlay.version,
-    dependencies: [...new Set([...k.dependencies.map(id => replacements[id] ?? id), ...(extraDependencies[k.id] ?? [])])],
+  // 基線清單與目錄覆寫的合併規則在共用載入器，預覽組裝、系統包組裝與 kit-check 讀的是同一份。
+  const result = catalogKits(manifest, overlay).map(k => ({
+    ...k,
     subfeatures: (k.subfeatures ?? []).map(s => ({ ...s, defaultSelected: s.defaultSelected ?? false,
       // Baseline business options without UI targets remain in the readonly manifest.
       options: (s.options ?? []).filter(o => o.target),
