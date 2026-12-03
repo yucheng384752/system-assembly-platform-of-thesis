@@ -378,3 +378,17 @@ Node：`npm.cmd run typecheck` 通過。`npm.cmd test` 通過：Vitest 90 檔、
 - `npm.cmd run test:kits`（用專案 `.venv` 跑 `kits/platform-core-kit/tests`）在 main 上就有 6 個檔案收集失敗：`.venv` 只有 pytest，這些測試需要組裝後的後端。這次新增的 `test_endpoint_permissions.py` 同樣需要組裝後的後端，所以會變成 7 個。
 - `process_import_job_background` 若在背景處理開始前行程就中止，工作會一直停在 UPLOADED，上傳檔也會留著；沒有補償機制。
 - `parse_job` 找不到檔案時只記錄錯誤並跳過（`import_v2.py:492` 附近），工作不會因此失敗。
+
+## Codex 審查後的修正（2026-12-03，協調者）
+
+Codex 審查這個分支，回一項 P2：第 4 項（最後一位管理員不可停用）的資料列鎖會死鎖。兩個請求同時停用不同的管理員時，各自先鎖住目標、再去鎖「另一位管理員」，互相等待，資料庫中止其中一個，請求回 500。
+
+修正（`kits/entry-permission-kit/src/backend/app/api/routes_ep_users.py`）：可能讓管理員變少的修改（停用，或改角色），在鎖目標之前先依 id 的順序鎖住所有啟用中的管理員；每個請求照同一個順序取鎖，變成一個等另一個。原本檢查裡的鎖拿掉，改為一般查詢（前一個請求提交後才輪到，看到的是提交後的狀態）。
+
+驗證：
+
+- 端到端測試 `tests/e2e/run_e2e.py` 新增第 50 項：兩位管理員同時互相停用 20 輪，必須一個成功、一個被拒（409，或執行者自己先被停用時的 401）、剩一位啟用中。
+- 本機 Docker（Python 3.12.8、PostgreSQL 16.6 容器）照 `tests/e2e/README.md` 的做法執行：修正後 50/50、27/27、29/29，共跑兩次都通過。
+- 把 `routes_ep_users.py` 換回修正前的版本跑同一份測試：第 50 項失敗，20 輪中出現 500（另有一次 401）；其餘 49 項通過。所以死鎖確實存在，新檢查也抓得到。
+- `kits/entry-permission-kit/tests` 以重新組裝的後端執行：81 通過、60 個子測試通過。
+- 沒有重跑：其他 Kit 的測試、`npm.cmd run typecheck`、`npm.cmd test`（這次只改了一個 Kit 的一個路由檔與一份端到端測試）；`services/dbtests` 與 `services/package/e2e` 仍然沒有跑。

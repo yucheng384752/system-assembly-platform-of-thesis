@@ -2,6 +2,8 @@ import asyncio
 import json
 import os
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import asyncpg
 import httpx
@@ -153,6 +155,31 @@ def main():
     rows = asyncio.run(sql("select password_hash from ep_users where username = 'admin'"))
     check("password stored as a bcrypt hash, not plaintext",
           rows[0]["password_hash"].startswith("$2") and new_pw not in rows[0]["password_hash"])
+
+    # Two administrators deactivating each other at the same moment (row locks, real PostgreSQL). Both requests lock
+    # the administrators in the same order, so one waits for the other: one succeeds, the other is refused as the last
+    # administrator. A deadlock would show here as a 500, both passing as no administrator left.
+    r = c.post("/api/users", headers=adm, json={"username": "adm2", "password": "initial-pass-123",
+                                                "display_name": "adm2", "role_id": roles["admin"]["id"]})
+    second, outcomes = r.json().get("id", ""), []
+    active_admins = ("select count(*) as n from ep_users u join ep_roles r on r.id = u.role_id "
+                     "where r.name = 'admin' and r.is_builtin and u.is_active")
+    for _ in range(20):
+        barrier = threading.Barrier(2)
+
+        def deactivate(target):
+            with httpx.Client(base_url=BASE, timeout=20) as own:
+                barrier.wait()
+                return own.patch("/api/users/" + target, headers=adm, json={"is_active": False}).status_code
+
+        with ThreadPoolExecutor(2) as pool:
+            codes = sorted(pool.map(deactivate, (admin_id, second)))
+        outcomes.append((codes, asyncio.run(sql(active_admins))[0]["n"]))
+        asyncio.run(sql("update ep_users set is_active = true where username in ('admin', 'adm2')"))
+    # 401 instead of 409: the acting administrator was the one deactivated, before the other request was authenticated.
+    odd = [o for o in outcomes if o not in (([200, 409], 1), ([200, 401], 1))]
+    check("two administrators deactivating each other at once: one succeeds, one is refused, one stays active (20 rounds)",
+          r.status_code == 201 and not odd, (r.status_code, odd[:3]))
 
     print("\n" + str(sum(results)) + "/" + str(len(results)) + " passed", flush=True)
     return 0 if all(results) else 1
