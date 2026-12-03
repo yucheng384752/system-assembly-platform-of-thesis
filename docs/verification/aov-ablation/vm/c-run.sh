@@ -32,10 +32,14 @@ fi
 if [ "${RESUME:-}" = 1 ] || step up env PT_DELIVERY="$VARIANT/delivery" bash "$DEPLOY" up abl; then
   cat "$VARIANT/delivery/aov/workflow.aov.json" | remote "cat > $U/flows/c-current.json"
   tar -C "$HERE" -czf - c-probe.py | remote "tar -C $U/e2e -xzf -"
+  # 這兩個檔每一輪共用同一個路徑：先刪掉上一輪的，這一輪的上傳或探測沒有寫出檔案時，才不會把上一輪的結果當成這一輪的收回來。
+  remote "rm -f $U/results/c-upload.json $U/results/c-probe.json" || { echo "清不掉上一輪的結果檔，這一輪不收結果" | tee -a "$OUT/steps.txt"; exit 2; }
+  rm -f "$OUT/probe.json" "$OUT/upload.json"
   step upload remote "python3 $U/e2e/upload_only.py http://127.0.0.1:${PT_PORT:-18090} \$HOME/pt-abl/private/browser-accounts.json $U/flows/c-current.json $U/data $U/results/c-upload.json"
   step probe remote "python3 $U/e2e/c-probe.py \$HOME/pt-abl $U/results/c-probe.json $U/data/P3/\$(ls $U/data/P3 | head -1) form-15"
-  remote "cat $U/results/c-probe.json" > "$OUT/probe.json" 2>/dev/null
-  remote "python3 -c \"import json;print(json.dumps([{k:u[k] for k in ('folder','code','files','accepted','records')} for u in json.load(open('$U/results/c-upload.json'))['uploads']]))\"" > "$OUT/upload.json" 2>/dev/null
+  # 收不回來就不留下空檔，並記在 steps.txt：沒有 probe.json 或 upload.json 表示這一輪沒有這份結果。
+  remote "cat $U/results/c-probe.json" > "$OUT/probe.json" 2>/dev/null || { rm -f "$OUT/probe.json"; echo "probe.json 沒有收回（這一輪沒有產生）" | tee -a "$OUT/steps.txt"; }
+  remote "python3 -c \"import json;print(json.dumps([{k:u[k] for k in ('folder','code','files','accepted','records')} for u in json.load(open('$U/results/c-upload.json'))['uploads']]))\"" > "$OUT/upload.json" 2>/dev/null || { rm -f "$OUT/upload.json"; echo "upload.json 沒有收回（這一輪沒有產生）" | tee -a "$OUT/steps.txt"; }
   step look bash "$HERE/look.sh" abl "$OUT" "$WORDS"
   remote "docker ps -a --format '{{.Names}} {{.Status}}' | grep '^pt-'" > "$OUT/containers.txt"
   # 要找的字出現在系統包的哪些檔（映像檔除外）：設定值有沒有進到會執行的程式，看這裡

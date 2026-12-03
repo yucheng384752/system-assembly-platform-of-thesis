@@ -127,11 +127,19 @@ sql)
   compose exec -T postgres sh -c 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$0"' "$2"
   ;;
 wipe)
-  for c in $(sudo docker ps -a --filter "label=com.docker.compose.project" --format '{{.Label "com.docker.compose.project"}} {{.ID}}' | awk -v p="^$ID-" '$1 ~ p {print $2}'); do sudo docker rm -f $c >/dev/null; done
-  for v in $(sudo docker volume ls -q | grep "^$ID-" || true); do sudo docker volume rm $v >/dev/null; done
-  for n in $(sudo docker network ls --format '{{.Name}}' | grep "^$ID-" || true); do sudo docker network rm $n >/dev/null; done
+  # 只移除這個資料夾（$U）自己那一次安裝的 Compose 專案：名稱由這裡的狀態檔取得。系統代號相同的別的安裝
+  # （專案名稱同樣以 my-system- 開頭）不可以動；狀態檔讀不到就不知道哪一個是自己的，容器、資料卷、網路一律不刪。
+  if project=$ID-$(state_of "s['installId']" 2>/dev/null) && [ "$project" != "$ID-" ]; then
+    mine="label=com.docker.compose.project=$project"
+    for c in $(sudo docker ps -a -q --filter "$mine"); do sudo docker rm -f $c >/dev/null; done
+    for v in $(sudo docker volume ls -q --filter "$mine"); do sudo docker volume rm $v >/dev/null; done
+    for n in $(sudo docker network ls -q --filter "$mine"); do sudo docker network rm $n >/dev/null; done
+    echo "left of $project:"; sudo docker ps -a --filter "$mine" --format '{{.Names}}'; sudo docker volume ls -q --filter "$mine"; sudo docker network ls --filter "$mine" --format '{{.Name}}'
+  else
+    echo "讀不到 $STATE/state.json 的 installId：不知道哪個 Compose 專案是這裡安裝的，容器、資料卷、網路都沒有刪"
+  fi
   sudo rm -rf $U/opt $U/state $U/etc $U/stack $U/out/installed-plan.json
-  echo "left of $ID:"; sudo docker ps -a --format '{{.Names}}' | grep "^$ID-" || true; sudo docker volume ls -q | grep "^$ID-" || true; sudo docker network ls --format '{{.Name}}' | grep "^$ID-" || true
+  echo "仍在的、名稱以 $ID- 開頭的容器（這一步沒有動它們）:"; sudo docker ps -a --format '{{.Names}}' | grep "^$ID-" || true
   ;;
 *)
   sed -n '2,17p' "$0"
