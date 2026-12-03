@@ -44,9 +44,11 @@ await check('audit-edit-kit', '建立修正原因 POST /api/edit/reasons', async
 await check('audit-edit-kit', '讀取修正原因與稽核事件', async () => { const a = await call('GET', '/api/edit/reasons'); const b = await call('GET', '/api/audit/events'); return [a.status === 200 && b.status === 200, `reasons ${a.status}, events ${b.status}`]; });
 await check('generic-forms-kit', '設定欄位 PUT /api/forms/{code}/schema', async () => {
   if (!reasonId) return [false, '缺少 reason_id（上一步失敗）'];
-  const r = await call('PUT', `/api/forms/${code}/schema`, { json: { reason_id: reasonId, fields: [{ name: 'lot_no', type: 'text', required: true, is_key: true }] } });
+  const r = await call('PUT', `/api/forms/${code}/schema`, { json: { reason_id: reasonId, fields: [{ name: 'lot_no', type: 'string', required: true, is_key: true }] } });
   return [r.status === 200, `status ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`];
 });
+// 預覽沒有身分機制（D127），已發布表單的紀錄讀寫無法在預覽驗證；未發布的草稿不能走舊匯入路由。
+knownGap('匯入預覽與提交資料列', '預覽沒有身分機制（D127），已發布表單的紀錄讀寫無法在預覽驗證；未發布的草稿不能走舊匯入路由');
 await check('generic-forms-kit', '匯入預覽與提交資料列', async () => {
   const form = () => { const f = new FormData(); f.append('file', csv('lot_no', ['A001', 'A002']), 'rows.csv'); return f; };
   const p = await call('POST', `/api/forms/${code}/import/preview`, { form: form() });
