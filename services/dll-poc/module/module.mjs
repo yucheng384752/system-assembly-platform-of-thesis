@@ -1,7 +1,7 @@
 // PoC-2 (D245): a Kit as a separately replaceable backend module, loaded at start from a signed module list.
 // Isolated from the formal assembly: nothing under services/package imports this file. See docs/dll-adaptation.md section 3.
 import { constants, createHash, sign as signBytes, createPrivateKey } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -136,16 +136,18 @@ export function signLock(bytes, privateKeyPem) {
     .toString('base64') + '\n';
 }
 
-/** Puts a signed list in place: the current one becomes modules.lock.prev.json (for rollback), the new one is written to a
- * temporary file and renamed, so a backend never reads half a list. @param {string} modulesRoot @param {Buffer} bytes @param {string} signature */
+/** Puts a signed list in place. The new one is written to temporary files first; only then is the current one copied to
+ * modules.lock.prev.json (for rollback) and replaced by rename, so a backend never reads half a list and a write that fails
+ * leaves the current list where it was (a missing list would start the system without its modules and without a refusal).
+ * @param {string} modulesRoot @param {Buffer} bytes @param {string} signature */
 export async function installLock(modulesRoot, bytes, signature) {
   const at = (/** @type {string} */ name) => path.join(modulesRoot, name);
-  for (const [current, previous] of [['modules.lock.json', 'modules.lock.prev.json'], ['modules.lock.sig', 'modules.lock.prev.sig']]) {
-    try { await rename(at(current), at(previous)); }
-    catch (error) { if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error; }
-  }
   await writeFile(at('.modules.lock.sig.tmp'), signature);
   await writeFile(at('.modules.lock.json.tmp'), bytes);
+  for (const [current, previous] of [['modules.lock.json', 'modules.lock.prev.json'], ['modules.lock.sig', 'modules.lock.prev.sig']]) {
+    try { await copyFile(at(current), at(previous)); }
+    catch (error) { if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error; }
+  }
   await rename(at('.modules.lock.sig.tmp'), at('modules.lock.sig'));
   await rename(at('.modules.lock.json.tmp'), at('modules.lock.json'));
 }

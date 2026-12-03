@@ -99,9 +99,9 @@ install-lock)
   cp "$src" "$tmp"
   sign "$tmp" "${3:-$KEY}"
   mv "$tmp.sig" $M/.modules.lock.sig.tmp
-  # As module.mjs installLock: current -> prev, then the signature, then the list, each by rename.
-  [ -f $M/modules.lock.json ] && mv $M/modules.lock.json $M/modules.lock.prev.json
-  [ -f $M/modules.lock.sig ] && mv $M/modules.lock.sig $M/modules.lock.prev.sig
+  # As module.mjs installLock: the current list is copied to prev (never moved away), then the signature and the list replace it by rename.
+  [ -f $M/modules.lock.json ] && cp $M/modules.lock.json $M/modules.lock.prev.json
+  [ -f $M/modules.lock.sig ] && cp $M/modules.lock.sig $M/modules.lock.prev.sig
   mv $M/.modules.lock.sig.tmp $M/modules.lock.sig
   mv "$tmp" $M/modules.lock.json
   chmod a+r $M/modules.lock.json $M/modules.lock.sig

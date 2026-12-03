@@ -1,7 +1,7 @@
 // PoC-2 (D245): what the module builder and the signed list must guarantee before a backend ever reads them.
 import assert from 'node:assert/strict';
 import { constants, generateKeyPairSync, verify } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -82,4 +82,16 @@ test('the formal assembly does not know about modules: nothing under services/pa
   for (const name of ['assemble-system.mjs', 'deployment.mjs', 'templates/main.py']) {
     assert.doesNotMatch(await readFile(path.join(repository, 'services/package', name), 'utf8'), /dll-poc|module_loader/, name);
   }
+});
+
+test('a new list that cannot be written leaves the current list in place', async t => {
+  // Without a list the backend starts with the base system only and reports no refusal, so a failed swap must not remove it.
+  const root = await mkdtemp(path.join(tmpdir(), 'dll-lock-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const first = Buffer.from('{"sequence":1}');
+  await installLock(root, first, 'first-signature');
+  await mkdir(path.join(root, '.modules.lock.json.tmp'));   // the write of the new list fails here
+  await assert.rejects(installLock(root, Buffer.from('{"sequence":2}'), 'second-signature'));
+  assert.deepEqual(await readFile(path.join(root, 'modules.lock.json')), first);
+  assert.equal(await readFile(path.join(root, 'modules.lock.sig'), 'utf8'), 'first-signature');
 });

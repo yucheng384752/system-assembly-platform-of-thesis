@@ -105,7 +105,9 @@ def _contract(document, kit, version):
         return "不是第 1 版的模組載入契約"
     if document.get("kit") != kit or document.get("version") != version:
         return f"契約寫的是 {document.get('kit')}@{document.get('version')}，清單寫的是 {kit}@{version}"
-    for router in document.get("routers") or [None]:
+    if not isinstance(document.get("routers"), list) or not document["routers"]:
+        return "至少要有一個路由進入點"
+    for router in document["routers"]:
         if not isinstance(router, dict) or not re.fullmatch(r"app\.api\.routes_[a-z0-9_]+", str(router.get("module"))):
             return "路由進入點必須是 app.api.routes_ 開頭的模組"
         if not isinstance(router.get("prefix"), str) or not isinstance(router.get("tenantScoped"), bool):

@@ -127,6 +127,8 @@ class Dependents(unittest.TestCase):
                    "provides not a list": lambda d: d.update(provides="aa.read"),
                    "entry point without routes": lambda d: d["entryPoints"][0].pop("routes"),
                    "route without a path": lambda d: d["entryPoints"][0]["routes"][0].pop("path"),
+                   "routers not a list": lambda d: d.update(routers=1),
+                   "no routers": lambda d: d.update(routers=[]),
                    "router without a prefix": lambda d: d["routers"][0].pop("prefix"),
                    "schema without revisions": lambda d: d.update(schema={"branch": "aa"})}
         for name, spoil in spoiled.items():
