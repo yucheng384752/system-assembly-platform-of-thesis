@@ -485,8 +485,9 @@ for sample_id in IDS if weighted is not None else []:
         ordered = [entry['final_score'] for entry in expected_list]
         # 每個特徵依標準答案算出的加權分數（不取自待驗的輸出）：調節係數 x 參考分數 x max(權重 / 100, 0.01)。
         record = ref['diagnostics'][sample_id]
-        ratio = record['T2'] / record['T2_UCL'] if key == 'T2_feature' else (record['SPE'] / record['SPE_UCL']) ** 1.5
-        multiplier = max(0.3, min(ratio, 2.0)) if record['T2_UCL' if key == 'T2_feature' else 'SPE_UCL'] > 0 else 1.0
+        # 上限不是正數時係數為 1（與 reference.py 相同），先看上限再做除法，否則上限是 0 時整份報告產生不了。
+        value, limit, power = (record['T2'], record['T2_UCL'], 1) if key == 'T2_feature' else (record['SPE'], record['SPE_UCL'], 1.5)
+        multiplier = max(0.3, min((value / limit) ** power, 2.0)) if limit > 0 else 1.0
         candidates = {feature: {'feature': feature, 'raw_score': info['score'], 'weight': importance['feature_scores'].get(feature, 0.0),
                                 'final_score': multiplier * info['score'] * max(importance['feature_scores'].get(feature, 0.0) / 100.0, 0.01)}
                       for feature, info in record[key].items()}
