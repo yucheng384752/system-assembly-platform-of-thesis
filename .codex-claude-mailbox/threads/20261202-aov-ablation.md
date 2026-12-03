@@ -60,9 +60,19 @@ PREVIEW_PYTHON=<主資料夾>/services/preview/.test-venv/Scripts/python.exe nod
 4. 拿掉 logs-ops-kit 會讓 `app/core/monitoring.py` 變回 platform-core-kit 的空實作，其他功能的操作紀錄也不再留存（v07）。
 5. 文字欄位的最大長度：Composer 允許、交付包檢查通過，到發行端併入時才被拒（v19）。
 
-## 第二階段（測試機，尚未開始，要先排時段）
+## 第二階段的結果（2026-12-02 至 2026-12-03，分支 `test/aov-ablation-vm`）
 
-README 第 8 節。摘要：
+已在測試機做完，結果在 `docs/verification/aov-ablation/results/vm-results.md`，事前的預期在 `vm-expectations.md`（提交 cdbdea9，先於任何安裝）。
+
+- D 組九個表單變體：升級成功五個（v12、v13、v14、v20、v22）、被擋下並還原四個（v15 至 v18），都與預期相符；舊紀錄 648 筆每一輪都在。
+- C 組五個 Kit 增減變體：都裝得起來；v11 少給 webhook 秘密值時失敗得夠早，但訊息沒有指出缺哪一個（唯一與預期不符的一項）。
+- B 組四個（v23、v25、v26、v27）與 E 組 v29：與預期相符。v24、v28 沒有做。
+- A 組：不含 analytical-four 的底 10 次都是 126 檔 628 筆；含 analytical-four 的基準 1 次，相同。
+- 含 analytical-four 的基準那一輪第一次執行時開發機重新開機而中斷，2026-12-03 下午由協調者補跑（vm-results.md 第 8 節）；第 7 節的彙整也是協調者依已寫的內容補的，沒有新的量測。
+- 測試機上還留著兩個無標籤映像與工作資料夾 `/mnt/docker-data/abl`，審查完再刪。
+- 還沒有跑 Codex 審查。README 第 8 節仍是當初的計畫，沒有改寫。
+
+以下是當初的計畫摘要（README 第 8 節）：
 
 - D 組（表單修改後升級，九個變體）最值得做：先裝基準並上傳去識別化的 UT 檔，再用變體的系統包升級，看哪些自動發布、哪些被擋、舊紀錄是否還在、同一批檔的接受數是否改變。
 - C 組（Kit 增減，五個變體）：全新安裝，看分頁與介面。
