@@ -42,8 +42,12 @@ function formsOf(bytes) {
 }
 
 const NODE_FIELDS = ['kind', 'name', 'when', 'owner', 'actionId', 'params', 'formId', 'childGraphId', 'durationMin'];
+/** Key-sorted JSON of any flow value, only to compare two of them. Not canonical(): that one is the fingerprint of a form
+ * definition and refuses fractions, which a node may hold (durationMin, params). @param {unknown} value @returns {string} */
+const sorted = value => JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v);
 /** @param {unknown} a @param {unknown} b */
-const same = (a, b) => canonical(a ?? null) === canonical(b ?? null);
+const same = (a, b) => sorted(a ?? null) === sorted(b ?? null);
 /** @param {any} edge */
 const edgeKind = edge => edge.kind === 'dataflow' ? 'dataflow' : 'sequence';
 /** @param {[string, unknown]} a @param {[string, unknown]} b */

@@ -91,3 +91,20 @@ test('the patch is signed as exact bytes', async () => {
 test('canonical JSON matches what the system hashes: sorted keys, no spaces, characters unescaped', () => {
   assert.equal(canonical({ b: [1, true, null], a: '批號 "x"' }), '{"a":"批號 \\"x\\"","b":[1,true,null]}');
 });
+
+test('a node may hold a fraction (durationMin, params): the flow comparison takes it, the form fingerprint still refuses one', async () => {
+  const withFraction = structuredClone(v1);
+  withFraction.graphs[0].nodes[0].durationMin = 1.5;
+  const before = Buffer.from(JSON.stringify(withFraction));
+  // The same document twice: nothing changed, so the patch is empty, not an error about form definitions.
+  const unchanged = await makePatch(before, before, { systemId: 'demo' });
+  assert.deepEqual([unchanged.forms, unchanged.nodes, unchanged.edges], [[], [], []]);
+  const later = structuredClone(withFraction);
+  later.graphs[0].nodes[0].durationMin = 2.25;
+  const changed = await makePatch(before, Buffer.from(JSON.stringify(later)), { systemId: 'demo' });
+  assert.deepEqual(changed.nodes.map((/** @type {any} */ c) => c.fields), [{ durationMin: { before: 1.5, after: 2.25 } }]);
+  // Key order alone is not a change.
+  assert.deepEqual(diffFlows({ graphs: [{ id: 'g', nodes: [{ id: 'n', params: { a: 1, b: 0.5 } }] }] },
+    { graphs: [{ id: 'g', nodes: [{ id: 'n', params: { b: 0.5, a: 1 } }] }] }).nodes, []);
+  assert.throws(() => canonical({ max: 1.5 }), /非整數/);
+});

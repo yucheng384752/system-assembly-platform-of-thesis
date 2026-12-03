@@ -226,6 +226,25 @@ class ColdSwap(unittest.TestCase):
         self.assertIn("routes_logs.py 內容被改過", reason)
         self.assertIn("多出 src/app/api/extra.py", reason)
 
+    def test_5b_a_byte_code_cache_the_list_does_not_record_is_refused_before_it_runs(self):
+        # Python runs a __pycache__/*.pyc in place of the source when its header carries the source's time and size, so a
+        # planted cache would run unsigned code while every signed file still has the right hash.
+        import importlib.util
+        import py_compile
+        import struct
+        self.build("1.0.8")
+        self.lock("logs-ops-kit@1.0.8")
+        source = self.modules / "logs-ops-kit/1.0.8/src/app/api/routes_logs.py"
+        planted = self.root / "planted.py"
+        # If this ran, the start would fail loudly: proof that the cache is refused before import.
+        planted.write_text("raise SystemExit('unsigned byte code was run')\n", encoding="utf-8")
+        cache = Path(importlib.util.cache_from_source(str(source)))
+        py_compile.compile(str(planted), cfile=str(cache), doraise=True)
+        data, stat = cache.read_bytes(), source.stat()
+        cache.write_bytes(data[:8] + struct.pack("<II", int(stat.st_mtime) & 0xFFFFFFFF, stat.st_size & 0xFFFFFFFF) + data[16:])
+        reason = self.assert_refused_alone(self.start(), "integrity")
+        self.assertIn("多出 src/app/api/__pycache__/", reason)
+
     def test_6_a_module_for_another_platform_version_is_refused(self):
         self.build("2.0.0", platform_api="2.0")
         self.lock("logs-ops-kit@2.0.0")

@@ -135,6 +135,7 @@ apply)
   code=$?
   set -e
   echo "EXIT $code"
+  exit $code
   ;;
 measure)
   # One line of the result table (MEASUREMENT.md section 4.4): availability from the watcher, writes from the writer.

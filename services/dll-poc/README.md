@@ -27,7 +27,7 @@ Python 部分需要 `services/preview/requirements.txt` 釘選的套件（不需
 ```text
 python -m venv <repo 外的目錄>/venv
 <venv>/python -m pip install -r services/preview/requirements.txt   （Windows 上 asyncpg 0.29.0 沒有 3.13 的 wheel，可先去掉這一行）
-PREVIEW_PYTHON=<venv 的 python> <venv 的 python> -B -m unittest services/dll-poc/tests/test_cold_swap.py services/dll-poc/tests/test_measure_selfcheck.py services/dll-poc/tests/test_patch_verify.py -v
+PREVIEW_PYTHON=<venv 的 python> <venv 的 python> -B -m unittest services/dll-poc/tests/test_cold_swap.py services/dll-poc/tests/test_measure_selfcheck.py services/dll-poc/tests/test_patch_verify.py services/dll-poc/tests/test_loader_dependents.py -v
 ```
 
 `PREVIEW_PYTHON` 給組裝程式的 `check_tree.py` 用，與正式組裝相同。

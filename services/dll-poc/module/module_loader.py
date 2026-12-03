@@ -73,12 +73,13 @@ def verify_signature(lock_bytes, signature_text, root_public_key_pem):
 
 
 def _files_on_disk(root):
-    """module-relative path -> Path, every regular file except byte-code caches. A link is refused, never followed."""
+    """module-relative path -> Path, every regular file. A link is refused, never followed.
+
+    Byte-code caches are files like any other: Python runs a __pycache__/*.pyc in place of the signed source when its
+    header matches, so one that the list does not record is an extra file and the module is refused."""
     found = {}
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root).as_posix()
-        if "__pycache__" in relative.split("/"):
-            continue
         if path.is_symlink():
             found[relative] = None
         elif path.is_file():
@@ -226,25 +227,44 @@ def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capa
         seen.update({name: kit for name in names})
         accepted.append((kit, version, module_root, document))
 
-    # Dependencies: a refused module provides nothing, so repeat until no more are refused.
-    while True:
-        provided = dict(base_capabilities)
-        for _, _, _, document in accepted:
-            provided.update({item["capability"]: item["major"] for item in document.get("provides", [])})
-        keep = []
-        for kit, version, module_root, document in accepted:
-            missing = [f"{item['capability']}（主版本 {item['major']}）" for item in document.get("consumes", [])
-                       if provided.get(item["capability"]) != item["major"]]
-            if missing:
-                report["refused"].append(refusal(kit, version, "dependency", "、".join(missing)))
-            else:
-                keep.append((kit, version, module_root, document))
-        if len(keep) == len(accepted):
-            break
-        accepted = keep
+    def with_dependencies(items):
+        """items whose consumed capabilities are all provided by the base system or by another of the items; the rest are
+        reported. A refused module provides nothing, so repeat until no more are refused."""
+        while True:
+            provided = dict(base_capabilities)
+            for item in items:
+                provided.update({p["capability"]: p["major"] for p in item[3].get("provides", [])})
+            keep = []
+            for item in items:
+                missing = [f"{c['capability']}（主版本 {c['major']}）" for c in item[3].get("consumes", [])
+                           if provided.get(c["capability"]) != c["major"]]
+                if missing:
+                    report["refused"].append(refusal(item[0], item[1], "dependency", "、".join(missing)))
+                else:
+                    keep.append(item)
+            if len(keep) == len(items):
+                return keep
+            items = keep
 
-    # Import and route check, one module at a time; a module that fails leaves the application as it was.
-    for kit, version, module_root, document in accepted:
+    accepted = with_dependencies(accepted)
+
+    # The modules write no byte-code caches of their own: a cache written now would be an unsigned file at the next start.
+    sys.dont_write_bytecode = True
+
+    # Import and route check, one module at a time, on a scratch router; nothing is added to the application until every
+    # module has been through it. A module that fails takes with it the modules that needed what it provided.
+    staged, waiting = [], list(accepted)
+
+    def drop_dependents():
+        nonlocal staged, waiting
+        kept = with_dependencies(staged + waiting)
+        for item in staged:
+            if item not in kept:
+                _undo(item[6], item[2])
+        staged, waiting = [item for item in staged if item in kept], [item for item in waiting if item in kept]
+
+    while waiting:
+        kit, version, module_root, document = waiting.pop(0)
         added_paths = []
         try:
             for package in {name.rsplit(".", 1)[0] for name in _module_names(module_root)}:
@@ -261,6 +281,7 @@ def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capa
         except Exception as error:  # a module that cannot be imported is refused, never half loaded
             _undo(added_paths, module_root)
             report["refused"].append(refusal(kit, version, "import", type(error).__name__))
+            drop_dependents()
             continue
         served, declared = _route_keys(scratch.routes), _declared_keys(document)
         if served != declared:
@@ -268,7 +289,11 @@ def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capa
             detail = [f"沒有宣告入口：{key}" for key in sorted(served - declared)]
             detail += [f"宣告了但沒有提供：{key}" for key in sorted(declared - served)]
             report["refused"].append(refusal(kit, version, "route", "；".join(detail)))
+            drop_dependents()
             continue
+        staged.append((kit, version, module_root, document, plan, served, added_paths))
+
+    for kit, version, module_root, document, plan, served, added_paths in staged:
         for imported, prefix, dependencies in plan:
             app.include_router(imported, prefix=prefix, dependencies=dependencies)
         report["loaded"].append({"kit": kit, "version": version, "routes": sorted(served),
