@@ -55,7 +55,10 @@ for name in NAMES:
         entry['recordsBefore'], entry['recordsAfter'] = before['totalRecords'], after['totalRecords']
         # 升級前後每張表單的紀錄（識別碼、所記的版本、值、附帶內容）雜湊是否都相同
         # 升級前有的表單升級後不見了，它的紀錄就不算「還在」：兩個判定都不成立（不可只比還在的表單）。
-        kept = not entry['formsGone']
+        # 任何一張表單的紀錄沒讀成（升級前或升級後不是 200），就是沒量到，不可當成「沒變」。
+        entry['recordsReadFailed'] = sorted(code for code in b if before['forms'][code].get('recordsHttp') != 200
+                                            or (code in a and after['forms'][code].get('recordsHttp') != 200))
+        kept = not entry['formsGone'] and not entry['recordsReadFailed']
         entry['recordsUnchanged'] = kept and all(b[code][2:4] == a[code][2:4] for code in b)
         entry['recordsStillOnOldVersion'] = kept and all(before['forms'][c]['recordsByVersionId'] == after['forms'][c]['recordsByVersionId'] for c in b)
         entry['form7Before'] = {'watched': before['forms']['form-7']['watched'], 'uniqueKeys': before['forms']['form-7']['uniqueKeys'], 'field24': before['forms']['form-7']['field24'], 'db': before.get('db', {}).get('form7')}
