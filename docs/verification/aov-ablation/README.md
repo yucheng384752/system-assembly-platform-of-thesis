@@ -209,6 +209,8 @@ PREVIEW_PYTHON=<...> node docs/verification/aov-ablation/run.mjs <工作目錄> 
 
 ## 8. 第二階段：要在測試機上做的事
 
+（2026-12-03 補記：這一節是第一階段結束時寫的計畫；第二階段已經做完，做法與結果在 `results/vm-results.md`，事前的預期在 `results/vm-expectations.md`。以下保留原文。）
+
 這一輪沒有連測試機。測試機與其他工作共用，同時只能有一個 `pt-` 堆疊；以下每一項都要先與協調者確認時段。
 
 值得實際部署的變體與要回答的問題：

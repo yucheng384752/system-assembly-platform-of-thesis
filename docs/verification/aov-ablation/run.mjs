@@ -1,8 +1,11 @@
 // 消融測試（D243）：程式碼與 Kit 都不動，只改流程文件與使用者設定，看產出的系統包哪裡跟著變。
-// 用法：PREVIEW_PYTHON=<有 jsonschema 的 Python> node docs/verification/aov-ablation/run.mjs <工作目錄> [--only <變體識別碼,...>]
+// 用法：PREVIEW_PYTHON=<有 jsonschema 的 Python> node docs/verification/aov-ablation/run.mjs <工作目錄> [--only <變體識別碼,...>] [--on <變體識別碼>]
 //   <工作目錄> 放在 repo 之外，必須不存在或是空的；每個變體在裡面有 delivery/（解開的設定交付包）與 system/（組裝並併入後的系統包）。
 //   結果寫到本資料夾的 results/：results.json（結構化）、summary.md（表格）、run-info.json（這一次執行的環境與耗時）。
 //   加 --only 時只印結果，不改寫 results/。
+//   加 --on 時把兩個變體疊在一起（第二階段用）：先對基準套用 --on 的變體當「底」（輸出在 <工作目錄>/baseline），其餘變體都疊在這個底上，
+//   並與這個底比對；每個變體的預期照舊逐項檢查（分頁改與底相同），等於自我檢查「疊上去之後，這個變體相對於底的差異與單獨做時相同」。
+//   同樣只印結果，不改寫 results/。
 // 做到「組裝出系統樹並併入交付包」為止；不打包前端、不建映像、不簽章、不部署（README 第 6 節）。
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -19,9 +22,16 @@ const repo = path.resolve(here, '../../..');
 /** 基準：Composer 畫面做出、原樣安裝過並收下去識別化 UT 檔的那一份交付包（../composer-package-end-to-end）。 */
 const BASELINE_ZIP = 'docs/verification/composer-package-end-to-end/output/my-system-delivery-f01feae3fb26.zip';
 
-const [workArg, flag, onlyArg] = process.argv.slice(2);
-if (!workArg || (flag !== undefined && (flag !== '--only' || !onlyArg))) {
-  console.error('用法：node docs/verification/aov-ablation/run.mjs <工作目錄> [--only <變體識別碼,...>]'); process.exit(2);
+const [workArg, ...flags] = process.argv.slice(2);
+/** @type {Record<string, string>} */
+const options = {};
+for (let i = 0; i < flags.length; i += 2) {
+  if (!['--only', '--on'].includes(flags[i]) || !flags[i + 1] || flags[i] in options) { options.bad = '1'; break; }
+  options[flags[i]] = flags[i + 1];
+}
+const onlyArg = options['--only'], onArg = options['--on'];
+if (!workArg || workArg.startsWith('--') || options.bad) {
+  console.error('用法：node docs/verification/aov-ablation/run.mjs <工作目錄> [--only <變體識別碼,...>] [--on <變體識別碼>]'); process.exit(2);
 }
 if (!process.env.PREVIEW_PYTHON) { console.error('請以 PREVIEW_PYTHON 指定有 jsonschema 的 Python（組裝程式的 Recipe 檢查需要）'); process.exit(2); }
 const work = path.resolve(workArg);
@@ -29,8 +39,15 @@ if (!path.relative(repo, work).startsWith('..')) { console.error('工作目錄�
 if (existsSync(work) && readdirSync(work).length) { console.error(`工作目錄不是空的：${work}`); process.exit(2); }
 mkdirSync(work, { recursive: true });
 const only = onlyArg ? onlyArg.split(',') : null;
-const unknown = (only ?? []).filter(id => !variants.some(v => v.id === id));
+const unknown = [...(only ?? []), ...(onArg ? [onArg] : [])].filter(id => !variants.some(v => v.id === id));
 if (unknown.length) { console.error(`沒有這個變體：${unknown.join('、')}`); process.exit(2); }
+const on = variants.find(v => v.id === onArg);
+if (on && /** @type {any} */ (on.expect).outcome !== 'ok') { console.error(`不能當底：${on.id} 預期做不出系統包`); process.exit(2); }
+if (on && only?.includes(on.id)) { console.error(`${on.id} 已經是底，不能再疊自己`); process.exit(2); }
+/** 套用「底」的修改；沒有 --on 時什麼都不做。@param {any} doc @param {any} settings */
+const applyOn = (doc, settings) => { if (on) /** @type {(doc: any, settings: any) => void} */ (on.apply)(doc, settings); };
+/** 設定的副本：patch 是函式，structuredClone 不能複製，原樣帶過去。@param {{manual?: string[], patch?: any}} settings */
+const copySettings = ({ patch, ...plain }) => ({ ...structuredClone(plain), ...(patch ? { patch } : {}) });
 
 /** @param {Uint8Array | string} data */
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -118,16 +135,21 @@ try {
   const zipText = name => new TextDecoder().decode(zip.find(/** @param {any} e */ e => e.path === name).data);
   const baseText = zipText('aov/workflow.aov.json');
   const baseDoc = composer.importFlow(baseText);
-  const base = await produce('baseline', structuredClone(baseDoc), {});
+  /** @type {{manual?: string[], patch?: any}} */
+  const baseSettings = {};
+  // --on：底是「基準加上 --on 的變體」；之後每個變體都從這份文件與這份設定的副本開始。
+  applyOn(baseDoc, baseSettings);
+  const base = await produce('baseline', structuredClone(baseDoc), copySettings(baseSettings));
   if (base.outcome !== 'ok' || !base.composer || !base.system) throw new Error(`基準做不出系統包（${base.outcome}）：${base.message}`);
   const baseRecipe = base.composer.recipe, baseSystem = base.system, baseComposer = base.composer;
   // 基準的系統包再組一次，逐檔比對。
-  const repeat = await produce('baseline-again', structuredClone(baseDoc), {});
+  const repeat = await produce('baseline-again', structuredClone(baseDoc), copySettings(baseSettings));
   if (repeat.outcome !== 'ok' || !repeat.system) throw new Error(`基準第二次組裝失敗：${repeat.message}`);
   const repeatDiff = mapDiff(baseSystem.files, repeat.system.files);
   const baseline = {
     source: BASELINE_ZIP, sourceZipSha256: sha256(readFileSync(path.join(repo, BASELINE_ZIP))),
     // 由交付包裡的流程規格重新走一次目前的 Composer：流程規格逐位元相同；系統設定檔與當時相比哪些欄位不同。
+    ...(on ? { stackedOn: on.id } : {}),
     workflowSameAsSource: sha256(baseText) === baseComposer.workflowSha256,
     recipeDiffersFromSourceAt: mapDiff(JSON.parse(zipText('config/system.recipe.json')), baseRecipe),
     workflowSha256: baseComposer.workflowSha256, recipeSha256: baseComposer.recipeSha256, packageSha256: baseComposer.packageSha256, deliveryFile: baseComposer.fileName,
@@ -142,16 +164,31 @@ try {
     determinism: { composerTwice: baseComposer.deterministic, assembledTwice: !repeatDiff.added.length && !repeatDiff.removed.length && !repeatDiff.changed.length },
     tabsAsWritten: isDeepStrictEqual(baseSystem.tabs, BASE_TABS),
   };
+  // 沒有寫分頁預期的變體，分頁應與它疊上去的底相同；沒有 --on 時底就是基準，必須是事前寫下的順序。
+  const baseTabs = on ? baseSystem.tabs : BASE_TABS;
+  if (on) {
+    // 底本身也要符合 --on 那個變體單獨做時的預期（Kit 增減），否則疊出來的東西不是想要的底。
+    const kits = /** @type {any} */ (on.expect).kits;
+    const plain = /** @type {string[]} */ (base.composer.recipe.enabledKits);
+    console.log(`底：基準加上 ${on.id}（${plain.length} 個 Kit${kits ? `；該變體預期增 ${kits.added.length}、減 ${kits.removed.length}` : ''}）`);
+    if (kits && (kits.added.some(/** @param {string} k */ k => !plain.includes(k)) || kits.removed.some(/** @param {string} k */ k => plain.includes(k)))) throw new Error(`底的 Kit 與 ${on.id} 的預期不符：${plain.join('、')}`);
+  }
   console.log(`基準：${baseline.enabledKits.length} 個 Kit、系統包 ${baseline.system.files} 個檔、兩次組裝${baseline.determinism.assembledTwice ? '相同' : '不同'}`);
 
   // ---- 變體 ----
   const rows = [];
   for (const variant of variants) {
     if (only && !only.includes(variant.id)) continue;
+    if (variant === on) continue;
     const doc = structuredClone(baseDoc);
     /** @type {{manual?: string[], patch?: any}} */
-    const settings = {};
+    const settings = copySettings(baseSettings);
     /** @type {(doc: any, settings: any) => void} */ (variant.apply)(doc, settings);
+    // 底與變體都有 patch 時先套底的、再套變體的；否則變體的會蓋掉底的，疊出來的就不是「底加變體」。
+    if (baseSettings.patch && settings.patch !== baseSettings.patch) {
+      const under = baseSettings.patch, over = settings.patch;
+      settings.patch = /** @param {any} recipe @param {any} context */ (recipe, context) => over(under(recipe, context), context);
+    }
     const made = await produce(variant.id, doc, settings);
     const expect = /** @type {any} */ (variant.expect);
     /** @type {Record<string, {ok: boolean, expected: unknown, actual: unknown}>} */
@@ -190,7 +227,9 @@ try {
       if (expect.delivery) verdict.delivery = { ok: sameSet(deliveryPaths, expect.delivery), expected: [...expect.delivery].sort(), actual: deliveryPaths };
       if (expect.system) verdict.system = { ok: sameSet(Object.keys(groups), expect.system) && !strangers.length, expected: [...expect.system].sort(), actual: Object.keys(groups).sort() };
       if (expect.kits) verdict.kits = { ok: sameSet(kits.added, expect.kits.added) && sameSet(kits.removed, expect.kits.removed), expected: expect.kits, actual: kits };
-      verdict.tabs = { ok: isDeepStrictEqual(made.system.tabs, expect.tabs ?? BASE_TABS), expected: expect.tabs ?? BASE_TABS, actual: made.system.tabs };
+      // 變體寫下的分頁預期是對基準寫的；疊在底上時，底已經拿掉的分頁不該再出現（變體自己新增的分頁照留）。
+      const wantTabs = !expect.tabs ? baseTabs : on ? expect.tabs.filter(/** @param {string} tab */ tab => baseTabs.includes(tab) || !BASE_TABS.includes(tab)) : expect.tabs;
+      verdict.tabs = { ok: isDeepStrictEqual(made.system.tabs, wantTabs), expected: wantTabs, actual: made.system.tabs };
       if (expect.forms) verdict.forms = { ok: (/** @type {const} */ (['added', 'removed', 'changed'])).every(kind => sameSet(forms[kind], expect.forms[kind])), expected: expect.forms, actual: { added: forms.added, removed: forms.removed, changed: forms.changed } };
       if (expect.details) {
         const claims = expect.details(made.system, baseSystem);
@@ -204,7 +243,7 @@ try {
   }
 
   const results = { format: 'aov-ablation-results', version: 1, decision: 'D243', baseline, variants: rows };
-  if (only) { console.log(JSON.stringify(rows.map(r => ({ id: r.id, actual: r.actual, mismatched: Object.fromEntries(Object.entries(r.verdict).filter(([, v]) => !v.ok)) })), null, 2)); }
+  if (only || on) { console.log(JSON.stringify(rows.map(r => ({ id: r.id, actual: r.actual, mismatched: Object.fromEntries(Object.entries(r.verdict).filter(([, v]) => !v.ok)) })), null, 2)); }
   else {
     mkdirSync(path.join(here, 'results'), { recursive: true });
     writeFileSync(path.join(here, 'results/results.json'), JSON.stringify(results, null, 2) + '\n');
