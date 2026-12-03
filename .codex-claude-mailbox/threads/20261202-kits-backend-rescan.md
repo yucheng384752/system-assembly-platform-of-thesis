@@ -410,3 +410,17 @@ Codex 審查這個分支，回一項 P2：第 4 項（最後一位管理員不�
 驗證：在本機以另一個專案名稱（`kits-rescan-preview`）與埠 18077 建置並啟動一套全新的預覽（沒有動到 `composer-preview`），跑 `smoke.mjs`：「GET /healthz」與「端點權限讀取與寫回」通過，容器內的設定檔內容是 `{}`。跑完已拆除容器、資料卷與映像。
 
 同一次冒煙測試其餘的檢查有 16 項失敗、1 項已知缺口，訊息都是「Tenant not found」或由它連帶：全新的資料卷沒有租戶（`preview.mjs` 自己的訊息也寫「未建立租戶或業務資料」），而 `tenant_resolver.py` 在這個分支上沒有任何變更。所以這些失敗來自我沒有先建立租戶，不是這個分支造成的；但也因此，這次沒有在有租戶的預覽上跑過完整的冒煙測試。
+
+### 第四輪審查與補跑的驗證（2026-12-03）
+
+Codex 第四輪審查（HEAD 2dcbdb1）：沒有發現需要修正的問題。Codex 的環境無法啟動 Python，只做了靜態審查。
+
+account2 在本機 Docker 上補跑（從 2dcbdb1 匯出的副本，容器與資料卷用自己的名稱，跑完已清除；沒有改任何原始碼或測試）：
+
+| 項目 | 結果 |
+|---|---|
+| `services/dbtests`（真 PostgreSQL，11 個 Kit 的組合，不含 factory-core 與 analytical-four） | 190 通過、0 失敗、0 略過 |
+| `services/preview/smoke.mjs`（全新資料卷，先以 `app.preview_seed` 建立租戶） | 24 項中 22 通過、2 失敗。先前沒有租戶時回「Tenant not found」的 16 項全部通過；「端點權限讀取與寫回」通過（GET 200、PUT 200），卷內的 `endpoint_permissions.json` 啟動後內容是 `{}` |
+| `services/package/e2e` | 沒有跑成：授權需要至少兩個硬體指紋來源，本機 Docker Desktop（WSL2）讀到的是空的，發不出授權。沒有繞過授權，也沒有改測試。這一項在這個分支上仍然沒有驗證 |
+
+冒煙失敗的 2 項都在 generic-forms-kit（設定欄位回 422，匯入預覽與提交因此跟著失敗）：`smoke.mjs` 送的是舊格式的欄位（`name`、`type: 'text'`），表單定義現在要求 `fieldKey` 與新的型別名稱。這段定義不是本分支改的（來自 D209、D214 的提交）。這是由程式碼判斷的，沒有在 main 上實際跑一次對照；smoke 腳本需要另外修。
