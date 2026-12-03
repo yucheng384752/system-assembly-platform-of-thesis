@@ -1,0 +1,52 @@
+{
+  "format": "ut-analysis-consistency",
+  "version": 1,
+  "tolerance": [
+    1e-06,
+    1e-09
+  ],
+  "failures": [],
+  "compare": {
+    "runs": 20,
+    "valuesComparedPerRun": 8950,
+    "filesByteIdenticalInAllRuns": [
+      "baseline.json",
+      "categorical_statistics.json",
+      "compare_outliers_result.json",
+      "correlation_comparison.json",
+      "pca_loadings.json",
+      "pca_spe_t2.json",
+      "ut_bou_spe_t2_extraction_result.json",
+      "ut_corr_pca_extraction_result.json",
+      "weighted_contributions.json"
+    ],
+    "filesNotByteIdentical": {},
+    "eventFileNamesSameAsFirst": "1 / 20",
+    "differencesByCategory": {
+      "隨機識別碼": 209,
+      "時間戳": 209
+    },
+    "runsWithOther": 0,
+    "largestRelativeFloatDifference": 0.0,
+    "tiesInT2AndSpeFeatureRanks": {
+      "rankDifferences": 0,
+      "top10MembershipDifferences": 0,
+      "largestRelativeGapToNearestScore": 0.0
+    },
+    "objectsWithSameValuesUnderDifferentKeys": {},
+    "fields": [
+      {
+        "category": "時間戳",
+        "path": "serialized_events / <樣本> / event_date",
+        "runs": 19,
+        "occurrences": 209
+      },
+      {
+        "category": "隨機識別碼",
+        "path": "serialized_events / <樣本> / event_id",
+        "runs": 19,
+        "occurrences": 209
+      }
+    ]
+  }
+}
