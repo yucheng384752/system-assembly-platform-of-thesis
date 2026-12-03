@@ -212,3 +212,25 @@ P3：清單與簽章分兩次改名之間不是原子操作；已簽章但格式
 測試缺口（讀程式判斷，沒有做變異測試）：連結拒絕、缺少檔案、平台 API 次版本、依賴的主版本不符、結構版本不在清單內、模組之間同名、允許套件之外、金鑰小於 2048 位元，以及差異包的並行套用，都沒有測試輸入會觸發。
 
 代理沒有執行的：`test_apply_patch_db.py`（需要 PostgreSQL）、測試機量測。
+
+## 第四輪的六項 P2 修正（2026-12-04）
+
+user 2026-12-04 決定「六項 P2 全修再合併」。六項都已修正：
+
+1. `vm/dll.sh` 的 `sign`：不再用管線，先讓 `openssl` 寫出簽章檔並檢查結束碼與檔案不是空的，失敗時不留下簽章檔、回傳失敗；`install-lock` 在簽章失敗時停下，不換清單。
+   驗證（本機 Git Bash，測試用金鑰當場產生、用完刪除）：正常金鑰簽出的簽章以 `openssl dgst -verify` 驗過；金鑰檔不存在時結束碼 1、沒有簽章檔。`install-lock` 整段沒有在測試機跑過。
+2. `installLock`（`dll.sh install-lock` 同）：安裝的就是目前這一份時不覆蓋上一版。
+3. `restorePreviousLock`（`dll.sh restore` 同）：先把上一版換成目前的清單，成功後才刪上一版。
+4. `recipe-patch.mjs`：連線還在但內容改了記為 `edges` 的 `op: edit`（`transferMin`、`formId`，以及 `id`、`from`、`to`、`kind` 以外的任何鍵）；流程圖名稱改了記在新的 `graphs`。格式檔 `recipe-patch.schema.json` 加上 `graphs`（必填）與連線的 `edit`。`layout` 刻意不列入（畫布位置不隨交付進入系統）。產出系統端不讀這些欄位，行為不變。
+5. 路由檢查：沒有 HTTP 方法的路由（WebSocket、掛載）也算路由，沒宣告就拒絕；模組的路由與基礎系統或排在前面的模組相同時拒絕後來的那個，並說明是誰已經提供。
+6. 舊清單與清單消失：新增「最近一次接受的清單」的紀錄（`MODULES_STATE_FILE`），規則與界線寫在設計文件 6.1；有紀錄但清單不見時拒絕（`list-missing`）；沒有清單、沒開檢查、每一筆拒絕的原因都寫進日誌。
+
+順帶修了兩項 P3：已簽章但格式不對的清單（項目不是物件、缺檔案清單）改為拒絕整份清單，不再讓啟動丟例外；拒絕原因寫進日誌。設計文件中「模組含 `log_client.py`」的敘述改為與程式一致。
+
+設計上的變動（需要 user 知道）：第 6 項讓回復功能多了一個條件：只能退回後端上一次真的載入過的那一份，而且只能退一步。沒有設定 `MODULES_STATE_FILE` 時行為與之前相同（接受舊清單），量測腳本預設不開，因為既有量測步驟靠重新安裝 `m1-1.0.0` 回到起點。
+
+測試：新檔 `tests/test_loader_list_and_routes.py`（11 個）、`module.test.mjs` 加 2 個、`patch.test.mjs` 加 1 個。變異確認：把載入器、`module.mjs`、`recipe-patch.mjs` 各自換回修正前的版本，新測試都失敗。全部結果：Node 19 通過、Python 38 通過（`test_cold_swap`、`test_measure_selfcheck`、`test_patch_verify`、`test_loader_dependents`、`test_loader_list_and_routes`）、typecheck 通過。
+
+沒有驗證的：`test_apply_patch_db.py`（需要 PostgreSQL）沒跑；`dll.sh` 的 `install-lock`、`restore`、`setup` 只做了語法檢查；測試機的量測數字是這些修正之前量的，沒有重跑；這一輪修正沒有經過 Codex 或審查代理複審。
+
+沒有修的（列為已知限制，寫在 README「PoC-2 的限制」）：清單與簽章分兩次改名不是原子操作；完整性檢查與匯入之間的時間差與版本目錄是連結的情形；`systemId` 兩邊都缺視為相符；`dll.sh measure` 沒有「沒有恢復健康」的欄位；路由只比完全相同，不比重疊。第四輪列的測試缺口（連結拒絕、缺少檔案、平台 API 次版本、依賴主版本、結構版本、模組同名、允許套件之外、金鑰小於 2048 位元、差異包並行套用）沒有補。

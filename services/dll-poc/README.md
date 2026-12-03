@@ -27,7 +27,7 @@ Python 部分需要 `services/preview/requirements.txt` 釘選的套件（不需
 ```text
 python -m venv <repo 外的目錄>/venv
 <venv>/python -m pip install -r services/preview/requirements.txt   （Windows 上 asyncpg 0.29.0 沒有 3.13 的 wheel，可先去掉這一行）
-PREVIEW_PYTHON=<venv 的 python> <venv 的 python> -B -m unittest services/dll-poc/tests/test_cold_swap.py services/dll-poc/tests/test_measure_selfcheck.py services/dll-poc/tests/test_patch_verify.py services/dll-poc/tests/test_loader_dependents.py -v
+PREVIEW_PYTHON=<venv 的 python> <venv 的 python> -B -m unittest services/dll-poc/tests/test_cold_swap.py services/dll-poc/tests/test_measure_selfcheck.py services/dll-poc/tests/test_patch_verify.py services/dll-poc/tests/test_loader_dependents.py services/dll-poc/tests/test_loader_list_and_routes.py -v
 ```
 
 `PREVIEW_PYTHON` 給組裝程式的 `check_tree.py` 用，與正式組裝相同。
@@ -57,7 +57,7 @@ node services/dll-poc/module/module.mjs lock --modules <模組目錄> --system <
 
 清單與差異包的 `systemId` 是系統包 `system-manifest.json` 的 `systemId`，也就是 Recipe 的 `name`；安裝引擎要求它與安裝時的 `--system-id` 相同。
 
-後端讀取的環境變數：`MODULES_DIR`（預設 `/system/modules`）、`LICENSE_ROOT_KEY_FILE`（預設 `/system/trust/root.pem`，D130 既有的根公鑰）、`SYSTEM_MANIFEST_FILE`、`SYSTEM_KITS_DIR`。
+後端讀取的環境變數：`MODULES_DIR`（預設 `/system/modules`）、`LICENSE_ROOT_KEY_FILE`（預設 `/system/trust/root.pem`，D130 既有的根公鑰）、`SYSTEM_MANIFEST_FILE`、`SYSTEM_KITS_DIR`、`MODULES_STATE_FILE`（最近一次接受的清單的紀錄，要放在送清單的人寫不到的地方，不可放在模組目錄；沒有設定或空白時不檢查清單是否比載入過的舊，每次啟動的日誌都會寫明。規則見設計文件 6.1）。
 
 ## PoC-1：Recipe 差異包
 
@@ -99,6 +99,10 @@ PoC-1 的限制（未做的部分）：
 - 正式組裝的入口權限目錄與現場自檢（D182）都沒有改。`test_2` 證明：不擴充的話，自檢會把模組的路由全部判為「沒有入口宣告」而回 503；併入後就一致。這是設計文件把 D182 列為「待確認擴充」的原因。量測時用的是下方「量測用的自檢替代」，不是 D182 的擴充。
 - 模組只能放在既有的平台套件下（`app.api`、`app.core`、`app.services`、`app.models`、`app.schemas`）；新增 ORM 模型不會自動註冊到 `app.models`。
 - 前端沒有模組化。
+- 舊清單的防護只在設定 `MODULES_STATE_FILE` 時才有；只能退回上一次真的載入過的那一份；量測腳本預設不開（`dll.sh setup` 的 `DLL_STATE_FILE`）。
+- 路由重複只比「方法與路徑完全相同」；一條固定路徑與另一條帶參數的路徑重疊（例如 `/x/count` 與 `/x/{id}`）不會被擋。入口宣告不能寫 WebSocket，所以模組目前不能提供 WebSocket。
+- 清單與簽章是兩個檔案、分兩次改名，中間不是原子操作：這一瞬間啟動的後端會因簽章不符而不載入任何模組（有拒絕紀錄），下一次啟動恢復。
+- 完整性檢查與匯入之間有時間差；版本目錄本身若是連結會被跟隨（目錄內的連結會被拒絕）。清單與系統包的 `systemId` 兩邊都缺時視為相符。`dll.sh measure` 的結果沒有欄位表示「指令結束後沒有恢復健康」，要看 `command.out`。
 - 授權（`license_gate.py`）沒有改；換模組不需重簽授權是設計 5.3 (b) 的做法，待 user 決定。
 
 ## 量測用的自檢替代（MEASUREMENT ONLY，不是設計、不是決議）

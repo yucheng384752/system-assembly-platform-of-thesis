@@ -8,6 +8,9 @@
 # usage: dll.sh setup                       the override (modules, entry point), backend recreated once; prints the seconds
 #                                           DLL_REFUSAL=serve-base: a refused module is left out instead of failing the
 #                                           self-check (written into the override: vm.sh compose runs under sudo)
+#                                           DLL_STATE_FILE=<path in the container>: the backend remembers the list it last
+#                                           accepted and refuses an older one. Off by default: the measurement steps go
+#                                           back to m1-1.0.0 by installing it again, which that check refuses.
 #        dll.sh sign <file> [<key>]         <file>.sig: RSA-PSS-SHA256, salt 32, base64, as scripts/security and license.py
 #        dll.sh install-lock <name> [<key>] signs ~/dll/prep/locks/<name>.lock.json and puts it in place (previous kept)
 #        dll.sh restore                     the previous list becomes current again
@@ -50,8 +53,16 @@ since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.2f", b - a }'; }
 
 sign() {
   # $1 file, $2 private key. The signature is over the exact bytes; base64 on one line, as the loader and apply_patch read it.
-  openssl dgst -sha256 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 -sigopt rsa_mgf1_md:sha256 -sign "$2" "$1" \
-    | base64 -w0 > "$1.sig.tmp"
+  # Not a pipe: the exit code of a pipe is that of base64, and a key that cannot be read would leave an empty signature.
+  rm -f "$1.sig.bin" "$1.sig.tmp"
+  if ! openssl dgst -sha256 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 -sigopt rsa_mgf1_md:sha256 -sign "$2" -out "$1.sig.bin" "$1" \
+      || [ ! -s "$1.sig.bin" ]; then
+    rm -f "$1.sig.bin"
+    echo "FAIL signing $1: no signature was written" >&2
+    return 1
+  fi
+  base64 -w0 "$1.sig.bin" > "$1.sig.tmp"
+  rm -f "$1.sig.bin"
   echo >> "$1.sig.tmp"
   mv "$1.sig.tmp" "$1.sig"
 }
@@ -78,6 +89,7 @@ services:
     environment:
       MODULES_DIR: /system/modules
       MODULES_REFUSAL: ${DLL_REFUSAL:-fail}
+      MODULES_STATE_FILE: "${DLL_STATE_FILE:-}"
     volumes:
       - $M:/system/modules:ro
       - $D/repo/services/dll-poc:/dll:ro
@@ -97,11 +109,14 @@ install-lock)
   [ -f "$src" ] || { echo "no such list: $src" >&2; exit 2; }
   tmp=$M/.modules.lock.json.tmp
   cp "$src" "$tmp"
-  sign "$tmp" "${3:-$KEY}"
+  sign "$tmp" "${3:-$KEY}" || { rm -f "$tmp"; exit 1; }
   mv "$tmp.sig" $M/.modules.lock.sig.tmp
   # As module.mjs installLock: the current list is copied to prev (never moved away), then the signature and the list replace it by rename.
-  [ -f $M/modules.lock.json ] && cp $M/modules.lock.json $M/modules.lock.prev.json
-  [ -f $M/modules.lock.sig ] && cp $M/modules.lock.sig $M/modules.lock.prev.sig
+  # The list that is already current is not copied: installing it twice would leave nothing older to go back to.
+  if [ -f $M/modules.lock.json ] && ! cmp -s "$tmp" $M/modules.lock.json; then
+    cp $M/modules.lock.json $M/modules.lock.prev.json
+    [ -f $M/modules.lock.sig ] && cp $M/modules.lock.sig $M/modules.lock.prev.sig
+  fi
   mv $M/.modules.lock.sig.tmp $M/modules.lock.sig
   mv "$tmp" $M/modules.lock.json
   chmod a+r $M/modules.lock.json $M/modules.lock.sig
@@ -109,11 +124,12 @@ install-lock)
   ;;
 restore)
   [ -f $M/modules.lock.prev.json ] || { echo "no previous list" >&2; exit 2; }
+  # The previous list is removed only after it is in place as the current one.
   cp $M/modules.lock.prev.sig $M/.modules.lock.sig.tmp
   cp $M/modules.lock.prev.json $M/.modules.lock.json.tmp
-  rm $M/modules.lock.prev.json $M/modules.lock.prev.sig
   mv $M/.modules.lock.sig.tmp $M/modules.lock.sig
   mv $M/.modules.lock.json.tmp $M/modules.lock.json
+  rm $M/modules.lock.prev.json $M/modules.lock.prev.sig
   chmod a+r $M/modules.lock.json $M/modules.lock.sig
   echo "previous list restored"
   ;;

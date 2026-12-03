@@ -136,6 +136,8 @@ M2 只能做一次正向套用（第二次是「再套一次不變」）。要�
 
 每項記錄 `/healthz` 的內容（被拒的原因）、`compose logs backend` 中載入器的訊息；再以 `DLL_REFUSAL=serve-base sh $D setup` 重做一項，確認不帶被拒的模組時基礎系統照常服務，做完 `sh $D setup` 改回預設。全部做完 `sh $D install-lock m1-1.0.0 && sh $D restart` 回到正常狀態。
 
+舊清單的防護（設計文件 6.1，2026-12-04 加入）在量測時預設不開：上面的步驟多次以重新安裝 `m1-1.0.0` 回到起點，開了會被拒。要量這項檢查時以 `DLL_STATE_FILE=/system/data/modules-list-state.json sh $D setup` 開啟；這個組合沒有在測試機上跑過。第 5 節的數字是加入這項檢查、路由重複檢查與簽章腳本修正之前量的，之後沒有重跑。
+
 差異包：
 
 | 項目 | 指令 | 預期 |

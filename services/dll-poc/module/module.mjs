@@ -139,30 +139,36 @@ export function signLock(bytes, privateKeyPem) {
 /** Puts a signed list in place. The new one is written to temporary files first; only then is the current one copied to
  * modules.lock.prev.json (for rollback) and replaced by rename, so a backend never reads half a list and a write that fails
  * leaves the current list where it was (a missing list would start the system without its modules and without a refusal).
+ * Installing the list that is already current keeps the previous one as it is: otherwise a second run of the same
+ * installation would leave nothing older to go back to.
  * @param {string} modulesRoot @param {Buffer} bytes @param {string} signature */
 export async function installLock(modulesRoot, bytes, signature) {
   const at = (/** @type {string} */ name) => path.join(modulesRoot, name);
   await writeFile(at('.modules.lock.sig.tmp'), signature);
   await writeFile(at('.modules.lock.json.tmp'), bytes);
-  for (const [current, previous] of [['modules.lock.json', 'modules.lock.prev.json'], ['modules.lock.sig', 'modules.lock.prev.sig']]) {
-    try { await copyFile(at(current), at(previous)); }
-    catch (error) { if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error; }
+  const installed = await readFile(at('modules.lock.json')).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+  if (!installed?.equals(bytes)) {
+    for (const [current, previous] of [['modules.lock.json', 'modules.lock.prev.json'], ['modules.lock.sig', 'modules.lock.prev.sig']]) {
+      try { await copyFile(at(current), at(previous)); }
+      catch (error) { if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error; }
+    }
   }
   await rename(at('.modules.lock.sig.tmp'), at('modules.lock.sig'));
   await rename(at('.modules.lock.json.tmp'), at('modules.lock.json'));
 }
 
-/** Rollback: the previous list becomes current again. @param {string} modulesRoot */
+/** Rollback: the previous list becomes current again. The previous list is removed only after it is in place as the
+ * current one, so a write that fails leaves both the current list and the way back. @param {string} modulesRoot */
 export async function restorePreviousLock(modulesRoot) {
   const at = (/** @type {string} */ name) => path.join(modulesRoot, name);
   const bytes = await readFile(at('modules.lock.prev.json'));
   const signature = await readFile(at('modules.lock.prev.sig'), 'utf8');
-  await rm(at('modules.lock.prev.json'));
-  await rm(at('modules.lock.prev.sig'));
   await writeFile(at('.modules.lock.sig.tmp'), signature);
   await writeFile(at('.modules.lock.json.tmp'), bytes);
   await rename(at('.modules.lock.sig.tmp'), at('modules.lock.sig'));
   await rename(at('.modules.lock.json.tmp'), at('modules.lock.json'));
+  await rm(at('modules.lock.prev.json'));
+  await rm(at('modules.lock.prev.sig'));
 }
 
 const USAGE = `用法：

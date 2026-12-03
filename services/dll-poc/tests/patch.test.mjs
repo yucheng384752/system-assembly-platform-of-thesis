@@ -108,3 +108,37 @@ test('a node may hold a fraction (durationMin, params): the flow comparison take
     { graphs: [{ id: 'g', nodes: [{ id: 'n', params: { b: 0.5, a: 1 } }] }] }).nodes, []);
   assert.throws(() => canonical({ max: 1.5 }), /非整數/);
 });
+
+/** Adds 1 to the first number found in a layout entry, whatever its shape. @param {any} value @returns {boolean} */
+function bump(value) {
+  for (const key of Object.keys(value)) {
+    if (typeof value[key] === 'number') { value[key] += 1; return true; }
+    if (value[key] && typeof value[key] === 'object' && bump(value[key])) return true;
+  }
+  return false;
+}
+
+test('a patch is never empty while the delivered content of the two documents differs', async () => {
+  const base = structuredClone(v1);
+  base.version = 6;   // data flows exist from version 6 on
+  const graph = base.graphs[0];
+  graph.edges[0].transferMin = 5;
+  graph.edges.push({ id: 'flow-1', from: graph.nodes[0].id, to: graph.nodes[1].id, kind: 'dataflow', formId: 'example-form' });
+  const baseBytes = Buffer.from(JSON.stringify(base));
+  /** @param {(doc: any) => void} change */
+  const patched = async change => { const doc = structuredClone(base); change(doc); return makePatch(baseBytes, Buffer.from(JSON.stringify(doc)), { systemId: 'demo' }); };
+
+  // How long a transfer takes, which form a data flow carries, what a graph is called: each is content of the flow.
+  const transfer = await patched(doc => { doc.graphs[0].edges[0].transferMin = 7.5; });
+  assert.deepEqual(transfer.edges, [{ graphId: graph.id, op: 'edit', from: graph.edges[0].from, to: graph.edges[0].to, kind: 'sequence',
+    fields: { transferMin: { before: 5, after: 7.5 } } }]);
+  const carried = await patched(doc => { doc.graphs[0].edges.at(-1).formId = 'example-form-2'; });
+  assert.deepEqual(carried.edges.map((/** @type {any} */ e) => [e.op, e.kind, e.fields]),
+    [['edit', 'dataflow', { formId: { before: 'example-form', after: 'example-form-2' } }]]);
+  const renamed = await patched(doc => { doc.graphs[0].name = '新的流程名稱'; });
+  assert.deepEqual(renamed.graphs, [{ graphId: graph.id, op: 'edit', fields: { name: { before: graph.name, after: '新的流程名稱' } } }]);
+
+  // Where nodes sit on the canvas is not delivered to a system: moving them is not a change of the patch.
+  const moved = await patched(doc => { const id = Object.keys(doc.layout)[0]; doc.layout[id] = structuredClone(doc.layout[id]); bump(doc.layout[id]); });
+  assert.deepEqual([moved.forms, moved.nodes, moved.edges, moved.graphs, moved.notApplied], [[], [], [], [], []]);
+});

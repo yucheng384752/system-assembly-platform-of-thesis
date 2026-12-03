@@ -42,6 +42,20 @@ function formsOf(bytes) {
 }
 
 const NODE_FIELDS = ['kind', 'name', 'when', 'owner', 'actionId', 'params', 'formId', 'childGraphId', 'durationMin'];
+/** What identifies an edge, and what only places it on the canvas; every other key of an edge is content (transferMin,
+ * the form a data flow carries, and whatever a later flow format adds), so a change to it is an edit. */
+const EDGE_IDENTITY = ['id', 'from', 'to', 'kind'];
+/** A graph's own content besides its nodes and edges (its name, and whatever a later flow format adds). */
+const GRAPH_PARTS = ['id', 'nodes', 'edges'];
+/** @param {any} a @param {any} b @param {string[]} skip @returns {Record<string, {before: unknown, after: unknown}>} */
+function changedFields(a, b, skip) {
+  /** @type {Record<string, {before: unknown, after: unknown}>} */
+  const fields = {};
+  for (const key of [...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])].sort()) {
+    if (!skip.includes(key) && !same(a?.[key], b?.[key])) fields[key] = { before: a?.[key] ?? null, after: b?.[key] ?? null };
+  }
+  return fields;
+}
 /** Key-sorted JSON of any flow value, only to compare two of them. Not canonical(): that one is the fingerprint of a form
  * definition and refuses fractions, which a node may hold (durationMin, params). @param {unknown} value @returns {string} */
 const sorted = value => JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
@@ -56,10 +70,12 @@ const byKey = (a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
 /**
  * Node and edge differences per graph. The shape follows libs/kit-changelog NodeChange and EdgeChange (op, nodeId, nodeName,
  * before/after/fields; the same order: additions and edits, then removals), plus graphId, with the fields of a flow node.
+ * An edge that stays but whose content changes is an edit with the fields that changed; a graph whose own content changes
+ * (its name) is in graphs.
  * @param {any} before @param {any} after
  */
 export function diffFlows(before, after) {
-  const nodes = [], edges = [];
+  const nodes = [], edges = [], graphList = [];
   const graphs = (/** @type {any} */ doc) => new Map((doc.graphs ?? []).map((/** @type {any} */ g) => [g.id, g]));
   const was = graphs(before), is = graphs(after);
   for (const graphId of [...new Set([...is.keys(), ...was.keys()])].sort()) {
@@ -77,10 +93,18 @@ export function diffFlows(before, after) {
     const key = (/** @type {any} */ e) => `${e.from}\0${e.to}\0${edgeKind(e)}`;
     const had = new Map((was.get(graphId)?.edges ?? []).map((/** @type {any} */ e) => [key(e), e]));
     const has = new Map((is.get(graphId)?.edges ?? []).map((/** @type {any} */ e) => [key(e), e]));
-    for (const [k, e] of [...has].sort(byKey)) if (!had.has(k)) edges.push({ graphId, op: 'add', from: e.from, to: e.to, kind: edgeKind(e) });
+    for (const [k, e] of [...has].sort(byKey)) {
+      if (!had.has(k)) { edges.push({ graphId, op: 'add', from: e.from, to: e.to, kind: edgeKind(e) }); continue; }
+      const fields = changedFields(had.get(k), e, EDGE_IDENTITY);
+      if (Object.keys(fields).length) edges.push({ graphId, op: 'edit', from: e.from, to: e.to, kind: edgeKind(e), fields });
+    }
     for (const [k, e] of [...had].sort(byKey)) if (!has.has(k)) edges.push({ graphId, op: 'remove', from: e.from, to: e.to, kind: edgeKind(e) });
+    if (was.has(graphId) && is.has(graphId)) {
+      const fields = changedFields(was.get(graphId), is.get(graphId), GRAPH_PARTS);
+      if (Object.keys(fields).length) graphList.push({ graphId, op: 'edit', fields });
+    }
   }
-  return { nodes, edges };
+  return { nodes, edges, graphs: graphList };
 }
 
 /** What a patch cannot make take effect, named with its level (section 2) so nothing is dropped silently.
@@ -97,6 +121,8 @@ function notApplied(before, after, nodes, removedForms) {
   }
   if (!same(before.factories, after.factories)) out.push({ level: 'L4', what: '工廠與生產邏輯', reason: '工廠計畫有自己的上傳與核准流程，差異包不繞過它' });
   if (!same(before.relations, after.relations)) out.push({ level: 'L5', what: '表單關聯', reason: '表單關聯目前不隨交付帶入系統（D229 只帶表單）' });
+  // The flow schema allows no other part (schemas/aov.schema.json, checked by deliveredForms) besides version, which is in
+  // base and target, and layout, which only places nodes on the canvas and is not part of what a system is delivered.
   return out;
 }
 
@@ -121,11 +147,11 @@ export async function makePatch(baseBytes, targetBytes, { systemId }) {
     if (old && formStamp(old) === targetStamp) continue;
     forms.push({ op: old ? 'update' : 'add', code, name: definition.name, baseStamp: old ? formStamp(old) : null, targetStamp, definition });
   }
-  const { nodes, edges } = diffFlows(before, after);
+  const { nodes, edges, graphs } = diffFlows(before, after);
   const patch = {
     format: 'composer-recipe-patch', formatVersion: 1, systemId,
     base: { sha256: sha256(baseBytes), version: before.version }, target: { sha256: sha256(targetBytes), version: after.version },
-    forms, nodes, edges, notApplied: notApplied(before, after, nodes, [...was.keys()].filter(code => !is.has(code)).sort()),
+    forms, nodes, edges, graphs, notApplied: notApplied(before, after, nodes, [...was.keys()].filter(code => !is.has(code)).sort()),
   };
   const check = await schema();
   if (!check(patch)) throw new Error(`差異包不符合格式：${JSON.stringify(check.errors)}`);
@@ -152,6 +178,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (key) await writeFile(`${out}.sig`, signPatch(bytes, await readFile(key, 'utf8')));
     else console.log(`未簽章：${out}.sig 要在持有根私鑰的機器上產生`);
     const patch = JSON.parse(String(bytes));
-    console.log(`差異包：表單 ${patch.forms.length} 張、節點變更 ${patch.nodes.length} 筆、連線變更 ${patch.edges.length} 筆、不套用 ${patch.notApplied.length} 項`);
+    console.log(`差異包：表單 ${patch.forms.length} 張、節點變更 ${patch.nodes.length} 筆、連線變更 ${patch.edges.length} 筆、流程圖變更 ${patch.graphs.length} 筆、不套用 ${patch.notApplied.length} 項`);
   } catch (error) { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; }
 }

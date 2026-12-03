@@ -95,3 +95,31 @@ test('a new list that cannot be written leaves the current list in place', async
   assert.deepEqual(await readFile(path.join(root, 'modules.lock.json')), first);
   assert.equal(await readFile(path.join(root, 'modules.lock.sig'), 'utf8'), 'first-signature');
 });
+
+test('installing the list that is already current keeps the previous list, so a repeated installation can still be rolled back', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'dll-lock-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const first = Buffer.from('{"sequence":1}'), second = Buffer.from('{"sequence":2}');
+  await installLock(root, first, 'first-signature');
+  await installLock(root, second, 'second-signature');
+  await installLock(root, second, 'second-signature-again');   // the same installation run a second time
+  assert.deepEqual(await readFile(path.join(root, 'modules.lock.prev.json')), first);
+  assert.equal(await readFile(path.join(root, 'modules.lock.prev.sig'), 'utf8'), 'first-signature');
+  await restorePreviousLock(root);
+  assert.deepEqual(await readFile(path.join(root, 'modules.lock.json')), first);
+});
+
+test('a rollback that cannot be written leaves the current list and the previous list in place', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'dll-lock-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const first = Buffer.from('{"sequence":1}'), second = Buffer.from('{"sequence":2}');
+  await installLock(root, first, 'first-signature');
+  await installLock(root, second, 'second-signature');
+  await mkdir(path.join(root, '.modules.lock.json.tmp'));   // the write of the list being restored fails here
+  await assert.rejects(restorePreviousLock(root));
+  assert.deepEqual(await readFile(path.join(root, 'modules.lock.json')), second);
+  await rm(path.join(root, '.modules.lock.json.tmp'), { recursive: true });
+  await restorePreviousLock(root);                          // the way back is still there
+  assert.deepEqual(await readFile(path.join(root, 'modules.lock.json')), first);
+  assert.equal(await readFile(path.join(root, 'modules.lock.sig'), 'utf8'), 'first-signature');
+});

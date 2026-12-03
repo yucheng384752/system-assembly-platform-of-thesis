@@ -12,8 +12,13 @@ Order (docs/dll-adaptation.md section 3.3). Every check runs before any module c
   dependency    every capability the module consumes is provided by the base system or another accepted module
   schema        the database revision of the module's branch is one the module knows (never a downgrade)
   shadow        no module file has the name of a module the base system (or another module) already has
-  route         the routes the module serves are exactly the ones its entry points declare (checked on a scratch router
-                before anything is added to the application)
+  route         the routes the module serves are exactly the ones its entry points declare, WebSocket and mounted routes
+                included, and none of them is already served by the base system or another module (checked on a scratch
+                router before anything is added to the application)
+
+Before any of them, when the caller names a state file: replay. The system remembers the sequence and hash of the list it
+last accepted; an older signed list is refused unless it is the one accepted just before (one step back, for rollback),
+and a list that has disappeared after one was accepted is a refusal, not a quiet start without modules.
 
 A refused module is never imported, so none of its code runs. Every refusal is reported with the module and the reason in
 business language; nothing is skipped silently.
@@ -36,6 +41,8 @@ REASONS = {
     "signature": "模組清單的簽章不符，所有模組都沒有載入",
     "system": "模組清單不是發給這套系統的，所有模組都沒有載入",
     "list": "模組清單格式不正確，所有模組都沒有載入",
+    "list-missing": "模組清單不見了，所有模組都沒有載入",
+    "replay": "模組清單不是本系統可以接受的版本，所有模組都沒有載入",
     "integrity": "模組的檔案與簽章清單不符",
     "contract": "模組的載入契約不正確",
     "platform-api": "模組需要的平台版本與本系統不相容",
@@ -167,12 +174,51 @@ def _exists_in_base(name):
 
 
 def _route_keys(routes):
+    """One key per method and path. A route without methods (a WebSocket, a mounted application) is a key too, so it
+    cannot be served without being seen: WEBSOCKET <path>, or the kind of route in capitals."""
     keys = set()
     for route in routes:
-        for method in sorted(getattr(route, "methods", None) or ()):
+        path = re.sub(r"{[^}]+}", "{}", getattr(route, "path", ""))
+        methods = getattr(route, "methods", None)
+        if not methods:
+            kind = type(route).__name__
+            keys.add(f"{'WEBSOCKET' if 'WebSocket' in kind else kind.upper()} {path}")
+        for method in sorted(methods or ()):
             if method != "HEAD":
-                keys.add(f"{method} {re.sub(r'{[^}]+}', '{}', route.path)}")
+                keys.add(f"{method} {path}")
     return keys
+
+
+def _read_state(path):
+    """The record of the list last accepted, or None when there is none yet. ValueError when it is not what this writes."""
+    if not path.exists():
+        return None
+    state = json.loads(path.read_text(encoding="utf-8"))
+    def point(value):
+        return isinstance(value, dict) and _is_int(value.get("sequence")) and isinstance(value.get("sha256"), str)
+    if not point(state) or not (state.get("previous") is None or point(state["previous"])):
+        raise ValueError("state")
+    return state
+
+
+def _write_state(path, state):
+    temporary = path.with_name("." + path.name + ".tmp")
+    temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def _replay(state, sequence, digest):
+    """(problem, state to keep). Newer than the last accepted list: accepted, and the last one becomes the one step back.
+    The same list: accepted. Older: only the one step back, which then has no step back of its own."""
+    if state is None:
+        return "", {"sequence": sequence, "sha256": digest, "previous": None}
+    if sequence > state["sequence"]:
+        return "", {"sequence": sequence, "sha256": digest, "previous": {"sequence": state["sequence"], "sha256": state["sha256"]}}
+    if sequence == state["sequence"]:
+        return ("" if digest == state["sha256"] else f"序號 {sequence} 的清單內容與本系統載入過的同序號清單不同"), state
+    if state["previous"] == {"sequence": sequence, "sha256": digest}:
+        return "", {"sequence": sequence, "sha256": digest, "previous": None}
+    return f"清單是序號 {sequence}，本系統載入過序號 {state['sequence']}；只能回復到上一次載入的那一份", state
 
 
 def _declared_keys(document):
@@ -181,19 +227,33 @@ def _declared_keys(document):
 
 
 def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capabilities, schema_heads=None,
-                 tenant_dependencies=(), platform_api=PLATFORM_API):
+                 tenant_dependencies=(), platform_api=PLATFORM_API, state_file=None):
     """Adds the routers of every accepted module to app. Returns {"loaded": [...], "refused": [...], "list": ...}.
 
     base_capabilities: {capability: major} the base system provides. schema_heads: {branch: revision} read from the
     database (kit_schema_versions); None when the caller could not read it, which refuses every module that has a schema.
+    state_file: where the system keeps the sequence and hash of the list it last accepted. It must be somewhere the one
+    who delivers module lists cannot write (not the module directory). None: an older signed list is accepted, and the
+    report says that the check is off.
     """
     from fastapi import APIRouter
 
     root = Path(modules_root)
     report = {"loaded": [], "refused": [], "list": None}
+    state = None
+    if state_file is not None:
+        try:
+            state = _read_state(Path(state_file))
+        except (OSError, ValueError) as error:
+            report["refused"].append(refusal(None, None, "replay", f"上一次載入的紀錄無法讀取（{type(error).__name__}）"))
+            return report
     lock_path, signature_path = root / LOCK, root / SIGNATURE
     if not lock_path.exists() and not signature_path.exists():
-        report["list"] = "沒有模組清單，只執行基礎系統"
+        if state is not None:
+            report["refused"].append(refusal(None, None, "list-missing",
+                                             f"本系統載入過序號 {state['sequence']} 的清單；要停用全部模組，請安裝一份不含模組的新清單"))
+        else:
+            report["list"] = "沒有模組清單，只執行基礎系統"
         return report
     try:
         lock_bytes, signature = lock_path.read_bytes(), signature_path.read_text(encoding="ascii")
@@ -207,13 +267,32 @@ def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capa
         lock = json.loads(lock_bytes.decode("utf-8"))
         entries = lock["modules"]
         assert lock["format"] == "composer-kit-module-lock" and lock["formatVersion"] == 1 and isinstance(entries, list)
+        assert _is_int(lock.get("sequence"))
+        # Every entry is read below as {kit, version, files: [{path, sha256}]}: a signed list of another shape is refused
+        # here instead of stopping the start.
+        assert all(isinstance(entry, dict) and isinstance(entry.get("kit"), str) and isinstance(entry.get("version"), str)
+                   and isinstance(entry.get("files"), list)
+                   and all(isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("sha256"), str)
+                           for item in entry["files"]) for entry in entries)
     except (ValueError, KeyError, TypeError, AssertionError):
         report["refused"].append(refusal(None, None, "list", ""))
         return report
     if lock.get("systemId") != system_id:
         report["refused"].append(refusal(None, None, "system", f"清單寫的是 {lock.get('systemId')}，本系統是 {system_id}"))
         return report
-    report["list"] = f"序號 {lock.get('sequence')}"
+    report["list"] = f"序號 {lock['sequence']}"
+    if state_file is None:
+        report["list"] += "（沒有設定載入紀錄，不檢查清單是否比載入過的舊）"
+    else:
+        problem, kept = _replay(state, lock["sequence"], hashlib.sha256(lock_bytes).hexdigest())
+        if not problem and kept != state:
+            try:
+                _write_state(Path(state_file), kept)
+            except OSError as error:
+                problem = f"這一次載入無法記錄（{type(error).__name__}）"
+        if problem:
+            report["refused"].append(refusal(None, None, "replay", problem))
+            return report
 
     # Checks that need no other module: integrity first, so nothing below reads a file that was not signed.
     candidates = []
@@ -291,6 +370,7 @@ def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capa
     # Import and route check, one module at a time, on a scratch router; nothing is added to the application until every
     # module has been through it. A module that fails takes with it the modules that needed what it provided.
     staged, waiting = [], _providers_first(accepted)
+    base_routes = _route_keys(app.routes)
 
     def drop_dependents():
         nonlocal staged, waiting
@@ -321,10 +401,15 @@ def load_modules(app, modules_root, *, root_public_key_pem, system_id, base_capa
             drop_dependents()
             continue
         served, declared = _route_keys(scratch.routes), _declared_keys(document)
-        if served != declared:
+        # Two parts serving one route would both be reported as loaded while only the first one answers.
+        owners = {key: "基礎系統" for key in base_routes}
+        for item in staged:
+            owners.update({key: item[0] for key in item[5]})
+        if served != declared or served & set(owners):
             _undo(added_paths, module_root)
             detail = [f"沒有宣告入口：{key}" for key in sorted(served - declared)]
             detail += [f"宣告了但沒有提供：{key}" for key in sorted(declared - served)]
+            detail += [f"{owners[key]} 已經提供：{key}" for key in sorted(served & set(owners))]
             report["refused"].append(refusal(kit, version, "route", "；".join(detail)))
             drop_dependents()
             continue
@@ -367,6 +452,8 @@ def load_from_environment(app, tenant_dependencies, environ=None):
 
     The schema revisions are not read from the database in this PoC (schema_heads=None), so a module with tables of its
     own is refused with that reason; reading kit_schema_versions before the routers are added is listed as open work.
+    MODULES_STATE_FILE: the record of the list last accepted (load_modules state_file); unset or empty turns the replay
+    check off, which the log says at every start.
     """
     import logging
     import os
@@ -383,11 +470,13 @@ def load_from_environment(app, tenant_dependencies, environ=None):
     else:
         report = load_modules(app, env.get("MODULES_DIR", "/system/modules"), root_public_key_pem=root_pem,
                               system_id=manifest.get("systemId"), base_capabilities=base, schema_heads=None,
-                              tenant_dependencies=tenant_dependencies)
+                              tenant_dependencies=tenant_dependencies, state_file=env.get("MODULES_STATE_FILE") or None)
+    # A start without modules, or without the replay check, is written down: neither is silent.
+    (logger.info if report["loaded"] else logger.warning)("module list: %s", report["list"] or "not accepted")
     for item in report["loaded"]:
         logger.info("module loaded: %s@%s", item["kit"], item["version"])
     for item in report["refused"]:
-        logger.error("module refused: %s@%s %s", item["kit"], item["version"], item["code"])
+        logger.error("module refused: %s@%s %s %s", item["kit"], item["version"], item["code"], item["reason"])
     return report
 
 
