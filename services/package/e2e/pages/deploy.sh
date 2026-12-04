@@ -23,6 +23,8 @@
 #   PT_EDGE      first three numbers of the edge network     default 10.255.80
 #   PT_WORK      local folder for builds and throwaway keys  default ${TMPDIR:-/tmp}/pt-deploy (outside the repository)
 #   PREVIEW_PYTHON  Python with jsonschema, for the assembler (services/preview/requirements.txt)
+#   PT_ACCOUNTS  "none": the synthetic accounts are not made and the administrator keeps the installation password
+#                (~/pt-<name>/private/install-input.json); for a run that must start from a system nobody has used.
 #   PT_DELIVERY  optional: an unzipped Composer configuration delivery package; it is merged into the system before
 #                shipping, and the forms of its flow document are published at installation (D229). Two uses:
 #                - up <combination of configs.json>: the package must be for that combination (recipe name
@@ -139,8 +141,10 @@ up)
   say "start (images are built on the machine)"
   remote "$STACK sh \$HOME/$NAME/e2e/up.sh env && $STACK sh \$HOME/$NAME/e2e/up.sh license && $STACK sh \$HOME/$NAME/e2e/up.sh start" \
     >"$LOCAL/start.log" 2>&1 || { tail -20 "$LOCAL/start.log" >&2; echo "start failed; log: $LOCAL/start.log" >&2; exit 1; }
+  if [ "${PT_ACCOUNTS:-}" = none ]; then say "no accounts made (PT_ACCOUNTS=none)"; else
   say "accounts"
   remote "python3 \$HOME/$NAME/e2e/accounts.py \$HOME/$NAME"
+  fi
   remote "docker ps --filter label=com.docker.compose.project=$NAME --format '{{.Names}} {{.Status}}'; df -BM --output=avail / | tail -1 | sed 's/^/free on the machine: /'"
   say "$NAME is up on port $PORT after $((SECONDS - began)) s; accounts in ~/$NAME/private/browser-accounts.json"
   ;;

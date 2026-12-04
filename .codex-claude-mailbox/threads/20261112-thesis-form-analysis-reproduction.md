@@ -1632,3 +1632,25 @@ npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整�
 - VM：這次沒有部署。唯讀查到 3 個無標籤映像（63b33d0c17e5、98e21cb3c582、7a74994168ff），各 509MB。
   - 建立時間 2026-11-23 16:44，內容是同一份後端程式，判斷是我上一節部署 a2slice 時留下的，也是那次之後可用空間少約 925M 的可能原因。
   - 我以映像 ID 刪除的指令被本工作階段的權限系統擋下，沒有執行，也沒有繞過。仍留在 VM 上，待 user 決定。
+
+### 2026-12-04 S4 產出系統的轉接層與系統間比對（分支 feature/s4-candidate-adapter）
+
+起因：user 2026-12-04 指示「先修 S4 比較器的判準，其餘依重要性依序補上」。比較器已修並併入 main（0e723b1）；這一節是下一項：寫產出系統那一側的轉接層，實跑 57 個情境，與來源基準比對。
+
+#### 第一階段：調查的結論
+
+- **轉接層的介面**：`adapters/source.mjs` 提供 45 個與系統無關的操作，加上 `setup`、`provision`、`currentToken`、`hasAltAddress`。產出系統要提供同名、同回傳形狀的一組。
+- **為什麼一直沒寫**：本檔進度表的「轉接層」停在未開始。先後被 Q1 至 Q8 的待決事項、WP-H、垂直切片（D209）與之後的升級、表單分級排在後面，沒有人回頭做。
+- **用哪一套系統**：Q1 的決定是「在 GUI 實際操作後匯出」。符合的是 Composer 走查產出的交付包 `docs/verification/composer-walkthrough-source-system/output/my-system-delivery-13975db28179.zip`（D241 的「使用後」也取自它）：10 個 Kit，沒有 `station-admin-kit`。原樣組裝、併入、安裝，不改任何位元組。
+- **怎麼啟動**：既有的 `services/package/e2e/pages/deploy.sh up <名稱>` 加 `PT_DELIVERY`（2026-11-29 驗證過的路徑），部署到測試機；它會把 `docs/thesis-case/form-analysis-install-settings.example.json` 的十個登入設定併入安裝輸入。
+- **身分**：照「WP-H 設計」的表。User 對 operator、Manager 對 manager、金鑰加帳號對自訂角色 system_admin（全部入口）、只有金鑰對自訂角色 account_admin（只有使用者管理）。兩個自訂角色由轉接層的 `setup()` 以安裝時的管理員建立。
+- **合成輸入**：與來源相同，由 `lib/synthetic.mjs` 當場產生，經同樣的匯入與 PDF 入口送出；結果檔的輸入清單（含 SHA-256）與基準相同，比較器才接受。
+- **產出系統沒有對應入口的操作**（照來源的路徑送出，記實際的狀態碼）：管理者解鎖（L7）、原因代碼初始化、單筆紀錄的修改歷史、站點設定的讀與寫（M7、M8，`station-admin-kit` 只有前端）、`/api/v2/ut/*`（X2）、刪除使用者（對到停用，見下）。
+- **請求形狀不同的操作**：登入與改密碼（路徑、欄位、Bearer 權杖）、使用者管理（`/api/users`、角色以識別碼表示）、原因代碼（`code`、`label`）、修改紀錄（`reason_id`、`changes`）、稽核事件（`/api/audit/events`、回 `items`、事件名稱不同）。WP-C（把 `audit-edit-kit` 改成來源的請求形狀）沒有做過。
+- **安裝時送不進去的設定**：`PDF_SERVER_URL`、`PDF_SERVER_TIMEOUT_SECONDS`、`AUDIT_EVENTS_ENABLED`、`LEGACY_TABLE_CODES_CSV`、`PDF_WINDER_TABLE_CODES_CSV`、分析的輸入路徑。部署樣板沒有這些變數，安裝引擎的白名單也不收（本檔 2026-11-17 已記）。來源基準執行時這些都有設定。
+
+轉接層的三個判斷（不是既有決定，請 user 確認）：
+
+1. 刪除使用者：產出系統沒有刪除的入口。來源的「刪除」實際是停用，所以對到產出系統的停用（`PATCH is_active: false`）。另一種做法是照來源送 DELETE，會得到 405。
+2. 新帳號的第一次改密碼：產出系統新建的帳號要先改一次密碼才能做其他事。`setup()` 與 `provision()` 建立的帳號由轉接層代改這一次；情境裡由 Manager 建立或重設的帳號不代改。
+3. `whoami` 的 `isAdmin`：產出系統沒有「是否持有管理者金鑰」的欄位，以「是否為內建管理員角色」回答。

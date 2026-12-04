@@ -68,7 +68,8 @@ const normalizeRecords = (body) =>
 
 /**
  * @param {{ baseUrl: string, altBaseUrl?: string, adminKey?: string, adminUser?: string, adminPassword?: string, log?: (line: string) => void }} options
- *   adminUser、adminPassword：安裝時建立的管理員（已改過第一次密碼）。只存在記憶體，不寫入結果。
+ *   adminUser、adminPassword：安裝時建立的管理員與它目前的密碼。還沒改過第一次密碼時，setup() 代它改
+ *   （新密碼只存在記憶體，這次執行結束就沒有人知道，所以同一套系統只能跑一次主階段）。不寫入結果。
  *   adminKey：照來源的請求送「解鎖管理者頁籤」時帶的值；產出系統不認得它，任何值皆可。
  */
 export function createGeneratedDriver({ baseUrl, altBaseUrl, adminKey = 'S4-no-admin-key-in-this-system', adminUser = 'admin', adminPassword, log = () => {} }) {
@@ -672,8 +673,15 @@ export function createGeneratedDriver({ baseUrl, altBaseUrl, adminKey = 'S4-no-a
       if (signedIn.status !== 200 || !signedIn.body?.access_token) {
         throw new Error(`安裝時的管理員無法登入（POST /api/auth/login 回 ${signedIn.status}）；請確認 S4_ADMIN_USER 與 S4_ADMIN_PASSWORD`);
       }
-      if (signedIn.body.must_change_password) throw new Error('安裝時的管理員還沒有改過第一次密碼；請先改過再執行');
       adminToken = signedIn.body.access_token;
+      if (signedIn.body.must_change_password) {
+        const changed = await http.post('/api/auth/change-password', {
+          headers: bearer(adminToken),
+          json: { current_password: adminPassword, new_password: newPassword() },
+        });
+        if (changed.status !== 200 || !changed.body?.access_token) throw new Error(`安裝時的管理員第一次改密碼失敗（${changed.status}）`);
+        adminToken = changed.body.access_token;
+      }
       const roles = await http.get('/api/roles', { headers: bearer(adminToken) });
       if (roles.status !== 200 || !Array.isArray(roles.body)) throw new Error(`讀不到角色清單（${roles.status}）`);
       for (const role of roles.body) {
