@@ -2,8 +2,8 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, String, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import BigInteger, DateTime, ForeignKey, String, func
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column
 
 
@@ -53,6 +53,7 @@ class BaseRecordMixin:
         nullable=False,
     )
 
+    # JSONB, not JSON: the searches ask for DISTINCT records, and PostgreSQL cannot compare json values (D247).
     extras: Mapped[dict[str, Any]] = mapped_column(
-        JSON, server_default="{}", nullable=False, comment="Extra fields in JSON"
+        JSONB, server_default="{}", nullable=False, comment="Extra fields in JSON"
     )

@@ -82,6 +82,9 @@ Not covered here: editing items and the screens. A deployed system is checked by
   uploaded; every record of a lot when the key is the lot and something more. Skipped, and counted as skipped, when
   the assembled system has no query-traceability-kit: assemble with that Kit to run it.
 
+- `test_legacy_record_search.py`: the specification search over the P1/P2/P3 record tables (D247). The `extras`
+  column of the three tables is `jsonb`, and a search that asks for DISTINCT records answers instead of failing on a
+  column the database cannot compare.
 - `test_analytics_published.py`: the trend of analytics-kit over published forms (D222), and the per-day count of
   the common data entry. Each caller's own records only; both ends of a date range included; a sum over a published
   form refused rather than answered as empty. Skipped, and counted as skipped, without analytics-kit.

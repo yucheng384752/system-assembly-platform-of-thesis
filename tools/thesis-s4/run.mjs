@@ -6,15 +6,23 @@
 //     [--phase after-restart --previous baseline.json]   T6 用：服務重啟後補跑
 //     [--only <情境編號開頭>]   只跑部分情境（除錯用；結果不可當作基準）
 //
-// 管理者金鑰只從環境變數 S4_ADMIN_KEY 讀取，不接受命令列參數，也不寫入結果檔。
+//   node tools/thesis-s4/run.mjs --system generated --base-url http://127.0.0.1:18090 --out generated.json
+//     產出系統（Composer 交付包組裝、安裝後的系統）。同樣的 --alt-base-url、--phase、--previous、--only。
+//
+// 秘密值只從環境變數讀取，不接受命令列參數，也不寫入結果檔：
+//   來源系統：S4_ADMIN_KEY（管理者金鑰）
+//   產出系統：S4_ADMIN_PASSWORD（安裝時管理員目前的密碼）、S4_ADMIN_USER（預設 admin）
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { createGeneratedDriver } from './adapters/generated.mjs';
 import { createSourceDriver } from './adapters/source.mjs';
 import { assertMainPhaseOnly, buildRunOutput, runScenarios } from './lib/runner.mjs';
 import { SCENARIOS, UI_ONLY_STEPS, NOT_COVERED } from './lib/scenarios.mjs';
 import { buildManifest } from './generate-inputs.mjs';
 
-const ADAPTERS = { source: createSourceDriver };
+const ADAPTERS = { source: createSourceDriver, generated: createGeneratedDriver };
+// 每個系統啟動前必須有的環境變數
+const REQUIRED_ENV = { source: ['S4_ADMIN_KEY', '管理者金鑰'], generated: ['S4_ADMIN_PASSWORD', '安裝時管理員目前的密碼'] };
 
 const { values } = parseArgs({
   options: {
@@ -38,13 +46,16 @@ if (!values.system || !ADAPTERS[values.system]) fail(`--system 必須是：${Obj
 if (!values['base-url'] || !values.out) fail('必須提供 --base-url 與 --out');
 if (!['main', 'after-restart'].includes(values.phase)) fail('--phase 必須是 main 或 after-restart');
 if (values.phase === 'after-restart' && !values.previous) fail('--phase after-restart 需要 --previous <主階段的結果檔>');
-if (!process.env.S4_ADMIN_KEY) fail('請先設定環境變數 S4_ADMIN_KEY（管理者金鑰）');
+const [secretName, secretMeaning] = REQUIRED_ENV[values.system];
+if (!process.env[secretName]) fail(`請先設定環境變數 ${secretName}（${secretMeaning}）`);
 
 const log = (line) => console.log(`[s4] ${line}`);
 const driver = ADAPTERS[values.system]({
   baseUrl: values['base-url'],
   altBaseUrl: values['alt-base-url'],
   adminKey: process.env.S4_ADMIN_KEY,
+  adminUser: process.env.S4_ADMIN_USER,
+  adminPassword: process.env.S4_ADMIN_PASSWORD,
   log,
 });
 

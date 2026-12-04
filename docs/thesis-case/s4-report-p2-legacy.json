@@ -1,0 +1,2199 @@
+{
+  "summary": {
+    "total": 57,
+    "same": 25,
+    "declared": 7,
+    "unverified": 2,
+    "different": 23,
+    "missing": 0,
+    "extra": 0,
+    "error": 0
+  },
+  "exclusions": [
+    {
+      "scenario": "PERM-05-CSV建立匯入工作與查狀態",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-06-匯入與取消",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-07-PDF上傳轉檔與後續",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-08-查詢與追溯",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-09-修改紀錄與修改歷史",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-10-分析",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-16-系統日誌",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-17-讀取站點設定",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-18-修改站點設定",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-19-稽核事件查詢",
+      "path": "keyOnly",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-20-修改原因代碼",
+      "path": "keyOnly.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-21-外部讀取端點",
+      "path": "keyOnly.*.*",
+      "baseline": 401,
+      "candidate": 403,
+      "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。"
+    },
+    {
+      "scenario": "PERM-12-新增使用者",
+      "path": "keyOnly",
+      "baseline": 201,
+      "candidate": 403,
+      "reason": "帳號管理者只開放使用者管理，產出系統不允許發出或接手能開啟自己開不了的入口的帳號（使用者管理範圍的修復），所以回 403；來源的只有金鑰可以。user 2026-11-17 決定不放寬，列為差異。"
+    },
+    {
+      "scenario": "PERM-13-修改使用者",
+      "path": "keyOnly",
+      "baseline": 200,
+      "candidate": 403,
+      "reason": "帳號管理者只開放使用者管理，產出系統不允許發出或接手能開啟自己開不了的入口的帳號（使用者管理範圍的修復），所以回 403；來源的只有金鑰可以。user 2026-11-17 決定不放寬，列為差異。"
+    },
+    {
+      "scenario": "PERM-15-重設他人密碼",
+      "path": "keyOnly",
+      "baseline": 200,
+      "candidate": 403,
+      "reason": "帳號管理者只開放使用者管理，產出系統不允許發出或接手能開啟自己開不了的入口的帳號（使用者管理範圍的修復），所以回 403；來源的只有金鑰可以。user 2026-11-17 決定不放寬，列為差異。"
+    },
+    {
+      "scenario": "M1-M5-使用者管理",
+      "path": "keyDemotesLastManager",
+      "baseline": 200,
+      "candidate": 403,
+      "reason": "產出系統只有內建管理員可以變更 Manager 帳號，也沒有「最後一位 Manager」規則，一律回 403；來源允許。user 2026-11-17 決定列為差異，不改產品。"
+    },
+    {
+      "scenario": "M1-M5-使用者管理",
+      "path": "keyRestoresManager",
+      "baseline": 200,
+      "candidate": 403,
+      "reason": "產出系統只有內建管理員可以變更 Manager 帳號，也沒有「最後一位 Manager」規則，一律回 403；來源允許。user 2026-11-17 決定列為差異，不改產品。"
+    },
+    {
+      "scenario": "M1-M5-使用者管理",
+      "path": "demoteLastManager",
+      "baseline": 409,
+      "candidate": 403,
+      "reason": "產出系統只有內建管理員可以變更 Manager 帳號，也沒有「最後一位 Manager」規則，一律回 403；來源允許。user 2026-11-17 決定列為差異，不改產品。"
+    },
+    {
+      "scenario": "L7-管理者解鎖",
+      "path": "validKey",
+      "baseline": 200,
+      "anyCandidate": true,
+      "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。"
+    },
+    {
+      "scenario": "L7-管理者解鎖",
+      "path": "invalidKey",
+      "baseline": 401,
+      "anyCandidate": true,
+      "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。"
+    },
+    {
+      "scenario": "PERM-04-解鎖管理者頁籤",
+      "path": "*.validKey",
+      "baseline": 200,
+      "anyCandidate": true,
+      "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。"
+    },
+    {
+      "scenario": "PERM-04-解鎖管理者頁籤",
+      "path": "*.invalidKey",
+      "baseline": 401,
+      "anyCandidate": true,
+      "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。"
+    },
+    {
+      "scenario": "L-登入與權杖",
+      "path": "oldTokenAfterRelogin",
+      "baseline": 401,
+      "candidate": 200,
+      "reason": "權杖的形式與期限是刻意的差異（凍結清單 3.4 第 2 點）：來源在同一帳號再次登入時讓舊權杖失效（L3），產出系統不實作，舊權杖仍然有效（Q4，user 2026-11-12）。"
+    }
+  ],
+  "results": [
+    {
+      "id": "P0-未登入被拒",
+      "steps": [
+        "P0"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "L-登入與權杖",
+      "steps": [
+        "L1",
+        "L3",
+        "L4",
+        "L6"
+      ],
+      "verdict": "declared",
+      "differences": [],
+      "excluded": [
+        {
+          "path": "oldTokenAfterRelogin",
+          "baseline": "401",
+          "candidate": "200",
+          "reason": "權杖的形式與期限是刻意的差異（凍結清單 3.4 第 2 點）：來源在同一帳號再次登入時讓舊權杖失效（L3），產出系統不實作，舊權杖仍然有效（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "L5-自己改密碼",
+      "steps": [
+        "L5",
+        "M9"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "auditRecorded.recorded",
+          "baseline": "true",
+          "candidate": "null"
+        },
+        {
+          "path": "auditRecorded.status",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "change",
+          "baseline": "204",
+          "candidate": "200"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "L7-管理者解鎖",
+      "steps": [
+        "L7"
+      ],
+      "verdict": "unverified",
+      "differences": [],
+      "excluded": [
+        {
+          "path": "validKey",
+          "baseline": "200",
+          "candidate": "401",
+          "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。",
+          "unverified": true
+        }
+      ]
+    },
+    {
+      "id": "U-合法檔案的驗證與匯入",
+      "steps": [
+        "U3",
+        "U5",
+        "U9",
+        "U10"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "U4-U17-內容重複與取消",
+      "steps": [
+        "U4",
+        "U17"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "U6-U8-錯誤列與重新驗證",
+      "steps": [
+        "U6",
+        "U8"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "U9-匯入失敗與被拒",
+      "steps": [
+        "U9",
+        "U10"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "U12-PDF上傳檢查",
+      "steps": [
+        "U12"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "U13-U18-PDF轉檔成功",
+      "steps": [
+        "U12",
+        "U13",
+        "U14",
+        "U15",
+        "U16",
+        "U18"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "U13-PDF轉檔服務回錯誤",
+      "steps": [
+        "U13",
+        "U14",
+        "U18"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "U13-PDF轉檔服務逾時",
+      "steps": [
+        "U13",
+        "U14"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "Q1-批號建議",
+      "steps": [
+        "Q1"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "Q2-A6-產品追溯",
+      "steps": [
+        "Q2",
+        "A6"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "Q3-批號查詢",
+      "steps": [
+        "Q3"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "Q4-進階查詢",
+      "steps": [
+        "Q4"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "options.material.values.0",
+          "baseline": "\"H2\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "options.material.values.1",
+          "baseline": "\"H5\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "options.material.values.2",
+          "baseline": "\"H8\"",
+          "candidate": "（沒有這個欄位）"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "Q5-收卷機追溯",
+      "steps": [
+        "Q5"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "Q6-Q8-修改紀錄與原因代碼",
+      "steps": [
+        "Q6",
+        "Q7",
+        "Q8",
+        "M9"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "auditRecorded.recorded",
+          "baseline": "true",
+          "candidate": "null"
+        },
+        {
+          "path": "auditRecorded.status",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "createDuplicate",
+          "baseline": "409",
+          "candidate": "403"
+        },
+        {
+          "path": "createReason.status",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "edit.extras.s4_note",
+          "baseline": "\"checked\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "edit.lot",
+          "baseline": "\"9902022_02\"",
+          "candidate": "null"
+        },
+        {
+          "path": "edit.status",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "editForbiddenField",
+          "baseline": "400",
+          "candidate": "403"
+        },
+        {
+          "path": "history.count",
+          "baseline": "1",
+          "candidate": "0"
+        },
+        {
+          "path": "history.latest",
+          "baseline": "{\"reasonText\":\"S4_REASON\",\"before\":{},\"after\":{\"s4_note\":\"checked\"}}",
+          "candidate": "null"
+        },
+        {
+          "path": "history.status",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "initReasons.codes.0",
+          "baseline": "\"MISSING_INFO\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "initReasons.codes.1",
+          "baseline": "\"OTHER\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "initReasons.codes.2",
+          "baseline": "\"SYSTEM_ERROR\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "initReasons.codes.3",
+          "baseline": "\"TYPO\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "initReasons.codes.4",
+          "baseline": "\"WRONG_DATA\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "initReasons.status",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "listReasons.codes.0",
+          "baseline": "\"MISSING_INFO\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "listReasons.codes.1",
+          "baseline": "\"OTHER\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "listReasons.codes.2",
+          "baseline": "\"S4_REASON\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "listReasons.codes.3",
+          "baseline": "\"SYSTEM_ERROR\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "listReasons.codes.4",
+          "baseline": "\"TYPO\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "listReasons.codes.5",
+          "baseline": "\"WRONG_DATA\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "updateReason.description",
+          "baseline": "\"S4 合成原因（已修改）\"",
+          "candidate": "null"
+        },
+        {
+          "path": "updateReason.status",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "A2-執行分析",
+      "steps": [
+        "A2"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "all.result",
+          "baseline": "{\"P2.Qaulity inspecrion\":{\"__MISSING__\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}},\"P2.Qaulity control\":{\"__MISSING__\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}},\"P2.Slitting machine\":{\"3\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}},\"P2.Winder number\":{\"1\":{\"0\":0,\"1\":1,\"total_count\":3,\"count_0\":0},\"2\":{\"0\":0.6666666666666666,\"1\":0.3333333333333333,\"total_count\":3,\"count_0\":2},\"3\":{\"0\":0.5,\"1\":0.5,\"total_count\":2,\"count_0\":1},\"4\":{\"0\":0,\"1\":1,\"total_count\":1,\"count_0\":0},\"7\":{\"0\":0,\"1\":1,\"total_count\":1,\"count_0\":0}},\"P2.P2.Material\":{\"H2\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}},\"P2.format\":{\"__MISSING__\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}},\"P3.operator\":{\"__MISSING__\":{\"0\":0.2,\"1\":0.8,\"total_count\":5,\"count_0\":1}},\"P3.P3.Machine_No.\":{\"P91\":{\"0\":0.2,\"1\":0.8,\"total_count\":5,\"count_0\":1}},\"P3.BottomTape\":{\"BT-901\":{\"0\":0.2,\"1\":0.8,\"total_count\":5,\"count_0\":1}},\"P3.P3.Specification\":{\"SYN-P20\":{\"0\":0.25,\"1\":0.75,\"total_count\":4,\"count_0\":1},\"SYN-Q30\":{\"0\":0,\"1\":1,\"total_count\":1,\"count_0\":0}},\"P3.Mold No.\":{\"M-701\":{\"0\":0.2,\"1\":0.8,\"total_count\":5,\"count_0\":1}}}",
+          "candidate": "null"
+        },
+        {
+          "path": "all.status",
+          "baseline": "200",
+          "candidate": "500"
+        },
+        {
+          "path": "byProduct.result",
+          "baseline": "{\"operator\":{\"__MISSING__\":{\"1\":1,\"total_count\":1,\"count_0\":0}},\"P3.Machine_No.\":{\"P91\":{\"1\":1,\"total_count\":1,\"count_0\":0}},\"BottomTape\":{\"BT-901\":{\"1\":1,\"total_count\":1,\"count_0\":0}},\"P3.Specification\":{\"SYN-P20\":{\"1\":1,\"total_count\":1,\"count_0\":0}},\"Mold No.\":{\"M-701\":{\"1\":1,\"total_count\":1,\"count_0\":0}}}",
+          "candidate": "null"
+        },
+        {
+          "path": "byProduct.status",
+          "baseline": "200",
+          "candidate": "500"
+        },
+        {
+          "path": "p2.result",
+          "baseline": "{\"Qaulity inspecrion\":{\"__MISSING__\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}},\"Qaulity control\":{\"__MISSING__\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}},\"Slitting machine\":{\"3\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}},\"Winder number\":{\"1\":{\"0\":0,\"1\":1,\"total_count\":3,\"count_0\":0},\"2\":{\"0\":0.6666666666666666,\"1\":0.3333333333333333,\"total_count\":3,\"count_0\":2},\"3\":{\"0\":0.5,\"1\":0.5,\"total_count\":2,\"count_0\":1},\"4\":{\"0\":0,\"1\":1,\"total_count\":1,\"count_0\":0},\"7\":{\"0\":0,\"1\":1,\"total_count\":1,\"count_0\":0}},\"P2.Material\":{\"H2\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}},\"format\":{\"__MISSING__\":{\"0\":0.3,\"1\":0.7,\"total_count\":10,\"count_0\":3}}}",
+          "candidate": "null"
+        },
+        {
+          "path": "p2.status",
+          "baseline": "200",
+          "candidate": "500"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "A3-NG明細",
+      "steps": [
+        "A3"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "A4-萃取分析分數",
+      "steps": [
+        "A4"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "p2.boundary_count",
+          "baseline": "{}",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "p2.features_used",
+          "baseline": "[\"Board Width(mm)\",\"Appearance\"]",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "p2.final_raw_score",
+          "baseline": "{}",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "p2.sample_counts",
+          "baseline": "{\"total\":10,\"baseline\":8,\"analysis\":2}",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "p2.spe_score",
+          "baseline": "{}",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "p2.station",
+          "baseline": "\"P2\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "p2.status",
+          "baseline": "200",
+          "candidate": "500"
+        },
+        {
+          "path": "p2.t2_score",
+          "baseline": "{}",
+          "candidate": "（沒有這個欄位）"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "A5-分析產出",
+      "steps": [
+        "A5"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "M1-M5-使用者管理",
+      "steps": [
+        "M1",
+        "M2",
+        "M3",
+        "M4",
+        "M5"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "deleteLastManager",
+          "baseline": "409",
+          "candidate": "403"
+        },
+        {
+          "path": "list.users.0.role",
+          "baseline": "\"user\"",
+          "candidate": "\"account_admin\""
+        },
+        {
+          "path": "list.users.0.username",
+          "baseline": "\"s4_login\"",
+          "candidate": "\"s4_acctadmin\""
+        },
+        {
+          "path": "list.users.1.role",
+          "baseline": "\"manager\"",
+          "candidate": "\"user\""
+        },
+        {
+          "path": "list.users.1.username",
+          "baseline": "\"s4_manager\"",
+          "candidate": "\"s4_login\""
+        },
+        {
+          "path": "list.users.4.role",
+          "baseline": "\"user\"",
+          "candidate": "\"system_admin\""
+        },
+        {
+          "path": "list.users.4.username",
+          "baseline": "\"s4_user\"",
+          "candidate": "\"s4_sysadmin\""
+        },
+        {
+          "path": "list.users.5",
+          "baseline": "（沒有這個欄位）",
+          "candidate": "{\"username\":\"s4_user\",\"role\":\"user\",\"active\":true}"
+        },
+        {
+          "path": "promote",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "resetSelf",
+          "baseline": "400",
+          "candidate": "403"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "demoteLastManager",
+          "baseline": "409",
+          "candidate": "403",
+          "reason": "產出系統只有內建管理員可以變更 Manager 帳號，也沒有「最後一位 Manager」規則，一律回 403；來源允許。user 2026-11-17 決定列為差異，不改產品。",
+          "unverified": false
+        },
+        {
+          "path": "keyDemotesLastManager",
+          "baseline": "200",
+          "candidate": "403",
+          "reason": "產出系統只有內建管理員可以變更 Manager 帳號，也沒有「最後一位 Manager」規則，一律回 403；來源允許。user 2026-11-17 決定列為差異，不改產品。",
+          "unverified": false
+        },
+        {
+          "path": "keyRestoresManager",
+          "baseline": "200",
+          "candidate": "403",
+          "reason": "產出系統只有內建管理員可以變更 Manager 帳號，也沒有「最後一位 Manager」規則，一律回 403；來源允許。user 2026-11-17 決定列為差異，不改產品。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "M6-系統日誌",
+      "steps": [
+        "M6"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "download",
+          "baseline": "200",
+          "candidate": "404"
+        },
+        {
+          "path": "search",
+          "baseline": "200",
+          "candidate": "404"
+        },
+        {
+          "path": "view",
+          "baseline": "200",
+          "candidate": "404"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "M7-M8-站點設定",
+      "steps": [
+        "M7",
+        "M8"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "read.codes.0",
+          "baseline": "\"P1\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "read.codes.1",
+          "baseline": "\"P2\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "read.codes.2",
+          "baseline": "\"P3\"",
+          "candidate": "（沒有這個欄位）"
+        },
+        {
+          "path": "read.fields",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "read.links",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "read.list",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "read.mapping",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "read.rules",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "read.schema",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "read.trace",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.createLink",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.createMapping",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.createRule",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.createSecondStation",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.createStation",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.deleteLink",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.deleteMapping",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.deleteRule",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.deleteSecondStation",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.deleteStation",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.updateLink",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.updateMapping",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.updateRule",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.updateStation",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "write.steps.upsertSchema",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "M9-稽核事件",
+      "steps": [
+        "M9"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "importCommit.recorded",
+          "baseline": "true",
+          "candidate": "null"
+        },
+        {
+          "path": "importCommit.status",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "X-外部讀取端點",
+      "steps": [
+        "X1",
+        "X2",
+        "X3"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "X2.statuses.0",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "X2.statuses.1",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "X3.statuses.2",
+          "baseline": "200",
+          "candidate": "404"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "PERM-00-準備帳號",
+      "steps": [],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "PERM-01-登入",
+      "steps": [
+        "L1"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "PERM-02-查看目前身分",
+      "steps": [
+        "L4"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "PERM-03-自己改密碼",
+      "steps": [
+        "L5"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount",
+          "baseline": "204",
+          "candidate": "200"
+        },
+        {
+          "path": "keyOnly",
+          "baseline": "401",
+          "candidate": "200"
+        },
+        {
+          "path": "manager",
+          "baseline": "204",
+          "candidate": "200"
+        },
+        {
+          "path": "user",
+          "baseline": "204",
+          "candidate": "200"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "PERM-04-解鎖管理者頁籤",
+      "steps": [
+        "L7"
+      ],
+      "verdict": "unverified",
+      "differences": [],
+      "excluded": [
+        {
+          "path": "anonymous.validKey",
+          "baseline": "200",
+          "candidate": "401",
+          "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。",
+          "unverified": true
+        },
+        {
+          "path": "keyAndAccount.validKey",
+          "baseline": "200",
+          "candidate": "401",
+          "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。",
+          "unverified": true
+        },
+        {
+          "path": "keyOnly.validKey",
+          "baseline": "200",
+          "candidate": "401",
+          "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。",
+          "unverified": true
+        },
+        {
+          "path": "manager.validKey",
+          "baseline": "200",
+          "candidate": "401",
+          "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。",
+          "unverified": true
+        },
+        {
+          "path": "user.validKey",
+          "baseline": "200",
+          "candidate": "401",
+          "reason": "管理者解鎖的方式是刻意的差異（凍結清單 3.4 第 3 點）：來源用設定檔中的管理者金鑰，產出系統不重做這個機制，以系統管理者或帳號管理者登入後才顯示管理頁籤（Q4，user 2026-11-12）。產出系統沒有對應的端點，回應碼無法事先得知。",
+          "unverified": true
+        }
+      ]
+    },
+    {
+      "id": "PERM-05-CSV建立匯入工作與查狀態",
+      "steps": [
+        "U3",
+        "U4",
+        "U5",
+        "U6",
+        "U8"
+      ],
+      "verdict": "declared",
+      "differences": [],
+      "excluded": [
+        {
+          "path": "keyOnly.create",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.errors",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.state",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-06-匯入與取消",
+      "steps": [
+        "U9",
+        "U17"
+      ],
+      "verdict": "declared",
+      "differences": [],
+      "excluded": [
+        {
+          "path": "keyOnly.cancel",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.commit",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-07-PDF上傳轉檔與後續",
+      "steps": [
+        "U12",
+        "U13",
+        "U14",
+        "U15",
+        "U18"
+      ],
+      "verdict": "declared",
+      "differences": [],
+      "excluded": [
+        {
+          "path": "keyOnly.convert",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.ingest",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.outputs",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.status",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.upload",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-08-查詢與追溯",
+      "steps": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4",
+        "Q5"
+      ],
+      "verdict": "declared",
+      "differences": [],
+      "excluded": [
+        {
+          "path": "keyOnly.advanced",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.options",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.records",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.suggest",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.traceProduct",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.traceWinder",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-09-修改紀錄與修改歷史",
+      "steps": [
+        "Q6",
+        "Q7"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount.edit",
+          "baseline": "200",
+          "candidate": "404"
+        },
+        {
+          "path": "keyAndAccount.history",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.edit",
+          "baseline": "200",
+          "candidate": "404"
+        },
+        {
+          "path": "manager.history",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.edit",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.history",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "keyOnly.edit",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.history",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-10-分析",
+      "steps": [
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount.analyze",
+          "baseline": "200",
+          "candidate": "500"
+        },
+        {
+          "path": "keyAndAccount.extraction",
+          "baseline": "200",
+          "candidate": "500"
+        },
+        {
+          "path": "manager.analyze",
+          "baseline": "200",
+          "candidate": "500"
+        },
+        {
+          "path": "manager.extraction",
+          "baseline": "200",
+          "candidate": "500"
+        },
+        {
+          "path": "user.analyze",
+          "baseline": "200",
+          "candidate": "500"
+        },
+        {
+          "path": "user.extraction",
+          "baseline": "200",
+          "candidate": "500"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "keyOnly.analyze",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.artifacts",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.complaint",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.extraction",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.ngDetail",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-11-列出使用者",
+      "steps": [
+        "M1"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "PERM-12-新增使用者",
+      "steps": [
+        "M2"
+      ],
+      "verdict": "declared",
+      "differences": [],
+      "excluded": [
+        {
+          "path": "keyOnly",
+          "baseline": "201",
+          "candidate": "403",
+          "reason": "帳號管理者只開放使用者管理，產出系統不允許發出或接手能開啟自己開不了的入口的帳號（使用者管理範圍的修復），所以回 403；來源的只有金鑰可以。user 2026-11-17 決定不放寬，列為差異。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-13-修改使用者",
+      "steps": [
+        "M3"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "keyOnly",
+          "baseline": "200",
+          "candidate": "403",
+          "reason": "帳號管理者只開放使用者管理，產出系統不允許發出或接手能開啟自己開不了的入口的帳號（使用者管理範圍的修復），所以回 403；來源的只有金鑰可以。user 2026-11-17 決定不放寬，列為差異。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-14-刪除使用者",
+      "steps": [
+        "M4"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyOnly",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "PERM-15-重設他人密碼",
+      "steps": [
+        "M5"
+      ],
+      "verdict": "declared",
+      "differences": [],
+      "excluded": [
+        {
+          "path": "keyOnly",
+          "baseline": "200",
+          "candidate": "403",
+          "reason": "帳號管理者只開放使用者管理，產出系統不允許發出或接手能開啟自己開不了的入口的帳號（使用者管理範圍的修復），所以回 403；來源的只有金鑰可以。user 2026-11-17 決定不放寬，列為差異。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-16-系統日誌",
+      "steps": [
+        "M6"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount.cleanup",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.download",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.files",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.search",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.stats",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.view",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.download",
+          "baseline": "200",
+          "candidate": "404"
+        },
+        {
+          "path": "manager.search",
+          "baseline": "200",
+          "candidate": "404"
+        },
+        {
+          "path": "manager.view",
+          "baseline": "200",
+          "candidate": "404"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "keyOnly.cleanup",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.download",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.files",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.search",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.stats",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.view",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-17-讀取站點設定",
+      "steps": [
+        "M7"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount.fields",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.links",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.list",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.mapping",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.rules",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.schema",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.trace",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.fields",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.links",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.list",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.mapping",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.rules",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.schema",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.trace",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.fields",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.links",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.list",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.mapping",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.rules",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.schema",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.trace",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "keyOnly.fields",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.links",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.list",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.mapping",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.rules",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.schema",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.trace",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-18-修改站點設定",
+      "steps": [
+        "M8"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount.createLink",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.createMapping",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.createRule",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.createSecondStation",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.createStation",
+          "baseline": "201",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.deleteLink",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.deleteMapping",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.deleteRule",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.deleteSecondStation",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.deleteStation",
+          "baseline": "204",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.updateLink",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.updateMapping",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.updateRule",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.updateStation",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.upsertSchema",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "keyOnly.createLink",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.createMapping",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.createRule",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.createSecondStation",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.createStation",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.deleteLink",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.deleteMapping",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.deleteRule",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.deleteSecondStation",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.deleteStation",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.updateLink",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.updateMapping",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.updateRule",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.updateStation",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.upsertSchema",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-19-稽核事件查詢",
+      "steps": [
+        "M9"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "keyOnly",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-20-修改原因代碼",
+      "steps": [
+        "Q8"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount.create",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.init",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.update",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.create",
+          "baseline": "200",
+          "candidate": "201"
+        },
+        {
+          "path": "manager.init",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.create",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.init",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.update",
+          "baseline": "200",
+          "candidate": "403"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "keyOnly.create",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.init",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.update",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "PERM-21-外部讀取端點",
+      "steps": [
+        "X1",
+        "X2",
+        "X3"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "keyAndAccount.X2.0",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.X2.1",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "keyAndAccount.X3.2",
+          "baseline": "200",
+          "candidate": "404"
+        },
+        {
+          "path": "manager.X2.0",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.X2.1",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "manager.X3.2",
+          "baseline": "200",
+          "candidate": "404"
+        },
+        {
+          "path": "user.X2.0",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.X2.1",
+          "baseline": "200",
+          "candidate": "403"
+        },
+        {
+          "path": "user.X3.2",
+          "baseline": "200",
+          "candidate": "404"
+        }
+      ],
+      "excluded": [
+        {
+          "path": "keyOnly.X1.0",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.X1.1",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.X1.2",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.X2.0",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.X2.1",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.X3.0",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.X3.1",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.X3.2",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        },
+        {
+          "path": "keyOnly.X3.3",
+          "baseline": "401",
+          "candidate": "403",
+          "reason": "只有金鑰被拒絕：來源回 401，產出系統的對應身分是已登入的帳號管理者，沒有入口授權時回 403（Q4，user 2026-11-12）。",
+          "unverified": false
+        }
+      ]
+    },
+    {
+      "id": "T1-T2-登入連續失敗與過期",
+      "steps": [
+        "L2",
+        "T1",
+        "T2"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "T3-不存在的帳號也計數",
+      "steps": [
+        "L2",
+        "T3"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "T4-換來源位址另起計數",
+      "steps": [
+        "L2",
+        "T4"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "T5-登入成功後計數清空",
+      "steps": [
+        "L2",
+        "T5"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "T7-T8-改密碼連續失敗",
+      "steps": [
+        "L5",
+        "T7",
+        "T8"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "T9-T10-改密碼的其他拒絕",
+      "steps": [
+        "L5",
+        "T9",
+        "T10"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "stillAllowed",
+          "baseline": "204",
+          "candidate": "200"
+        }
+      ],
+      "excluded": []
+    },
+    {
+      "id": "T6-重啟前-鎖住計數",
+      "steps": [
+        "L2",
+        "T6"
+      ],
+      "verdict": "same",
+      "differences": [],
+      "excluded": []
+    },
+    {
+      "id": "T6-重啟後-計數是否清空",
+      "steps": [
+        "L2",
+        "T6"
+      ],
+      "verdict": "different",
+      "differences": [
+        {
+          "path": "afterRestart",
+          "baseline": "401",
+          "candidate": "429"
+        }
+      ],
+      "excluded": []
+    }
+  ]
+}
