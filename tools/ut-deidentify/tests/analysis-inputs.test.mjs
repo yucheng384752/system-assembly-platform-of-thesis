@@ -1,0 +1,497 @@
+// node --test tools/ut-deidentify/tests/analysis-inputs.test.mjs
+// Every input here is made up on the spot (lots 55010xx, people alfa and bravo, codes ZZ11, Q7, Z91...). No real data.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { BASELINE_COLUMNS, CURRENT_COLUMNS, GROUPS_FILE, OUT, REVIEW_FILE } from '../analysis-inputs.mjs';
+import { parseCsv } from '../lib.mjs';
+
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'deidentify-analysis-inputs.mjs');
+const made = [];
+after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+const temp = () => { const dir = mkdtempSync(path.join(os.tmpdir(), 'deid-inputs-')); made.push(dir); return dir; };
+
+// What must never be in an output: the made-up identifiers, the address of the model, the names of the folders and files.
+const SECRETS = ['5501001', '5501002', '5501003', 'alfa', 'bravo', 'carol', 'ZZ11', '0.99zz', 'XY1234', '777-1', '777-2', 'QQ-A', 'QQ-B2', 'NO QQ',
+  '10.9.8.7', 'ACME', 'line7', 'acme_sop', 'customer-kb'];
+const SHORT_CODES = ['Q7', 'Z91', 'Z92']; // too short for a substring search: whole cells and whole words only
+
+const csv = (rows, eol) => rows.map(r => r.map(c => (/[",]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join(',')).join(eol) + eol;
+
+/** One row of a wide table. variant 'baseline' writes whole numbers as 1.0, as the real baseline does. */
+function wideRow(columns, r, variant) {
+  const lot = `550100${1 + (r % 3)}_0${1 + (r % 2)}`;
+  const winder = String(7 + r);
+  const d = r % 6; // the day of the dates, so that a table may have any number of rows
+  const machine = r % 2 ? 'Z92' : 'Z91', mold = r % 2 ? '777-2' : '777-1', dateY = `2025091${d}`, lot3 = String(100 + r);
+  const float = variant === 'baseline';
+  const out = {};
+  for (const [name, rule] of columns) {
+    let v;
+    if (name === 'LOT NO.' || name === 'Semi-finished No.') v = lot;
+    else if (rule.type === 'lot') v = `${lot}_${winder}`;
+    else if (name === 'Production Date') v = '';
+    else if (name === 'Production Date_x') v = `25090${1 + d}` + (float ? '.0' : '');
+    else if (name === 'Production Date_y') v = dateY + (float ? '.0' : '');
+    else if (name === 'Slitting date') v = `202509${String(5 + d).padStart(2, '0')}_09_3${d}`;
+    else if (rule.type === 'code') v = { spec: name === 'P1.Specification' ? '0.99zz' : 'ZZ11', material: 'Q7', tape: 'XY1234', machine, mold, ng: name === 'P2.NG_code' ? 'NO QQ' : r % 2 ? 'QQ-B2' : 'QQ-A' }[rule.kind];
+    else if (rule.type === 'person') v = name === 'operator' ? 'carol' : /control/.test(name) ? 'bravo' : 'alfa';
+    else if (rule.type === 'produce') v = `${dateY}_${machine}_${mold}_${lot3}`;
+    else if (name === 'Winder number') v = winder;
+    else if (name === 'lot') v = lot3 + (float ? '.0' : '');
+    else if (name === 'Semi-finished impedance') v = '10000000000';
+    else if (rule.type === 'keep') v = (name === 'Finish' ? '0' : String(r % 2)) + (float ? '.0' : '');
+    else if (/Temp_C(9|1[0-6])$/.test(name) || /Pressure|Output|Pad/.test(name)) v = ''; // columns that are empty in every row
+    else if (name.startsWith('Thicknessss High')) v = String(300 + 7 * r);
+    else if (name.startsWith('Thicknessss Low')) v = String(280 + 3 * r);
+    else if (rule.type === 'diff') v = r === 3 ? '99' : String(20 + 4 * r); // row 3: not the difference of the two columns
+    else if (/Temp_C/.test(name)) v = String(2000 + 10 * r);
+    else if (name === 'Weight(Kg)') v = r === 2 ? '' : float ? `15${r}.5` : `15${r}`;
+    else if (name === 'Board Width(mm)') v = `8.${100 + r}`;
+    else if (name === 'Slitting speed') v = String(8000 + r);
+    else if (name === 'Line Speed(M/min)') v = r % 2 ? '12.5' : '12';
+    else v = float ? `10${r}.25` : `10${r}`;
+    out[name] = v;
+  }
+  return out;
+}
+const wide = (columns, count, variant) => {
+  const header = [...columns.keys()];
+  const rows = Array.from({ length: count }, (_, r) => wideRow(columns, r, variant));
+  return { header, rows, text: csv([header, ...rows.map(row => header.map(h => row[h]))], '\r\n') };
+};
+
+const SOP_LINES = [
+  'Knowledge_ID,Station_ID,Feature_Target,Issue_Category,Root_Cause_Description,Recommended_Action,Source_Ref',
+  'K-P1-001,P1,Actual Temp_C3,Process,溫度超過 250.5℃ 會焦化，機台 Z91 要停機,第 2 步降溫,P1作業標準',
+  'K-P2-001,P2,Slitting speed,Process,"速度過快, 超過 80 M/min",由 alfa 確認批號 5501001 並調整,P2作業標準',
+  'K-P3-001,P3,Not A Feature 7,Equipment,模具 777-1 磨損,更換模具,P3作業標準',
+];
+
+function caseRecord(row, index) {
+  return {
+    schema_version: '2.0', event_id: `0000aaaa-1111-2222-3333-44445555666${index}`, generated_at: '2025-09-20T10:00:00.123456+00:00', mode: 'complain',
+    summary: {
+      categorical: { 'Produce_No._or_Semi_produce_No.': row['Produce_No.'], 'P1.Machine_No.': row['P1.Machine_No.'], Material: row['P1.Material'], 'Slitting machine': row['Slitting machine'],
+        'Winder number': Number(row['Winder number']), 'Quality inspection': row['Quality inspection'], 'Quality control': row['Quality control'], 'P3.Machine_No.': row['P3.Machine_No.'] },
+      anomaly_count: 2, anomaly_features: ['actual_temp_c3', 'Burr'],
+      anomaly_measurements: { actual_temp_c3: { T2_score: 3, SPE_score: 1.5, csv_measurement: 2000 }, Burr: { T2_score: 1, SPE_score: null, csv_measurement: 1 } },
+      sop_keys: ['K-P1-001'],
+      sop_details: { 'K-P1-001': { feature: 'Actual Temp_C3', issue: '溫度超過 250.5℃ 會焦化，機台 Z91 要停機', suggestion: '第 2 步降溫', sop_source: 'P1作業標準' } },
+    },
+    diagnosis_results: { suggested_ng_code: 'QQ-A', confidence_score: 0.75, score_breakdown: { anomaly: 1.0, metrics: 0.5, env: 0.25 }, suggested_actions: ['降溫'], root_cause: { machine: '押出機', cause: 'QQ 溫度 250.5 過高' } },
+    llm_analysis: { evidence_for: ['批號 5501001 的 Actual Temp_C3 是 2000', 'alfa 當班'], evidence_against: ['機台 Z91 正常'], uncertainty: '資料不足', similar_cases: [], case_agreement: null },
+    conclusion: { final_ng: 'QQ-A', source: '系統判斷 QQ-A', confidence: 'medium', action: '請 alfa 複查', needs_human: true },
+    error_analysis: { was_correct: index === 0, error_reasons: [], delta: { distance_to_final_ng: 0.1, distance_to_confirmed_ng: 0.2, closer_to: 'QQ-A', distance_difference: 0.1, stability: 'low',
+      interpretation: '量測值偏向 QQ-A', consistency_warning: { level: 'info', message: '兩個代碼 QQ-A / QQ-B2 距離過小' } } },
+    feedback: { confirmed_ng: index === 0 ? 'QQ-A' : 'QQ-B2', actual_cause: '溫度設定錯誤', confirmed_by: 'alfa', confirmed_at: '2025-09-21T08:30:00', was_correct: index === 0, label_source: '品管 alfa 確認' },
+  };
+}
+
+/** A made-up copy of the original project's inputs. change(files) may edit the text of any file before it is written. */
+function makeSource(change = () => {}, baselineRows = 6) {
+  const root = temp();
+  const current = wide(CURRENT_COLUMNS, 4, 'current'), baseline = wide(BASELINE_COLUMNS, baselineRows, 'baseline');
+  const paths = {
+    current: 'data/raw/ut/ACME-line7/cur_Z91_x.csv', baseline: 'data/raw/ut/ACME-line7/base.csv', diagnostic: 'data/raw/ut/ACME-line7/stats.json',
+    prescriptive: 'outputs/known_base.json', topology: 'data/raw/topology/ACME_topology.json', sop: 'data/raw/knowledge/customer-kb.csv',
+    prompts: 'data/raw/ut/ACME-line7/prompts.csv', ngCode: 'data/raw/ut/ACME-line7/codes.json', records: 'data/raw/ut/ACME-line7/cases.jsonl', errors: 'data/raw/ut/ACME-line7/errs.jsonl',
+  };
+  const topologyFeature = (id, name, role) => ({ id, name, role, level: role === 'parameter' ? 1 : 2 });
+  const files = {
+    [paths.current]: '\uFEFF' + current.text,
+    [paths.baseline]: baseline.text,
+    [paths.sop]: SOP_LINES.join('\r\n'), // no newline after the last line, as the real file
+    [paths.ngCode]: JSON.stringify([
+      { category: 'QQ-A', details: [{ machine: '押出機', process: 'P1', phenomenon: '表面刮傷', cause: 'QQ 溫度 250.5 過高', action: '降溫' }] },
+      { category: 'QQ-B2', details: [{ machine: '分條機', process: 'P2', phenomenon: '毛邊', cause: '刀具磨損', action: '換刀' }, { machine: '分條機', process: 'P2', phenomenon: '毛邊', cause: '速度過快', action: '降速' }] },
+    ], null, 1),
+    [paths.topology]: JSON.stringify({
+      process: { stations: [{ id: 'P1', order: 1, name: 'Extrusion' }, { id: 'P2', order: 2, name: 'Slitting' }, { id: 'P3', order: 3, name: 'Punching' }] },
+      roles: { parameter: { direction: 'cause', level: 1 }, outcome: { direction: 'effect', level: 2 } },
+      topology: { P1: { feature: [topologyFeature('actual_temp_c3', 'Actual Temp_C3', 'parameter')] }, P2: { feature: [topologyFeature('slitting_speed', 'Slitting speed', 'parameter')] },
+        P3: { feature: [topologyFeature('Burr', 'Burr', 'outcome'), topologyFeature('not_in_table', 'Something Else', 'outcome')] } },
+    }),
+    [paths.records]: [0, 1].map(i => JSON.stringify(caseRecord(current.rows[i], i)).replace('"anomaly":1,', '"anomaly":1.0,')).join('\r\n') + '\r\n',
+    [paths.errors]: JSON.stringify(caseRecord(current.rows[1], 1)) + '\r\n',
+    'data/raw/config/ut_config_v7.json': JSON.stringify({
+      data_source: {
+        current_data: { descriptive: paths.current },
+        baseline_data: { descriptive: paths.baseline, diagnostic: paths.diagnostic, prescriptive: paths.prescriptive, topology: paths.topology, rag_knowledge: paths.sop, prompts: paths.prompts, ng_code: paths.ngCode },
+        case_data: { llm_records: paths.records, llm_error_records: paths.errors },
+        llm_setting: { api_endpoint: 'http://10.9.8.7:8000/diagnose' },
+        rag_setting: { builder_type: 'intfloat/some-model-e5', db_path: './db_ACME_v2', collection_name: 'acme_sop' },
+      },
+      method: 'PCA based', mode: 'complain', serializer: 'ut', observer: 'All',
+      feature: { P1: { numerical: ['Actual Temp_C3'], categorical: { Man: [], Machine: ['P1.Machine_No.'] }, target: '', id: 'LOT NO.' },
+        P3: { numerical: ['Burr'], categorical: { Man: ['operator'] }, target: 'Finish', id: 'Produce_No.' } },
+      datetime: [{ column: 'Slitting date', format: '%Y%m%d_%H_%M' }],
+    }, null, 2),
+  };
+  change(files, paths);
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), text);
+  }
+  return { root, current, baseline, paths };
+}
+
+const cli = (...args) => {
+  const result = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
+  return { code: result.status, out: result.stdout, err: result.stderr };
+};
+const readReview = dir => {
+  const [header, ...rows] = parseCsv(readFileSync(path.join(dir, REVIEW_FILE), 'utf8').replace(/^\uFEFF/, ''));
+  return rows.map(row => Object.fromEntries(header.map((h, i) => [h, row[i]])));
+};
+/** Runs the report, fills in the decisions (decide(item) returns [decision, replacement]) and writes the rules beside it. */
+function review(root, decide = item => [item['建議'], '']) {
+  const dir = temp();
+  const report = cli(root, '--report', dir);
+  assert.equal(report.code, 0, report.err);
+  const items = readReview(dir);
+  const header = Object.keys(items[0]);
+  const rows = items.map(item => { const [decision, replacement = ''] = decide(item) ?? []; return { ...item, 決定: decision ?? '', 替換文字: replacement }; });
+  const file = path.join(dir, 'rules.csv');
+  writeFileSync(file, '\uFEFF' + csv([header, ...rows.map(r => header.map(h => r[h]))], '\r\n'));
+  return { dir, items, file, report };
+}
+// The decisions a careful reader of the made-up SOP would make: the two process values are scaled with their columns.
+const careful = item => {
+  if (item['類型'] === '數字' && item['原文'].includes('【250.5】℃')) return ['scale:p1-temp-c'];
+  if (item['類型'] === '數字' && item['原文'].includes('【80】 M/min')) return ['scale:p2-speed'];
+  return [item['建議']];
+};
+const convert = (root, rules, ...more) => { const out = path.join(temp(), 'out'); return { ...cli(root, '--rules', rules, '--out', out, ...more), out }; };
+const filesUnder = dir => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.join(e.parentPath, e.name)) : []);
+const table = file => { const [header, ...rows] = parseCsv(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); return { header, rows, get: (r, name) => rows[r][header.indexOf(name)] }; };
+const decimals = v => (v.includes('.') ? v.length - v.indexOf('.') - 1 : 0);
+const jsonl = file => readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
+function converted(more = [], decide = careful, baselineRows = 6) {
+  const source = makeSource(() => {}, baselineRows);
+  const { file } = review(source.root, decide);
+  const result = convert(source.root, file, ...more);
+  assert.equal(result.code, 0, result.err);
+  const at = name => path.join(result.out, name);
+  return { source, out: result.out, at, current: table(at(OUT.current)), baseline: table(at(OUT.baseline)), records: jsonl(at(OUT.records)), errors: jsonl(at(OUT.errorRecords)),
+    sop: readFileSync(at(OUT.sop), 'utf8'), ng: JSON.parse(readFileSync(at(OUT.ngCode), 'utf8')), config: JSON.parse(readFileSync(at(OUT.config), 'utf8')) };
+}
+const refusedWithoutOutput = (result, pattern) => {
+  assert.equal(result.code, 1, result.out + result.err);
+  assert.match(result.err, pattern);
+  assert.deepEqual(filesUnder(result.out), [], 'a refused run must not leave any file');
+  for (const secret of [...SECRETS, ...SHORT_CODES]) assert.ok(!result.err.includes(secret), `the message shows a value of the data: ${secret}`);
+};
+
+test('the report writes only the review files and lists every text once and every number in it', () => {
+  const source = makeSource();
+  const { dir, items, report } = review(source.root);
+  assert.deepEqual(readdirSync(dir).sort(), [REVIEW_FILE, GROUPS_FILE, 'rules.csv'].sort());
+  assert.ok(!report.out.includes('5501001') && !report.out.includes('alfa'), 'the report prints counts, not values');
+  const texts = items.filter(i => i['類型'] === '文字'), numbers = items.filter(i => i['類型'] === '數字');
+  // The issue of K-P1-001 is in the SOP, and again inside three cases: one text, counted four times.
+  const issue = texts.filter(t => t['原文'] === '溫度超過 250.5℃ 會焦化，機台 Z91 要停機');
+  assert.equal(issue.length, 1);
+  assert.equal(issue[0]['出現次數'], '4');
+  assert.equal(issue[0]['自動置換的對照表值'], '1', 'the machine code in it is found');
+  assert.deepEqual(numbers.filter(n => n['所屬文字'] === issue[0]['編號']).map(n => [n['數字'], n['建議']]), [['250.5', 'scale:p1-temp-c']]);
+  // A lot number or a person in a text is replaced from the tables, so its digits are not asked about as a number.
+  const action = texts.find(t => t['原文'].includes('確認批號'));
+  assert.equal(action['自動置換的對照表值'], '2');
+  assert.deepEqual(numbers.filter(n => n['所屬文字'] === action['編號']), []);
+  // Every decision is left for the reader; the unread texts of the code table are suggested to be emptied.
+  assert.ok(items.every(i => i['決定'] === ''));
+  assert.equal(texts.find(t => t['原文'] === '表面刮傷')['建議'], 'blank');
+  assert.equal(texts.find(t => t['原文'] === '降溫')['建議'], 'keep');
+  // A feature target that is not a feature name is a text to review, with its number; one that is a name is not listed.
+  assert.ok(texts.some(t => t['原文'] === 'Not A Feature 7'));
+  assert.ok(!texts.some(t => t['原文'] === 'Actual Temp_C3'));
+  assert.ok(texts.some(t => t['原文'] === 'Extrusion'), 'the names of the stations are reviewed');
+  assert.ok(texts.some(t => t['原文'] === '溫度設定錯誤'), 'the cause a person entered is reviewed');
+  assert.ok(!texts.some(t => t['原文'].includes('當班')), 'texts the program never reads are emptied, not reviewed');
+  // A model or part number the tables do not know cannot be replaced by the script: it is counted, for the reader to look at.
+  assert.equal(issue[0]['疑似代碼或型號'], '0', 'the machine code is in the tables, so it is not counted again');
+  assert.equal(texts.find(t => t['原文'] === 'P1作業標準')['疑似代碼或型號'], '1');
+  assert.equal(issue[0]['出現的欄位'], 'SOP 知識「Root_Cause_Description」；歷史案例.summary.sop_details.issue；錯誤案例.summary.sop_details.issue');
+
+  // One text has one decision. Where the program reads it in one place, emptying it is not suggested because of another place.
+  const shared = makeSource(files => { for (const name of Object.keys(files)) files[name] = files[name].replaceAll('溫度設定錯誤', '表面刮傷'); });
+  const both = review(shared.root).items.find(i => i['原文'] === '表面刮傷');
+  assert.equal(both['建議'], 'keep');
+  assert.equal(both['出現的欄位'], '不良代碼表.details.phenomenon；歷史案例.feedback.actual_cause；錯誤案例.feedback.actual_cause');
+});
+
+test('without rules, with a decision missing, or with rules of another source, nothing is written', () => {
+  const source = makeSource();
+  const out = path.join(temp(), 'out');
+  const none = cli(source.root, '--out', out);
+  assert.equal(none.code, 1);
+  assert.match(none.err, /--rules/);
+  assert.deepEqual(filesUnder(out), []);
+
+  const blankOne = review(source.root, item => (item['數字'] === '80' ? [''] : careful(item)));
+  refusedWithoutOutput(convert(source.root, blankOne.file), /規則檔不完整[\s\S]*「決定」是空的/);
+  const dropped = review(source.root, careful);
+  const gone = dropped.items.find(i => i['數字'] === '80')['編號'];
+  writeFileSync(dropped.file, readFileSync(dropped.file, 'utf8').split('\r\n').filter(line => !line.startsWith(gone + ',')).join('\r\n'));
+  refusedWithoutOutput(convert(source.root, dropped.file), new RegExp(`${gone}：沒有這一列`));
+  refusedWithoutOutput(convert(source.root, review(source.root, item => (item['數字'] === '80' ? ['scale:no-such-group'] : careful(item))).file), /只能是 keep 或 scale:<群組>/);
+  refusedWithoutOutput(convert(source.root, review(source.root, item => (item['類型'] === '文字' ? ['delete'] : careful(item))).file), /只能是 keep、blank 或 replace/);
+
+  // Rules made from one source do not fit another: the text they decided about is not the text that is there now.
+  const other = makeSource(files => { for (const name of Object.keys(files)) files[name] = files[name].replaceAll('會焦化', '會變色'); });
+  refusedWithoutOutput(convert(other.root, review(source.root, careful).file), /檢查碼與來源不符/);
+});
+
+test('the two wide tables keep their headers, their blanks and the number of decimals of every cell', () => {
+  const { source, current, baseline } = converted();
+  for (const [got, was] of [[current, source.current], [baseline, source.baseline]]) {
+    assert.deepEqual(got.header, was.header, 'headers are kept as they are, the misspelt and the garbled ones too');
+    assert.equal(got.rows.length, was.rows.length);
+    for (const [r, row] of got.rows.entries()) for (const [c, value] of row.entries()) {
+      const before = was.rows[r][was.header[c]];
+      assert.equal(value === '', before === '', `row ${r} ${was.header[c]}: a blank stays a blank and nothing else becomes one`);
+      // The original program only checks a column for outliers when it reads as whole numbers or as decimals throughout.
+      if (/^-?\d+(\.\d+)?$/.test(before)) assert.equal(decimals(value), decimals(before), `row ${r} ${was.header[c]}: ${before} keeps its decimals`);
+    }
+  }
+  assert.ok(current.header.includes('Thicknessss High(\u5f2em)') && baseline.header.includes('Thicknessss High(μm)'));
+  assert.ok(current.header.includes('Quality inspection') && baseline.header.includes('Qaulity inspection'));
+});
+
+test('the byte order mark and the line ends of each file are those of its source', () => {
+  const { at } = converted();
+  const bytes = name => readFileSync(at(name));
+  assert.deepEqual([...bytes(OUT.current).subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  assert.notEqual(bytes(OUT.baseline)[0], 0xef);
+  assert.ok(bytes(OUT.current).includes('\r\n') && bytes(OUT.sop).includes('\r\n'));
+});
+
+test('measurements of one group share one ratio, in both tables, in the SOP and in the cases', () => {
+  const { current, baseline, sop, records, source } = converted();
+  const ratio = (t, was, r, name) => Number(t.get(r, name)) / Number(was.rows[r][name]);
+  const temp1 = ratio(current, source.current, 0, 'Actual Temp_C1');
+  assert.ok((temp1 >= 0.795 && temp1 <= 0.955) || (temp1 >= 1.045 && temp1 <= 1.205), `scaled, not kept: ${temp1}`);
+  for (const [t, was] of [[current, source.current], [baseline, source.baseline]]) for (const name of ['Actual Temp_C1', 'Set Temp_C8', 'Actual Temp_C3']) {
+    for (const r of [0, 1, 2]) assert.ok(Math.abs(ratio(t, was, r, name) - temp1) < 1e-3, `${name} row ${r}`);
+  }
+  // The value the SOP names for that feature moves with the column, or the SOP and the data would contradict each other.
+  const inSop = Number(/溫度超過 ([\d.]+)℃/.exec(sop)[1]);
+  assert.ok(Math.abs(inSop / 250.5 - temp1) < 1e-3, `SOP ${inSop}`);
+  assert.equal(decimals(String(/溫度超過 ([\d.]+)℃/.exec(sop)[1])), 1);
+  const speed = ratio(current, source.current, 0, 'Slitting speed');
+  assert.ok(Math.abs(Number(/超過 ([\d.]+) M\/min/.exec(sop)[1]) / 80 - speed) < 0.01);
+  // The measurement kept in a case is the one of the table, so it takes the ratio of its feature's column.
+  assert.equal(records[0].summary.anomaly_measurements.actual_temp_c3.csv_measurement, Number(current.get(0, 'Actual Temp_C3')));
+  assert.equal(records[0].summary.anomaly_measurements.Burr.csv_measurement, 1, 'a judgement is not a measurement');
+});
+
+test('a difference column is still the difference of its two columns after scaling, where it was one before', () => {
+  // Scaling the three cells one by one rounds each on its own, and the difference is then off by one in many rows.
+  // Sixty rows, so that a run that only scales cannot pass by luck.
+  const { baseline } = converted([], careful, 60);
+  const high = baseline.header.find(h => h.startsWith('Thicknessss High')), low = baseline.header.find(h => h.startsWith('Thicknessss Low'));
+  for (const r of baseline.rows.keys()) {
+    if (r === 3) assert.notEqual(Number(baseline.get(r, 'Thickness diff')), Number(baseline.get(r, high)) - Number(baseline.get(r, low)), 'row 3 was not a difference: scaled as a value');
+    else assert.equal(Number(baseline.get(r, 'Thickness diff')), Number(baseline.get(r, high)) - Number(baseline.get(r, low)), `row ${r}`);
+  }
+});
+
+test('what was equal across columns and files is still equal: lots, product numbers, the eight fields a similar case must match', () => {
+  const { current, baseline, records, errors, source } = converted();
+  for (const t of [current, baseline]) for (const r of t.rows.keys()) {
+    assert.match(t.get(r, 'LOT NO.'), /^99000\d\d_0\d$/);
+    assert.equal(t.get(r, 'Semi-finished No.'), t.get(r, 'LOT NO.'));
+    const semi = t.header.includes('Semi_produce_No.') ? 'Semi_produce_No.' : 'Semi_produce No.';
+    assert.equal(t.get(r, semi), `${t.get(r, 'LOT NO.')}_${t.get(r, 'Winder number')}`, 'the semi-finished number still starts with the lot and ends with the winder');
+    // The product number is rebuilt from its converted parts, so it can still be joined to the columns it came from.
+    assert.equal(t.get(r, 'Produce_No.'), [t.get(r, 'Production Date_y').replace('.0', ''), t.get(r, 'P3.Machine_No.'), t.get(r, 'Mold No.'), t.get(r, 'lot').replace('.0', '')].join('_'));
+    assert.match(t.get(r, 'Production Date_y'), /^2099/);
+    assert.equal(t.get(r, 'Finish'), source[t === current ? 'current' : 'baseline'].rows[r].Finish, 'the target column is kept');
+  }
+  // The same lot gets the same number in both tables.
+  assert.equal(new Set([...current.rows.keys()].map(r => current.get(r, 'LOT NO.'))).size, new Set(source.current.rows.map(r => r['LOT NO.'])).size);
+  assert.equal(current.get(0, 'LOT NO.'), baseline.get(0, 'LOT NO.'));
+  // similar_searcher requires all eight to be equal to those of the event: with any of them converted differently, no case is ever similar.
+  for (const [record, r] of [[records[0], 0], [records[1], 1], [errors[0], 1]]) {
+    assert.deepEqual(record.summary.categorical, {
+      'Produce_No._or_Semi_produce_No.': current.get(r, 'Produce_No.'), 'P1.Machine_No.': current.get(r, 'P1.Machine_No.'), Material: current.get(r, 'P1.Material'),
+      'Slitting machine': current.get(r, 'Slitting machine'), 'Winder number': Number(current.get(r, 'Winder number')), 'Quality inspection': current.get(r, 'Quality inspection'),
+      'Quality control': current.get(r, 'Quality control'), 'P3.Machine_No.': current.get(r, 'P3.Machine_No.'),
+    });
+  }
+  assert.equal(records[0].feedback.confirmed_by, current.get(0, 'Quality inspection'), 'one person has one name everywhere');
+});
+
+test('defect codes are one table for the wide table, the code table and the cases, and none is a word the program reads as "no code"', () => {
+  const { current, ng, records } = converted();
+  const codes = ng.map(item => item.category);
+  assert.ok(codes.every(c => /^NG\d\d$/.test(c)) && new Set(codes).size === 2);
+  assert.ok(codes.includes(current.get(0, 'P3.NG_code')) && codes.includes(current.get(1, 'P3.NG_code')));
+  assert.notEqual(current.get(0, 'P3.NG_code'), current.get(1, 'P3.NG_code'));
+  assert.match(current.get(0, 'P2.NG_code'), /^NG\d\d$/);
+  assert.ok(!codes.includes(current.get(0, 'P2.NG_code')), 'the code that is not in the table stays outside it');
+  assert.equal(records[0].diagnosis_results.suggested_ng_code, current.get(0, 'P3.NG_code'));
+  assert.equal(records[0].conclusion.final_ng, current.get(0, 'P3.NG_code'));
+  assert.equal(records[1].feedback.confirmed_ng, current.get(1, 'P3.NG_code'));
+  assert.equal(records[0].error_analysis.delta.closer_to, current.get(0, 'P3.NG_code'));
+  for (const value of [...codes, current.get(0, 'P2.NG_code')]) assert.ok(!['0', 'None', 'null', ''].includes(value));
+});
+
+test('the SOP keeps its lines, its commas and its quotes, because the program cuts it at commas instead of reading it as CSV', () => {
+  const { sop } = converted();
+  const lines = sop.split('\r\n');
+  assert.equal(lines.length, SOP_LINES.length, 'no line more or less, and no newline added at the end');
+  assert.deepEqual(lines.map(l => l.split(',').length), SOP_LINES.map(l => l.split(',').length));
+  assert.equal(lines[0], SOP_LINES[0]);
+  assert.match(lines[2], /^K-P2-001,P2,Slitting speed,Process,"速度過快, 超過 [\d.]+ M\/min",由 person\d\d 確認批號 99000\d\d 並調整,P2作業標準$/);
+  assert.match(lines[1], /機台 M\d\d 要停機,第 2 步降溫,P1作業標準$/, 'a number decided as kept is kept');
+  assert.match(lines[3], /^K-P3-001,P3,Not A Feature 7,Equipment,模具 D\d\d 磨損/);
+
+  // A replacement that brings a comma into a cell without quotes would shift every later field of that line.
+  const source = makeSource();
+  const withComma = review(source.root, item => (item['原文'] === '更換模具' ? ['replace', '更換, 再檢查'] : careful(item)));
+  refusedWithoutOutput(convert(source.root, withComma.file), /含逗號或引號/);
+});
+
+test('texts follow their decision everywhere they occur; texts the program never reads are emptied', () => {
+  // The number inside a text that is replaced as a whole needs no decision of its own.
+  const decide = item => (item['原文'] === '第 2 步降溫' ? ['replace', '依規定降溫'] : item['原文'] === '第 【2】 步降溫' ? [''] : item['原文'] === '押出機' ? ['blank'] : careful(item));
+  const { sop, records, ng } = converted([], decide);
+  const issue = sop.split('\r\n')[1].split(',')[4];
+  assert.equal(records[0].summary.sop_details['K-P1-001'].issue, issue, 'the copy of the SOP inside a case is converted as the SOP is');
+  assert.equal(records[0].summary.sop_details['K-P1-001'].suggestion, '依規定降溫');
+  assert.equal(sop.split('\r\n')[1].split(',')[5], '依規定降溫');
+  assert.equal(ng[0].details[0].machine, '');
+  assert.equal(records[0].diagnosis_results.root_cause.machine, '', 'the text of the code table inside a case follows the code table');
+  assert.deepEqual(ng[0].details[0], { machine: '', process: '', phenomenon: '', cause: 'QQ 溫度 250.5 過高', action: '降溫' });
+  assert.deepEqual(records[0].llm_analysis, { evidence_for: ['', ''], evidence_against: [''], uncertainty: '', similar_cases: [], case_agreement: null });
+  assert.deepEqual([records[0].conclusion.source, records[0].conclusion.action, records[0].feedback.label_source, records[0].error_analysis.delta.interpretation, records[0].error_analysis.delta.consistency_warning.message], ['', '', '', '', '']);
+  assert.equal(records[0].feedback.actual_cause, '溫度設定錯誤');
+  assert.deepEqual(records[0].summary.anomaly_features, ['actual_temp_c3', 'Burr'], 'feature ids are what similar cases are matched on');
+  assert.match(records[0].generated_at, /^2099-\d\d-\d\dT10:00:00\.123456\+00:00$/);
+});
+
+test('numbers in JSON keep their spelling: a whole number stays whole and 1.0 stays 1.0', () => {
+  const { at } = converted();
+  const first = readFileSync(at(OUT.records), 'utf8').split('\r\n')[0];
+  assert.match(first, /"anomaly":1\.0,/);
+  assert.match(first, /"Winder number":7,/);
+  assert.match(first, /"csv_measurement":\d+[,}]/, 'the whole-number measurement is still a whole number after scaling');
+});
+
+test('the settings point at the fixed names of this output; the address of the model and the names of the source stay behind', () => {
+  const { config, out, at } = converted();
+  assert.equal(config.data_source.llm_setting.api_endpoint, OUT.endpoint);
+  assert.deepEqual(config.data_source.rag_setting, { builder_type: 'intfloat/some-model-e5', db_path: OUT.vectorDb, collection_name: OUT.collection });
+  assert.equal(config.data_source.current_data.descriptive, OUT.current);
+  assert.equal(config.data_source.baseline_data.ng_code, OUT.ngCode);
+  assert.deepEqual(config.feature.P3, { numerical: ['Burr'], categorical: { Man: ['operator'] }, target: 'Finish', id: 'Produce_No.' });
+  for (const key of ['current', 'baseline', 'sop', 'ngCode', 'topology', 'records', 'errorRecords', 'config']) assert.ok(existsSync(at(OUT[key])), OUT[key]);
+  // The ids and names of the features are column names: the program matches on them, and cases are compared by the ids.
+  const topology = JSON.parse(readFileSync(at(OUT.topology), 'utf8'));
+  assert.deepEqual(topology.topology.P3.feature, [{ id: 'Burr', name: 'Burr', role: 'outcome', level: 2 }, { id: 'not_in_table', name: 'Something Else', role: 'outcome', level: 2 }]);
+  assert.deepEqual(topology.process.stations, [{ id: 'P1', order: 1, name: 'Extrusion' }, { id: 'P2', order: 2, name: 'Slitting' }, { id: 'P3', order: 3, name: 'Punching' }]);
+  assert.deepEqual(topology.roles, { parameter: { direction: 'cause', level: 1 }, outcome: { direction: 'effect', level: 2 } });
+  // An independent search of everything written, file names included.
+  for (const file of filesUnder(out)) {
+    const text = path.relative(out, file) + '\n' + readFileSync(file, 'utf8');
+    for (const secret of SECRETS) assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), `${path.relative(out, file)} holds ${secret}`);
+    for (const short of SHORT_CODES) assert.ok(!new RegExp(`(?<![A-Za-z0-9])${short}(?![A-Za-z0-9])`).test(text), `${path.relative(out, file)} holds ${short}`);
+  }
+});
+
+test('the manifest lists what was written and what must be made again, and holds neither the tables nor the ratios', () => {
+  const { out, at } = converted();
+  const manifest = JSON.parse(readFileSync(at('manifest.json'), 'utf8'));
+  assert.deepEqual(manifest.files.map(f => f.path).sort(), [OUT.config, OUT.current, OUT.baseline, OUT.sop, OUT.ngCode, OUT.topology, OUT.records, OUT.errorRecords].sort());
+  for (const f of manifest.files) assert.equal(f.sha256, createHash('sha256').update(readFileSync(at(f.path))).digest('hex'));
+  assert.deepEqual(manifest.files.find(f => f.path === OUT.current).rows, 4);
+  assert.deepEqual(manifest.notWritten.map(n => [n.path, n.status]), [[OUT.prescriptive, '待重新產生'], [OUT.vectorDb, '待重新產生'], [OUT.diagnostic, '不需要'], [OUT.prompts, '不需要']]);
+  assert.deepEqual(manifest.replaced.codes, { spec: 2, material: 1, tape: 1, machine: 2, mold: 2, ng: 3 });
+  assert.equal(manifest.replaced.lotNumbers, 3);
+  assert.equal(manifest.replaced.persons, 3);
+  const text = JSON.stringify(manifest);
+  assert.ok(!/0\.[89]\d*|1\.[012]\d+/.test(text.replace(/"sha256":"[0-9a-f]+"/g, '')), 'no ratio');
+  assert.ok(!/person01|9900001|NG01/.test(text), 'no entry of a table');
+  assert.deepEqual(filesUnder(out).length, manifest.files.length + 1);
+});
+
+test('the check on what leaves stops a run whose decisions let an identifier through', () => {
+  const source = makeSource();
+  for (const [replacement, label] of [['見批號 5501002 的紀錄', /批號/], ['問 Bravo', /人名/], ['用 xy1234 膠帶', /代碼\(tape\)/], ['連到 10.9.8.7:8000', /LLM 的連線位址/], ['見 ACME-line7 資料夾', /原本的資料夾或檔案名稱/], ['材料 Q7', /短代碼\(material\)/]]) {
+    const rules = review(source.root, item => (item['原文'] === '更換模具' ? ['replace', replacement] : careful(item)));
+    refusedWithoutOutput(convert(source.root, rules.file), new RegExp(`外洩檢查沒過[\\s\\S]*${label.source}`));
+  }
+});
+
+test('a column, a key or a spelling the tables do not list stops the run before anything is written', () => {
+  const refused = (change, pattern) => {
+    const source = makeSource(change);
+    const dir = temp();
+    const report = cli(source.root, '--report', dir);
+    assert.equal(report.code, 1, 'the report already refuses: ' + report.out);
+    assert.match(report.err, pattern);
+    assert.deepEqual(readdirSync(dir), []);
+    for (const secret of SECRETS) assert.ok(!report.err.includes(secret), `the message shows ${secret}`);
+  };
+  refused((f, p) => { f[p.current] = f[p.current].replace('Finish,', 'Finish,Customer,'); }, /本次資料的欄位與預期不同/);
+  refused((f, p) => { f[p.baseline] = f[p.baseline].replace('Qaulity control', 'Quality control'); }, /基準資料的欄位與預期不同/);
+  refused((f, p) => { f[p.records] = f[p.records].replace('"mode":', '"customer":"ACME","mode":'); }, /歷史案例第 1 筆：有一個沒列在規則裡的鍵/);
+  refused((f, p) => { f[p.ngCode] = f[p.ngCode].replace('"machine"', '"vendor"'); }, /不良代碼表第 1 項.*沒列在規則裡的鍵/);
+  refused((f, p) => { f[p.topology] = f[p.topology].replace('"order":1', '"order":1,"site":"ACME"'); }, /製程拓樸.*沒列在規則裡的鍵/);
+  refused((f, p) => { f[p.current] = f[p.current].replace('5501001_01,', 'ACME-0001,'); }, /批號寫法不符/);
+  refused((f, p) => { f[p.current] = f[p.current].replace(',10000000000,', ',ACME,'); }, /原樣保留的位置出現不在允許寫法內的值/);
+  refused((f, p) => { f[p.sop] = f[p.sop].replace('K-P3-001,P3,', 'ACME-KB-3,P3,'); }, /SOP 知識第 4 行「Knowledge_ID」/);
+  refused((f, p) => { f[p.sop] = f[p.sop].replace(',P3作業標準', ',P3作業標準,extra'); }, /SOP 知識第 4 行：不是 7 欄/);
+  refused((f, p) => { f[p.records] = f[p.records].replace('"anomaly_features":["actual_temp_c3"', '"anomaly_features":["ACME feature"'); }, /anomaly_features\[1\]/);
+  refused(f => { f['data/raw/config/ut_config_v7.json'] = f['data/raw/config/ut_config_v7.json'].replace('"mode"', '"customer": "ACME",\n  "mode"'); }, /設定檔：有一個沒列在規則裡的鍵/);
+});
+
+test('nothing is written into the source, into this repository, or into a folder that already holds files', () => {
+  const source = makeSource();
+  const { file } = review(source.root, careful);
+  const before = filesUnder(source.root).length;
+  assert.match(cli(source.root, '--rules', file, '--out', path.join(source.root, 'out')).err, /不能在來源資料夾裡面/);
+  assert.match(cli(source.root, '--report', path.join(source.root, 'review')).err, /不能在來源資料夾裡面/);
+  const repo = path.resolve(path.dirname(CLI), '..', '..');
+  assert.match(cli(source.root, '--rules', file, '--out', path.join(repo, 'Claude outputs', 'never-made')).err, /不能在這個 repo 裡面/);
+  assert.ok(!existsSync(path.join(repo, 'Claude outputs', 'never-made')));
+  const full = temp();
+  writeFileSync(path.join(full, 'x.txt'), 'x');
+  assert.match(cli(source.root, '--rules', file, '--out', full).err, /不是空的/);
+  assert.equal(filesUnder(source.root).length, before, 'the source is only read');
+});
+
+test('a date whose century is wrong moves with the others and stays a century off; any other stray date stops the run', () => {
+  // The column is read as a category, so the odd value has to stay a value of its own.
+  const source = makeSource((files, paths) => { files[paths.current] = files[paths.current].replace(',20250906_09_31,', ',19250906_09_31,'); });
+  const { file, report } = review(source.root, careful);
+  assert.match(report.out, /"datesACenturyOff": 1/);
+  const result = convert(source.root, file);
+  assert.equal(result.code, 0, result.err);
+  const current = table(path.join(result.out, OUT.current));
+  assert.match(current.get(0, 'Slitting date'), /^2099\d{4}_09_30$/);
+  assert.match(current.get(1, 'Slitting date'), /^1999\d{4}_09_31$/);
+  assert.equal(Number(current.get(1, 'Slitting date').slice(4, 8)) - Number(current.get(0, 'Slitting date').slice(4, 8)), 1, 'one day after row 0, as before');
+  assert.match(current.get(1, 'Production Date_x'), /^99\d{4}$/, 'the six-digit dates still fit');
+
+  const stray = makeSource((files, paths) => { files[paths.current] = files[paths.current].replace(',20250906_09_31,', ',20110906_09_31,'); });
+  const dir = temp();
+  const refused = cli(stray.root, '--report', dir);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /日期的範圍超過五年/);
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test('with --keep-values the measurements are those of the source and everything else is still replaced', () => {
+  const { current, source, sop } = converted(['--keep-values']);
+  for (const name of ['Actual Temp_C1', 'Board Width(mm)', 'Thickness diff', 'Weight(Kg)']) for (const r of [0, 1, 2, 3]) assert.equal(current.get(r, name), source.current.rows[r][name]);
+  assert.match(sop, /溫度超過 250\.5℃/);
+  assert.match(current.get(0, 'LOT NO.'), /^99000/);
+});
