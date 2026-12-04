@@ -212,9 +212,27 @@ test('排除的是事先寫下的那一種差異，不是那個欄位上的任�
   // 比對對象無法事先得知時要明講，而且基準的值仍要寫明。
   const open = { scenario: 'a', path: 'status', reason: '來源的機制刻意不重做', baseline: 401, anyCandidate: true };
   // 這種條目只確認了「不是伺服器錯誤」，所以用到它的情境是未驗證，不是相同。
-  for (const unknown of [200, 404, 405, 403]) assert.equal(verdict(unknown, [open]), 'unverified', String(unknown));
+  for (const unknown of [404, 405, 403, 400]) assert.equal(verdict(unknown, [open]), 'unverified', String(unknown));
   // 「不知道會回什麼」不包含「壞掉了」：基準與條目相符時，比對對象回 500 以上仍是不同，不被這一筆吞掉。
   for (const failure of [500, 502, 503]) assert.equal(verdict(failure, [open]), 'different', String(failure));
+  // 也不包含「不是回應碼」：缺欄位、字串、物件、null、布林、0、負數、小數都照常列為不同。
+  for (const notStatus of [undefined, '500', '404', 'ECONNREFUSED', { status: 500 }, {}, [404], null, true, 0, -1, 99, 404.5]) {
+    assert.equal(verdict(notStatus, [open]), 'different', JSON.stringify(notStatus) ?? 'undefined');
+  }
+  // 基準是拒絕（401）時，比對對象成功或轉址不是「事先無法得知」，是權限放行：列為不同。
+  for (const allowed of [200, 201, 204, 302]) assert.equal(verdict(allowed, [open]), 'different', String(allowed));
+  // 基準是成功時，比對對象回哪一種非伺服器錯誤的回應碼都可能（沒有這個端點、或有別的做法）。
+  const openOk = { ...open, baseline: 200 };
+  const fromOk = (status) => compareRuns(run([scenario('a', { status: 200 })]), run([scenario('a', { status })]), [openOk]).results[0].verdict;
+  assert.deepEqual([201, 404, 405, 403].map(fromOk), ['unverified', 'unverified', 'unverified', 'unverified']);
+  assert.equal(fromOk(500), 'different');
+  // 同一個情境同時有兩種條目：只要有一筆是事先無法得知的，整個情境就是未驗證，不升級成事先定義的差異。
+  const two = compareRuns(run([scenario('a', { status: 401, other: 401 })]), run([scenario('a', { status: 404, other: 403 })]),
+    [open, { scenario: 'a', path: 'other', reason: '講好的', baseline: 401, candidate: 403 }]);
+  assert.equal(two.results[0].verdict, 'unverified');
+  // 整個結果不是物件時，萬用字元的條目不能把它整個蓋掉。
+  const root = { scenario: 'a', path: '*', reason: '任一層', baseline: 401, candidate: 403 };
+  assert.equal(compareRuns(run([scenario('a', 401)]), run([scenario('a', 403)]), [root]).results[0].verdict, 'different');
   assert.equal(compareRuns(run([scenario('a', { status: 200 })]), run([scenario('a', { status: 500 })]), [open]).results[0].verdict, 'different');
   assert.match(renderMarkdown(compareRuns(base, base, [open]), { baselineLabel: 'A', candidateLabel: 'B' }), /無法事先得知/);
 
@@ -305,7 +323,7 @@ test('情境丟出的錯誤被記錄下來，後面的情境照常執行', async
 const frozenBaseline = () =>
   JSON.parse(readFileSync(new URL('../../../docs/thesis-case/s4-baseline-source.json', import.meta.url), 'utf8'));
 
-function runCompareCli(baseline, candidate) {
+function runCompareCli(baseline, candidate, exclusionsFile) {
   const dir = mkdtempSync(join(tmpdir(), 's4-compare-'));
   try {
     writeFileSync(join(dir, 'baseline.json'), JSON.stringify(baseline));
@@ -313,7 +331,7 @@ function runCompareCli(baseline, candidate) {
     const cli = new URL('../compare.mjs', import.meta.url);
     const result = spawnSync(
       process.execPath,
-      [fileURLToPath(cli), '--baseline', join(dir, 'baseline.json'), '--candidate', join(dir, 'candidate.json'), '--out', join(dir, 'report')],
+      [fileURLToPath(cli), '--baseline', join(dir, 'baseline.json'), '--candidate', join(dir, 'candidate.json'), '--out', join(dir, 'report'), ...(exclusionsFile ? ['--exclusions', exclusionsFile] : [])],
       { encoding: 'utf8' },
     );
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
@@ -407,20 +425,90 @@ test('本案例：只把一個解鎖情境的回應碼改成 500，不能再得�
   const self = compareRuns(baseline, structuredClone(baseline), exclusions);
   assert.equal(allSame(self), true);
 
-  for (const rule of exclusions.filter((item) => item.anyCandidate === true && !item.path.includes('*') && !item.scenario.includes('*'))) {
-    const broken = structuredClone(baseline);
-    broken.scenarios.find((item) => item.id === rule.scenario).observed[rule.path] = 500;
-    const report = compareRuns(baseline, broken, exclusions);
-    assert.equal(report.results.find((item) => item.id === rule.scenario).verdict, 'different', `${rule.scenario} ${rule.path}`);
-    assert.equal(noUnexplained(report), false);
-
-    // 改成「沒有這個端點」的回應：不列為不同，但也不是相同，結論不是全部相同。
-    const absent = structuredClone(baseline);
-    absent.scenarios.find((item) => item.id === rule.scenario).observed[rule.path] = 404;
-    const quiet = compareRuns(baseline, absent, exclusions);
-    assert.equal(quiet.results.find((item) => item.id === rule.scenario).verdict, 'unverified');
+  // 每一筆「事先無法得知」的條目實際蓋住的欄位（含萬用字元展開後的），逐一變異。
+  const fields = [];
+  const leaves = (value, path, out) => {
+    if (value !== null && typeof value === 'object') for (const [key, item] of Object.entries(value)) leaves(item, path ? `${path}.${key}` : key, out);
+    else out.push(path);
+    return out;
+  };
+  for (const item of baseline.scenarios) {
+    for (const path of leaves(item.observed, '', [])) {
+      if (rulesFor(exclusions, item.id, path).some((rule) => rule.anyCandidate === true)) fields.push({ id: item.id, path });
+    }
+  }
+  assert.equal(fields.length, 12);
+  const withValue = ({ id, path }, value) => {
+    const copy = structuredClone(baseline);
+    const keys = path.split('.');
+    let node = copy.scenarios.find((item) => item.id === id).observed;
+    for (const key of keys.slice(0, -1)) node = node[key];
+    if (value === undefined) delete node[keys.at(-1)];
+    else node[keys.at(-1)] = value;
+    return compareRuns(baseline, copy, exclusions);
+  };
+  for (const field of fields) {
+    const where = `${field.id} ${field.path}`;
+    // 伺服器錯誤、缺欄位、不是回應碼的值：都是不同，結論不成立。
+    for (const bad of [500, undefined, '500', { status: 500 }, null, 0]) {
+      const report = withValue(field, bad);
+      assert.equal(report.results.find((item) => item.id === field.id).verdict, 'different', `${where} ${JSON.stringify(bad)}`);
+      assert.equal(noUnexplained(report), false, where);
+    }
+    // 「沒有這個端點」的回應：不列為不同，但也不是相同，結論不是全部相同。
+    const quiet = withValue(field, 404);
+    assert.equal(quiet.results.find((item) => item.id === field.id).verdict, 'unverified', where);
     assert.equal(allSame(quiet), false);
     assert.equal(noUnexplained(quiet), true);
+    // 無效的金鑰（基準是 401）在比對對象成功：權限放行，必須是不同。
+    if (field.path.endsWith('invalidKey')) {
+      assert.equal(withValue(field, 200).results.find((item) => item.id === field.id).verdict, 'different', where);
+    }
+  }
+});
+
+test('正式比對入口的結束碼與結論：全部原樣相同、沒有未說明的差異、有差異，三種要分得出來', () => {
+  const full = frozenBaseline();
+  const exclusionsFile = fileURLToPath(new URL('../../../docs/thesis-case/form-analysis-exclusions.json', import.meta.url));
+  const change = (value) => {
+    const copy = structuredClone(full);
+    copy.scenarios.find((item) => item.id === 'L7-管理者解鎖').observed.validKey = value;
+    return copy;
+  };
+  const same = runCompareCli(full, structuredClone(full), exclusionsFile);
+  assert.equal(same.status, 0);
+  assert.match(same.output, /全部原樣相同/);
+
+  const unverified = runCompareCli(full, change(404), exclusionsFile);
+  assert.equal(unverified.status, 0);
+  assert.match(unverified.output, /未驗證 1/);
+  assert.match(unverified.output, /不是全部相同/);
+  assert.doesNotMatch(unverified.output, /全部原樣相同/);
+
+  for (const broken of [500, '500', null]) {
+    const failed = runCompareCli(full, change(broken), exclusionsFile);
+    assert.equal(failed.status, 1, JSON.stringify(broken));
+    assert.match(failed.output, /不同 1/);
+    assert.match(failed.output, /有未說明的差異/);
+  }
+});
+
+test('報告：不相同的明細涵蓋不同與執行錯誤；表格的格子裡有直線或換行時不會多出欄位', () => {
+  const base = run([scenario('a', { status: 200 }), scenario('b', { status: 200 }), scenario('c', { note: 'x' })]);
+  const other = run([scenario('a', { status: 201 }), scenario('b', undefined, { error: '連不上' }), scenario('c', { note: 'a|b\nc' })]);
+  const rule = { scenario: 'c', path: 'note', reason: '理由有 | 直線\n與換行', baseline: 'x', candidate: 'a|b\nc' };
+  const text = renderMarkdown(compareRuns(base, other, [rule]), { baselineLabel: 'A', candidateLabel: 'B' });
+  assert.match(text, /### a（不同）/);
+  assert.match(text, /`status`：基準 200；比對對象 201/);
+  assert.match(text, /### b（執行錯誤）/);
+  assert.match(text, /比對對象的錯誤：連不上/);
+  // 每一列表格的欄數都與它的表頭相同（跳脫過的直線不算分隔）。
+  const columns = (line) => line.replaceAll('\\|', '').split('|').length;
+  let header = 0;
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('|')) { header = 0; continue; }
+    if (header === 0) header = columns(line);
+    assert.equal(columns(line), header, line);
   }
 });
 
