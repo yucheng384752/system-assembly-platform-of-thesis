@@ -1,6 +1,6 @@
 """D245 measurement, test machine: saves a draft of one form as a person on site would (one label changed), so that a patch
 meets a form changed on site. It imports upgrade_e2e.py of services/package/e2e/upgrade (PYTHONPATH). Synthetic data only.
-usage: site_change.py <form code> [publish]     exit code 0 only when the draft was saved"""
+usage: site_change.py <form code> [publish]     exit code 0 only when the draft was saved and, with publish, published"""
 import json
 import sys
 
@@ -22,6 +22,7 @@ saved = status == 200
 if saved and "publish" in sys.argv:
     status, body = e.call("POST", "/api/forms/" + CODE + "/publish", token)
     print("publish", status, json.dumps(body, ensure_ascii=False)[:240])
+    saved = status == 200
 print(e.sql("select v.version, v.status, v.created_by from station_schemas v join stations s on s.id=v.station_id "
             "where s.code='" + CODE + "' order by 1"))
 sys.exit(0 if saved else 1)
