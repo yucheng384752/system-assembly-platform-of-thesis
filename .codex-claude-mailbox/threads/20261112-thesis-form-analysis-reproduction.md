@@ -1725,3 +1725,27 @@ npm 完整測試逾時紀錄（只記檔名與次數，來自先前兩次完整�
 4. 四筆 `anyCandidate` 是否改成明列的 401。
 5. 轉接層的三個判斷（刪除對到停用、代改第一次密碼、`isAdmin` 的定義）是否接受。
 6. 論文的 C4、RQ3 要怎麼寫：目前的證據是「57 個情境中 18 個原樣相同、6 個事先定義的差異、2 個未驗證、31 個不同」，而且這是補了設定之後的數字。
+
+### 2026-12-04 補記：P2 匯入被拒與查詢 500 的原因（協調者讀程式，沒有重跑）
+
+user 指示先查清楚這兩項。以下由程式與已記錄的錯誤內容推得，沒有在測試機重跑驗證。
+
+**P2 匯入被拒**
+
+- 產出系統安裝時會發布 Kit 內附的 P2 表單（D209，`kits/station-data-link-kit/src/backend/app/form_definitions/p2.json`）。它的兩個必填紀錄欄位，匯入欄名是 `lot_no` 與 `winder_number`。
+- `import_v2.py` 驗證時先問「這個代碼是不是已發布的表單」（第 678 行，`published_form`）。是的話只走共同資料入口的 `plan`，不走來源那一套 P2 驗證；`LEGACY_TABLE_CODES_CSV` 蓋不過它（`published_form` 的說明寫明）。
+- 來源的 P2 檔，欄名是 `Semi-finished productsLOT NO` 與 `Winder number`。`plan` 用定義檔的匯入欄名取值，取不到，每一列在 `platform-core-kit/.../form_data/rows.py` 第 80 行各得到兩筆「必填欄位沒有值」，整份拒絕。回報的兩個欄位名稱與每列兩筆，和實測吻合；轉接層把訊息歸成 `other`，訊息原文沒有留下。
+- P1、P3 沒有內附的已發布表單，所以補上 `LEGACY_TABLE_CODES_CSV` 後走來源那一套，通過。
+- 只改欄名不夠：已發布的 P2 寫進表單自己的資料表（`_commit_published` 經 `entry.insert_record`），查詢與追溯的入口（`routes_query_records.py`、`routes_traceability.py`）讀的是 `p2_records` 與 `p2_items_v2`。即使匯入被接受，批號查詢、進階查詢、產品追溯、收卷機追溯、NG 明細仍讀不到 P2。來源的檔名推收卷機、依列順序補收卷機編號、追溯批號的組成，也都只在來源那一套裡。
+
+結論：這不是驗證規則的小差異，是 P2 在產出系統換了一條資料路徑（D209），而查詢、追溯、分析的 Kit 仍讀舊表。
+
+**查詢回 500**
+
+- 出錯的查詢：`routes_query_records.py` 第 1061 行（依規格查詢時對 P2 整列取 `DISTINCT`），整列包含 `extras`。PostgreSQL 的 `json` 型別沒有相等運算子，`DISTINCT` 無法比較。第 2013 行是同一寫法。
+- `extras` 為什麼是 `json`：模型 `station-data-link-kit/.../models/base_record.py` 第 56 行宣告 `JSON`；Kit 的遷移檔 `0002_baseline.py` 第 24、41、61 行也是 `sa.JSON()`。
+- 來源有同一個問題：模型同樣宣告 `JSON`，只有它的遷移檔寫 `jsonb`，而該遷移在空資料庫上失敗，所以基準當時手動改型別（`schema-adjust.sql`）。Kit 的遷移檔照模型產生，把 `json` 固定了下來。
+
+結論：這是來源就有、Kit 化時帶過來的缺陷；在產出系統上每次依規格查詢與 NG 明細都會發生，與資料多寡無關。
+
+**沒有驗證的部分**：以上沒有重跑；NG 明細三項與分析的 500 沒有逐一對到查詢行，只確認錯誤訊息相同、程式裡有相同寫法。
