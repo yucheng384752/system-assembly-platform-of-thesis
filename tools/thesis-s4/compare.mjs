@@ -1,10 +1,11 @@
 // 比對兩份執行結果，輸出 JSON 與 Markdown 報告。
 // 用法：node tools/thesis-s4/compare.mjs --baseline a.json --candidate b.json --out report
 //         [--exclusions exclusions.json]
-// 有任何不相同、缺少或執行錯誤時結束碼為 1；任一份結果不是凍結情境清單的完整結果（缺跑、重複、空的）時為 2。
+// 結束碼：0 = 沒有未說明的差異（每個情境不是原樣相同，就是差異全在排除清單內）；1 = 有不相同、缺少或執行錯誤；
+// 2 = 任一份結果不是凍結情境清單的完整結果（缺跑、重複、空的）。結束碼 0 不等於全部相同：輸出的第二行會說是哪一種。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { allSame, assertCompleteRun, assertSameInputs, compareRuns, renderMarkdown } from './lib/compare.mjs';
+import { allSame, assertCompleteRun, assertSameInputs, compareRuns, noUnexplained, renderMarkdown } from './lib/compare.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -43,5 +44,10 @@ writeFileSync(
   renderMarkdown(report, { baselineLabel: baseline.meta?.label ?? values.baseline, candidateLabel: candidate.meta?.label ?? values.candidate }),
 );
 const { summary } = report;
-console.log(`相同 ${summary.same}、不同 ${summary.different}、缺少 ${summary.missing}、多出 ${summary.extra}、執行錯誤 ${summary.error}`);
-process.exit(allSame(report) ? 0 : 1);
+console.log(`原樣相同 ${summary.same}、事先定義的差異 ${summary.declared}、未驗證 ${summary.unverified}、不同 ${summary.different}、缺少 ${summary.missing}、多出 ${summary.extra}、執行錯誤 ${summary.error}`);
+console.log(
+  allSame(report) ? '結論：全部原樣相同。'
+  : noUnexplained(report) ? '結論：沒有未說明的差異，但不是全部相同；事先定義的差異與未驗證的情境是兩個系統行為不同的地方。'
+  : '結論：有未說明的差異、缺少或執行錯誤。',
+);
+process.exit(noUnexplained(report) ? 0 : 1);
