@@ -2,7 +2,7 @@
 // 方法見同資料夾的 README.md。對照表、日期平移的天數與倍率只存在於這次執行的記憶體，不寫到任何檔案。
 // 錯誤訊息只列位置與原因，不印原始值。
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DAY, NUMBER, csvCell, lotParts, makeFactors, normCode, numbered, pad, parseCsv, parseDate, readNumber, writeNumber } from './lib.mjs';
 
@@ -88,7 +88,18 @@ const groupColumns = group => [...new Set([...CURRENT_COLUMNS, ...BASELINE_COLUM
 const SOP_HEADER = ['Knowledge_ID', 'Station_ID', 'Feature_Target', 'Issue_Category', 'Root_Cause_Description', 'Recommended_Action', 'Source_Ref'];
 const KNOWLEDGE_ID = /^[A-Za-z]{1,3}-[A-Za-z]\d-\d{1,4}$/;
 const STATION_ID = /^[A-Za-z]\d$/;
-const WORD = /^[A-Za-z][A-Za-z _-]*$/;
+// 選項欄的值與幾種鍵：原專案的程式裡是固定的幾個字（README「已知的選項」）。在清單裡的原樣保留；
+// 不在清單裡的，值送審，鍵讓腳本停下。只檢查「是不是英文單字」放不掉一個剛好是英文單字的識別字。
+const CHOICES = {
+  mode: ['daily', 'complain'], method: ['IQR Thresholds', '3sigma', 'min_max'], serializer: ['UT'], observer: ['P1', 'P2', 'P3', 'All'],
+  degree: ['high', 'medium', 'low'], warning: ['info', 'warning', 'review'], role: ['parameter', 'outcome'],
+};
+const KNOWN_KEYS = { role: ['parameter', 'outcome'], category: ['Man', 'Machine', 'Material', 'Method', 'Environment', 'Measurement'], datetime: ['name', 'format', 'components'] };
+const choice = name => ({ type: 'choice', values: CHOICES[name] });
+// strftime 的格式字串：只有百分號指令與分隔符號
+const DATE_FORMAT = /^(?:%[A-Za-z]|[ _:\/.T-])+$/;
+// 分數、次數、層級這類數字：整數部分六位以內。七位以上長得像批號或日期。
+const PLAIN_NUMBER = /^-?\d{1,6}(\.\d+)?([eE][-+]?\d+)?$/;
 const CASE_CATEGORICAL = {
   'Produce_No._or_Semi_produce_No.': { type: 'produceOrLot' }, 'P1.Machine_No.': KEEP, Material: code('material'), 'Slitting machine': KEEP,
   'Winder number': KEEP, 'Quality inspection': PERSON, 'Quality control': PERSON, 'P3.Machine_No.': code('machine'),
@@ -179,7 +190,10 @@ const inside = (child, parent) => { const c = canonicalPath(child), p = canonica
 // ---------- 比對用的正規化 ----------
 // 代碼的鍵：不分大小寫、不計空白；數字寫成 8642.0 與 8642 是同一個
 const codeKey = value => { const norm = normCode(value); return /^\d+\.0+$/.test(norm) ? norm.replace(/\.0+$/, '') : norm; };
-const personKey = value => value.trim().toLowerCase();
+// 人名的鍵：全形與半形相同、不分大小寫、不計任何空白（含全形空白）
+const personKey = value => value.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+// 在文字裡找這個人：字與字之間可以有空白；英數的名字前後不可再接英文字母，含其他文字的名字不需要字邊界
+const personPattern = key => { const body = [...key].map(escapeRe).join('\\s*'); return /^[a-z0-9]+$/.test(key) ? `(?<![A-Za-z])${body}(?![A-Za-z])` : body; };
 // 外洩檢查：全形與半形視為相同，各種連字號視為同一個，不計空白
 const canon = value => value.normalize('NFKC').replace(/\p{Pd}/gu, '-').replace(/\s+/g, '').toUpperCase();
 // 句子裡的比對再寬一層：連字號、底線與空白都不計
@@ -190,6 +204,37 @@ const digitEdges = (body, norm) => `${/^\d/.test(norm) ? '(?<!\\d)' : ''}${body}
 const literal = norm => new RegExp(digitEdges(escapeRe(norm), norm), 'u');
 const WORD_EDGES = ['(?<![A-Za-z0-9])', '(?![A-Za-z0-9])'];
 const smallNumber = value => (value instanceof Num ? value.source : value);
+
+/** 這支腳本所在的 repo、它的主 repo 與其他工作樹的根目錄：輸出不可以寫進其中任何一個。 */
+function repoRoots(start) {
+  const roots = [path.resolve(start)];
+  try {
+    const dot = path.join(start, '.git');
+    let common = dot;
+    if (statSync(dot).isFile()) {
+      const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dot, 'utf8'));
+      if (m) {
+        const gitdir = path.resolve(start, m[1].trim());
+        const pointer = path.join(gitdir, 'commondir');
+        common = existsSync(pointer) ? path.resolve(gitdir, readFileSync(pointer, 'utf8').trim()) : gitdir;
+      }
+    }
+    if (path.basename(common) === '.git') roots.push(path.dirname(common));
+    const trees = path.join(common, 'worktrees');
+    if (existsSync(trees)) for (const name of readdirSync(trees)) {
+      const file = path.join(trees, name, 'gitdir');
+      if (existsSync(file)) roots.push(path.dirname(readFileSync(file, 'utf8').trim()));
+    }
+  } catch { /* 不是 git 的工作樹：只擋給定的資料夾 */ }
+  return roots;
+}
+
+/** 案例的類別值：轉換前在寬表找得到、轉換後找不到的，回傳 [第幾筆, 哪一個鍵]。 */
+export function lostMatches(matched, after, cases, same) {
+  const lost = [];
+  cases.forEach((categorical, i) => { for (const key of Object.keys(after)) if (matched[i]?.[key] && !after[key].has(same(categorical[key]))) lost.push([i + 1, key]); });
+  return lost;
+}
 
 /**
  * @param {{ root: string, config: string, out?: string, report?: string, rules?: string, keepValues?: boolean, repo?: string, reviewName?: string, overwrite?: boolean, carry?: string }} options
@@ -203,7 +248,8 @@ export function run(options) {
   if (options.out && !options.rules) throw new Stop('正式轉換一定要給 --rules（審閱後的審閱檔）');
   const targetDir = path.resolve(target);
   if (inside(targetDir, root)) throw new Stop('輸出位置不能在來源資料夾裡面');
-  if (repo && inside(targetDir, repo)) throw new Stop('輸出位置不能在這個 repo 裡面');
+  if (repo && repoRoots(repo).some(folder => inside(targetDir, folder))) throw new Stop('輸出位置不能在這個 repo 裡面（它的主 repo 與其他工作樹也不行）');
+  if (existsSync(targetDir) && !statSync(targetDir).isDirectory()) throw new Stop(`${options.out ? '--out' : '--report'} 指到的是一個檔案，要給資料夾`);
   if (options.out && existsSync(targetDir) && readdirSync(targetDir).length > 0) throw new Stop('輸出資料夾不是空的');
   const reviewName = options.reviewName ?? REVIEW_FILE;
   if (options.report) {
@@ -383,6 +429,10 @@ export function run(options) {
         }
         case 'produceOrLot':
           return apply(lotParts(value) ? { type: 'lot' } : { type: 'produce' }, value, where);
+        case 'choice':
+          // 已知的選項原樣保留；不認得的字送審
+          if (rule.values.includes(value)) { if (maps) mark('structural', value); return raw; }
+          return apply({ type: 'text', suggest: 'keep' }, value, where);
         case 'feature':
           // 特徵名稱：是兩張表的表頭就原樣保留；不是的（拓樸自己取的 id、SOP 的說明字）當成文字送審
           if (headers.has(value)) { if (maps) mark('header', value); return raw; }
@@ -416,9 +466,10 @@ export function run(options) {
   // 物件的鍵要全部認得；回傳依規則轉換後的新物件，鍵的順序不變
   const shape = (object, where, rules) => {
     if (!isObject(object)) { fail(where, '不是物件'); return object; }
-    const out = {};
+    // 規則只認自己列出的鍵：constructor、toString 這類每個物件都「有」的名字不算。輸出的物件沒有原型，__proto__ 也只是一個普通的鍵。
+    const out = Object.create(null);
     for (const [key, value] of Object.entries(object)) {
-      const rule = rules[key];
+      const rule = Object.hasOwn(rules, key) ? rules[key] : undefined;
       if (!rule) { fail(where, `有一個沒列在規則裡的鍵（第 ${Object.keys(object).indexOf(key) + 1} 個）`); out[key] = value; continue; }
       out[key] = typeof rule === 'function' ? rule(value, `${where}.${key}`) : apply(rule, value, `${where}.${key}`);
     }
@@ -430,16 +481,17 @@ export function run(options) {
   };
   const plain = (value, where) => {
     if (!(value instanceof Num) && typeof value !== 'boolean' && value !== null) fail(where, '預期是數字、布林或空值');
+    else if (value instanceof Num && !PLAIN_NUMBER.test(value.source)) fail(where, '數字的位數超過預期（整數部分最多六位）');
     return value;
   };
-  const word = { type: 'keep', allow: WORD };
+  const knownKey = (kind, key, where) => { if (!KNOWN_KEYS[kind].includes(key)) fail(where, '鍵不在已知的清單裡'); };
   const FEATURE = { type: 'feature' };
   const TEXT = { type: 'text', suggest: 'keep' };
   const emptyList = (value, where) => { if (!Array.isArray(value) || value.length) fail(where, '預期是空的清單'); return value; };
   // 鍵是特徵名稱的物件：鍵照特徵名稱的規則走
   const byFeature = (value, where, body) => {
     if (!isObject(value)) { fail(where, '不是物件'); return value; }
-    const out = {};
+    const out = Object.create(null);
     for (const [index, [feature, item]] of Object.entries(value).entries()) {
       const key = apply(FEATURE, feature, `${where}第 ${index + 1} 個特徵`);
       if (typeof key !== 'string' || key === '' || Object.hasOwn(out, key)) { fail(`${where}第 ${index + 1} 個特徵`, '特徵名稱轉換後是空的或與另一個相同'); continue; }
@@ -510,12 +562,12 @@ export function run(options) {
     const topologyData = shape(topology.data, '製程拓樸', {
       process: (value, where) => shape(value, where, { stations: list((station, w) => shape(station, w, { id: { type: 'keep', allow: STATION_ID }, order: plain, name: TEXT })) }),
       roles: (value, where) => (isObject(value) ? Object.fromEntries(Object.entries(value).map(([role, body], i) => {
-        if (!WORD.test(role)) fail(`${where}第 ${i + 1} 個角色`, '角色名稱不是英文單字');
-        return [role, shape(body, `${where}第 ${i + 1} 個角色`, { direction: word, level: plain })];
+        knownKey('role', role, `${where}第 ${i + 1} 個角色`);
+        return [role, shape(body, `${where}第 ${i + 1} 個角色`, { direction: TEXT, level: plain })];
       })) : (fail(where, '不是物件'), value)),
       topology: (value, where) => (isObject(value) ? Object.fromEntries(Object.entries(value).map(([station, part], i) => {
         if (!STATION_ID.test(station)) fail(`${where}第 ${i + 1} 段`, '站代號的寫法不符');
-        return [station, shape(part, `${where}第 ${i + 1} 段`, { feature: list((f, w) => shape(f, w, { id: FEATURE, name: FEATURE, role: word, level: plain })) })];
+        return [station, shape(part, `${where}第 ${i + 1} 段`, { feature: list((f, w) => shape(f, w, { id: FEATURE, name: FEATURE, role: choice('role'), level: plain })) })];
       })) : (fail(where, '不是物件'), value)),
     });
     out.topology = { rows: topologyCount, data: writeJson(topologyData, 2) + '\n' };
@@ -526,7 +578,7 @@ export function run(options) {
       // 事件代號每次執行隨機產生，原專案只拿它當識別。換成流水號；兩個案例檔裡同一個事件仍是同一個代號。
       event_id: code('event'),
       generated_at: { type: 'date' },
-      mode: word,
+      mode: choice('mode'),
       summary: (value, where) => shape(value, where, {
         categorical: (v, w) => shape(v, w, CASE_CATEGORICAL),
         anomaly_count: plain,
@@ -546,12 +598,12 @@ export function run(options) {
         root_cause: (v, w) => shape(v, w, { machine: TEXT, cause: TEXT }),
       }),
       llm_analysis: (value, where) => shape(value, where, { evidence_for: list(BLANK), evidence_against: list(BLANK), uncertainty: BLANK, similar_cases: emptyList, case_agreement: plain }),
-      conclusion: (value, where) => shape(value, where, { final_ng: code('ng'), source: BLANK, confidence: word, action: BLANK, needs_human: plain }),
+      conclusion: (value, where) => shape(value, where, { final_ng: code('ng'), source: BLANK, confidence: choice('degree'), action: BLANK, needs_human: plain }),
       error_analysis: (value, where) => shape(value, where, {
         was_correct: plain, error_reasons: list(TEXT),
         delta: (v, w) => shape(v, w, {
-          distance_to_final_ng: plain, distance_to_confirmed_ng: plain, closer_to: code('ng'), distance_difference: plain, stability: word, interpretation: BLANK,
-          consistency_warning: (x, y) => shape(x, y, { level: word, message: BLANK }),
+          distance_to_final_ng: plain, distance_to_confirmed_ng: plain, closer_to: code('ng'), distance_difference: plain, stability: choice('degree'), interpretation: BLANK,
+          consistency_warning: (x, y) => shape(x, y, { level: choice('warning'), message: BLANK }),
         }),
       }),
       feedback: (value, where) => shape(value, where, { confirmed_ng: code('ng'), actual_cause: TEXT, confirmed_by: PERSON, confirmed_at: { type: 'date' }, was_correct: plain, label_source: BLANK }),
@@ -565,10 +617,10 @@ export function run(options) {
     fileKey = 'config';
     const fixed = text => () => text;
     const names = list(FEATURE);
-    const partRules = { numerical: names, categorical: (v, w) => (isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, items], i) => { if (!WORD.test(k)) fail(`${w}第 ${i + 1} 類`, '類別名稱不是英文單字'); return [k, names(items, `${w}第 ${i + 1} 類`)]; })) : (fail(w, '不是物件'), v)), target: FEATURE, id: FEATURE };
-    // 日期設定的值：表頭的欄名原樣保留；strftime 的格式字串（有 % 的）依寫法保留；其他送審
+    const partRules = { numerical: names, categorical: (v, w) => (isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, items], i) => { knownKey('category', k, `${w}第 ${i + 1} 類`); return [k, names(items, `${w}第 ${i + 1} 類`)]; })) : (fail(w, '不是物件'), v)), target: FEATURE, id: FEATURE };
+    // 日期設定的值：表頭的欄名原樣保留；只由百分號指令與分隔符號組成的格式字串依寫法保留；其他送審
     const dateSetting = (value, where) => {
-      if (typeof value === 'string' && !headers.has(value) && /%/.test(value)) return apply({ type: 'keep', allow: /^[%A-Za-z0-9 _:\/.-]+$/ }, value, where);
+      if (typeof value === 'string' && !headers.has(value) && DATE_FORMAT.test(value)) return apply({ type: 'keep', allow: DATE_FORMAT }, value, where);
       return apply(FEATURE, value, where);
     };
     const configData = shape(config, '設定檔', {
@@ -580,13 +632,13 @@ export function run(options) {
         // 嵌入模型的名稱是公開模型的名字，但腳本分不出它與別的字串：送審
         rag_setting: (v, w) => shape(v, w, { builder_type: TEXT, db_path: fixed(OUT.vectorDb), collection_name: fixed(OUT.collection) }),
       }),
-      method: word, mode: word, serializer: word, observer: word,
+      method: choice('method'), mode: choice('mode'), serializer: choice('serializer'), observer: choice('observer'),
       feature: (value, where) => (isObject(value) ? Object.fromEntries(Object.entries(value).map(([station, part], i) => {
         if (!STATION_ID.test(station)) fail(`${where}第 ${i + 1} 段`, '站代號的寫法不符');
         return [station, shape(part, `${where}第 ${i + 1} 段`, partRules)];
       })) : (fail(where, '不是物件'), value)),
       datetime: list((item, w) => (isObject(item) ? Object.fromEntries(Object.entries(item).map(([k, v], i) => {
-        if (!WORD.test(k)) fail(`${w}第 ${i + 1} 個鍵`, '鍵不是英文單字');
+        knownKey('datetime', k, `${w}第 ${i + 1} 個鍵`);
         return [k, Array.isArray(v) ? list(dateSetting)(v, `${w}第 ${i + 1} 個鍵`) : dateSetting(v, `${w}第 ${i + 1} 個鍵`)];
       })) : dateSetting(item, w))),
     });
@@ -629,6 +681,16 @@ export function run(options) {
     shiftDays,
     scale: (value, group) => { const parsed = readNumber(value); return writeNumber(parsed.n * factorOf(group), parsed); },
   };
+  // 原始的值若剛好長得像這支腳本要寫出的代號（原始機台代碼就叫 M01），轉換後分不出哪個是原始值，外洩檢查也一定會擋。
+  // 在產生審閱檔時就停下，只講是哪一類，不印值。
+  const produced = new Map([...[...lookups.codes].flatMap(([kind, map]) => [...map.values()].map(to => [canon(to), `代碼(${kind})`])),
+    ...[...lookups.lot.values()].map(to => [to, '批號']), ...[...lookups.person.values()].map(to => [canon(to), '人名'])]);
+  const alike = new Set();
+  for (const [kind, set] of codes) for (const value of set) if (produced.has(canon(value))) alike.add(`原始的代碼(${kind})裡有一個值，與輸出的${produced.get(canon(value))}代號同形`);
+  for (const base of lotBases) if (produced.has(base)) alike.add(`原始的批號裡有一個值，與輸出的${produced.get(base)}代號同形`);
+  for (const name of people) if (produced.has(canon(name))) alike.add(`原始的人名裡有一個值，與輸出的${produced.get(canon(name))}代號同形`);
+  if (alike.size) throw new Stop('原始資料裡有值長得與這支腳本要寫出的代號一樣，轉換後分不出來，沒有寫出任何檔案（代號的前綴寫在 README；請先回報）', [...alike]);
+
   // 文字裡有千分位的數字：去掉逗號縮放，再把逗號放回去
   const scaleToken = (token, group) => {
     if (!token.includes(',')) return lookups.scale(token, group);
@@ -641,7 +703,7 @@ export function run(options) {
   const finders = [
     ...[...lookups.lot].map(([base, to]) => ({ re: new RegExp(`(?<!\\d)${base}(?!\\d)`, 'gu'), to })),
     ...[...lookups.codes].flatMap(([, map]) => [...map].map(([norm, to]) => ({ re: new RegExp(norm.length >= 4 ? digitEdges(loose(norm), norm) : WORD_EDGES[0] + loose(norm) + WORD_EDGES[1], 'giu'), to }))),
-    ...[...lookups.person].map(([name, to]) => ({ re: new RegExp(`(?<![A-Za-z])${escapeRe(name)}(?![A-Za-z])`, 'giu'), to })),
+    ...[...lookups.person].map(([name, to]) => ({ re: new RegExp(personPattern(name), 'giu'), to })),
   ];
   const analyse = text => {
     const hits = [];
@@ -684,13 +746,13 @@ export function run(options) {
     const head = rows[0] ?? [];
     const need = ['編號', '決定', '替換文字', '檢查碼'];
     if (need.some(n => !head.includes(n))) throw new Stop(`${label}缺少欄位：${need.filter(n => !head.includes(n)).join('、')}`);
-    return rows.slice(1).map((row, index) => ({ line: index + 2, id: (row[head.indexOf('編號')] ?? '').trim(), decision: (row[head.indexOf('決定')] ?? '').trim(), replacement: row[head.indexOf('替換文字')] ?? '', check: (row[head.indexOf('檢查碼')] ?? '').trim() }))
+    return rows.slice(1).map((row, index) => ({ line: index + 2, id: (row[head.indexOf('編號')] ?? '').trim(), decision: (row[head.indexOf('決定')] ?? '').trim(), replacement: row[head.indexOf('替換文字')] ?? '', check: (row[head.indexOf('檢查碼')] ?? '').trim(), count: head.includes('出現次數') ? (row[head.indexOf('出現次數')] ?? '').trim() : '' }))
       .filter(row => row.id !== '');
   };
 
   if (options.report) {
     // 來源或腳本改版後重新產生審閱檔時，把舊檔裡已經填的決定搬過來：以檢查碼對應（同一段文字、同一個數字），不看編號
-    const carried = { filledInOld: 0, carried: 0, notFoundInNew: 0, conflicting: 0 };
+    const carried = { filledInOld: 0, carried: 0, notFoundInNew: 0, conflicting: 0, carriedButNowInMoreOrFewerPlaces: 0 };
     const old = new Map();
     if (options.carry) {
       for (const row of readReview('舊的審閱檔', options.carry)) {
@@ -698,13 +760,14 @@ export function run(options) {
         carried.filledInOld++;
         const seen = old.get(row.check);
         if (seen && (seen.decision !== row.decision || seen.replacement !== row.replacement)) { seen.conflict = true; continue; }
-        old.set(row.check, { decision: row.decision, replacement: row.replacement, used: false, conflict: false });
+        old.set(row.check, { decision: row.decision, replacement: row.replacement, count: row.count, used: false, conflict: false });
       }
     }
     const lines = [REVIEW_HEADER, ...items.map(i => {
       const before = old.get(i.check);
       const take = before && !before.conflict ? before : null;
-      if (take) { take.used = true; carried.carried++; }
+      // 決定是對「這段文字」下的；它現在出現的地方比當時多或少時，提醒審閱的人再看一次
+      if (take) { take.used = true; carried.carried++; if (take.count !== '' && take.count !== String(i.count)) carried.carriedButNowInMoreOrFewerPlaces++; }
       return [i.id, i.type, i.parent, i.where, i.fields, String(i.count), i.text, i.token, String(i.auto), String(i.mixed), String(i.wide), i.suggest, take?.decision ?? '', take?.replacement ?? '', i.check];
     })];
     carried.conflicting = [...old.values()].filter(o => o.conflict).length;
@@ -778,70 +841,102 @@ export function run(options) {
   stopIfProblems('轉換時有些值無法處理，沒有寫出任何檔案');
   // 原本與寬表對得上的案例類別值，轉換後也要對得上；否則原專案會找不到任何相似案例
   const after = columnValues([{ header: current.header, rows: out.current.cells }, { header: baseline.header, rows: out.baseline.cells }]);
-  caseValues([out.records.records, out.errorRecords.records]).forEach((categorical, i) => {
-    for (const key of Object.keys(CASE_COLUMNS)) if (matched[i][key] && !after[key].has(same(categorical[key]))) fail(`第 ${i + 1} 筆案例的「${key}」`, '轉換前與寬表對得上，轉換後對不上');
-  });
+  for (const [index, key] of lostMatches(matched, after, caseValues([out.records.records, out.errorRecords.records]), same)) fail(`第 ${index} 筆案例的「${key}」`, '轉換前與寬表對得上，轉換後對不上');
   stopIfProblems('轉換後案例與寬表對不上，沒有寫出任何檔案');
   const files = [['config', OUT.config], ['current', OUT.current], ['baseline', OUT.baseline], ['sop', OUT.sop], ['ngCode', OUT.ngCode], ['topology', OUT.topology], ['records', OUT.records], ['errorRecords', OUT.errorRecords]]
     .map(([key, name]) => ({ key, path: name, rows: out[key].rows, data: out[key].data }));
 
   // ---------- 外洩檢查：重新讀轉好的內容，逐格、逐鍵、逐段文字、逐個數字比對；沒過就不寫任何檔案 ----------
-  const units = []; // { key, file, value, name }；name：這個值是鍵或檔名，不是內容
+  // 每個單位：{ key, file, value, name, numeric, at }。name：是鍵或檔名，不是內容。numeric：量測欄與原樣保留數字欄的格子、JSON 的數字。
+  // at：在輸出檔裡的位置（第幾列哪一欄、第幾行第幾個值），訊息用；不含值。
+  const units = [];
+  const tableOf = { current, baseline };
   for (const f of files) {
-    const add = (value, name = false) => { if (typeof value === 'string' && value !== '') units.push({ key: f.key, file: f.path, value, name }); };
-    add(f.path, true);
-    if (f.path.endsWith('.csv') && f.key !== 'sop') for (const row of parseCsv(f.data.replace(/^\uFEFF/, ''))) row.forEach(cell => add(cell));
-    else if (f.key === 'sop') for (const line of f.data.replace(/^\uFEFF/, '').split(/\r?\n/)) { if (line.trim() !== '') splitLine(line).forEach(c => add(c.value)); }
-    else {
-      const visit = node => {
-        if (typeof node === 'string') add(node);
-        else if (node instanceof Num) add(node.source); // JSON 的數字照它在檔案裡的寫法比對
-        else if (Array.isArray(node)) node.forEach(visit);
-        else if (isObject(node)) for (const [k, v] of Object.entries(node)) { add(k, true); visit(v); }
-      };
-      for (const line of f.path.endsWith('.jsonl') ? f.data.split(/\r?\n/).filter(l => l.trim() !== '') : [f.data]) visit(parseJson(line));
+    const add = (value, at, more = {}) => { if (typeof value === 'string' && value !== '') units.push({ key: f.key, file: f.path, value, name: false, numeric: false, at, ...more }); };
+    add(f.path, '檔名', { name: true });
+    if (tableOf[f.key]) {
+      const { header, columns } = tableOf[f.key];
+      for (const [r, row] of parseCsv(f.data.replace(/^\uFEFF/, '')).entries()) row.forEach((cell, c) => {
+        const type = r === 0 ? 'header' : columns.get(header[c])?.type;
+        add(cell, r === 0 ? `表頭第 ${c + 1} 欄` : `第 ${r + 1} 列「${header[c]}」`, { numeric: ['scale', 'diff', 'keep'].includes(type) });
+      });
+    } else if (f.key === 'sop') {
+      for (const [n, line] of f.data.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) { if (line.trim() !== '') splitLine(line).forEach((c, k) => add(c.value, `第 ${n + 1} 行第 ${k + 1} 欄`)); }
+    } else {
+      const lines = f.path.endsWith('.jsonl') ? f.data.split(/\r?\n/).filter(l => l.trim() !== '') : [f.data];
+      for (const [n, line] of lines.entries()) {
+        let order = 0;
+        const here = () => (f.path.endsWith('.jsonl') ? `第 ${n + 1} 行` : '') + `第 ${++order} 個值`;
+        const visit = node => {
+          if (typeof node === 'string') add(node, here());
+          else if (node instanceof Num) add(node.source, here(), { numeric: true }); // JSON 的數字照它在檔案裡的寫法比對
+          else if (Array.isArray(node)) node.forEach(visit);
+          else if (isObject(node)) for (const [k, v] of Object.entries(node)) { add(k, here() + '（鍵）', { name: true }); visit(v); }
+        };
+        visit(parseJson(line));
+      }
     }
   }
   const endpoint = at(config, 'data_source', 'llm_setting', 'api_endpoint');
   const host = typeof endpoint === 'string' ? (/^[a-z]+:\/\/([^/]+)/i.exec(endpoint)?.[1] ?? endpoint) : '';
-  const vocabulary = squash(Object.values(OUT).join('\n'));
-  const sourcePaths = ['current_data.descriptive', 'baseline_data.descriptive', 'baseline_data.diagnostic', 'baseline_data.prescriptive', 'baseline_data.topology', 'baseline_data.rag_knowledge', 'baseline_data.prompts', 'baseline_data.ng_code', 'case_data.llm_records', 'case_data.llm_error_records', 'rag_setting.db_path', 'rag_setting.collection_name']
-    .map(key => at(config, 'data_source', ...key.split('.'))).filter(v => typeof v === 'string' && v !== '');
-  // 原本的資料夾與檔案名稱可能帶識別字。整條路徑哪裡都不能出現；路徑的各段只比內容，不比鍵與表頭名稱
-  // （「cases」這種檔名會與鍵名相同），這次輸出自己也用的通用字（data、raw、config 這類）不算。
-  // 英數的段要四個字元以上才比（太短的會到處撞）；含中文等非英數字元的段兩個字元就比。
-  // 資料夾名常是「客戶-產線」這種組合，所以每一段再依連字號、底線、句點與空白拆開，整段與拆開的每一節都比。
-  const parts = [...new Set(sourcePaths.flatMap(v => v.split(/[\\/]/).map(part => part.replace(/\.[A-Za-z0-9]+$/, ''))).flatMap(part => [part, ...part.split(/[\s._\p{Pd}]+/u)])
-    .filter(part => squash(part).length >= (/[^\x00-\x7F]/.test(part) ? 2 : 4) && !vocabulary.includes(squash(part))).map(squash))];
+  const PATH_KEYS = ['current_data.descriptive', 'baseline_data.descriptive', 'baseline_data.diagnostic', 'baseline_data.prescriptive', 'baseline_data.topology', 'baseline_data.rag_knowledge', 'baseline_data.prompts', 'baseline_data.ng_code', 'case_data.llm_records', 'case_data.llm_error_records', 'rag_setting.db_path', 'rag_setting.collection_name'];
+  const sourcePaths = PATH_KEYS.map(key => [key, at(config, 'data_source', ...key.split('.'))]).filter(([, v]) => typeof v === 'string' && v !== '');
+  // 原本的資料夾與檔案名稱可能帶識別字。
+  // 整條路徑：哪裡都不能出現（子字串）。
+  // 路徑的各段（資料夾、檔名），以及每一段依連字號、底線、句點、空白拆開的各節：以整個字比對（前後不可再接英數），
+  //   免得「table」這一節擋下「stable」。只比內容，不比鍵與表頭名稱；純數字的節不比數字格。
+  // 英數的要四個字元以上才比；含中文等非英數字元的兩個字元就比，而且不需要字邊界。這次輸出自己也用的字（data、raw、config 這類）不算。
+  const SPLIT = /[\s._\p{Pd}]+/u;
+  const stemOf = part => part.replace(/\.[A-Za-z0-9]+$/, '');
+  const ownWords = new Set(Object.values(OUT).flatMap(v => v.split(/[\\/]/).map(stemOf)).flatMap(part => [part, ...part.split(SPLIT)]).map(w => w.toLowerCase()));
+  const pieces = new Map(); // 寫法 -> { re, numeric, label }
+  for (const [key, value] of sourcePaths) {
+    value.split(/[\\/]/).map(stemOf).forEach((part, index) => {
+      for (const piece of [part, ...part.split(SPLIT)]) {
+        const plainAscii = /^[\x00-\x7F]*$/.test(piece);
+        const size = [...piece.normalize('NFKC')].filter(ch => !/[\s._\p{Pd}]/u.test(ch)).length;
+        if (size < (plainAscii ? 4 : 2) || ownWords.has(piece.toLowerCase()) || pieces.has(piece.toLowerCase())) continue;
+        const body = piece.normalize('NFKC').split(SPLIT).filter(Boolean).map(escapeRe).join('[\\s._\\p{Pd}]*');
+        pieces.set(piece.toLowerCase(), { re: new RegExp(plainAscii ? WORD_EDGES[0] + body + WORD_EDGES[1] : body, 'iu'), numeric: /^\d+$/.test(piece), label: `原本的路徑「${key}」的第 ${index + 1} 段` });
+      }
+    });
+  }
   const allCodes = [...codes].flatMap(([kind, set]) => [...set].map(v => ({ kind, code: v })));
-  // 整個值的比對（全形、連字號的寫法、空白都先對齊）；句子另外再比一次不計連字號與底線的寫法
+  // 批號與四個字元以上的代碼：整個值的比對（全形、連字號的寫法、空白都先對齊）。
+  // 不計連字號與底線的寫法：含英文字母的代碼一律再比一次；純數字與符號的代碼只在句子裡再比（否則 093-0 會與時分 09_30 相撞）。
+  // 純數字的代碼不比數字格：四位數的代碼會與縮放後的量測值隨機相撞。它們仍然在代碼欄、文字與其他格子裡比。
   const exact = [
-    ...[...lotBases].map(v => ({ label: '批號', re: literal(v), loose: literal(v) })),
-    ...allCodes.filter(c => squash(c.code).length >= 4).map(c => ({ label: `代碼(${c.kind})`, re: literal(canon(c.code)), loose: literal(squash(c.code)) })),
+    ...[...lotBases].map(v => ({ label: '批號', re: literal(v), loose: literal(v), letters: false, digitsOnly: false })),
+    ...allCodes.filter(c => squash(c.code).length >= 4).map(c => ({ label: `代碼(${c.kind})`, re: literal(canon(c.code)), loose: literal(squash(c.code)), letters: /[A-Za-z]/.test(c.code), digitsOnly: /^\d+(\.\d+)?$/.test(canon(c.code)) })),
   ];
   const substrings = [
     ...(host ? [{ label: 'LLM 的連線位址', norm: canon(host) }] : []),
-    ...[...new Set(sourcePaths)].filter(v => v.length >= 4 && !vocabulary.includes(squash(v))).map(v => ({ label: '原本的路徑', norm: canon(v) })),
+    ...sourcePaths.filter(([, v]) => [...v].length >= 4 && !Object.values(OUT).some(own => canon(own).includes(canon(v)))).map(([key, v]) => ({ label: `原本的路徑「${key}」（整條）`, norm: canon(v) })),
   ];
   const short = allCodes.filter(c => squash(c.code).length < 4 && squash(c.code).length > 0)
     .map(c => ({ label: `短代碼(${c.kind})`, re: new RegExp(WORD_EDGES[0] + [...squash(c.code)].map(escapeRe).join('[\\s_\\p{Pd}]*') + WORD_EDGES[1], 'iu') }));
-  const names = [...people].map(v => ({ label: '人名', re: new RegExp(`(?<![A-Za-z])${escapeRe(v)}(?![A-Za-z])`, 'iu') }));
-  const leaks = new Set();
+  const names = [...people].map(v => ({ label: '人名', re: new RegExp(personPattern(v), 'iu') }));
+  const leaks = new Map(); // 「檔案：類別」-> { at, count }
+  const leak = (unit, label) => { const id = `${unit.file}：${label}`; const seen = leaks.get(id); if (!seen) leaks.set(id, { at: unit.at, count: 1, last: unit }); else if (seen.last !== unit) { seen.count++; seen.last = unit; } };
   const left = new Map([...marks].map(([key, map]) => [key, new Map([...map].map(([value, n]) => [value, { ...n }]))]));
-  for (const { key, file, value, name } of units) {
-    const full = value.normalize('NFKC'), tight = canon(value), loosest = isSentence(value) ? squash(value) : null;
-    for (const { label, re, loose: wide } of exact) if (re.test(tight) || (loosest !== null && wide.test(loosest))) leaks.add(`${file}：${label}`);
-    for (const { label, norm } of substrings) if (tight.includes(norm)) leaks.add(`${file}：${label}`);
-    for (const { label, re } of names) if (re.test(full)) leaks.add(`${file}：${label}`);
+  for (const unit of units) {
+    const { key, value, name, numeric } = unit;
+    const full = value.normalize('NFKC'), tight = canon(value), loosest = squash(value), sentence = isSentence(value);
+    for (const item of exact) {
+      if (numeric && item.digitsOnly) continue;
+      if (item.re.test(tight) || ((sentence || item.letters) && item.loose.test(loosest))) leak(unit, item.label);
+    }
+    for (const { label, norm } of substrings) if (tight.includes(norm)) leak(unit, label);
+    for (const { label, re } of names) if (re.test(full)) leak(unit, label);
     // 這個位置是表頭名稱或依寫法保留的結構用字嗎（每個位置只抵一次）
     const entry = name ? null : left.get(key)?.get(value);
     const isHeader = Boolean(entry?.header) && Boolean(entry.header--);
     const isStructural = !isHeader && Boolean(entry?.structural) && Boolean(entry.structural--);
-    if (!name && !isHeader && parts.some(part => squash(value).includes(part))) leaks.add(`${file}：原本的資料夾或檔案名稱`);
+    if (!name && !isHeader) for (const piece of pieces.values()) if (!(numeric && piece.numeric) && piece.re.test(full)) leak(unit, piece.label);
     // 短代碼與量測值、判定值、結構用字分不出來：數字、鍵、表頭名稱與依寫法保留的結構用字不比（README 的限制一節）
-    if (!name && !isHeader && !isStructural && !NUMBER.test(value)) for (const { label, re } of short) if (re.test(full)) leaks.add(`${file}：${label}`);
+    if (!name && !isHeader && !isStructural && !NUMBER.test(value)) for (const { label, re } of short) if (re.test(full)) leak(unit, label);
   }
-  if (leaks.size) throw new Stop(`外洩檢查沒過，沒有寫出任何檔案（${leaks.size} 類）`, [...leaks].slice(0, 30));
+  if (leaks.size) throw new Stop(`外洩檢查沒過，沒有寫出任何檔案（${leaks.size} 類）`, [...leaks].slice(0, 30).map(([id, seen]) => `${id}（${seen.at}${seen.count > 1 ? `，共 ${seen.count} 處` : ''}）`));
 
   // ---------- 寫出：先寫到旁邊的暫存資料夾，全部寫完才改名成輸出資料夾 ----------
   const partial = targetDir + '.partial';
@@ -867,7 +962,11 @@ export function run(options) {
     writeFileSync(path.join(partial, f.path), f.data);
   }
   writeFileSync(path.join(partial, 'manifest.json'), JSON.stringify(summary, null, 2) + '\n');
-  if (existsSync(targetDir)) rmdirSync(targetDir);
-  renameSync(partial, targetDir);
+  try {
+    if (existsSync(targetDir)) rmdirSync(targetDir);
+    renameSync(partial, targetDir);
+  } catch {
+    throw new Stop('輸出已經完整寫好，但沒能改名成輸出資料夾。完整的輸出在名稱結尾是 .partial 的那個資料夾，請自行改名');
+  }
   return { mode: 'convert', folder: targetDir, files: files.length, replaced: summary.replaced };
 }

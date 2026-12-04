@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BASELINE_COLUMNS, CURRENT_COLUMNS, GROUPS_FILE, OUT, REVIEW_FILE } from '../analysis-inputs.mjs';
+import { BASELINE_COLUMNS, CURRENT_COLUMNS, GROUPS_FILE, OUT, REVIEW_FILE, lostMatches } from '../analysis-inputs.mjs';
 import { parseCsv } from '../lib.mjs';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'deidentify-analysis-inputs.mjs');
@@ -127,10 +127,10 @@ function makeSource(change = () => {}, baselineRows = 6) {
         llm_setting: { api_endpoint: 'http://10.9.8.7:8000/diagnose' },
         rag_setting: { builder_type: 'intfloat/some-model-e5', db_path: './db_ACME_v2', collection_name: 'acme_sop' },
       },
-      method: 'PCA based', mode: 'complain', serializer: 'ut', observer: 'All',
+      method: 'IQR Thresholds', mode: 'complain', serializer: 'UT', observer: 'All',
       feature: { P1: { numerical: ['Actual Temp_C3'], categorical: { Man: [], Machine: ['P1.Machine_No.'] }, target: '', id: 'LOT NO.' },
         P3: { numerical: ['Burr'], categorical: { Man: ['operator'] }, target: 'Finish', id: 'Produce_No.' } },
-      datetime: [{ column: 'Slitting date', format: '%Y%m%d_%H_%M' }],
+      datetime: [{ name: 'Slitting date', format: '%Y%m%d_%H_%M' }],
     }, null, 2),
   };
   change(files, paths);
@@ -425,7 +425,7 @@ test('the manifest lists what was written and what must be made again, and holds
 
 test('the check on what leaves stops a run whose decisions let an identifier through', () => {
   const source = makeSource();
-  for (const [replacement, label] of [['見批號 5501002 的紀錄', /批號/], ['問 Bravo', /人名/], ['用 xy1234 膠帶', /代碼\(tape\)/], ['連到 10.9.8.7:8000', /LLM 的連線位址/], ['見 ACME-line7 資料夾', /原本的資料夾或檔案名稱/], ['材料 Q7', /短代碼\(material\)/]]) {
+  for (const [replacement, label] of [['見批號 5501002 的紀錄', /批號/], ['問 Bravo', /人名/], ['用 xy1234 膠帶', /代碼\(tape\)/], ['連到 10.9.8.7:8000', /LLM 的連線位址/], ['見 ACME-line7 資料夾', /原本的路徑「/], ['材料 Q7', /短代碼\(material\)/]]) {
     const rules = review(source.root, item => (item['原文'] === '更換模具' ? ['replace', replacement] : careful(item)));
     refusedWithoutOutput(convert(source.root, rules.file), new RegExp(`外洩檢查沒過[\\s\\S]*${label.source}`));
   }
@@ -460,8 +460,11 @@ test('nothing is written into the source, into this repository, or into a folder
   assert.match(cli(source.root, '--rules', file, '--out', path.join(source.root, 'out')).err, /不能在來源資料夾裡面/);
   assert.match(cli(source.root, '--report', path.join(source.root, 'review')).err, /不能在來源資料夾裡面/);
   const repo = path.resolve(path.dirname(CLI), '..', '..');
-  assert.match(cli(source.root, '--rules', file, '--out', path.join(repo, 'Claude outputs', 'never-made')).err, /不能在這個 repo 裡面/);
-  assert.ok(!existsSync(path.join(repo, 'Claude outputs', 'never-made')));
+  // If the rule is ever broken this run does write there: whatever it made is removed again, so a failing test leaves nothing in the repository.
+  const inRepo = path.join(repo, 'Claude outputs', 'never-made');
+  made.push(inRepo, inRepo + '.partial');
+  assert.match(cli(source.root, '--rules', file, '--out', inRepo).err, /不能在這個 repo 裡面/);
+  assert.ok(!existsSync(inRepo));
   const full = temp();
   writeFileSync(path.join(full, 'x.txt'), 'x');
   assert.match(cli(source.root, '--rules', file, '--out', full).err, /不是空的/);
@@ -540,14 +543,6 @@ test('a measurement kept in a case follows the rule of the column it belongs to,
   refusedReport((files, paths) => { files[paths.records] = editCases(files[paths.records], records => { records[0].summary.anomaly_measurements.Burr.csv_measurement = 5501002; }); }, /csv_measurement：原樣保留的位置出現不在允許寫法內的值/);
 });
 
-test('numbers written into JSON are checked like every other value before anything leaves', () => {
-  // A count is kept as a number. If a lot number sits there, nothing converts it, so the check on what leaves has to see it.
-  const source = makeSource((files, paths) => { files[paths.records] = editCases(files[paths.records], records => { records[0].summary.anomaly_count = 5501002; }); });
-  const result = convert(source.root, review(source.root, careful).file);
-  refusedWithoutOutput(result, /外洩檢查沒過/);
-  assert.match(result.err, new RegExp(`${OUT.records.replaceAll('.', '\\.')}：批號`));
-});
-
 test('a name that is not a header of the two tables is not kept on trust: it is reviewed, and checked where it lands', () => {
   const source = makeSource((files, paths) => {
     const config = JSON.parse(files['data/raw/config/ut_config_v7.json']);
@@ -563,8 +558,8 @@ test('a name that is not a header of the two tables is not kept on trust: it is 
   // Kept as suggested, these still carry the folder name of the source: the run stops.
   const kept = convert(source.root, file);
   refusedWithoutOutput(kept, /外洩檢查沒過/);
-  assert.match(kept.err, /ut_config_v7\.json：原本的資料夾或檔案名稱/);
-  assert.match(kept.err, /topology\.json：原本的資料夾或檔案名稱/);
+  assert.match(kept.err, /ut_config_v7\.json：原本的路徑「/);
+  assert.match(kept.err, /topology\.json：原本的路徑「/);
 
   // An id of the topology that is replaced is replaced wherever cases use it, as a value and as a key.
   const renamed = makeSource();
@@ -608,11 +603,11 @@ test('the dates of a case are shifted with the dates of the tables', () => {
 });
 
 test('the check on what leaves reads every kind of output: the two tables, the SOP, the JSON files and their keys', () => {
-  // A code of the source that happens to be spelt like a replacement of another kind: after the run the table still shows it.
-  const clash = makeSource((files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) row[column('format')] = 'BT01'; }); });
+  // The collection of the source is named like one of the replacements this run writes: after the run the tables show that name.
+  const clash = makeSource(files => { files['data/raw/config/ut_config_v7.json'] = files['data/raw/config/ut_config_v7.json'].replace('"acme_sop"', '"SP01"'); });
   const tables = convert(clash.root, review(clash.root, careful).file);
-  refusedWithoutOutput(tables, /current\.csv：代碼\(spec\)/);
-  assert.match(tables.err, /baseline\.csv：代碼\(spec\)/);
+  refusedWithoutOutput(tables, /current\.csv：原本的路徑「rag_setting\.collection_name」的第 1 段（第 2 列「/);
+  assert.match(tables.err, /baseline\.csv：原本的路徑「rag_setting\.collection_name」/);
 
   const source = makeSource();
   refusedWithoutOutput(convert(source.root, review(source.root, replacing('換刀', '見 5501002')).file), /ng_code\.json：批號/);
@@ -632,7 +627,7 @@ test('another spelling of the same identifier does not get past the check: full-
     files['data/raw/config/ut_config_v7.json'] = files['data/raw/config/ut_config_v7.json'].replace(paths.sop, 'data/raw/甲廠/kb.csv');
   });
   const cases = [[`見批號 ${fullWidth('5501002')}`, /批號/], [`用 ${fullWidth('XY1234')} 膠帶`, /代碼\(tape\)/], [`模具 777${HYPHEN}2`, /代碼\(mold\)/], ['模具 777 - 2 號', /代碼\(mold\)/], ['模具 777_2 號', /代碼\(mold\)/],
-    ['送甲廠處理', /原本的資料夾或檔案名稱/], [`問 ${fullWidth('Bravo')}`, /人名/], [`機台 ${fullWidth('Z92')} 停機`, /短代碼\(machine\)/]];
+    ['送甲廠處理', /原本的路徑「/], [`問 ${fullWidth('Bravo')}`, /人名/], [`連到 ${fullWidth('10.9.8.7')}:8000`, /LLM 的連線位址/], [`機台 ${fullWidth('Z92')} 停機`, /短代碼\(machine\)/]];
   for (const [replacement, label] of cases) {
     const result = convert(source.root, review(source.root, replacing('更換模具', replacement)).file);
     refusedWithoutOutput(result, new RegExp(`外洩檢查沒過[\\s\\S]*${label.source}`));
@@ -796,4 +791,150 @@ test('the output folder appears only when it is complete', () => {
   assert.equal(blocked.code, 1);
   assert.match(blocked.err, /沒寫完的暫存資料夾/);
   assert.ok(!existsSync(other));
+});
+
+// ---------- third round ----------
+const SPACE = String.fromCharCode(0x3000); // the full-width blank
+
+test('a key is known only if the rules list it: names every object answers to are not rules', () => {
+  // rules[key] finds a function for "constructor" on any object; taken for a rule, the whole subtree would be written as it is.
+  for (const key of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    refusedReport((files, paths) => { files[paths.records] = files[paths.records].replace('"mode":', `"${key}":{"note":"ACME 5501002"},"mode":`); }, /歷史案例第 1 筆：有一個沒列在規則裡的鍵/);
+    refusedReport((files, paths) => { files[paths.topology] = files[paths.topology].replace('"order":1', `"order":1,"${key}":"ACME"`); }, /製程拓樸.*沒列在規則裡的鍵/);
+  }
+  refusedReport(files => { files['data/raw/config/ut_config_v7.json'] = files['data/raw/config/ut_config_v7.json'].replace('"mode"', '"constructor": "ACME",\n  "mode"'); }, /設定檔：有一個沒列在規則裡的鍵/);
+});
+
+test('a code written in digits is not looked for in cells that hold measurements, where it would be found by chance', () => {
+  // The machine code is 8642, and one measurement is 8642 too. Scaled values hit a four-digit code at random; here it is certain.
+  const numeric = (files, paths) => {
+    for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) { row[column('P3.Machine_No.')] = '8642'; row[column('Produce_No.')] = row[column('Produce_No.')].replace(/Z9\d/, '8642'); } rows[0][column('Slitting speed')] = '8642'; rows[1][column('Winder number')] = '8642'; });
+    for (const name of [paths.records, paths.errors]) files[name] = editCases(files[name], records => { for (const r of records) { r.summary.categorical['P3.Machine_No.'] = '8642'; r.summary.categorical['Produce_No._or_Semi_produce_No.'] = r.summary.categorical['Produce_No._or_Semi_produce_No.'].replace(/Z9\d/, '8642'); r.summary.anomaly_count = 8642; } });
+  };
+  const source = makeSource(numeric);
+  const fine = convert(source.root, review(source.root, careful).file, '--keep-values');
+  assert.equal(fine.code, 0, fine.err);
+  assert.equal(table(path.join(fine.out, OUT.current)).get(0, 'Slitting speed'), '8642');
+  // In a text it is still the code, and the message says where without showing it.
+  const inText = convert(source.root, review(source.root, replacing('更換模具', '機台 8642 停機')).file, '--keep-values');
+  refusedWithoutOutput(inText, /sop_knowledge\.csv：代碼\(machine\)（第 4 行第 6 欄）/);
+});
+
+test('a part of a source path is looked for as a whole word, and a part in digits not among the measurements', () => {
+  const source = makeSource((files, paths) => {
+    files['data/raw/ut/port-2010/base.csv'] = editTable(files[paths.baseline], (rows, column) => { rows[1][column('Slitting speed')] = '2010'; });
+    delete files[paths.baseline];
+    files['data/raw/config/ut_config_v7.json'] = files['data/raw/config/ut_config_v7.json'].replace(paths.baseline, 'data/raw/ut/port-2010/base.csv');
+  });
+  // "export" holds "port", and one measurement is 2010: neither is the folder name.
+  const fine = convert(source.root, review(source.root, replacing('更換模具', 'export 時更換')).file, '--keep-values');
+  assert.equal(fine.code, 0, fine.err);
+  for (const [replacement, part] of [['see port 3', 4], ['型號 2010 的模具', 4], ['Port-2010 資料', 4]]) {
+    const result = convert(source.root, review(source.root, replacing('更換模具', replacement)).file, '--keep-values');
+    refusedWithoutOutput(result, new RegExp(`sop_knowledge\\.csv：原本的路徑「baseline_data\\.descriptive」的第 ${part} 段（第 4 行第 6 欄）`));
+  }
+});
+
+test('a value of the source that is spelt like a replacement stops the run when the review file is made', () => {
+  // After the run nobody could tell this M01 from the M01 the script writes, and the check on what leaves would always stop it.
+  refusedReport((files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) { row[column('P3.Machine_No.')] = row[column('P3.Machine_No.')].replace('Z91', 'M01'); row[column('Produce_No.')] = row[column('Produce_No.')].replace('Z91', 'M01'); } }); },
+    /長得與這支腳本要寫出的代號一樣[\s\S]*原始的代碼\(machine\)裡有一個值，與輸出的代碼\(machine\)代號同形/);
+  refusedReport((files, paths) => { files[paths.ngCode] = files[paths.ngCode].replace('QQ-B2', 'ng01'); }, /原始的代碼\(ng\)裡有一個值，與輸出的代碼\(ng\)代號同形/);
+});
+
+test('a person is found in a text whatever blanks are written inside the name, and without word edges when the name is not in letters', () => {
+  const source = makeSource();
+  for (const replacement of ['問 al fa', `問 bra${SPACE}vo`, `問 ${fullWidth('Car')} ${fullWidth('ol')}`]) {
+    refusedWithoutOutput(convert(source.root, review(source.root, replacing('更換模具', replacement)).file), /外洩檢查沒過[\s\S]*人名/);
+  }
+  // A name in Chinese inside a sentence has no blank around it; here it is even written with a full-width blank inside.
+  const named = makeSource((files, paths) => {
+    for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column, header) => { const qc = header.findIndex(h => /control$/.test(h)); for (const row of rows) row[qc] = '王小明'; });
+    for (const name of [paths.records, paths.errors]) files[name] = editCases(files[name], records => { for (const r of records) r.summary.categorical['Quality control'] = '王小明'; });
+    files[paths.sop] = files[paths.sop].replace('更換模具', `請王${SPACE}小明更換模具`);
+  });
+  const { items, file } = review(named.root, careful);
+  assert.equal(items.find(i => i['原文'].startsWith('請王'))['自動置換的對照表值'], '1');
+  const result = convert(named.root, file);
+  assert.equal(result.code, 0, result.err);
+  assert.match(readFileSync(path.join(result.out, OUT.sop), 'utf8'), /,請person\d\d更換模具,/);
+});
+
+test('an option is kept only when it is one the original program knows; anything else is reviewed, and an unknown key stops the run', () => {
+  const source = makeSource((files, paths) => {
+    const config = JSON.parse(files['data/raw/config/ut_config_v7.json']);
+    Object.assign(config, { method: 'ACME method', mode: 'Acme', serializer: 'ACME', observer: 'Line' });
+    config.datetime[0].format = 'ACME %Y';
+    files['data/raw/config/ut_config_v7.json'] = JSON.stringify(config);
+    files[paths.records] = editCases(files[paths.records], records => { records[0].conclusion.confidence = 'Secret'; records[0].error_analysis.delta.stability = 'Stable'; records[0].error_analysis.delta.consistency_warning.level = 'Private'; records[0].mode = 'Hidden'; });
+    files[paths.topology] = files[paths.topology].replace('"role":"outcome"', '"role":"Partner"');
+  });
+  const texts = review(source.root).items.filter(i => i['類型'] === '文字').map(i => i['原文']);
+  for (const value of ['ACME method', 'Acme', 'ACME', 'Line', 'ACME %Y', 'Secret', 'Stable', 'Private', 'Hidden', 'Partner', 'cause', 'effect']) assert.ok(texts.includes(value), `${value} is reviewed`);
+  for (const value of ['complain', 'medium', 'low', 'info', 'parameter', 'outcome', '%Y%m%d_%H_%M', 'UT', 'All', 'IQR Thresholds']) assert.ok(!texts.includes(value), `${value} is a known option`);
+
+  refusedReport((files, paths) => { files[paths.topology] = files[paths.topology].replace('"outcome":{"direction"', '"vendor":{"direction"'); }, /製程拓樸\.roles第 2 個角色：鍵不在已知的清單裡/);
+  refusedReport(files => { files['data/raw/config/ut_config_v7.json'] = files['data/raw/config/ut_config_v7.json'].replace('"Machine"', '"Vendor"'); }, /第 2 類：鍵不在已知的清單裡/);
+  refusedReport(files => { files['data/raw/config/ut_config_v7.json'] = files['data/raw/config/ut_config_v7.json'].replace('"name": "Slitting date"', '"customer": "Slitting date"'); }, /設定檔\.datetime\[1\]第 1 個鍵：鍵不在已知的清單裡/);
+});
+
+test('a code with letters is found with or without its hyphen, in any value; a count or a score is a short number', () => {
+  const source = makeSource();
+  for (const replacement of ['XY-1234', 'xy_1234', 'ZZ-11']) {
+    refusedWithoutOutput(convert(source.root, review(source.root, replacing('更換模具', replacement)).file), /外洩檢查沒過[\s\S]*代碼\((tape|spec)\)/);
+  }
+  refusedReport((files, paths) => { files[paths.records] = editCases(files[paths.records], records => { records[0].summary.anomaly_count = 5501002; }); }, /anomaly_count：數字的位數超過預期/);
+  refusedReport((files, paths) => { files[paths.records] = editCases(files[paths.records], records => { records[0].diagnosis_results.score_breakdown.env = 20310310; }); }, /score_breakdown\.env：數字的位數超過預期/);
+});
+
+test('the place to write has to be a folder, outside every working copy of this repository', () => {
+  const source = makeSource();
+  const { file } = review(source.root, careful);
+  const plainFile = path.join(temp(), 'out.txt');
+  writeFileSync(plainFile, 'x');
+  assert.match(cli(source.root, '--rules', file, '--out', plainFile).err, /--out 指到的是一個檔案/);
+  assert.match(cli(source.root, '--report', plainFile).err, /--report 指到的是一個檔案/);
+  assert.equal(readFileSync(plainFile, 'utf8'), 'x');
+});
+
+test('the main repository and its other working copies are closed to the output too', { skip: !existsSync(path.resolve(path.dirname(CLI), '..', '..', '.git')) || statSync(path.resolve(path.dirname(CLI), '..', '..', '.git')).isDirectory() ? 'this copy is not a linked working copy' : false }, () => {
+  const here = path.resolve(path.dirname(CLI), '..', '..');
+  const gitdir = path.resolve(here, /^gitdir:\s*(.+)$/m.exec(readFileSync(path.join(here, '.git'), 'utf8'))[1].trim());
+  const main = path.dirname(path.resolve(gitdir, readFileSync(path.join(gitdir, 'commondir'), 'utf8').trim()));
+  const source = makeSource();
+  const { file } = review(source.root, careful);
+  const target = path.join(main, 'Claude outputs', 'never-made-by-the-test');
+  made.push(target, target + '.partial'); // removed after the tests even when the rule is broken and the run did write there
+  assert.match(cli(source.root, '--rules', file, '--out', target).err, /不能在這個 repo 裡面/);
+  assert.match(cli(source.root, '--report', target).err, /不能在這個 repo 裡面/);
+  assert.ok(!existsSync(target));
+});
+
+test('carrying decisions over: two different decisions for one row are not carried, and a text now found in more places is pointed out', () => {
+  const source = makeSource();
+  const dir = temp();
+  assert.equal(cli(source.root, '--report', dir).code, 0);
+  const items = readReview(dir);
+  const header = Object.keys(items[0]);
+  const once = items.find(i => i['原文'] === '更換模具'), shared = items.find(i => i['原文'] === '降溫');
+  // The old file answers one row twice, differently; and it decided "降溫" when that text stood in fewer places than now.
+  const old = [{ ...once, 決定: 'keep' }, { ...once, 決定: 'blank' }, { ...shared, 決定: 'keep', 出現次數: '1' }, { ...items.find(i => i['原文'] === '換刀'), 決定: 'blank' }];
+  const oldFile = path.join(dir, 'old.csv');
+  writeFileSync(oldFile, '\uFEFF' + csv([header, ...old.map(r => header.map(h => r[h]))], '\r\n'));
+  const carried = cli(source.root, '--report', dir, '--review-name', 'new.csv', '--carry', oldFile);
+  assert.equal(carried.code, 0, carried.err);
+  assert.match(carried.out, /"filledInOld": 4,\s+"carried": 2,\s+"notFoundInNew": 0,\s+"conflicting": 1,\s+"carriedButNowInMoreOrFewerPlaces": 1/);
+  const [, ...rows] = parseCsv(readFileSync(path.join(dir, 'new.csv'), 'utf8').replace(/^\uFEFF/, ''));
+  const fresh = rows.map(row => Object.fromEntries(header.map((h, i) => [h, row[i]])));
+  assert.equal(fresh.find(i => i['原文'] === '更換模具')['決定'], '', 'the reader has to decide that row again');
+  assert.equal(fresh.find(i => i['原文'] === '換刀')['決定'], 'blank');
+});
+
+test('lostMatches names the fields of a case that the tables answered before the run and no longer answer after it', () => {
+  // similar_searcher asks for all eight fields to be equal. If one is converted apart from its column, no case is ever similar again.
+  const same = v => String(v ?? '');
+  const matched = [{ Material: true, 'Winder number': true }, { Material: false, 'Winder number': true }];
+  const after = { Material: new Set(['MA01']), 'Winder number': new Set(['7', '8']) };
+  assert.deepEqual(lostMatches(matched, after, [{ Material: 'MA01', 'Winder number': 7 }, { Material: 'gone', 'Winder number': 8 }], same), []);
+  assert.deepEqual(lostMatches(matched, after, [{ Material: 'MA02', 'Winder number': 7 }, { Material: 'gone', 'Winder number': 9 }], same), [[1, 'Material'], [2, 'Winder number']]);
 });
