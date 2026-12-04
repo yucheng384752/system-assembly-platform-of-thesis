@@ -146,7 +146,8 @@ up)
   remote "python3 \$HOME/$NAME/e2e/accounts.py \$HOME/$NAME"
   fi
   remote "docker ps --filter label=com.docker.compose.project=$NAME --format '{{.Names}} {{.Status}}'; df -BM --output=avail / | tail -1 | sed 's/^/free on the machine: /'"
-  say "$NAME is up on port $PORT after $((SECONDS - began)) s; accounts in ~/$NAME/private/browser-accounts.json"
+  if [ "${PT_ACCOUNTS:-}" = none ]; then say "$NAME is up on port $PORT after $((SECONDS - began)) s; no accounts were made"
+  else say "$NAME is up on port $PORT after $((SECONDS - began)) s; accounts in ~/$NAME/private/browser-accounts.json"; fi
   ;;
 down)
   combination "${2:-}" down

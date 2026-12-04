@@ -136,6 +136,15 @@ test('身分的帶法：四種身分各用自己帳號的權杖，未登入不�
   } finally { await system.close(); }
 });
 
+test('whoami 的 isAdmin 只在內建管理員角色時為真（轉接層推得的值，待 user 核定）', async () => {
+  // 假系統把每個登入者都答成內建管理員角色：isAdmin 是由角色推出來的，不是由情境的身分名稱。
+  const system = await fakeSystem({ 'GET /api/auth/me': () => [200, { id: 'u-x', username: 'x', role_id: ROLE_ID.admin }] });
+  try {
+    await system.driver.setup();
+    assert.equal((await system.driver.call('user', 'whoami')).obs.isAdmin, true);
+  } finally { await system.close(); }
+});
+
 test('whoami 與使用者清單把角色識別碼翻成比對用的名稱；不是內建管理員就不是 isAdmin', async () => {
   const system = await fakeSystem();
   try {

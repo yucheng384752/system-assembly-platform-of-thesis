@@ -53,8 +53,8 @@ class LegacyRecordSearchTests(HttpCase):
     async def test_the_extras_of_the_three_record_tables_can_be_compared(self):
         async with self.Session() as db:
             kinds = dict((await db.execute(text(
-                "SELECT table_name, data_type FROM information_schema.columns WHERE column_name = 'extras' "
-                "AND table_name IN ('p1_records', 'p2_records', 'p3_records')"))).all())
+                "SELECT table_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() "
+                "AND column_name = 'extras' AND table_name IN ('p1_records', 'p2_records', 'p3_records')"))).all())
         self.assertEqual(kinds, {"p1_records": "jsonb", "p2_records": "jsonb", "p3_records": "jsonb"})
 
     async def test_a_search_by_specification_answers_with_the_matching_record(self):

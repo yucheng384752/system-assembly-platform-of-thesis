@@ -7,6 +7,8 @@
 // - 產出系統沒有對應入口的操作，照來源的路徑與請求送出，回傳實際收到的狀態碼（通常是 404 或 405）。
 //   這些地方都標了「產出系統沒有」。
 // - 回應的形狀與預期不同時，欄位取不到就是空的，比對會列為不同；不在這裡補值。
+// - 例外兩處，都是轉接層自己的判斷，user 尚未核定，結果要連同這兩處一起讀：
+//   whoami 的 isAdmin（產出系統沒有這個欄位，這裡以角色推得）、deleteUser（對到停用，不照來源送 DELETE）。
 //
 // 身分的對應（user 2026-11-12 的決定，同一份 thread「WP-H 設計」）：
 //   user          → 內建角色 operator 的帳號 s4_user
@@ -180,7 +182,9 @@ export function createGeneratedDriver({ baseUrl, altBaseUrl, adminKey = 'S4-no-a
       const res = await http.get('/api/auth/me', { headers: headersFor(role) });
       if (res.status !== 200) return { obs: { status: res.status, role: null, isAdmin: null } };
       const name = roleNames[res.body.role_id] ?? null;
-      // 產出系統沒有「是否持有管理者金鑰」這個欄位；以是否為內建管理員角色回答。
+      // 例外（待 user 核定）：產出系統沒有「是否持有管理者金鑰」這個欄位，這個值是轉接層以「是否為內建管理員
+      // 角色」推得的，不是系統回的。照檔頭的原則應該是 null；改成 null 的話「L-登入與權杖」會由事先定義的
+      // 差異變成不同。
       return { obs: { status: 200, role: neutralRole(res.body.role_id), isAdmin: name === 'admin' } };
     },
     async changePassword(role, { oldPassword = 'right', newPassword: kind = 'fresh' }) {
@@ -563,7 +567,8 @@ export function createGeneratedDriver({ baseUrl, altBaseUrl, adminKey = 'S4-no-a
       return { obs: { status: res.status } };
     },
     // 產出系統沒有刪除使用者的入口。來源的「刪除」實際上是停用（清單 M4），所以對到產出系統的停用。
-    // 這是轉接層的判斷，不是既有決定；另一種做法是照來源送 DELETE（會得到 405）。
+    // 例外（待 user 核定）：這是轉接層的判斷，不是既有決定；另一種做法是照來源送 DELETE（會得到 405）。
+    // 現在回 200 的三個欄位（M1-M5 的 delete、PERM-14 的 manager 與 keyAndAccount）是語意對應後才與來源相同。
     async deleteUser(role, { username }) {
       const res = await http.patch(`/api/users/${userIds[username] ?? ZERO_ID}`, { headers: headersFor(role), json: { is_active: false } });
       return { obs: { status: res.status } };
