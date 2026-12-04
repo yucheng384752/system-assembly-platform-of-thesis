@@ -5,6 +5,9 @@
 // - 預期會不同的地方必須在比對「之前」列入排除清單並寫理由；排除清單隨報告輸出。
 // - 失敗的項目照實列出，不得調整成通過。
 // - 「全部相同」只在兩份結果都正好涵蓋凍結情境清單（含重啟後階段）時才成立；缺跑、重複或空結果一律拒絕。
+// - 「相同」只指觀察結果原樣相同。靠排除清單才沒有剩餘差異的情境另外計數，不併入相同：
+//   「事先定義的差異」（兩邊的值都事先寫明）與「未驗證」（比對對象的值事先無法得知）。
+//   後兩種是兩個系統行為不同的地方，結論只能說「沒有未說明的差異」，不能說行為相同。
 import { SCENARIOS } from './scenarios.mjs';
 
 /**
@@ -15,10 +18,24 @@ import { SCENARIOS } from './scenarios.mjs';
  * 一筆只排除「基準是這個值、比對對象是那個值」的差異。路徑對得上但值不是事先寫下的那兩個，就不排除，
  * 照常列為不同：排除的是事先講好的那一種差異，不是那個欄位上的任何差異。
  * 比對對象的值事先無法得知時（來源的機制在產出系統刻意不重做），以 anyCandidate: true 取代 candidate，
- * 並在理由中說明；基準的值仍須寫明。
+ * 並在理由中說明；基準的值仍須寫明。「不知道會回什麼」只指「不知道是哪一個回應碼」，所以這種條目只接受
+ * 100 到 499 的整數回應碼：伺服器錯誤（500 以上）、缺欄位、字串、物件、null、0 都不是回應碼，照常列為不同，
+ * 否則比對對象的任何失敗都會被這一筆吞掉。基準是拒絕（4xx）時，比對對象也必須是拒絕：
+ * 來源拒絕的操作在比對對象成功，是權限放行，不是事先無法得知的差異。
+ * 用到這種條目的情境判為「未驗證」，不算相同。
  */
 
+const isStatus = (value, from, to) => Number.isInteger(value) && value >= from && value < to;
+
+/** anyCandidate 的條目可以蓋住的比對對象值：一個不是伺服器錯誤的回應碼，而且不把基準的拒絕變成成功。 */
+function unknownStatusAllowed(baselineValue, candidateValue) {
+  if (!isStatus(candidateValue, 100, 500)) return false;
+  return !(isStatus(baselineValue, 400, 500) && !isStatus(candidateValue, 400, 500));
+}
+
 function pathMatches(pattern, path) {
+  // 根路徑（observed 本身不是物件時）不被任何條目蓋住：'*' 是「某一層的任一個鍵」，不是「整個結果」。
+  if (path === '') return false;
   const want = pattern.split('.');
   const have = path.split('.');
   if (want.length !== have.length) return false;
@@ -37,7 +54,9 @@ export function isExcluded(exclusions, scenarioId, path, baselineValue, candidat
   return rulesFor(exclusions, scenarioId, path).find(
     (rule) =>
       JSON.stringify(rule.baseline) === JSON.stringify(baselineValue) &&
-      (rule.anyCandidate === true || JSON.stringify(rule.candidate) === JSON.stringify(candidateValue)),
+      (rule.anyCandidate === true
+        ? unknownStatusAllowed(baselineValue, candidateValue)
+        : JSON.stringify(rule.candidate) === JSON.stringify(candidateValue)),
   );
 }
 
@@ -133,9 +152,18 @@ function assertUniqueIds(run, label) {
   }
 }
 
-/** 研究結論的「全部相同」：至少比了一個情境，而且每一個都相同。 */
+/** 研究結論的「全部相同」：至少比了一個情境，而且每一個的觀察結果都原樣相同（沒有靠任何排除條目）。 */
 export function allSame(report) {
   return report.summary.total > 0 && report.summary.same === report.summary.total;
+}
+
+/**
+ * 「沒有未說明的差異」：每個情境不是原樣相同，就是差異全部落在排除清單內。
+ * 這比「全部相同」弱：事先定義的差異與未驗證的情境仍是兩個系統不同的地方，要與相同分開報告。
+ */
+export function noUnexplained(report) {
+  const { total, same, declared, unverified } = report.summary;
+  return total > 0 && same + declared + unverified === total;
 }
 
 export function compareRuns(baseline, candidate, exclusions = []) {
@@ -173,16 +201,16 @@ export function compareRuns(baseline, candidate, exclusions = []) {
     const excluded = [];
     for (const { values, ...difference } of raw) {
       const rule = isExcluded(exclusions, base.id, difference.path, values[0], values[1]);
-      if (rule) excluded.push({ ...difference, reason: rule.reason });
+      if (rule) excluded.push({ ...difference, reason: rule.reason, unverified: rule.anyCandidate === true });
       else differences.push(difference);
     }
-    results.push({
-      id: base.id,
-      steps: base.steps,
-      verdict: differences.length === 0 ? 'same' : 'different',
-      differences,
-      excluded,
-    });
+    // 原樣相同才是 same。差異都在排除清單內時：有任何一筆的比對對象值事先不知道，就是未驗證，否則是事先定義的差異。
+    const verdict =
+      differences.length > 0 ? 'different'
+      : excluded.length === 0 ? 'same'
+      : excluded.some((item) => item.unverified) ? 'unverified'
+      : 'declared';
+    results.push({ id: base.id, steps: base.steps, verdict, differences, excluded });
   }
 
   for (const other of candidate.scenarios) {
@@ -196,6 +224,8 @@ export function compareRuns(baseline, candidate, exclusions = []) {
     summary: {
       total: results.length,
       same: count('same'),
+      declared: count('declared'),
+      unverified: count('unverified'),
       different: count('different'),
       missing: count('missing'),
       extra: count('extra'),
@@ -206,6 +236,9 @@ export function compareRuns(baseline, candidate, exclusions = []) {
   };
 }
 
+/** 表格的一格：直線會被當成欄位分隔，換行會把一列拆開。 */
+const cell = (value) => String(value).replaceAll('|', '\\|').replace(/\r?\n/g, ' ');
+
 export function renderMarkdown(report, { baselineLabel, candidateLabel }) {
   const lines = [];
   const { summary } = report;
@@ -213,7 +246,10 @@ export function renderMarkdown(report, { baselineLabel, candidateLabel }) {
   lines.push(`- 基準：${baselineLabel}`);
   lines.push(`- 比對對象：${candidateLabel}`);
   lines.push(
-    `- 情境 ${summary.total} 個：相同 ${summary.same}、不同 ${summary.different}、比對對象沒有 ${summary.missing}、基準沒有 ${summary.extra}、執行錯誤 ${summary.error}`,
+    `- 情境 ${summary.total} 個：原樣相同 ${summary.same}、事先定義的差異 ${summary.declared}、未驗證 ${summary.unverified}、不同 ${summary.different}、比對對象沒有 ${summary.missing}、基準沒有 ${summary.extra}、執行錯誤 ${summary.error}`,
+  );
+  lines.push(
+    '- 讀法：只有「原樣相同」是兩個系統的觀察結果相同。「事先定義的差異」是兩邊的值不同、而且正是比對前寫下的那兩個值；「未驗證」是比對對象的值事先無法得知，只確認了它是一個不是伺服器錯誤的回應碼，而且沒有把基準拒絕的操作變成成功。這兩種都是行為不同的地方，明細在最後一節。',
   );
   lines.push('', '## 排除清單（比對前定義）', '');
   if (report.exclusions.length === 0) {
@@ -222,16 +258,16 @@ export function renderMarkdown(report, { baselineLabel, candidateLabel }) {
     lines.push('| 情境 | 欄位 | 基準預期 | 比對對象預期 | 理由 |', '|---|---|---|---|---|');
     for (const rule of report.exclusions) {
       const expected = rule.anyCandidate === true ? '（無法事先得知）' : JSON.stringify(rule.candidate);
-      lines.push(`| ${rule.scenario} | ${rule.path} | ${JSON.stringify(rule.baseline)} | ${expected} | ${rule.reason} |`);
+      lines.push(`| ${cell(rule.scenario)} | ${cell(rule.path)} | ${cell(JSON.stringify(rule.baseline))} | ${cell(expected)} | ${cell(rule.reason)} |`);
     }
   }
   lines.push('', '## 逐情境結果', '');
   lines.push('| 情境 | 對應步驟 | 結果 | 不同的欄位數 |', '|---|---|---|---|');
-  const label = { same: '相同', different: '不同', missing: '比對對象沒有', extra: '基準沒有', error: '執行錯誤' };
+  const label = { same: '原樣相同', declared: '事先定義的差異', unverified: '未驗證', different: '不同', missing: '比對對象沒有', extra: '基準沒有', error: '執行錯誤' };
   for (const result of report.results) {
     lines.push(`| ${result.id} | ${result.steps.join('、')} | ${label[result.verdict]} | ${result.differences.length} |`);
   }
-  const failing = report.results.filter((result) => result.verdict !== 'same');
+  const failing = report.results.filter((result) => !['same', 'declared', 'unverified'].includes(result.verdict));
   if (failing.length > 0) {
     lines.push('', '## 不相同的明細', '');
     for (const result of failing) {
@@ -245,6 +281,17 @@ export function renderMarkdown(report, { baselineLabel, candidateLabel }) {
       }
       lines.push('');
     }
+  }
+  const explained = report.results.filter((result) => result.excluded.length > 0);
+  if (explained.length > 0) {
+    lines.push('', '## 靠排除清單才沒有列為不同的欄位', '');
+    lines.push('| 情境 | 欄位 | 基準 | 比對對象 | 種類 |', '|---|---|---|---|---|');
+    for (const result of explained) {
+      for (const item of result.excluded) {
+        lines.push(`| ${cell(result.id)} | ${cell(item.path)} | ${cell(item.baseline)} | ${cell(item.candidate)} | ${item.unverified ? '未驗證' : '事先定義的差異'} |`);
+      }
+    }
+    lines.push('');
   }
   return `${lines.join('\n')}\n`;
 }
