@@ -21,14 +21,14 @@ const SECRETS = ['5501001', '5501002', '5501003', 'alfa', 'bravo', 'carol', 'ZZ1
   '10.9.8.7', 'ACME', 'line7', 'acme_sop', 'customer-kb'];
 const SHORT_CODES = ['Q7', 'Z91', 'Z92']; // too short for a substring search: whole cells and whole words only
 
-const csv = (rows, eol) => rows.map(r => r.map(c => (/[",]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join(',')).join(eol) + eol;
+const csv = (rows, eol) => rows.map(r => r.map(c => (/[",\r\n]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join(',')).join(eol) + eol;
 
 /** One row of a wide table. variant 'baseline' writes whole numbers as 1.0, as the real baseline does. */
 function wideRow(columns, r, variant) {
   const lot = `550100${1 + (r % 3)}_0${1 + (r % 2)}`;
   const winder = String(7 + r);
   const d = r % 6; // the day of the dates, so that a table may have any number of rows
-  const machine = r % 2 ? 'Z92' : 'Z91', mold = r % 2 ? '777-2' : '777-1', dateY = `2025091${d}`, lot3 = String(100 + r);
+  const machine = r % 2 ? 'Z92' : 'Z91', mold = r % 2 ? '777-2' : '777-1', dateY = `2031031${d}`, lot3 = String(100 + r);
   const float = variant === 'baseline';
   const out = {};
   for (const [name, rule] of columns) {
@@ -36,9 +36,9 @@ function wideRow(columns, r, variant) {
     if (name === 'LOT NO.' || name === 'Semi-finished No.') v = lot;
     else if (rule.type === 'lot') v = `${lot}_${winder}`;
     else if (name === 'Production Date') v = '';
-    else if (name === 'Production Date_x') v = `25090${1 + d}` + (float ? '.0' : '');
+    else if (name === 'Production Date_x') v = `31030${1 + d}` + (float ? '.0' : '');
     else if (name === 'Production Date_y') v = dateY + (float ? '.0' : '');
-    else if (name === 'Slitting date') v = `202509${String(5 + d).padStart(2, '0')}_09_3${d}`;
+    else if (name === 'Slitting date') v = `203103${String(5 + d).padStart(2, '0')}_09_3${d}`;
     else if (rule.type === 'code') v = { spec: name === 'P1.Specification' ? '0.99zz' : 'ZZ11', material: 'Q7', tape: 'XY1234', machine, mold, ng: name === 'P2.NG_code' ? 'NO QQ' : r % 2 ? 'QQ-B2' : 'QQ-A' }[rule.kind];
     else if (rule.type === 'person') v = name === 'operator' ? 'carol' : /control/.test(name) ? 'bravo' : 'alfa';
     else if (rule.type === 'produce') v = `${dateY}_${machine}_${mold}_${lot3}`;
@@ -75,7 +75,7 @@ const SOP_LINES = [
 
 function caseRecord(row, index) {
   return {
-    schema_version: '2.0', event_id: `0000aaaa-1111-2222-3333-44445555666${index}`, generated_at: '2025-09-20T10:00:00.123456+00:00', mode: 'complain',
+    schema_version: '2.0', event_id: `0000aaaa-1111-2222-3333-44445555666${index}`, generated_at: '2031-03-20T10:00:00.123456+00:00', mode: 'complain',
     summary: {
       categorical: { 'Produce_No._or_Semi_produce_No.': row['Produce_No.'], 'P1.Machine_No.': row['P1.Machine_No.'], Material: row['P1.Material'], 'Slitting machine': row['Slitting machine'],
         'Winder number': Number(row['Winder number']), 'Quality inspection': row['Quality inspection'], 'Quality control': row['Quality control'], 'P3.Machine_No.': row['P3.Machine_No.'] },
@@ -89,7 +89,7 @@ function caseRecord(row, index) {
     conclusion: { final_ng: 'QQ-A', source: '系統判斷 QQ-A', confidence: 'medium', action: '請 alfa 複查', needs_human: true },
     error_analysis: { was_correct: index === 0, error_reasons: [], delta: { distance_to_final_ng: 0.1, distance_to_confirmed_ng: 0.2, closer_to: 'QQ-A', distance_difference: 0.1, stability: 'low',
       interpretation: '量測值偏向 QQ-A', consistency_warning: { level: 'info', message: '兩個代碼 QQ-A / QQ-B2 距離過小' } } },
-    feedback: { confirmed_ng: index === 0 ? 'QQ-A' : 'QQ-B2', actual_cause: '溫度設定錯誤', confirmed_by: 'alfa', confirmed_at: '2025-09-21T08:30:00', was_correct: index === 0, label_source: '品管 alfa 確認' },
+    feedback: { confirmed_ng: index === 0 ? 'QQ-A' : 'QQ-B2', actual_cause: '溫度設定錯誤', confirmed_by: 'alfa', confirmed_at: '2031-03-21T08:30:00', was_correct: index === 0, label_source: '品管 alfa 確認' },
   };
 }
 
@@ -413,7 +413,8 @@ test('the manifest lists what was written and what must be made again, and holds
   for (const f of manifest.files) assert.equal(f.sha256, createHash('sha256').update(readFileSync(at(f.path))).digest('hex'));
   assert.deepEqual(manifest.files.find(f => f.path === OUT.current).rows, 4);
   assert.deepEqual(manifest.notWritten.map(n => [n.path, n.status]), [[OUT.prescriptive, '待重新產生'], [OUT.vectorDb, '待重新產生'], [OUT.diagnostic, '不需要'], [OUT.prompts, '不需要']]);
-  assert.deepEqual(manifest.replaced.codes, { spec: 2, material: 1, tape: 1, machine: 2, mold: 2, ng: 3 });
+  assert.deepEqual(manifest.replaced.codes, { spec: 2, material: 1, tape: 1, machine: 2, mold: 2, ng: 3, event: 2 });
+  assert.equal(manifest.replaced.caseValuesNotInTables, 0);
   assert.equal(manifest.replaced.lotNumbers, 3);
   assert.equal(manifest.replaced.persons, 3);
   const text = JSON.stringify(manifest);
@@ -449,7 +450,6 @@ test('a column, a key or a spelling the tables do not list stops the run before 
   refused((f, p) => { f[p.current] = f[p.current].replace(',10000000000,', ',ACME,'); }, /原樣保留的位置出現不在允許寫法內的值/);
   refused((f, p) => { f[p.sop] = f[p.sop].replace('K-P3-001,P3,', 'ACME-KB-3,P3,'); }, /SOP 知識第 4 行「Knowledge_ID」/);
   refused((f, p) => { f[p.sop] = f[p.sop].replace(',P3作業標準', ',P3作業標準,extra'); }, /SOP 知識第 4 行：不是 7 欄/);
-  refused((f, p) => { f[p.records] = f[p.records].replace('"anomaly_features":["actual_temp_c3"', '"anomaly_features":["ACME feature"'); }, /anomaly_features\[1\]/);
   refused(f => { f['data/raw/config/ut_config_v7.json'] = f['data/raw/config/ut_config_v7.json'].replace('"mode"', '"customer": "ACME",\n  "mode"'); }, /設定檔：有一個沒列在規則裡的鍵/);
 });
 
@@ -470,7 +470,7 @@ test('nothing is written into the source, into this repository, or into a folder
 
 test('a date whose century is wrong moves with the others and stays a century off; any other stray date stops the run', () => {
   // The column is read as a category, so the odd value has to stay a value of its own.
-  const source = makeSource((files, paths) => { files[paths.current] = files[paths.current].replace(',20250906_09_31,', ',19250906_09_31,'); });
+  const source = makeSource((files, paths) => { files[paths.current] = files[paths.current].replace(',20310306_09_31,', ',19310306_09_31,'); });
   const { file, report } = review(source.root, careful);
   assert.match(report.out, /"datesACenturyOff": 1/);
   const result = convert(source.root, file);
@@ -481,7 +481,7 @@ test('a date whose century is wrong moves with the others and stays a century of
   assert.equal(Number(current.get(1, 'Slitting date').slice(4, 8)) - Number(current.get(0, 'Slitting date').slice(4, 8)), 1, 'one day after row 0, as before');
   assert.match(current.get(1, 'Production Date_x'), /^99\d{4}$/, 'the six-digit dates still fit');
 
-  const stray = makeSource((files, paths) => { files[paths.current] = files[paths.current].replace(',20250906_09_31,', ',20110906_09_31,'); });
+  const stray = makeSource((files, paths) => { files[paths.current] = files[paths.current].replace(',20310306_09_31,', ',20170306_09_31,'); });
   const dir = temp();
   const refused = cli(stray.root, '--report', dir);
   assert.equal(refused.code, 1);
@@ -494,4 +494,306 @@ test('with --keep-values the measurements are those of the source and everything
   for (const name of ['Actual Temp_C1', 'Board Width(mm)', 'Thickness diff', 'Weight(Kg)']) for (const r of [0, 1, 2, 3]) assert.equal(current.get(r, name), source.current.rows[r][name]);
   assert.match(sop, /溫度超過 250\.5℃/);
   assert.match(current.get(0, 'LOT NO.'), /^99000/);
+});
+
+// ---------- helpers for the tests below ----------
+/** Edits a wide table kept as text: change(rows, column) alters cells in place; column(name) is the index of a header. */
+const editTable = (text, change) => {
+  const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const [header, ...rows] = parseCsv(text.replace(/^\uFEFF/, ''));
+  change(rows, name => header.indexOf(name), header);
+  return bom + csv([header, ...rows], '\r\n');
+};
+const editCases = (text, change) => { const records = text.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)); change(records); return records.map(r => JSON.stringify(r)).join('\r\n') + '\r\n'; };
+const refusedReport = (change, pattern) => {
+  const source = makeSource(change);
+  const dir = temp();
+  const report = cli(source.root, '--report', dir);
+  assert.equal(report.code, 1, 'the report already refuses: ' + report.out);
+  assert.match(report.err, pattern);
+  assert.deepEqual(readdirSync(dir), []);
+  for (const secret of SECRETS) assert.ok(!report.err.includes(secret), `the message shows ${secret}`);
+};
+const replacing = (target, replacement) => item => (item['原文'] === target ? ['replace', replacement] : careful(item));
+const HYPHEN = String.fromCharCode(0x2010); // a hyphen that is not the ASCII one
+const fullWidth = text => [...text].map(ch => (/[0-9A-Za-z]/.test(ch) ? String.fromCharCode(ch.charCodeAt(0) + 0xfee0) : ch)).join(''); // full-width letters and digits
+
+test('a measurement kept in a case follows the rule of the column it belongs to, not only when that column is scaled', () => {
+  // The original program stores "the value of the feature" there; a feature that is a date or a code column holds a date or a code.
+  const withFeatures = (files, paths) => {
+    for (const name of [paths.records, paths.errors]) files[name] = editCases(files[name], records => {
+      for (const r of records) {
+        r.summary.anomaly_measurements['Production Date_y'] = { T2_score: 1, SPE_score: 1, csv_measurement: 20310310 };
+        r.summary.anomaly_measurements['P3.Machine_No.'] = { T2_score: 1, SPE_score: 1, csv_measurement: 'Z91' };
+      }
+    });
+  };
+  const source = makeSource(withFeatures);
+  const result = convert(source.root, review(source.root, careful).file);
+  assert.equal(result.code, 0, result.err);
+  const record = jsonl(path.join(result.out, OUT.records))[0];
+  const current = table(path.join(result.out, OUT.current));
+  assert.equal(String(record.summary.anomaly_measurements['Production Date_y'].csv_measurement), current.get(0, 'Production Date_y'), 'shifted with the column, and still a number');
+  assert.equal(record.summary.anomaly_measurements['P3.Machine_No.'].csv_measurement, current.get(0, 'P3.Machine_No.'));
+
+  // A judgement column is kept as it is, so what is kept must look like a judgement: a seven-digit number does not.
+  refusedReport((files, paths) => { files[paths.records] = editCases(files[paths.records], records => { records[0].summary.anomaly_measurements.Burr.csv_measurement = 5501002; }); }, /csv_measurement：原樣保留的位置出現不在允許寫法內的值/);
+});
+
+test('numbers written into JSON are checked like every other value before anything leaves', () => {
+  // A count is kept as a number. If a lot number sits there, nothing converts it, so the check on what leaves has to see it.
+  const source = makeSource((files, paths) => { files[paths.records] = editCases(files[paths.records], records => { records[0].summary.anomaly_count = 5501002; }); });
+  const result = convert(source.root, review(source.root, careful).file);
+  refusedWithoutOutput(result, /外洩檢查沒過/);
+  assert.match(result.err, new RegExp(`${OUT.records.replaceAll('.', '\\.')}：批號`));
+});
+
+test('a name that is not a header of the two tables is not kept on trust: it is reviewed, and checked where it lands', () => {
+  const source = makeSource((files, paths) => {
+    const config = JSON.parse(files['data/raw/config/ut_config_v7.json']);
+    config.feature.P1.numerical.push('ACME 7 column');
+    config.datetime[0].components = ['weekday', 'ACME'];
+    files['data/raw/config/ut_config_v7.json'] = JSON.stringify(config);
+    files[paths.topology] = files[paths.topology].replace('"id":"not_in_table"', '"id":"line7_secret"');
+  });
+  const { items, file } = review(source.root, careful);
+  const texts = items.filter(i => i['類型'] === '文字').map(i => i['原文']);
+  for (const name of ['ACME 7 column', 'ACME', 'weekday', 'line7_secret', 'actual_temp_c3', 'Something Else', 'intfloat/some-model-e5']) assert.ok(texts.includes(name), `${name} is in the review file`);
+  assert.ok(!texts.includes('Slitting date') && !texts.includes('%Y%m%d_%H_%M') && !texts.includes('Burr'), 'headers and date formats are kept without review');
+  // Kept as suggested, these still carry the folder name of the source: the run stops.
+  const kept = convert(source.root, file);
+  refusedWithoutOutput(kept, /外洩檢查沒過/);
+  assert.match(kept.err, /ut_config_v7\.json：原本的資料夾或檔案名稱/);
+  assert.match(kept.err, /topology\.json：原本的資料夾或檔案名稱/);
+
+  // An id of the topology that is replaced is replaced wherever cases use it, as a value and as a key.
+  const renamed = makeSource();
+  const done = convert(renamed.root, review(renamed.root, replacing('actual_temp_c3', 'temp_zone_3')).file);
+  assert.equal(done.code, 0, done.err);
+  const record = jsonl(path.join(done.out, OUT.records))[0];
+  assert.deepEqual(record.summary.anomaly_features, ['temp_zone_3', 'Burr']);
+  assert.deepEqual(Object.keys(record.summary.anomaly_measurements), ['temp_zone_3', 'Burr']);
+  assert.equal(JSON.parse(readFileSync(path.join(done.out, OUT.topology), 'utf8')).topology.P1.feature[0].id, 'temp_zone_3');
+  assert.equal(record.summary.anomaly_measurements.temp_zone_3.csv_measurement, Number(table(path.join(done.out, OUT.current)).get(0, 'Actual Temp_C3')), 'still scaled with its column');
+});
+
+test('a word is let through only in the place where its spelling was checked, not wherever the same word turns up', () => {
+  // The material code here is "P1", which is also the id of a station. The station id stays; the same two characters as a text do not.
+  const asP1 = (files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) { row[column('P1.Material')] = 'P1'; row[column('P2.Material')] = 'P1'; } }); };
+  const source = makeSource((files, paths) => {
+    asP1(files, paths);
+    for (const name of [paths.records, paths.errors]) files[name] = editCases(files[name], records => { for (const r of records) r.summary.categorical.Material = 'P1'; });
+  });
+  const fine = convert(source.root, review(source.root, careful).file);
+  assert.equal(fine.code, 0, fine.err);
+  assert.match(readFileSync(path.join(fine.out, OUT.sop), 'utf8'), /^K-P1-001,P1,/m);
+  const inTable = convert(source.root, review(source.root, replacing('換刀', 'P1')).file);
+  refusedWithoutOutput(inTable, /ng_code\.json：短代碼\(material\)/);
+  const inSop = convert(source.root, review(source.root, replacing('更換模具', 'P1')).file);
+  refusedWithoutOutput(inSop, /sop_knowledge\.csv：短代碼\(material\)/);
+});
+
+test('the id of an event is replaced by a running number, the same one in both case files', () => {
+  const { records, errors, at } = converted();
+  assert.match(records[0].event_id, /^EVT\d\d$/);
+  assert.notEqual(records[0].event_id, records[1].event_id);
+  assert.equal(errors[0].event_id, records[1].event_id);
+  assert.ok(!readFileSync(at(OUT.records), 'utf8').includes('0000aaaa'));
+});
+
+test('the dates of a case are shifted with the dates of the tables', () => {
+  const { records } = converted();
+  assert.match(records[0].feedback.confirmed_at, /^2099-\d\d-\d\dT08:30:00$/);
+  assert.match(records[0].generated_at, /^2099-/);
+});
+
+test('the check on what leaves reads every kind of output: the two tables, the SOP, the JSON files and their keys', () => {
+  // A code of the source that happens to be spelt like a replacement of another kind: after the run the table still shows it.
+  const clash = makeSource((files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) row[column('format')] = 'BT01'; }); });
+  const tables = convert(clash.root, review(clash.root, careful).file);
+  refusedWithoutOutput(tables, /current\.csv：代碼\(spec\)/);
+  assert.match(tables.err, /baseline\.csv：代碼\(spec\)/);
+
+  const source = makeSource();
+  refusedWithoutOutput(convert(source.root, review(source.root, replacing('換刀', '見 5501002')).file), /ng_code\.json：批號/);
+  refusedWithoutOutput(convert(source.root, review(source.root, replacing('溫度設定錯誤', '見 5501002')).file), /llm_records\.jsonl：批號/);
+  refusedWithoutOutput(convert(source.root, review(source.root, replacing('Extrusion', 'Extrusion 5501002')).file), /topology\.json：批號/);
+  // A key: a feature that cases measure but do not list. Its name is in the topology too, so only the key shows it in the case file.
+  const keyed = makeSource((files, paths) => { files[paths.records] = editCases(files[paths.records], records => { records[0].summary.anomaly_measurements.not_in_table = { T2_score: 1, SPE_score: 1, csv_measurement: null }; }); });
+  const byKey = convert(keyed.root, review(keyed.root, replacing('not_in_table', 'f5501002')).file);
+  refusedWithoutOutput(byKey, /llm_records\.jsonl：批號/);
+});
+
+test('another spelling of the same identifier does not get past the check: full-width, another hyphen, spaces, a short folder name', () => {
+  const source = makeSource((files, paths) => {
+    // The SOP of this source is in a folder with a two-character name.
+    files['data/raw/甲廠/kb.csv'] = files[paths.sop];
+    delete files[paths.sop];
+    files['data/raw/config/ut_config_v7.json'] = files['data/raw/config/ut_config_v7.json'].replace(paths.sop, 'data/raw/甲廠/kb.csv');
+  });
+  const cases = [[`見批號 ${fullWidth('5501002')}`, /批號/], [`用 ${fullWidth('XY1234')} 膠帶`, /代碼\(tape\)/], [`模具 777${HYPHEN}2`, /代碼\(mold\)/], ['模具 777 - 2 號', /代碼\(mold\)/], ['模具 777_2 號', /代碼\(mold\)/],
+    ['送甲廠處理', /原本的資料夾或檔案名稱/], [`問 ${fullWidth('Bravo')}`, /人名/], [`機台 ${fullWidth('Z92')} 停機`, /短代碼\(machine\)/]];
+  for (const [replacement, label] of cases) {
+    const result = convert(source.root, review(source.root, replacing('更換模具', replacement)).file);
+    refusedWithoutOutput(result, new RegExp(`外洩檢查沒過[\\s\\S]*${label.source}`));
+  }
+  // The time of a slitting date holds digits that run on like a code would; they are not taken for one.
+  const numeric = makeSource((files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) { row[column('Mold No.')] = '093-0'; row[column('Produce_No.')] = row[column('Produce_No.')].replace(/777-\d/, '093-0'); } }); });
+  const fine = convert(numeric.root, review(numeric.root, careful).file);
+  assert.equal(fine.code, 0, fine.err);
+});
+
+test('a decision that would be read differently from how it was meant stops the run', () => {
+  const source = makeSource();
+  const refuse = (decide, pattern) => refusedWithoutOutput(convert(source.root, review(source.root, decide).file), pattern);
+  // Text typed into the replacement column while the decision still says keep: the reader meant to replace.
+  refuse(item => (item['原文'] === '更換模具' ? ['keep', '請洽主管'] : careful(item)), /「替換文字」有內容，但決定不是 replace/);
+  refuse(item => (item['原文'] === '更換模具' ? ['replace', '   '] : careful(item)), /決定是 replace，但「替換文字」是空的/);
+  refuse(item => (item['原文'] === '速度過快, 超過 80 M/min' ? ['replace', '速度\n過快'] : careful(item)), /「替換文字」不能有換行/);
+
+  // The same row twice, or rows of an older review file: the file is not the one this run asks about.
+  const twice = review(source.root, careful);
+  const lines = readFileSync(twice.file, 'utf8').split('\r\n');
+  writeFileSync(twice.file, [...lines.slice(0, 3), lines[2], ...lines.slice(3)].join('\r\n'));
+  const doubled = convert(source.root, twice.file);
+  refusedWithoutOutput(doubled, /規則檔第 4 列：編號與前面的列重複/);
+  const stale = review(source.root, careful);
+  writeFileSync(stale.file, readFileSync(stale.file, 'utf8') + 'T999,文字,,x,x,1,舊的文字,,0,0,0,keep,keep,,h0000000000\r\n');
+  refusedWithoutOutput(convert(source.root, stale.file), /有 1 列的編號不在這次的審閱項目裡/);
+});
+
+test('a review file a person has filled in is not written over; its decisions can be carried into a new one', () => {
+  const source = makeSource();
+  const dir = temp();
+  assert.equal(cli(source.root, '--report', dir).code, 0);
+  const first = path.join(dir, REVIEW_FILE);
+  const filled = readFileSync(first, 'utf8');
+  const again = cli(source.root, '--report', dir);
+  assert.equal(again.code, 1);
+  assert.match(again.err, /已經有同名的審閱檔，沒有覆寫/);
+  assert.equal(readFileSync(first, 'utf8'), filled);
+  assert.equal(cli(source.root, '--report', dir, '--overwrite').code, 0);
+  assert.match(cli(source.root, '--report', dir, '--review-name', path.join('..', 'x.csv')).err, /--review-name 要是一個 \.csv 檔名/);
+
+  // The reader decided three rows of the first file. A new file made later takes them over by what each row is about, not by its number.
+  const items = readReview(dir);
+  const header = Object.keys(items[0]);
+  const decided = items.map(item => (item['原文'] === '更換模具' ? { ...item, 決定: 'replace', 替換文字: '更換' } : item['原文'] === '降溫' ? { ...item, 決定: 'keep' } : item['數字'] === '250.5' && item['原文'].includes('℃') ? { ...item, 決定: 'scale:p1-temp-c' } : item));
+  writeFileSync(first, '\uFEFF' + csv([header, ...decided.map(r => header.map(h => r[h]))], '\r\n'));
+  // The source gets one more SOP line before the others, so every number of a row moves.
+  const grown = makeSource((files, paths) => { files[paths.sop] = files[paths.sop].replace('\r\nK-P1-001', '\r\nK-P1-000,P1,Burr,Process,新增的原因,新增的對策,P1作業標準\r\nK-P1-001'); });
+  const carried = cli(grown.root, '--report', dir, '--review-name', '審閱檔-v2.csv', '--carry', first);
+  assert.equal(carried.code, 0, carried.err);
+  assert.match(carried.out, /"filledInOld": 3,\s+"carried": 3,\s+"notFoundInNew": 0,\s+"conflicting": 0/);
+  assert.ok(!carried.out.includes('更換'), 'counts only');
+  const [, ...rows] = parseCsv(readFileSync(path.join(dir, '審閱檔-v2.csv'), 'utf8').replace(/^\uFEFF/, ''));
+  const v2 = rows.map(row => Object.fromEntries(header.map((h, i) => [h, row[i]])));
+  assert.deepEqual([v2.find(i => i['原文'] === '更換模具')['決定'], v2.find(i => i['原文'] === '更換模具')['替換文字']], ['replace', '更換']);
+  assert.equal(v2.find(i => i['原文'] === '降溫')['決定'], 'keep');
+  assert.notEqual(v2.find(i => i['原文'] === '降溫')['編號'], decided.find(i => i['原文'] === '降溫')['編號'], 'the numbers of the rows did move');
+  assert.equal(v2.find(i => i['數字'] === '250.5' && i['原文'].includes('℃'))['決定'], 'scale:p1-temp-c');
+  assert.equal(v2.filter(i => i['決定'] !== '').length, 3);
+  assert.equal(readFileSync(first, 'utf8').length > 0, true);
+});
+
+test('the place to write is compared as the file system sees it', { skip: process.platform !== 'win32' && 'paths differ by case on this system' }, () => {
+  const source = makeSource();
+  const { file } = review(source.root, careful);
+  const shouting = source.root.toUpperCase() === source.root ? source.root.toLowerCase() : source.root.toUpperCase();
+  assert.match(cli(source.root, '--rules', file, '--out', path.join(shouting, 'out')).err, /不能在來源資料夾裡面/);
+  assert.match(cli(source.root, '--report', path.join(shouting, 'sub', '..', 'review')).err, /不能在來源資料夾裡面/);
+  assert.ok(!existsSync(path.join(source.root, 'out')) && !existsSync(path.join(source.root, 'review')));
+});
+
+test('one person and one code stay one when a file writes them a little differently', () => {
+  // A trailing blank after a name, 8642.0 for the code 8642: the original compares these fields of a case with the table.
+  const source = makeSource((files, paths) => {
+    for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) { row[column('P3.Machine_No.')] = '8642'; row[column('Produce_No.')] = row[column('Produce_No.')].replace(/Z9\d/, '8642'); } });
+    for (const name of [paths.records, paths.errors]) files[name] = editCases(files[name], records => { for (const r of records) { r.summary.categorical['P3.Machine_No.'] = '8642.0'; r.summary.categorical['Quality inspection'] = 'alfa '; r.summary.categorical['Produce_No._or_Semi_produce_No.'] = r.summary.categorical['Produce_No._or_Semi_produce_No.'].replace(/Z9\d/, '8642'); } });
+  });
+  const { file, report } = review(source.root, careful);
+  assert.match(report.out, /"caseValuesNotInTables": 0/, 'read without the blank and without the .0, every field of the cases is in the tables');
+  const result = convert(source.root, file);
+  assert.equal(result.code, 0, result.err);
+  const current = table(path.join(result.out, OUT.current)), record = jsonl(path.join(result.out, OUT.records))[0];
+  assert.equal(record.summary.categorical['P3.Machine_No.'], current.get(0, 'P3.Machine_No.'));
+  assert.equal(record.summary.categorical['Quality inspection'], current.get(0, 'Quality inspection'));
+  assert.equal(record.summary.categorical['Produce_No._or_Semi_produce_No.'], current.get(0, 'Produce_No.'));
+});
+
+test('a number with thousands separators is one number; full-width digits are pointed out, since they are not listed', () => {
+  const source = makeSource((files, paths) => { files[paths.ngCode] = files[paths.ngCode].replace('換刀', `超過 1,234.5 公斤要換刀，每 ${fullWidth('30')} 分鐘檢查`); });
+  const { items, file } = review(source.root, item => (item['數字'] === '1,234.5' ? ['scale:p1-weight'] : careful(item)));
+  const text = items.find(i => i['類型'] === '文字' && i['原文'].startsWith('超過 1,234.5'));
+  assert.deepEqual(items.filter(i => i['所屬文字'] === text['編號']).map(i => i['數字']), ['1,234.5']);
+  assert.equal(text['全形數字'], '2');
+  const result = convert(source.root, file);
+  assert.equal(result.code, 0, result.err);
+  const action = JSON.parse(readFileSync(path.join(result.out, OUT.ngCode), 'utf8'))[1].details[0].action;
+  const scaled = /^超過 ([\d,]+\.\d) 公斤/.exec(action)[1];
+  assert.match(scaled, /^(\d,\d{3}|\d{3})\.\d$/, 'the separator is put back where the scaled number needs one');
+  const weight = Number(table(path.join(result.out, OUT.current)).get(0, 'Weight(Kg)')) / 150;
+  assert.ok(Math.abs(Number(scaled.replace(',', '')) / 1234.5 - weight) < 0.01);
+});
+
+test('what can only fail at the conversion is found when the review file is made', () => {
+  // Six-digit dates cannot write a century: a year of dates cannot all be moved to 2099.
+  refusedReport((files, paths) => { files[paths.current] = editTable(files[paths.current], (rows, column) => { rows[3][column('Production Date_x')] = '320330'; }); }, /六碼的日期平移後會超過 2099 年/);
+});
+
+test('a column that is kept as it is takes small numbers only: something shaped like a lot or a date is not a judgement', () => {
+  for (const [name, value] of [['Winder number', '5501002'], ['Burr', '20310310'], ['lot', '310310'], ['Finish', 'ok']]) {
+    refusedReport((files, paths) => { files[paths.current] = editTable(files[paths.current], (rows, column) => { rows[1][column(name)] = value; rows[1][column('Produce_No.')] = '20310311_Z92_777-2_101'; }); }, /原樣保留的位置出現不在允許寫法內的值|產品編號不是/);
+  }
+});
+
+test('rows, headers and cells of a table that are not as expected stop the run, and the message shows no cell', () => {
+  // A first line that is data, not a header: printing "the unknown headers" would print a row of the data.
+  refusedReport((files, paths) => { files[paths.current] = files[paths.current].split('\r\n').slice(1).join('\r\n'); }, /本次資料的欄位與預期不同\s+不在分類表裡的欄：\d+ 個/);
+  refusedReport((files, paths) => { files[paths.baseline] = files[paths.baseline].replace('\r\n', '\r\nextra,'); }, /基準資料第 2 列的欄數與表頭不同/);
+  refusedReport((files, paths) => { files[paths.sop] = files[paths.sop].replace('Knowledge_ID,Station_ID', 'Station_ID,Knowledge_ID'); }, /SOP 知識第 1 行：表頭不是預期的 7 欄/);
+});
+
+test('the header line, blank cells and the blanks around a cell are written back as they were', () => {
+  const source = makeSource((files, paths) => {
+    const lines = files[paths.current].split('\r\n');
+    lines[0] = lines[0].replace('LOT NO.,', '"LOT NO.",');          // quotes a reader of CSV does not need
+    const cells = lines[1].split(',');
+    cells[0] = ` ${cells[0]} `;                                       // blanks around the lot number
+    lines[1] = cells.join(',');
+    files[paths.current] = lines.join('\r\n').replace(',,', ', ,');   // one cell of blanks only
+  });
+  const before = readFileSync(path.join(source.root, source.paths.current), 'utf8').split('\r\n');
+  const result = convert(source.root, review(source.root, careful).file);
+  assert.equal(result.code, 0, result.err);
+  const lines = readFileSync(path.join(result.out, OUT.current), 'utf8').split('\r\n');
+  assert.equal(lines[0], before[0], 'the header line, byte for byte');
+  assert.match(lines[1], /^ 99000\d\d_0\d ,/, 'converted, with its blanks');
+  assert.equal(lines.join('\n').split(', ,').length, before.join('\n').split(', ,').length, 'the original program drops rows by empty cells: a cell of blanks is not an empty cell');
+});
+
+test('reasons of an error that a person wrote are reviewed and converted like any text the program reads', () => {
+  const source = makeSource((files, paths) => { files[paths.errors] = editCases(files[paths.errors], records => { records[0].error_analysis.error_reasons = ['操作員 alfa 看錯批號 5501002']; }); });
+  const { items, file } = review(source.root, careful);
+  assert.equal(items.find(i => i['原文'] === '操作員 alfa 看錯批號 5501002')['出現的欄位'], '錯誤案例.error_analysis.error_reasons');
+  const result = convert(source.root, file);
+  assert.equal(result.code, 0, result.err);
+  assert.match(jsonl(path.join(result.out, OUT.errorRecords))[0].error_analysis.error_reasons[0], /^操作員 person\d\d 看錯批號 99000\d\d$/);
+});
+
+test('the output folder appears only when it is complete', () => {
+  const source = makeSource();
+  const { file } = review(source.root, careful);
+  const parent = temp(), out = path.join(parent, 'out');
+  mkdirSync(out);
+  assert.equal(cli(source.root, '--rules', file, '--out', out).code, 0);
+  assert.deepEqual(readdirSync(parent).sort(), ['out']);
+  assert.ok(existsSync(path.join(out, 'manifest.json')));
+  // What an interrupted run leaves is beside the folder, not in it, and the next run says so instead of mixing two runs.
+  const other = path.join(parent, 'other');
+  mkdirSync(other + '.partial');
+  const blocked = cli(source.root, '--rules', file, '--out', other);
+  assert.equal(blocked.code, 1);
+  assert.match(blocked.err, /沒寫完的暫存資料夾/);
+  assert.ok(!existsSync(other));
 });

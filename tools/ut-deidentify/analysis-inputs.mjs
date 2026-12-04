@@ -2,7 +2,7 @@
 // 方法見同資料夾的 README.md。對照表、日期平移的天數與倍率只存在於這次執行的記憶體，不寫到任何檔案。
 // 錯誤訊息只列位置與原因，不印原始值。
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DAY, NUMBER, csvCell, lotParts, makeFactors, normCode, numbered, pad, parseCsv, parseDate, readNumber, writeNumber } from './lib.mjs';
 
@@ -14,13 +14,18 @@ export class Stop extends Error {
 // ---------- 欄位分類：兩張寬表各一份，每一欄都要列出；多出或缺少的欄位會讓程式停下 ----------
 const col = (rule, ...names) => names.map(name => [name, rule]);
 const scale = group => ({ type: 'scale', group });
-const KEEP = { type: 'keep', allow: NUMBER };
+// 原樣保留的欄位只接受小的數字（判定值、卷號、機台序號）。六位數以上的數字長得像批號或日期，不放行。
+const SMALL_NUMBER = /^-?\d{1,5}(\.\d+)?$/;
+const KEEP = { type: 'keep', allow: SMALL_NUMBER };
+// 阻抗在寬表裡是展開的大數字，例外：只接受整數（可帶 .0）
+const BIG_NUMBER = { type: 'keep', allow: /^\d+(\.0+)?$/ };
 const code = kind => ({ type: 'code', kind });
 const PERSON = { type: 'person' };
 const temps = kind => Array.from({ length: 16 }, (_, i) => `${kind} Temp_C${i + 1}`);
 const SHARED = [
   ...col({ type: 'lot' }, 'LOT NO.', 'Semi-finished No.'),
-  ...col(KEEP, 'P1.Machine_No.', 'Slitting machine', 'Semi-finished impedance', 'Winder number', 'Appearance', 'rough edge', 'Striped Results'),
+  ...col(KEEP, 'P1.Machine_No.', 'Slitting machine', 'Winder number', 'Appearance', 'rough edge', 'Striped Results'),
+  ...col(BIG_NUMBER, 'Semi-finished impedance'),
   ...col({ type: 'date' }, 'Production Date_x', 'Production Date_y', 'Slitting date'),
   ...col(code('spec'), 'P1.Specification', 'P3.Specification', 'format'),
   ...col(code('material'), 'P1.Material', 'P2.Material'),
@@ -75,7 +80,7 @@ export const BASELINE_COLUMNS = new Map([
   ...col({ type: 'date' }, 'Production Date'),
   ...col(code('spec'), 'Specification_y'),
 ]);
-const PREFIX = { spec: 'SP', material: 'MA', tape: 'BT', machine: 'M', mold: 'D', ng: 'NG' };
+const PREFIX = { spec: 'SP', material: 'MA', tape: 'BT', machine: 'M', mold: 'D', ng: 'NG', event: 'EVT' };
 export const GROUPS = [...new Set([...CURRENT_COLUMNS.values(), ...BASELINE_COLUMNS.values()].filter(r => r.group).map(r => r.group))].sort();
 const groupColumns = group => [...new Set([...CURRENT_COLUMNS, ...BASELINE_COLUMNS].filter(([, r]) => r.group === group).map(([name]) => name))];
 
@@ -84,7 +89,6 @@ const SOP_HEADER = ['Knowledge_ID', 'Station_ID', 'Feature_Target', 'Issue_Categ
 const KNOWLEDGE_ID = /^[A-Za-z]{1,3}-[A-Za-z]\d-\d{1,4}$/;
 const STATION_ID = /^[A-Za-z]\d$/;
 const WORD = /^[A-Za-z][A-Za-z _-]*$/;
-const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9/_.-]*$/;
 const CASE_CATEGORICAL = {
   'Produce_No._or_Semi_produce_No.': { type: 'produceOrLot' }, 'P1.Machine_No.': KEEP, Material: code('material'), 'Slitting machine': KEEP,
   'Winder number': KEEP, 'Quality inspection': PERSON, 'Quality control': PERSON, 'P3.Machine_No.': code('machine'),
@@ -108,7 +112,7 @@ export const OUT = {
 };
 export const REVIEW_FILE = '審閱檔.csv';
 export const GROUPS_FILE = '量測群組.txt';
-const REVIEW_HEADER = ['編號', '類型', '所屬文字', '第一次出現的位置', '出現的欄位', '出現次數', '原文', '數字', '自動置換的對照表值', '疑似代碼或型號', '建議', '決定', '替換文字', '檢查碼'];
+const REVIEW_HEADER = ['編號', '類型', '所屬文字', '第一次出現的位置', '出現的欄位', '出現次數', '原文', '數字', '自動置換的對照表值', '疑似代碼或型號', '全形數字', '建議', '決定', '替換文字', '檢查碼'];
 
 // ---------- JSON：數字保留原本的寫法（整數不變成小數，小數位數不變） ----------
 class Num { constructor(source) { this.source = source; } }
@@ -155,10 +159,40 @@ const commas = text => text.split(',').length - 1;
 const sha = data => createHash('sha256').update(data).digest('hex');
 const check = text => 'h' + sha(text).slice(0, 10);
 const escapeRe = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const inside = (child, parent) => (path.resolve(child) + path.sep).startsWith(path.resolve(parent) + path.sep);
+// 路徑比較：解析連結與相對段；Windows 的路徑不分大小寫
+const canonicalPath = target => {
+  let current = path.resolve(target);
+  const rest = [];
+  for (;;) {
+    try { current = realpathSync.native(current); break; } catch {
+      const parent = path.dirname(current);
+      if (parent === current) break;
+      rest.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+  const full = path.join(current, ...rest);
+  return process.platform === 'win32' ? full.toLowerCase() : full;
+};
+const inside = (child, parent) => { const c = canonicalPath(child), p = canonicalPath(parent); return c === p || (c + path.sep).startsWith(p + path.sep); };
+
+// ---------- 比對用的正規化 ----------
+// 代碼的鍵：不分大小寫、不計空白；數字寫成 8642.0 與 8642 是同一個
+const codeKey = value => { const norm = normCode(value); return /^\d+\.0+$/.test(norm) ? norm.replace(/\.0+$/, '') : norm; };
+const personKey = value => value.trim().toLowerCase();
+// 外洩檢查：全形與半形視為相同，各種連字號視為同一個，不計空白
+const canon = value => value.normalize('NFKC').replace(/\p{Pd}/gu, '-').replace(/\s+/g, '').toUpperCase();
+// 句子裡的比對再寬一層：連字號、底線與空白都不計
+const squash = value => value.normalize('NFKC').replace(/[\s_\p{Pd}]/gu, '').toUpperCase();
+const isSentence = value => /[^\x21-\x7E]/.test(value);
+// 以數字開頭或結尾的值，前後不可再接數字（免得與量測值、日期裡的一段數字相撞）
+const digitEdges = (body, norm) => `${/^\d/.test(norm) ? '(?<!\\d)' : ''}${body}${/\d$/.test(norm) ? '(?!\\d)' : ''}`;
+const literal = norm => new RegExp(digitEdges(escapeRe(norm), norm), 'u');
+const WORD_EDGES = ['(?<![A-Za-z0-9])', '(?![A-Za-z0-9])'];
+const smallNumber = value => (value instanceof Num ? value.source : value);
 
 /**
- * @param {{ root: string, config: string, out?: string, report?: string, rules?: string, keepValues?: boolean, repo?: string }} options
+ * @param {{ root: string, config: string, out?: string, report?: string, rules?: string, keepValues?: boolean, repo?: string, reviewName?: string, overwrite?: boolean, carry?: string }} options
  * root 是原專案的根目錄（只讀取）；config 是它的設定檔。report 與 out 二擇一：report 只寫審閱檔，out 要有 rules。
  */
 export function run(options) {
@@ -168,9 +202,15 @@ export function run(options) {
   if (!target || (options.report && options.out)) throw new Stop('要給 --report 或 --out 其中一個');
   if (options.out && !options.rules) throw new Stop('正式轉換一定要給 --rules（審閱後的審閱檔）');
   const targetDir = path.resolve(target);
-  if (inside(targetDir, root) || targetDir === root) throw new Stop('輸出位置不能在來源資料夾裡面');
-  if (repo && (inside(targetDir, repo) || targetDir === repo)) throw new Stop('輸出位置不能在這個 repo 裡面');
+  if (inside(targetDir, root)) throw new Stop('輸出位置不能在來源資料夾裡面');
+  if (repo && inside(targetDir, repo)) throw new Stop('輸出位置不能在這個 repo 裡面');
   if (options.out && existsSync(targetDir) && readdirSync(targetDir).length > 0) throw new Stop('輸出資料夾不是空的');
+  const reviewName = options.reviewName ?? REVIEW_FILE;
+  if (options.report) {
+    if (path.basename(reviewName) !== reviewName || !reviewName.toLowerCase().endsWith('.csv')) throw new Stop('--review-name 要是一個 .csv 檔名，不含資料夾');
+    // 審閱檔是人填的：已經有一份時不覆寫
+    if (existsSync(path.join(targetDir, reviewName)) && !options.overwrite) throw new Stop('審閱資料夾裡已經有同名的審閱檔，沒有覆寫。用 --review-name 另取檔名，或加 --overwrite');
+  }
 
   const problems = [];
   const fail = (where, reason) => { problems.push(`${where}：${reason}`); };
@@ -184,7 +224,8 @@ export function run(options) {
     try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { throw new Stop(`${label}不是 UTF-8`); }
   };
   const configFile = path.isAbsolute(options.config) ? options.config : path.join(root, options.config);
-  const config = parseJson(decode('設定檔', read('設定檔', configFile)));
+  let config;
+  try { config = parseJson(decode('設定檔', read('設定檔', configFile))); } catch (error) { if (error instanceof Stop) throw error; throw new Stop('設定檔不是有效的 JSON'); }
   const at = (object, ...keys) => keys.reduce((node, key) => (isObject(node) ? node[key] : undefined), object);
   const sourcePath = (label, ...keys) => {
     const value = at(config, 'data_source', ...keys);
@@ -200,15 +241,23 @@ export function run(options) {
     const file = load(label, ...keys);
     let parsed;
     try { parsed = parseCsv(file.text); } catch (error) { throw new Stop(`${label}：${error.message}`); }
-    const [header, ...rows] = parsed;
-    const unknown = header.filter(h => !columns.has(h));
+    const [header = [], ...rows] = parsed;
+    const unknown = header.map((h, i) => (columns.has(h) ? 0 : i + 1)).filter(Boolean);
     const missing = [...columns.keys()].filter(h => !header.includes(h));
-    const twice = header.filter((h, i) => header.indexOf(h) !== i);
-    // 欄名是表頭，不是資料值，可以列出
-    if (unknown.length || missing.length || twice.length) throw new Stop(`${label}的欄位與預期不同`, [`多出 ${JSON.stringify(unknown)}`, `缺少 ${JSON.stringify(missing)}`, `重複 ${JSON.stringify(twice)}`]);
+    const twice = header.map((h, i) => (header.indexOf(h) !== i ? i + 1 : 0)).filter(Boolean);
+    // 第一列若其實是資料，把它印出來就是把資料值印出來：多出與重複的欄只列第幾欄。缺少的欄名來自腳本自己的分類表，可以列出。
+    if (unknown.length || missing.length || twice.length) {
+      throw new Stop(`${label}的欄位與預期不同`, [`不在分類表裡的欄：${unknown.length} 個（第 ${unknown.slice(0, 20).join('、') || '-'} 欄）`,
+        `缺少的欄：${missing.length} 個${missing.length ? ' ' + JSON.stringify(missing.slice(0, 20)) : ''}`, `重複的欄：${twice.length} 個（第 ${twice.slice(0, 20).join('、') || '-'} 欄）`]);
+    }
     const ragged = rows.findIndex(r => r.length !== header.length);
     if (ragged >= 0) throw new Stop(`${label}第 ${ragged + 2} 列的欄數與表頭不同`);
-    return { ...file, header, rows, columns };
+    // 表頭那一行照原樣寫回去（有沒有引號都不動）
+    const headerLine = file.text.split(/\r?\n/, 1)[0];
+    let again;
+    try { again = parseCsv(headerLine)[0] ?? []; } catch { again = []; }
+    if (again.length !== header.length || again.some((h, i) => h !== header[i])) throw new Stop(`${label}的表頭跨了不只一行`);
+    return { ...file, header, headerLine, rows, columns };
   };
   const current = table('本次資料', CURRENT_COLUMNS, 'current_data', 'descriptive');
   const baseline = table('基準資料', BASELINE_COLUMNS, 'baseline_data', 'descriptive');
@@ -230,19 +279,18 @@ export function run(options) {
   };
   const caseFiles = [['歷史案例', 'records', jsonl('歷史案例', 'case_data', 'llm_records')], ['錯誤案例', 'errorRecords', jsonl('錯誤案例', 'case_data', 'llm_error_records')]];
 
-  // 特徵名稱：兩張表的表頭、設定檔的欄位清單、拓樸的 id 與 name。這些原樣保留（README「原樣保留的名稱」）。
-  const topologyFeatures = [];
-  for (const [station, part] of Object.entries(isObject(topology.data?.topology) ? topology.data.topology : {})) {
-    if (!isObject(part) || !Array.isArray(part.feature)) throw new Stop('製程拓樸的結構與預期不同', [`topology.${STATION_ID.test(station) ? station : '（鍵）'}`]);
-    for (const f of part.feature) topologyFeatures.push(f);
-  }
-  const featureNames = new Set([...current.header, ...baseline.header]);
+  // 原樣保留的名稱只有兩張表的表頭。拓樸、設定檔、案例、SOP 裡的特徵名稱：在表頭裡的照樣保留，不在的當成文字送審。
+  const headers = new Set([...current.header, ...baseline.header]);
   const featureGroup = new Map(); // 特徵的 id 或 name -> 寬表的規則
   for (const [name, rule] of [...BASELINE_COLUMNS, ...CURRENT_COLUMNS]) featureGroup.set(name, rule);
-  for (const f of topologyFeatures) {
-    if (!isObject(f) || typeof f.id !== 'string' || typeof f.name !== 'string') throw new Stop('製程拓樸的特徵缺少 id 或 name');
-    featureNames.add(f.id); featureNames.add(f.name);
-    if (featureGroup.has(f.name) && !featureGroup.has(f.id)) featureGroup.set(f.id, featureGroup.get(f.name));
+  let topologyCount = 0;
+  for (const part of Object.values(isObject(topology.data?.topology) ? topology.data.topology : {})) {
+    if (!isObject(part) || !Array.isArray(part.feature)) throw new Stop('製程拓樸的結構與預期不同');
+    for (const f of part.feature) {
+      if (!isObject(f) || typeof f.id !== 'string' || typeof f.name !== 'string') throw new Stop('製程拓樸的特徵缺少 id 或 name');
+      topologyCount++;
+      if (featureGroup.has(f.name) && !featureGroup.has(f.id)) featureGroup.set(f.id, featureGroup.get(f.name));
+    }
   }
 
   // ---------- 一次走完所有輸入；第一輪收集、第二輪轉換，走的路徑完全相同 ----------
@@ -250,14 +298,24 @@ export function run(options) {
   const codes = new Map(Object.keys(PREFIX).map(kind => [kind, new Set()]));
   const people = new Set();
   const dates = [];
-  const texts = new Map(); // 文字 -> { id, where, count, suggest, sopFeature }
-  const exempt = new Set(); // 依寫法檢查後原樣保留的結構用字（站代號、知識編號、選項、特徵名稱）：短代碼的整格比對不看它們
+  const sixDigitDates = [];
+  const texts = new Map(); // 文字 -> { id, where, fields, count, suggest, sopFeature }
+  // 外洩檢查用：每個輸出檔裡，哪些值是「表頭名稱」、哪些是「依寫法檢查後保留的結構用字」，各幾次。
+  // 依出現的位置計數，不因為別處有一個相同的字就整個放行。
+  const marks = new Map();
+  let fileKey = 'config';
+  const mark = (kind, value) => {
+    if (!marks.has(fileKey)) marks.set(fileKey, new Map());
+    const entry = marks.get(fileKey).get(value) ?? { header: 0, structural: 0 };
+    entry[kind]++;
+    marks.get(fileKey).set(value, entry);
+  };
   let maps = null; // 第二輪才有
   let textOut = null; // 第二輪：文字 -> 轉換後的文字
 
   // 同一段文字可能出現在好幾種欄位（SOP 的一格、案例裡的副本、人填的原因）；它只有一個決定，所以把欄位都列給審閱的人看。
   // 只要有一處是程式會讀的，就不建議清空。
-  const field = where => where.replace(/第 \d+ (行|項|筆|列)/g, '').replace(/\[\d+\]/g, '');
+  const field = where => where.replace(/第 \d+ (行|項|筆|列|段|類|個特徵|個角色|個鍵)/g, '').replace(/\[\d+\]/g, '');
   const seeText = (value, where, suggest, sopFeature) => {
     const entry = texts.get(value);
     if (entry) {
@@ -268,15 +326,13 @@ export function run(options) {
     }
     texts.set(value, { id: 'T' + pad(texts.size + 1, 3), where, fields: new Set([field(where)]), count: 1, suggest, sopFeature });
   };
-  const number = v => (v instanceof Num ? v.source : v);
   // 每一個值都經過這裡。回傳轉換後的值（第一輪回傳原值）。
   const apply = (rule, raw, where, row) => {
     const isNum = raw instanceof Num;
     const value = isNum ? raw.source : raw;
-    const back = text => (isNum ? new Num(text) : text);
     if (value === '' || value === null || value === undefined) return raw;
     if (typeof value !== 'string') { fail(where, '不是文字也不是數字'); return raw; }
-    try {
+    const convert = () => {
       switch (rule.type) {
         case 'lot': {
           const m = lotParts(value);
@@ -287,20 +343,21 @@ export function run(options) {
         case 'date': {
           const form = dateForm(value);
           const parsed = parseDate(form.core);
-          if (!maps) { dates.push(parsed.t); return raw; }
+          if (!maps) { dates.push(parsed.t); if (form.core.length === 6) sixDigitDates.push(parsed.t); return raw; }
           return form.write(parsed.format(new Date(parsed.t + maps.shiftDays * DAY)));
         }
         case 'code': {
-          if (!maps) { codes.get(rule.kind).add(normCode(value)); return raw; }
-          return maps.codes.get(rule.kind).get(normCode(value));
+          if (!maps) { codes.get(rule.kind).add(codeKey(value)); return raw; }
+          return maps.codes.get(rule.kind).get(codeKey(value));
         }
         case 'person': {
-          if (!maps) { people.add(value.toLowerCase()); return raw; }
-          return maps.person.get(value.toLowerCase());
+          if (personKey(value) === '') return raw;
+          if (!maps) { people.add(personKey(value)); return raw; }
+          return maps.person.get(personKey(value));
         }
         case 'scale': {
           if (!/^-?\d+([.-]\d+)?$/.test(value)) throw new Error('不是數字');
-          return maps ? back(maps.scale(value, rule.group)) : raw;
+          return maps ? maps.scale(value, rule.group) : raw;
         }
         case 'diff': {
           if (!/^-?\d+([.-]\d+)?$/.test(value)) throw new Error('不是數字');
@@ -314,28 +371,28 @@ export function run(options) {
         }
         case 'keep': {
           if (!rule.allow.test(value)) throw new Error('原樣保留的位置出現不在允許寫法內的值');
-          if (!isNum && !NUMBER.test(value)) exempt.add(value);
+          if (maps && !isNum && !NUMBER.test(value)) mark('structural', value);
           return raw;
         }
         case 'produce': {
           // 產品編號是「日期_機台_模具_卷號」：各段照自己的規則轉，再組回去，轉換後仍與各欄對得上
           const parts = value.split('_');
-          if (parts.length !== 4 || !NUMBER.test(parts[3])) throw new Error('產品編號不是「日期_機台_模具_卷號」');
+          if (parts.length !== 4 || !SMALL_NUMBER.test(parts[3])) throw new Error('產品編號不是「日期_機台_模具_卷號」');
           const done = [apply({ type: 'date' }, parts[0], where), apply(code('machine'), parts[1], where), apply(code('mold'), parts[2], where), parts[3]];
           return maps ? done.join('_') : raw;
         }
         case 'produceOrLot':
           return apply(lotParts(value) ? { type: 'lot' } : { type: 'produce' }, value, where);
         case 'feature':
-          if (featureNames.has(value)) { exempt.add(value); return raw; }
+          // 特徵名稱：是兩張表的表頭就原樣保留；不是的（拓樸自己取的 id、SOP 的說明字）當成文字送審
+          if (headers.has(value)) { if (maps) mark('header', value); return raw; }
           return apply({ type: 'text', suggest: 'keep' }, value, where);
         case 'measurement': {
-          // 案例裡的量測值：依它所屬特徵在寬表的規則處理
+          // 案例裡的量測值：依它所屬特徵在寬表那一欄的規則處理。量測欄照倍率；日期欄平移、代碼欄換代號；
+          // 判定值這類原樣保留的欄，照那一欄允許的寫法檢查。
           const column = featureGroup.get(rule.feature);
-          if (!column) throw new Error('量測值所屬的特徵對不到寬表的欄位，無法決定倍率');
-          if (!NUMBER.test(value)) throw new Error('不是數字');
-          if (column.type !== 'scale' && column.type !== 'diff') return raw;
-          return maps ? back(maps.scale(value, column.group)) : raw;
+          if (!column) throw new Error('量測值所屬的特徵對不到寬表的欄位，無法決定怎麼處理');
+          return apply(column.type === 'diff' ? { type: 'scale', group: column.group } : column, raw, where);
         }
         case 'text': {
           const trimmed = value.trim();
@@ -349,6 +406,11 @@ export function run(options) {
         default:
           throw new Error(`沒有處理的規則：${rule.type}`);
       }
+    };
+    try {
+      const result = convert();
+      // JSON 的數字轉完仍是數字時維持數字（寫法照轉換後的字串），變成代號時就是文字
+      return isNum && typeof result === 'string' ? (NUMBER.test(result) ? new Num(result) : result) : result;
     } catch (error) { fail(where, error.message); return raw; }
   };
   // 物件的鍵要全部認得；回傳依規則轉換後的新物件，鍵的順序不變
@@ -362,7 +424,7 @@ export function run(options) {
     }
     return out;
   };
-  const list = (rule, min = 0) => (value, where) => {
+  const list = rule => (value, where) => {
     if (!Array.isArray(value)) { fail(where, '不是清單'); return value; }
     return value.map((item, i) => (typeof rule === 'function' ? rule(item, `${where}[${i + 1}]`) : apply(rule, item, `${where}[${i + 1}]`)));
   };
@@ -371,19 +433,38 @@ export function run(options) {
     return value;
   };
   const word = { type: 'keep', allow: WORD };
+  const FEATURE = { type: 'feature' };
+  const TEXT = { type: 'text', suggest: 'keep' };
   const emptyList = (value, where) => { if (!Array.isArray(value) || value.length) fail(where, '預期是空的清單'); return value; };
+  // 鍵是特徵名稱的物件：鍵照特徵名稱的規則走
+  const byFeature = (value, where, body) => {
+    if (!isObject(value)) { fail(where, '不是物件'); return value; }
+    const out = {};
+    for (const [index, [feature, item]] of Object.entries(value).entries()) {
+      const key = apply(FEATURE, feature, `${where}第 ${index + 1} 個特徵`);
+      if (typeof key !== 'string' || key === '' || Object.hasOwn(out, key)) { fail(`${where}第 ${index + 1} 個特徵`, '特徵名稱轉換後是空的或與另一個相同'); continue; }
+      out[key] = body(item, feature, `${where}第 ${index + 1} 個特徵`);
+    }
+    return out;
+  };
 
   const walk = () => {
     const out = {};
-    // 兩張寬表
+    // 兩張寬表：表頭那一行原樣寫回；格子前後的空白留著，只含空白的格子不動（原專案會依空格丟列）
     for (const [key, file] of [['current', current], ['baseline', baseline]]) {
+      fileKey = key;
+      if (maps) for (const name of file.header) mark('header', name);
       const rows = file.rows.map((row, r) => row.map((value, c) => {
         const cell = value.trim();
-        return apply(file.columns.get(file.header[c]), cell, `${file.label}第 ${r + 2} 列「${file.header[c]}」`, name => row[file.header.indexOf(name)].trim());
+        if (cell === '') return value;
+        const done = apply(file.columns.get(file.header[c]), cell, `${file.label}第 ${r + 2} 列「${file.header[c]}」`, name => row[file.header.indexOf(name)].trim());
+        const lead = value.slice(0, value.indexOf(cell));
+        return lead + done + value.slice(lead.length + cell.length);
       }));
-      out[key] = { rows: rows.length, data: (file.bom ? '\uFEFF' : '') + [file.header, ...rows].map(r => r.map(csvCell).join(',')).join(file.eol) + file.eol };
+      out[key] = { rows: rows.length, cells: rows, data: (file.bom ? '\uFEFF' : '') + [file.headerLine, ...rows.map(r => r.map(csvCell).join(','))].join(file.eol) + file.eol };
     }
     // SOP：逐行處理，逗號數、引號與行數不變
+    fileKey = 'sop';
     const sopLines = sop.text.split(/\r?\n/);
     let seenHeader = false;
     const outLines = sopLines.map((line, index) => {
@@ -394,18 +475,22 @@ export function run(options) {
       if (!seenHeader) {
         seenHeader = true;
         if (cells.length !== SOP_HEADER.length || cells.some((c, i) => c.value.trim() !== SOP_HEADER[i])) fail(where, `表頭不是預期的 ${SOP_HEADER.length} 欄`);
+        else if (maps) for (const c of cells) mark('header', c.value);
         return line;
       }
       if (cells.length !== SOP_HEADER.length) { fail(where, `不是 ${SOP_HEADER.length} 欄`); return line; }
       const feature = cells[2].value.trim();
-      const rules = [{ type: 'keep', allow: KNOWLEDGE_ID }, { type: 'keep', allow: STATION_ID }, { type: 'feature' },
+      const rules = [{ type: 'keep', allow: KNOWLEDGE_ID }, { type: 'keep', allow: STATION_ID }, FEATURE,
         ...SOP_HEADER.slice(3).map(() => ({ type: 'text', suggest: 'keep', sopFeature: feature }))];
       const done = cells.map((c, i) => {
-        // 知識編號與站代號照寫法檢查（不計前後空白），其餘欄位保留前後空白
-        const value = i < 2 ? c.value.trim() : c.value;
+        // 前三欄照寫法或名稱比對（不計前後空白），其餘欄位是文字；前後空白都留著
+        const value = c.value.trim();
+        if (value === '') return c.quoted ? `"${c.value}"` : c.value;
         const next = apply(rules[i], value, `${where}「${SOP_HEADER[i]}」`);
-        const text = i < 2 ? c.value.replace(value, () => next) : next;
-        if (!c.quoted && /[",\r\n]/.test(text)) { fail(`${where}「${SOP_HEADER[i]}」`, '轉換後的文字含逗號或引號，但這一格原本沒有引號'); return c.value; }
+        const lead = c.value.slice(0, c.value.indexOf(value));
+        const text = lead + next + c.value.slice(lead.length + value.length);
+        if (/[\r\n]/.test(text)) { fail(`${where}「${SOP_HEADER[i]}」`, '轉換後的文字含換行'); return c.value; }
+        if (!c.quoted && /[",]/.test(text)) { fail(`${where}「${SOP_HEADER[i]}」`, '轉換後的文字含逗號或引號，但這一格原本沒有引號'); return c.value; }
         return c.quoted ? `"${text.replaceAll('"', '""')}"` : text;
       }).join(',');
       if (commas(done) !== commas(line)) fail(where, '轉換後這一行的逗號數與原本不同（替換文字多了或少了逗號）');
@@ -413,81 +498,87 @@ export function run(options) {
     });
     out.sop = { rows: outLines.filter(l => l.trim() !== '').length, data: (sop.bom ? '\uFEFF' : '') + outLines.join(sop.eol) };
     // 不良代碼表
+    fileKey = 'ngCode';
     const ngText = suggest => ({ type: 'text', suggest });
     const ngData = !Array.isArray(ngCode.data) ? (fail('不良代碼表', '不是清單'), ngCode.data) : ngCode.data.map((item, i) => shape(item, `不良代碼表第 ${i + 1} 項`, {
       category: code('ng'),
       details: list((detail, where) => shape(detail, where, { machine: ngText('keep'), process: ngText('blank'), phenomenon: ngText('blank'), cause: ngText('keep'), action: ngText('keep') })),
     }));
     out.ngCode = { rows: Array.isArray(ngData) ? ngData.length : 0, data: writeJson(ngData, 2) + '\n' };
-    // 製程拓樸：特徵的 id 與 name 原樣保留
-    const keepName = (value, where) => { if (typeof value !== 'string') fail(where, '不是文字'); else exempt.add(value); return value; };
+    // 製程拓樸：特徵的 id 與 name 是表頭就原樣保留，不是就送審
+    fileKey = 'topology';
     const topologyData = shape(topology.data, '製程拓樸', {
-      process: (value, where) => shape(value, where, { stations: list((station, w) => shape(station, w, { id: { type: 'keep', allow: STATION_ID }, order: plain, name: { type: 'text', suggest: 'keep' } })) }),
+      process: (value, where) => shape(value, where, { stations: list((station, w) => shape(station, w, { id: { type: 'keep', allow: STATION_ID }, order: plain, name: TEXT })) }),
       roles: (value, where) => (isObject(value) ? Object.fromEntries(Object.entries(value).map(([role, body], i) => {
         if (!WORD.test(role)) fail(`${where}第 ${i + 1} 個角色`, '角色名稱不是英文單字');
         return [role, shape(body, `${where}第 ${i + 1} 個角色`, { direction: word, level: plain })];
       })) : (fail(where, '不是物件'), value)),
       topology: (value, where) => (isObject(value) ? Object.fromEntries(Object.entries(value).map(([station, part], i) => {
         if (!STATION_ID.test(station)) fail(`${where}第 ${i + 1} 段`, '站代號的寫法不符');
-        return [station, shape(part, `${where}第 ${i + 1} 段`, { feature: list((f, w) => shape(f, w, { id: keepName, name: keepName, role: word, level: plain })) })];
+        return [station, shape(part, `${where}第 ${i + 1} 段`, { feature: list((f, w) => shape(f, w, { id: FEATURE, name: FEATURE, role: word, level: plain })) })];
       })) : (fail(where, '不是物件'), value)),
     });
-    out.topology = { rows: topologyFeatures.length, data: writeJson(topologyData, 2) + '\n' };
+    out.topology = { rows: topologyCount, data: writeJson(topologyData, 2) + '\n' };
     // 案例：結構化欄位照對照表換；程式沒有讀的自由文字清空；會被讀到的文字與內嵌的 SOP、代碼表文字走審閱規則
     const BLANK = { type: 'blank' };
     const caseRules = {
-      schema_version: { type: 'keep', allow: /^\d+(\.\d+)*$/ },
-      event_id: { type: 'keep', allow: /^[0-9a-fA-F-]{8,40}$/ },
+      schema_version: { type: 'keep', allow: /^\d{1,3}(\.\d{1,3}){0,2}$/ },
+      // 事件代號每次執行隨機產生，原專案只拿它當識別。換成流水號；兩個案例檔裡同一個事件仍是同一個代號。
+      event_id: code('event'),
       generated_at: { type: 'date' },
       mode: word,
       summary: (value, where) => shape(value, where, {
         categorical: (v, w) => shape(v, w, CASE_CATEGORICAL),
         anomaly_count: plain,
-        anomaly_features: list({ type: 'keep', allow: { test: v => featureNames.has(v) } }),
-        anomaly_measurements: (v, w) => (isObject(v) ? Object.fromEntries(Object.entries(v).map(([feature, body], i) => {
-          if (!featureNames.has(feature)) fail(`${w}第 ${i + 1} 個特徵`, '不是已知的特徵名稱');
-          return [feature, shape(body, `${w}第 ${i + 1} 個特徵`, { T2_score: plain, SPE_score: plain, csv_measurement: { type: 'measurement', feature } })];
-        })) : (fail(w, '不是物件'), v)),
+        anomaly_features: list(FEATURE),
+        anomaly_measurements: (v, w) => byFeature(v, w, (body, feature, at) => shape(body, at, { T2_score: plain, SPE_score: plain, csv_measurement: { type: 'measurement', feature } })),
         sop_keys: list({ type: 'keep', allow: KNOWLEDGE_ID }),
         sop_details: (v, w) => (isObject(v) ? Object.fromEntries(Object.entries(v).map(([key, body], i) => {
           if (!KNOWLEDGE_ID.test(key)) fail(`${w}第 ${i + 1} 筆`, '知識編號的寫法不符');
           const text = { type: 'text', suggest: 'keep', sopFeature: isObject(body) && typeof body.feature === 'string' ? body.feature : undefined };
-          return [key, shape(body, `${w}第 ${i + 1} 筆`, { feature: { type: 'feature' }, issue: text, suggestion: text, sop_source: text })];
+          return [key, shape(body, `${w}第 ${i + 1} 筆`, { feature: FEATURE, issue: text, suggestion: text, sop_source: text })];
         })) : (fail(w, '不是物件'), v)),
       }),
       diagnosis_results: (value, where) => shape(value, where, {
         suggested_ng_code: code('ng'), confidence_score: plain,
         score_breakdown: (v, w) => shape(v, w, { anomaly: plain, metrics: plain, env: plain }),
-        suggested_actions: list({ type: 'text', suggest: 'keep' }),
-        root_cause: (v, w) => shape(v, w, { machine: { type: 'text', suggest: 'keep' }, cause: { type: 'text', suggest: 'keep' } }),
+        suggested_actions: list(TEXT),
+        root_cause: (v, w) => shape(v, w, { machine: TEXT, cause: TEXT }),
       }),
       llm_analysis: (value, where) => shape(value, where, { evidence_for: list(BLANK), evidence_against: list(BLANK), uncertainty: BLANK, similar_cases: emptyList, case_agreement: plain }),
       conclusion: (value, where) => shape(value, where, { final_ng: code('ng'), source: BLANK, confidence: word, action: BLANK, needs_human: plain }),
       error_analysis: (value, where) => shape(value, where, {
-        was_correct: plain, error_reasons: list({ type: 'text', suggest: 'keep' }),
+        was_correct: plain, error_reasons: list(TEXT),
         delta: (v, w) => shape(v, w, {
           distance_to_final_ng: plain, distance_to_confirmed_ng: plain, closer_to: code('ng'), distance_difference: plain, stability: word, interpretation: BLANK,
           consistency_warning: (x, y) => shape(x, y, { level: word, message: BLANK }),
         }),
       }),
-      feedback: (value, where) => shape(value, where, { confirmed_ng: code('ng'), actual_cause: { type: 'text', suggest: 'keep' }, confirmed_by: PERSON, confirmed_at: { type: 'date' }, was_correct: plain, label_source: BLANK }),
+      feedback: (value, where) => shape(value, where, { confirmed_ng: code('ng'), actual_cause: TEXT, confirmed_by: PERSON, confirmed_at: { type: 'date' }, was_correct: plain, label_source: BLANK }),
     };
     for (const [label, key, file] of caseFiles) {
+      fileKey = key;
       const records = file.records.map((record, i) => shape(record, `${label}第 ${i + 1} 筆`, caseRules));
-      out[key] = { rows: records.length, data: records.map(r => writeJson(r)).join(file.eol) + (records.length ? file.eol : '') };
+      out[key] = { rows: records.length, records, data: records.map(r => writeJson(r)).join(file.eol) + (records.length ? file.eol : '') };
     }
-    // 設定檔：路徑改成這次輸出的固定位置，LLM 位址與集合名稱不帶出去
+    // 設定檔：路徑改成這次輸出的固定位置，LLM 位址與集合名稱不帶出去；欄位名稱要是表頭，不是的送審
+    fileKey = 'config';
     const fixed = text => () => text;
-    const names = (value, where) => { if (!Array.isArray(value) || value.some(v => typeof v !== 'string')) fail(where, '不是欄位名稱的清單'); else value.forEach(v => exempt.add(v)); return value; };
-    const column = (value, where) => { if (typeof value !== 'string') fail(where, '不是文字'); else exempt.add(value); return value; };
-    const partRules = { numerical: names, categorical: (v, w) => (isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, items], i) => { if (!WORD.test(k)) fail(`${w}第 ${i + 1} 類`, '類別名稱不是英文單字'); return [k, names(items, `${w}第 ${i + 1} 類`)]; })) : (fail(w, '不是物件'), v)), target: column, id: column };
+    const names = list(FEATURE);
+    const partRules = { numerical: names, categorical: (v, w) => (isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, items], i) => { if (!WORD.test(k)) fail(`${w}第 ${i + 1} 類`, '類別名稱不是英文單字'); return [k, names(items, `${w}第 ${i + 1} 類`)]; })) : (fail(w, '不是物件'), v)), target: FEATURE, id: FEATURE };
+    // 日期設定的值：表頭的欄名原樣保留；strftime 的格式字串（有 % 的）依寫法保留；其他送審
+    const dateSetting = (value, where) => {
+      if (typeof value === 'string' && !headers.has(value) && /%/.test(value)) return apply({ type: 'keep', allow: /^[%A-Za-z0-9 _:\/.-]+$/ }, value, where);
+      return apply(FEATURE, value, where);
+    };
     const configData = shape(config, '設定檔', {
       data_source: (value, where) => shape(value, where, {
         current_data: (v, w) => shape(v, w, { descriptive: fixed(OUT.current) }),
         baseline_data: (v, w) => shape(v, w, { descriptive: fixed(OUT.baseline), diagnostic: fixed(OUT.diagnostic), prescriptive: fixed(OUT.prescriptive), topology: fixed(OUT.topology), rag_knowledge: fixed(OUT.sop), prompts: fixed(OUT.prompts), ng_code: fixed(OUT.ngCode) }),
         case_data: (v, w) => shape(v, w, { llm_records: fixed(OUT.records), llm_error_records: fixed(OUT.errorRecords) }),
         llm_setting: (v, w) => shape(v, w, { api_endpoint: fixed(OUT.endpoint) }),
-        rag_setting: (v, w) => shape(v, w, { builder_type: { type: 'keep', allow: MODEL_NAME }, db_path: fixed(OUT.vectorDb), collection_name: fixed(OUT.collection) }),
+        // 嵌入模型的名稱是公開模型的名字，但腳本分不出它與別的字串：送審
+        rag_setting: (v, w) => shape(v, w, { builder_type: TEXT, db_path: fixed(OUT.vectorDb), collection_name: fixed(OUT.collection) }),
       }),
       method: word, mode: word, serializer: word, observer: word,
       feature: (value, where) => (isObject(value) ? Object.fromEntries(Object.entries(value).map(([station, part], i) => {
@@ -495,12 +586,9 @@ export function run(options) {
         return [station, shape(part, `${where}第 ${i + 1} 段`, partRules)];
       })) : (fail(where, '不是物件'), value)),
       datetime: list((item, w) => (isObject(item) ? Object.fromEntries(Object.entries(item).map(([k, v], i) => {
-        // 欄位名稱、日期格式，或「要取出哪些部分」的英文單字清單；主流程沒有讀這一段
-        const plainText = x => typeof x === 'string' && /^[\x20-\x7E]*$/.test(x);
-        if (!WORD.test(k) || !(plainText(v) || (Array.isArray(v) && v.every(x => typeof x === 'string' && WORD.test(x))))) fail(`${w}第 ${i + 1} 個鍵`, '預期是欄位名稱、日期格式或英文單字的清單');
-        else for (const x of [v].flat()) exempt.add(x);
-        return [k, v];
-      })) : (typeof item === 'string' ? column(item, w) : (fail(w, '預期是文字或物件'), item)))),
+        if (!WORD.test(k)) fail(`${w}第 ${i + 1} 個鍵`, '鍵不是英文單字');
+        return [k, Array.isArray(v) ? list(dateSetting)(v, `${w}第 ${i + 1} 個鍵`) : dateSetting(v, `${w}第 ${i + 1} 個鍵`)];
+      })) : dateSetting(item, w))),
     });
     out.config = { rows: 1, data: writeJson(configData, 2) + '\n' };
     return out;
@@ -515,6 +603,22 @@ export function run(options) {
   const usual = dates.filter(t => Math.abs(t - middle) <= FIVE_YEARS);
   const centuryOff = dates.length - usual.length;
   if (dates.some(t => Math.abs(t - middle) > FIVE_YEARS && Math.abs(Math.abs(t - middle) - CENTURY) > FIVE_YEARS)) throw new Stop('日期的範圍超過五年，可能是日期寫法判讀錯誤，沒有寫出任何檔案');
+  const shiftDays = Math.round((Date.UTC(2099, 0, 5) - Math.min(...usual)) / DAY);
+  // 六碼的日期寫不下世紀：平移後會超過 2099 年的，在產生審閱檔時就停下，不等到轉換
+  if (sixDigitDates.some(t => new Date(t + shiftDays * DAY).getUTCFullYear() > 2099)) throw new Stop('六碼的日期平移後會超過 2099 年（六碼寫不下世紀），沒有寫出任何檔案');
+
+  // 案例的八個類別值，原專案拿來與本次資料逐一比對相等。這裡數出原本就對不上寬表的有幾個（寫法不同等），轉換後再確認原本對得上的仍然對得上。
+  const CASE_COLUMNS = {
+    'Produce_No._or_Semi_produce_No.': ['Produce_No.', 'Semi_produce_No.', 'Semi_produce No.'], 'P1.Machine_No.': ['P1.Machine_No.'], Material: ['P1.Material', 'P2.Material'],
+    'Slitting machine': ['Slitting machine'], 'Winder number': ['Winder number'], 'Quality inspection': ['Quality inspection', 'Qaulity inspection'],
+    'Quality control': ['Quality control', 'Qaulity control'], 'P3.Machine_No.': ['P3.Machine_No.'],
+  };
+  const same = value => { const text = String(smallNumber(value) ?? '').trim(); return /^-?\d+\.0+$/.test(text) ? text.replace(/\.0+$/, '') : text; };
+  const columnValues = tables => Object.fromEntries(Object.entries(CASE_COLUMNS).map(([key, columnNames]) => [key, new Set(tables.flatMap(t => columnNames.filter(n => t.header.includes(n)).flatMap(n => t.rows.map(r => same(r[t.header.indexOf(n)])))))]));
+  const caseValues = lists => lists.flatMap(records => records.map(record => (isObject(record?.summary?.categorical) ? record.summary.categorical : {})));
+  const before = columnValues([current, baseline]);
+  const matched = caseValues(caseFiles.map(([, , file]) => file.records)).map(categorical => Object.fromEntries(Object.keys(CASE_COLUMNS).map(key => [key, categorical[key] != null && before[key].has(same(categorical[key]))])));
+  const caseValuesNotInTables = matched.reduce((n, m, i) => n + Object.entries(m).filter(([key, found]) => !found && caseValues(caseFiles.map(([, , file]) => file.records))[i][key] != null).length, 0);
 
   // ---------- 對照表（只在記憶體） ----------
   const { factors, factorOf } = makeFactors(Boolean(options.keepValues));
@@ -522,17 +626,22 @@ export function run(options) {
     lot: numbered(lotBases, i => String(9900000 + i)),
     codes: new Map([...codes].map(([kind, values]) => [kind, numbered(values, i => PREFIX[kind] + pad(i))])),
     person: numbered(people, i => 'person' + pad(i)),
-    shiftDays: Math.round((Date.UTC(2099, 0, 5) - Math.min(...usual)) / DAY),
+    shiftDays,
     scale: (value, group) => { const parsed = readNumber(value); return writeNumber(parsed.n * factorOf(group), parsed); },
+  };
+  // 文字裡有千分位的數字：去掉逗號縮放，再把逗號放回去
+  const scaleToken = (token, group) => {
+    if (!token.includes(',')) return lookups.scale(token, group);
+    const [whole, fraction] = lookups.scale(token.replaceAll(',', ''), group).split('.');
+    return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction === undefined ? '' : '.' + fraction);
   };
 
   // ---------- 文字：先標出對照表裡的值（自動置換），其餘的數字各要一條規則 ----------
-  const bounded = text => `(?<![A-Za-z0-9])${text}(?![A-Za-z0-9])`;
-  const loose = norm => [...norm].map(escapeRe).join('\\s*');
+  const loose = norm => [...norm].map(ch => (ch === '-' ? '\\p{Pd}' : escapeRe(ch))).join('\\s*');
   const finders = [
-    ...[...lookups.lot].map(([base, to]) => ({ re: new RegExp(`(?<!\\d)${base}(?!\\d)`, 'g'), to })),
-    ...[...lookups.codes].flatMap(([, map]) => [...map].map(([norm, to]) => ({ re: new RegExp(norm.length >= 4 ? loose(norm) : bounded(loose(norm)), 'gi'), to }))),
-    ...[...lookups.person].map(([name, to]) => ({ re: new RegExp(`(?<![A-Za-z])${escapeRe(name)}(?![A-Za-z])`, 'gi'), to })),
+    ...[...lookups.lot].map(([base, to]) => ({ re: new RegExp(`(?<!\\d)${base}(?!\\d)`, 'gu'), to })),
+    ...[...lookups.codes].flatMap(([, map]) => [...map].map(([norm, to]) => ({ re: new RegExp(norm.length >= 4 ? digitEdges(loose(norm), norm) : WORD_EDGES[0] + loose(norm) + WORD_EDGES[1], 'giu'), to }))),
+    ...[...lookups.person].map(([name, to]) => ({ re: new RegExp(`(?<![A-Za-z])${escapeRe(name)}(?![A-Za-z])`, 'giu'), to })),
   ];
   const analyse = text => {
     const hits = [];
@@ -541,7 +650,7 @@ export function run(options) {
     const spans = [];
     for (const hit of hits) if (!spans.length || hit.start >= spans.at(-1).end) spans.push(hit);
     const numbers = [];
-    for (const m of text.matchAll(/\d+(?:\.\d+)?/g)) {
+    for (const m of text.matchAll(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g)) {
       const start = m.index, end = start + m[0].length;
       if (!spans.some(s => start < s.end && end > s.start)) numbers.push({ start, end, token: m[0] });
     }
@@ -555,42 +664,75 @@ export function run(options) {
     const { spans, numbers } = analyse(text);
     entry.spans = spans; entry.numbers = numbers;
     items.push({ id: entry.id, type: '文字', parent: '', where: entry.where, fields: [...entry.fields].join('；'), count: entry.count, text, token: '', auto: spans.length,
-      mixed: [...text.matchAll(MIXED)].filter(m => !spans.some(sp => m.index < sp.end && m.index + m[0].length > sp.start)).length, suggest: entry.suggest, check: check(text) });
+      mixed: [...text.matchAll(MIXED)].filter(m => !spans.some(sp => m.index < sp.end && m.index + m[0].length > sp.start)).length,
+      // 全形的數字不會被列成數字列，也不會被縮放：數給審閱的人看
+      wide: [...text.matchAll(/[０-９]/g)].length, suggest: entry.suggest, check: check(text) });
     const column = entry.sopFeature ? featureGroup.get(entry.sopFeature) : null;
     numbers.forEach((n, k) => {
       const id = `${entry.id}#${k + 1}`;
       const unit = UNIT.test(text.slice(n.end));
-      items.push({ id, type: '數字', parent: entry.id, where: entry.where, fields: '', count: entry.count, text: `${text.slice(Math.max(0, n.start - 20), n.start)}【${n.token}】${text.slice(n.end, n.end + 20)}`, token: n.token, auto: '', mixed: '',
+      items.push({ id, type: '數字', parent: entry.id, where: entry.where, fields: '', count: entry.count, text: `${text.slice(Math.max(0, n.start - 20), n.start)}【${n.token}】${text.slice(n.end, n.end + 20)}`, token: n.token, auto: '', mixed: '', wide: '',
         suggest: unit && column?.group ? `scale:${column.group}` : 'keep', check: check(`${text}#${k + 1}#${n.token}`) });
     });
   }
 
+  const readReview = (label, file) => {
+    let rows;
+    try { rows = parseCsv(decode(label, read(label, path.resolve(file))).replace(/^\uFEFF/, '')); } catch (error) {
+      throw error instanceof Stop ? new Stop(`${error.message}（用 Excel 存檔時請選「CSV UTF-8」）`) : new Stop(`${label}：${error.message}`);
+    }
+    const head = rows[0] ?? [];
+    const need = ['編號', '決定', '替換文字', '檢查碼'];
+    if (need.some(n => !head.includes(n))) throw new Stop(`${label}缺少欄位：${need.filter(n => !head.includes(n)).join('、')}`);
+    return rows.slice(1).map((row, index) => ({ line: index + 2, id: (row[head.indexOf('編號')] ?? '').trim(), decision: (row[head.indexOf('決定')] ?? '').trim(), replacement: row[head.indexOf('替換文字')] ?? '', check: (row[head.indexOf('檢查碼')] ?? '').trim() }))
+      .filter(row => row.id !== '');
+  };
+
   if (options.report) {
+    // 來源或腳本改版後重新產生審閱檔時，把舊檔裡已經填的決定搬過來：以檢查碼對應（同一段文字、同一個數字），不看編號
+    const carried = { filledInOld: 0, carried: 0, notFoundInNew: 0, conflicting: 0 };
+    const old = new Map();
+    if (options.carry) {
+      for (const row of readReview('舊的審閱檔', options.carry)) {
+        if (row.decision === '' && row.replacement.trim() === '') continue;
+        carried.filledInOld++;
+        const seen = old.get(row.check);
+        if (seen && (seen.decision !== row.decision || seen.replacement !== row.replacement)) { seen.conflict = true; continue; }
+        old.set(row.check, { decision: row.decision, replacement: row.replacement, used: false, conflict: false });
+      }
+    }
+    const lines = [REVIEW_HEADER, ...items.map(i => {
+      const before = old.get(i.check);
+      const take = before && !before.conflict ? before : null;
+      if (take) { take.used = true; carried.carried++; }
+      return [i.id, i.type, i.parent, i.where, i.fields, String(i.count), i.text, i.token, String(i.auto), String(i.mixed), String(i.wide), i.suggest, take?.decision ?? '', take?.replacement ?? '', i.check];
+    })];
+    carried.conflicting = [...old.values()].filter(o => o.conflict).length;
+    carried.notFoundInNew = [...old.values()].filter(o => !o.used && !o.conflict).length;
     mkdirSync(targetDir, { recursive: true });
-    const lines = [REVIEW_HEADER, ...items.map(i => [i.id, i.type, i.parent, i.where, i.fields, String(i.count), i.text, i.token, String(i.auto), String(i.mixed), i.suggest, '', '', i.check])];
-    writeFileSync(path.join(targetDir, REVIEW_FILE), '\uFEFF' + lines.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n');
+    writeFileSync(path.join(targetDir, reviewName), '\uFEFF' + lines.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n');
     writeFileSync(path.join(targetDir, GROUPS_FILE), '\uFEFF數字的「決定」欄可以填 keep（不縮放）或 scale:<群組>。群組與它涵蓋的欄位：\r\n\r\n'
       + GROUPS.map(g => `${g}\r\n    ${groupColumns(g).join('、')}`).join('\r\n') + '\r\n');
-    return { mode: 'report', folder: targetDir, counts: { texts: texts.size, numbers: items.filter(i => i.type === '數字').length, rows: items.length, datesACenturyOff: centuryOff,
+    return { mode: 'report', file: path.join(targetDir, reviewName), counts: { texts: texts.size, numbers: items.filter(i => i.type === '數字').length, rows: items.length, datesACenturyOff: centuryOff, caseValuesNotInTables,
+      textsWithFullWidthDigits: items.filter(i => i.type === '文字' && i.wide > 0).length,
       // 每一類來源各有幾段不同的文字（同一段文字出現在兩類就各算一次）
-      byFile: Object.fromEntries(['SOP 知識', '不良代碼表', '製程拓樸', '歷史案例', '錯誤案例'].map(label => [label, [...texts.values()].filter(e => [...e.fields].some(f => f.startsWith(label))).length])) } };
+      byFile: Object.fromEntries(['SOP 知識', '不良代碼表', '製程拓樸', '歷史案例', '錯誤案例', '設定檔'].map(label => [label, [...texts.values()].filter(e => [...e.fields].some(f => f.startsWith(label))).length])),
+      ...(options.carry ? { carriedFromOldReview: carried } : {}) } };
   }
 
   // ---------- 規則檔：每段文字、每個留下來的數字都要有決定 ----------
-  let ruleRows;
-  try { ruleRows = parseCsv(decode('規則檔', read('規則檔', path.resolve(options.rules))).replace(/^\uFEFF/, '')); } catch (error) {
-    throw error instanceof Stop ? new Stop(`${error.message}（用 Excel 存檔時請選「CSV UTF-8」）`) : new Stop(`規則檔：${error.message}`);
-  }
-  const head = ruleRows[0] ?? [];
-  const need = ['編號', '決定', '替換文字', '檢查碼'];
-  if (need.some(n => !head.includes(n))) throw new Stop(`規則檔缺少欄位：${need.filter(n => !head.includes(n)).join('、')}`);
   const rules = new Map();
-  for (const row of ruleRows.slice(1)) {
-    const get = name => (row[head.indexOf(name)] ?? '').trim();
-    if (get('編號') === '') continue;
-    if (rules.has(get('編號'))) fail(`規則檔的 ${get('編號')}`, '出現兩次');
-    rules.set(get('編號'), { decision: get('決定'), replacement: row[head.indexOf('替換文字')] ?? '', check: get('檢查碼') });
+  const known = new Set(items.map(i => i.id));
+  let strangers = 0;
+  for (const row of readReview('規則檔', options.rules)) {
+    // 編號欄若因為欄位錯位而裝了別的內容，把它印出來就可能印出原文：只講第幾列
+    if (rules.has(row.id)) { fail(`規則檔第 ${row.line} 列`, '編號與前面的列重複'); continue; }
+    if (!known.has(row.id)) { strangers++; continue; }
+    rules.set(row.id, row);
+    if (row.decision !== 'replace' && row.replacement.trim() !== '') fail(`規則檔的 ${row.id}`, '「替換文字」有內容，但決定不是 replace（要換成那段文字請把決定填成 replace）');
+    if (/[\r\n]/.test(row.replacement)) fail(`規則檔的 ${row.id}`, '「替換文字」不能有換行');
   }
+  if (strangers) fail('規則檔', `有 ${strangers} 列的編號不在這次的審閱項目裡（規則檔是舊的或是別的來源的）；請重新產生審閱檔，舊的決定可用 --carry 搬過來`);
   const ruleFor = item => {
     const rule = rules.get(item.id);
     if (!rule) { fail(`規則檔的 ${item.id}`, '沒有這一列；請重新產生審閱檔'); return null; }
@@ -598,10 +740,11 @@ export function run(options) {
     if (rule.decision === '') { fail(`規則檔的 ${item.id}`, '「決定」是空的'); return null; }
     return rule;
   };
+  const byId = new Map(items.map(i => [i.id, i]));
   const counts = { textsKept: 0, textsBlanked: 0, textsReplaced: 0, numbersKept: 0, numbersScaled: 0, autoReplaced: 0 };
   textOut = new Map();
   for (const [text, entry] of texts) {
-    const rule = ruleFor(items.find(i => i.id === entry.id));
+    const rule = ruleFor(byId.get(entry.id));
     if (!rule) continue;
     if (rule.decision === 'blank') { textOut.set(text, ''); counts.textsBlanked++; continue; }
     if (rule.decision === 'replace') {
@@ -612,12 +755,12 @@ export function run(options) {
     const edits = entry.spans.map(s => ({ start: s.start, end: s.end, to: s.to }));
     counts.autoReplaced += edits.length;
     entry.numbers.forEach((n, k) => {
-      const numberRule = ruleFor(items.find(i => i.id === `${entry.id}#${k + 1}`));
+      const numberRule = ruleFor(byId.get(`${entry.id}#${k + 1}`));
       if (!numberRule) return;
       const m = /^scale:(.+)$/.exec(numberRule.decision);
       if (numberRule.decision === 'keep') { counts.numbersKept++; return; }
       if (!m || !GROUPS.includes(m[1])) { fail(`規則檔的 ${entry.id}#${k + 1}`, `數字的「決定」只能是 keep 或 scale:<群組>，群組見 ${GROUPS_FILE}`); return; }
-      edits.push({ start: n.start, end: n.end, to: lookups.scale(n.token, m[1]) });
+      edits.push({ start: n.start, end: n.end, to: scaleToken(n.token, m[1]) });
       counts.numbersScaled++;
     });
     edits.sort((a, b) => b.start - a.start);
@@ -630,22 +773,29 @@ export function run(options) {
 
   // ---------- 第二輪：轉換 ----------
   maps = lookups;
+  marks.clear();
   const out = walk();
   stopIfProblems('轉換時有些值無法處理，沒有寫出任何檔案');
+  // 原本與寬表對得上的案例類別值，轉換後也要對得上；否則原專案會找不到任何相似案例
+  const after = columnValues([{ header: current.header, rows: out.current.cells }, { header: baseline.header, rows: out.baseline.cells }]);
+  caseValues([out.records.records, out.errorRecords.records]).forEach((categorical, i) => {
+    for (const key of Object.keys(CASE_COLUMNS)) if (matched[i][key] && !after[key].has(same(categorical[key]))) fail(`第 ${i + 1} 筆案例的「${key}」`, '轉換前與寬表對得上，轉換後對不上');
+  });
+  stopIfProblems('轉換後案例與寬表對不上，沒有寫出任何檔案');
   const files = [['config', OUT.config], ['current', OUT.current], ['baseline', OUT.baseline], ['sop', OUT.sop], ['ngCode', OUT.ngCode], ['topology', OUT.topology], ['records', OUT.records], ['errorRecords', OUT.errorRecords]]
     .map(([key, name]) => ({ key, path: name, rows: out[key].rows, data: out[key].data }));
 
-  // ---------- 外洩檢查：重新讀轉好的內容，逐格、逐鍵、逐段文字比對；沒過就不寫任何檔案 ----------
-  const units = []; // { file, value, name }；name：這個值是鍵或檔名，不是內容
-  for (const header of [current.header, baseline.header, SOP_HEADER]) for (const name of header) exempt.add(name);
+  // ---------- 外洩檢查：重新讀轉好的內容，逐格、逐鍵、逐段文字、逐個數字比對；沒過就不寫任何檔案 ----------
+  const units = []; // { key, file, value, name }；name：這個值是鍵或檔名，不是內容
   for (const f of files) {
-    const add = (value, name = false) => { if (typeof value === 'string' && value !== '') units.push({ file: f.path, value, name }); };
+    const add = (value, name = false) => { if (typeof value === 'string' && value !== '') units.push({ key: f.key, file: f.path, value, name }); };
     add(f.path, true);
-    if (f.path.endsWith('.csv') && f.key !== 'sop') for (const row of parseCsv(f.data.replace(/^\uFEFF/, ''))) row.forEach(add);
+    if (f.path.endsWith('.csv') && f.key !== 'sop') for (const row of parseCsv(f.data.replace(/^\uFEFF/, ''))) row.forEach(cell => add(cell));
     else if (f.key === 'sop') for (const line of f.data.replace(/^\uFEFF/, '').split(/\r?\n/)) { if (line.trim() !== '') splitLine(line).forEach(c => add(c.value)); }
     else {
       const visit = node => {
         if (typeof node === 'string') add(node);
+        else if (node instanceof Num) add(node.source); // JSON 的數字照它在檔案裡的寫法比對
         else if (Array.isArray(node)) node.forEach(visit);
         else if (isObject(node)) for (const [k, v] of Object.entries(node)) { add(k, true); visit(v); }
       };
@@ -654,45 +804,55 @@ export function run(options) {
   }
   const endpoint = at(config, 'data_source', 'llm_setting', 'api_endpoint');
   const host = typeof endpoint === 'string' ? (/^[a-z]+:\/\/([^/]+)/i.exec(endpoint)?.[1] ?? endpoint) : '';
-  const vocabulary = normCode(Object.values(OUT).join('\n'));
+  const vocabulary = squash(Object.values(OUT).join('\n'));
   const sourcePaths = ['current_data.descriptive', 'baseline_data.descriptive', 'baseline_data.diagnostic', 'baseline_data.prescriptive', 'baseline_data.topology', 'baseline_data.rag_knowledge', 'baseline_data.prompts', 'baseline_data.ng_code', 'case_data.llm_records', 'case_data.llm_error_records', 'rag_setting.db_path', 'rag_setting.collection_name']
     .map(key => at(config, 'data_source', ...key.split('.'))).filter(v => typeof v === 'string' && v !== '');
-  // 原本的資料夾與檔案名稱可能帶識別字。整條路徑哪裡都不能出現；路徑的各段只比內容，不比鍵、表頭與結構用字
+  // 原本的資料夾與檔案名稱可能帶識別字。整條路徑哪裡都不能出現；路徑的各段只比內容，不比鍵與表頭名稱
   // （「cases」這種檔名會與鍵名相同），這次輸出自己也用的通用字（data、raw、config 這類）不算。
-  const stems = sourcePaths.flatMap(v => v.split(/[\\/]/).map(part => part.replace(/\.[A-Za-z0-9]+$/, '')))
-    .filter(part => part.length >= 4 && !vocabulary.includes(normCode(part)));
-  const long = [
-    ...[...lotBases].map(v => ({ label: '批號', norm: v })),
-    ...[...codes].flatMap(([kind, set]) => [...set].filter(v => v.length >= 4).map(v => ({ label: `代碼(${kind})`, norm: v }))),
-    ...(host ? [{ label: 'LLM 的連線位址', norm: normCode(host) }] : []),
-    ...[...new Set(sourcePaths)].filter(v => v.length >= 4 && !vocabulary.includes(normCode(v))).map(v => ({ label: '原本的路徑', norm: normCode(v) })),
+  // 英數的段要四個字元以上才比（太短的會到處撞）；含中文等非英數字元的段兩個字元就比。
+  // 資料夾名常是「客戶-產線」這種組合，所以每一段再依連字號、底線、句點與空白拆開，整段與拆開的每一節都比。
+  const parts = [...new Set(sourcePaths.flatMap(v => v.split(/[\\/]/).map(part => part.replace(/\.[A-Za-z0-9]+$/, ''))).flatMap(part => [part, ...part.split(/[\s._\p{Pd}]+/u)])
+    .filter(part => squash(part).length >= (/[^\x00-\x7F]/.test(part) ? 2 : 4) && !vocabulary.includes(squash(part))).map(squash))];
+  const allCodes = [...codes].flatMap(([kind, set]) => [...set].map(v => ({ kind, code: v })));
+  // 整個值的比對（全形、連字號的寫法、空白都先對齊）；句子另外再比一次不計連字號與底線的寫法
+  const exact = [
+    ...[...lotBases].map(v => ({ label: '批號', re: literal(v), loose: literal(v) })),
+    ...allCodes.filter(c => squash(c.code).length >= 4).map(c => ({ label: `代碼(${c.kind})`, re: literal(canon(c.code)), loose: literal(squash(c.code)) })),
   ];
-  const parts = [...new Set(stems)].map(v => normCode(v));
-  const short = [...codes].flatMap(([kind, set]) => [...set].filter(v => v.length < 4).map(v => ({ label: `短代碼(${kind})`, re: new RegExp(bounded(loose(v)), 'i') })));
-  const names = [...people].map(v => ({ label: '人名', re: new RegExp(`(?<![A-Za-z])${escapeRe(v)}(?![A-Za-z])`, 'i') }));
+  const substrings = [
+    ...(host ? [{ label: 'LLM 的連線位址', norm: canon(host) }] : []),
+    ...[...new Set(sourcePaths)].filter(v => v.length >= 4 && !vocabulary.includes(squash(v))).map(v => ({ label: '原本的路徑', norm: canon(v) })),
+  ];
+  const short = allCodes.filter(c => squash(c.code).length < 4 && squash(c.code).length > 0)
+    .map(c => ({ label: `短代碼(${c.kind})`, re: new RegExp(WORD_EDGES[0] + [...squash(c.code)].map(escapeRe).join('[\\s_\\p{Pd}]*') + WORD_EDGES[1], 'iu') }));
+  const names = [...people].map(v => ({ label: '人名', re: new RegExp(`(?<![A-Za-z])${escapeRe(v)}(?![A-Za-z])`, 'iu') }));
   const leaks = new Set();
-  for (const { file, value, name } of units) {
-    const norm = normCode(value);
-    for (const { label, norm: original } of long) if (norm.includes(original)) leaks.add(`${file}：${label}`);
-    if (!name && !exempt.has(value) && parts.some(part => norm.includes(part))) leaks.add(`${file}：原本的資料夾或檔案名稱`);
-    for (const { label, re } of names) if (re.test(value)) leaks.add(`${file}：${label}`);
-    // 短代碼與量測值、判定值、結構用字分不出來：數字與依寫法保留的結構用字不比（README 的限制一節）
-    if (!NUMBER.test(value) && !exempt.has(value)) for (const { label, re } of short) if (re.test(value)) leaks.add(`${file}：${label}`);
+  const left = new Map([...marks].map(([key, map]) => [key, new Map([...map].map(([value, n]) => [value, { ...n }]))]));
+  for (const { key, file, value, name } of units) {
+    const full = value.normalize('NFKC'), tight = canon(value), loosest = isSentence(value) ? squash(value) : null;
+    for (const { label, re, loose: wide } of exact) if (re.test(tight) || (loosest !== null && wide.test(loosest))) leaks.add(`${file}：${label}`);
+    for (const { label, norm } of substrings) if (tight.includes(norm)) leaks.add(`${file}：${label}`);
+    for (const { label, re } of names) if (re.test(full)) leaks.add(`${file}：${label}`);
+    // 這個位置是表頭名稱或依寫法保留的結構用字嗎（每個位置只抵一次）
+    const entry = name ? null : left.get(key)?.get(value);
+    const isHeader = Boolean(entry?.header) && Boolean(entry.header--);
+    const isStructural = !isHeader && Boolean(entry?.structural) && Boolean(entry.structural--);
+    if (!name && !isHeader && parts.some(part => squash(value).includes(part))) leaks.add(`${file}：原本的資料夾或檔案名稱`);
+    // 短代碼與量測值、判定值、結構用字分不出來：數字、鍵、表頭名稱與依寫法保留的結構用字不比（README 的限制一節）
+    if (!name && !isHeader && !isStructural && !NUMBER.test(value)) for (const { label, re } of short) if (re.test(full)) leaks.add(`${file}：${label}`);
   }
   if (leaks.size) throw new Stop(`外洩檢查沒過，沒有寫出任何檔案（${leaks.size} 類）`, [...leaks].slice(0, 30));
 
-  // ---------- 寫出 ----------
-  for (const f of files) {
-    mkdirSync(path.dirname(path.join(targetDir, f.path)), { recursive: true });
-    writeFileSync(path.join(targetDir, f.path), f.data);
-  }
+  // ---------- 寫出：先寫到旁邊的暫存資料夾，全部寫完才改名成輸出資料夾 ----------
+  const partial = targetDir + '.partial';
+  if (existsSync(partial)) throw new Stop('輸出資料夾旁邊有上一次沒寫完的暫存資料夾（名稱結尾是 .partial），請先刪掉');
   const summary = {
     method: 'tools/ut-deidentify/README.md',
     measurementsScaled: !options.keepValues,
     replaced: {
       lotNumbers: lookups.lot.size, dates: dates.length, datesACenturyOff: centuryOff, persons: lookups.person.size,
       codes: Object.fromEntries([...lookups.codes].map(([k, v]) => [k, v.size])),
-      measurementGroups: factors.size, ...counts,
+      measurementGroups: factors.size, ...counts, caseValuesNotInTables,
     },
     files: files.map(f => ({ path: f.path, rows: f.rows, sha256: sha(f.data) })),
     notWritten: [
@@ -702,6 +862,12 @@ export function run(options) {
       { path: OUT.prompts, status: '不需要', how: '原專案的程式沒有讀這個檔' },
     ],
   };
-  writeFileSync(path.join(targetDir, 'manifest.json'), JSON.stringify(summary, null, 2) + '\n');
+  for (const f of files) {
+    mkdirSync(path.dirname(path.join(partial, f.path)), { recursive: true });
+    writeFileSync(path.join(partial, f.path), f.data);
+  }
+  writeFileSync(path.join(partial, 'manifest.json'), JSON.stringify(summary, null, 2) + '\n');
+  if (existsSync(targetDir)) rmdirSync(targetDir);
+  renameSync(partial, targetDir);
   return { mode: 'convert', folder: targetDir, files: files.length, replaced: summary.replaced };
 }

@@ -4,9 +4,10 @@
 // 第二步（審閱檔的「決定」欄填完之後）：
 //   node tools/ut-deidentify/deidentify-analysis-inputs.mjs <原專案根目錄> --rules <審閱後的審閱檔> --out <repo 之外的空資料夾>
 // 其他參數：--config <設定檔，預設 data/raw/config/ut_config_v7.json>、--keep-values（量測值不縮放，輸出不可離開這台機器）
+//   第一步另有：--review-name <檔名>（預設 審閱檔.csv）、--overwrite（覆寫同名的審閱檔）、--carry <舊的審閱檔>（把已填的決定搬到新檔）
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REVIEW_FILE, Stop, run } from './analysis-inputs.mjs';
+import { Stop, run } from './analysis-inputs.mjs';
 
 const args = process.argv.slice(2);
 const options = { config: 'data/raw/config/ut_config_v7.json', repo: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..') };
@@ -14,19 +15,20 @@ const positional = [];
 for (let i = 0; i < args.length; i++) {
   const name = args[i];
   if (name === '--keep-values') options.keepValues = true;
-  else if (['--config', '--report', '--rules', '--out'].includes(name)) {
+  else if (name === '--overwrite') options.overwrite = true;
+  else if (['--config', '--report', '--rules', '--out', '--review-name', '--carry'].includes(name)) {
     if (args[i + 1] === undefined) { console.error(`${name} 後面要接路徑`); process.exit(2); }
-    options[name.slice(2)] = args[++i];
+    options[name === '--review-name' ? 'reviewName' : name.slice(2)] = args[++i];
   } else if (name.startsWith('--')) { console.error(`不認得的參數：${name}`); process.exit(2); } else positional.push(name);
 }
 if (positional.length !== 1 || (!options.report && !options.out)) {
-  console.error('用法：node tools/ut-deidentify/deidentify-analysis-inputs.mjs <原專案根目錄> (--report <資料夾> | --rules <審閱檔> --out <資料夾>) [--config <設定檔>] [--keep-values]');
+  console.error('用法：node tools/ut-deidentify/deidentify-analysis-inputs.mjs <原專案根目錄> (--report <資料夾> [--review-name <檔名>] [--overwrite] [--carry <舊的審閱檔>] | --rules <審閱檔> --out <資料夾>) [--config <設定檔>] [--keep-values]');
   process.exit(2);
 }
 try {
   const result = run({ ...options, root: positional[0] });
   if (result.mode === 'report') {
-    console.log(`已寫出審閱檔：${path.join(result.folder, REVIEW_FILE)}（含原始文字，只能留在這台機器）`);
+    console.log(`已寫出審閱檔：${result.file}（含原始文字，只能留在這台機器）`);
     console.log(JSON.stringify(result.counts, null, 2));
   } else {
     console.log(`已寫出 ${result.files} 個檔案到 ${result.folder}`);
