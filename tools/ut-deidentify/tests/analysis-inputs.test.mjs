@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BASELINE_COLUMNS, CURRENT_COLUMNS, GROUPS_FILE, OUT, REVIEW_FILE, lostMatches } from '../analysis-inputs.mjs';
+import { BASELINE_COLUMNS, CURRENT_COLUMNS, GROUPS_FILE, OUT, REVIEW_FILE, brokenEqualities, lostMatches } from '../analysis-inputs.mjs';
 import { least, parseCsv } from '../lib.mjs';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'deidentify-analysis-inputs.mjs');
@@ -1051,4 +1051,41 @@ test('the earliest of very many dates is found without handing them all to one c
     const code = readFileSync(path.resolve(path.dirname(CLI), name), 'utf8').split('\n').filter(line => !line.trim().startsWith('//')).join('\n');
     assert.ok(!/Math\.(min|max)\(\.\.\.|\.push\(\.\.\.|\.apply\(/.test(code), `${name} spreads an array into the arguments of a call`);
   }
+});
+
+test('a measurement kept in a case is the cell of the table it was copied from, after the run as before it', () => {
+  // The difference column is computed again from the two converted columns of its row; a value written 8001 in the case and 8001.0
+  // in the table is rounded to another number of decimals. Converted on its own, the case would be one off the table.
+  // Sixty rows, each with a case that holds the difference of its row, so that converting on its own cannot pass by luck.
+  const source = makeSource((files, paths) => {
+    files[paths.baseline] = editTable(files[paths.baseline], (rows, column) => { rows[0][column('Slitting speed')] = '8001.0'; });
+    const [header, ...rows] = parseCsv(files[paths.baseline]);
+    const template = JSON.parse(files[paths.records].split('\r\n')[0]);
+    const records = rows.map((row, r) => {
+      const record = structuredClone(template);
+      record.event_id = `0000aaaa-1111-2222-3333-${String(r).padStart(12, '0')}`;
+      record.summary.categorical['Produce_No._or_Semi_produce_No.'] = row[header.indexOf('Produce_No.')];
+      record.summary.anomaly_features = ['Thickness diff'];
+      record.summary.anomaly_measurements = { 'Thickness diff': { T2_score: 1, SPE_score: 1, csv_measurement: Number(row[header.indexOf('Thickness diff')]) } };
+      if (r === 0) record.summary.anomaly_measurements['Slitting speed'] = { T2_score: 1, SPE_score: 1, csv_measurement: 8001 };
+      return record;
+    });
+    files[paths.records] = records.map(r => JSON.stringify(r)).join('\r\n') + '\r\n';
+  }, 60);
+  const { file, report } = review(source.root, careful);
+  // 61 measurements of the cases above and one of the error case; that last one is not the value of its row.
+  assert.match(report.out, /"scaledOrDifference": 62,\s+"foundInTheTables": 61,\s+"onADifferenceColumn": 60/);
+  const result = convert(source.root, file);
+  assert.equal(result.code, 0, result.err);
+  const baseline = table(path.join(result.out, OUT.baseline)), records = jsonl(path.join(result.out, OUT.records));
+  for (const [r, record] of records.entries()) assert.equal(record.summary.anomaly_measurements['Thickness diff'].csv_measurement, Number(baseline.get(r, 'Thickness diff')), `row ${r}`);
+  assert.equal(records[0].summary.anomaly_measurements['Slitting speed'].csv_measurement, Number(baseline.get(0, 'Slitting speed')));
+
+  // A difference that is in no row of the tables: nothing says whether it was a difference, and there are no two columns to compute it from.
+  refusedReport((files, paths) => { files[paths.records] = editCases(files[paths.records], records => { records[0].summary.anomaly_measurements['Thickness diff'] = { T2_score: 1, SPE_score: 1, csv_measurement: 12345 }; }); },
+    /csv_measurement：差值欄的量測值在寬表找不到同一筆、數值相同的那一格/);
+});
+
+test('brokenEqualities names the measurements that equalled their cell before the run and do not after it', () => {
+  assert.deepEqual(brokenEqualities([{ where: 'a', caseValue: '19.2', cellValue: '19.20' }, { where: 'b', caseValue: '19', cellValue: '20' }, { where: 'c', caseValue: '7', cellValue: '7.0' }]), ['b']);
 });

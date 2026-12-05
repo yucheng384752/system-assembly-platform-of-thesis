@@ -247,6 +247,11 @@ function repoRoots(start) {
 }
 
 /** 案例的類別值：轉換前在寬表找得到、轉換後找不到的，回傳 [第幾筆, 哪一個鍵]。 */
+/** 案例的量測值與寬表的格子：轉換前數值相等的，轉換後也要相等。回傳不相等的那幾對的位置。 */
+export function brokenEqualities(pairs) {
+  return pairs.filter(pair => Number(pair.caseValue) !== Number(pair.cellValue)).map(pair => pair.where);
+}
+
 export function lostMatches(matched, after, cases, same) {
   const lost = [];
   cases.forEach((categorical, i) => { for (const key of Object.keys(after)) if (matched[i]?.[key] && !after[key].has(same(categorical[key]))) lost.push([i + 1, key]); });
@@ -345,14 +350,15 @@ export function run(options) {
   // 原樣保留的名稱只有兩張表的表頭。拓樸、設定檔、案例、SOP 裡的特徵名稱：在表頭裡的照樣保留，不在的當成文字送審。
   const headers = new Set([...current.header, ...baseline.header]);
   const featureGroup = new Map(); // 特徵的 id 或 name -> 寬表的規則
-  for (const [name, rule] of [...BASELINE_COLUMNS, ...CURRENT_COLUMNS]) featureGroup.set(name, rule);
+  const featureColumn = new Map(); // 特徵的 id 或 name -> 寬表的欄名
+  for (const [name, rule] of [...BASELINE_COLUMNS, ...CURRENT_COLUMNS]) { featureGroup.set(name, rule); featureColumn.set(name, name); }
   let topologyCount = 0;
   for (const part of Object.values(isObject(topology.data?.topology) ? topology.data.topology : {})) {
     if (!isObject(part) || !Array.isArray(part.feature)) throw new Stop('製程拓樸的結構與預期不同');
     for (const f of part.feature) {
       if (!isObject(f) || typeof f.id !== 'string' || typeof f.name !== 'string') throw new Stop('製程拓樸的特徵缺少 id 或 name');
       topologyCount++;
-      if (featureGroup.has(f.name) && !featureGroup.has(f.id)) featureGroup.set(f.id, featureGroup.get(f.name));
+      if (featureGroup.has(f.name) && !featureGroup.has(f.id)) { featureGroup.set(f.id, featureGroup.get(f.name)); featureColumn.set(f.id, f.name); }
     }
   }
 
@@ -362,6 +368,28 @@ export function run(options) {
   const people = new Set();
   const dates = [];
   const sixDigitDates = [];
+  // 案例的量測值是從寬表的某一格抄來的。找出那一格（同一筆、同一欄、數值相同），轉換時直接用那一格轉換後的值：
+  // 量測欄的捨入看的是寫法（24 與 24.0 的小數位數不同），差值欄是用同一列的上下限重算的，各算各的就可能差一點。
+  const ID_COLUMNS = ['Produce_No.', 'Semi_produce_No.', 'Semi_produce No.'];
+  const cellsFor = (categorical, feature, value) => {
+    const id = isObject(categorical) ? categorical['Produce_No._or_Semi_produce_No.'] : undefined;
+    const text = value instanceof Num ? value.source : value;
+    const found = [];
+    if (typeof id !== 'string' || id === '' || typeof text !== 'string' || !NUMBER.test(text) || !featureColumn.has(feature)) return found;
+    for (const [table, file] of [['current', current], ['baseline', baseline]]) {
+      const c = file.header.indexOf(featureColumn.get(feature));
+      const ids = ID_COLUMNS.map(name => file.header.indexOf(name)).filter(index => index >= 0);
+      if (c < 0) continue;
+      for (const [r, row] of file.rows.entries()) {
+        const cell = row[c].trim();
+        if (cell !== '' && NUMBER.test(cell) && Number(cell) === Number(text) && ids.some(index => row[index].trim() === id)) found.push({ table, r, c });
+      }
+    }
+    return found;
+  };
+  const measurementLinks = []; // 第一輪：{ where, cells, difference }；第二輪用來核對
+  const convertedTables = {};  // 第二輪：轉換後兩張表的格子
+  const convertedMeasurements = [];
   const produceValues = new Set(); // 整個產品編號：文字裡出現時要整個換，不能只換其中的機台與模具
   const texts = new Map(); // 文字 -> { id, where, fields, count, suggest, sopFeature }
   // 外洩檢查用：每個輸出檔裡，哪些值是「表頭名稱」、哪些是「依寫法檢查後保留的結構用字」，各幾次。
@@ -463,7 +491,20 @@ export function run(options) {
           // 判定值這類原樣保留的欄，照那一欄允許的寫法檢查。
           const column = featureGroup.get(rule.feature);
           if (!column) throw new Error('量測值所屬的特徵對不到寬表的欄位，無法決定怎麼處理');
-          return apply(column.type === 'diff' ? { type: 'scale', group: column.group } : column, raw, where);
+          if (column.type !== 'scale' && column.type !== 'diff') return apply(column, raw, where);
+          if (!NUMBER.test(value)) throw new Error('不是數字');
+          if (!maps) { measurementLinks.push({ where, cells: rule.cells, difference: column.type === 'diff' }); }
+          if (rule.cells.length) {
+            if (!maps) return raw;
+            const { table, r, c } = rule.cells[0];
+            const done = convertedTables[table][r][c].trim();
+            convertedMeasurements.push({ where, cells: rule.cells, done });
+            return done;
+          }
+          // 寬表裡找不到同一筆、數值相同的那一格。量測欄：照同一個倍率縮放（捨入照這個值自己的寫法）。
+          // 差值欄：分不出它原本是不是上下限相減，也沒有上下限可以重算，不猜。
+          if (column.type === 'diff') throw new Error('差值欄的量測值在寬表找不到同一筆、數值相同的那一格，無法決定要重算還是縮放');
+          return maps ? maps.scale(value, column.group) : raw;
         }
         case 'text': {
           const trimmed = value.trim();
@@ -535,6 +576,7 @@ export function run(options) {
         const lead = value.slice(0, value.indexOf(cell));
         return lead + done + value.slice(lead.length + cell.length);
       }));
+      convertedTables[key] = rows;
       out[key] = { rows: rows.length, cells: rows, data: (file.bom ? '\uFEFF' : '') + [file.headerLine, ...rows.map(r => r.map(csvCell).join(','))].join(file.eol) + file.eol };
     }
     // SOP：逐行處理，逗號數、引號與行數不變
@@ -605,7 +647,7 @@ export function run(options) {
         categorical: (v, w) => shape(v, w, CASE_CATEGORICAL),
         anomaly_count: plain,
         anomaly_features: list(FEATURE),
-        anomaly_measurements: (v, w) => byFeature(v, w, (body, feature, at) => shape(body, at, { T2_score: plain, SPE_score: plain, csv_measurement: { type: 'measurement', feature } })),
+        anomaly_measurements: (v, w) => byFeature(v, w, (body, feature, at) => shape(body, at, { T2_score: plain, SPE_score: plain, csv_measurement: { type: 'measurement', feature, cells: cellsFor(value?.categorical, feature, body?.csv_measurement) } })),
         sop_keys: list({ type: 'keep', allow: KNOWLEDGE_ID }),
         sop_details: (v, w) => (isObject(v) ? Object.fromEntries(Object.entries(v).map(([key, body], i) => {
           if (!KNOWLEDGE_ID.test(key)) fail(`${w}第 ${i + 1} 筆`, '知識編號的寫法不符');
@@ -820,6 +862,7 @@ export function run(options) {
     writeFileSync(path.join(targetDir, GROUPS_FILE), '\uFEFF數字的「決定」欄可以填 keep（不縮放）或 scale:<群組>。群組與它涵蓋的欄位：\r\n\r\n'
       + GROUPS.map(g => `${g}\r\n    ${groupColumns(g).join('、')}`).join('\r\n') + '\r\n');
     return { mode: 'report', file: path.join(targetDir, reviewName), counts: { texts: texts.size, numbers: items.filter(i => i.type === '數字').length, rows: items.length, datesACenturyOff: centuryOff, caseValuesNotInTables,
+      caseMeasurements: { scaledOrDifference: measurementLinks.length, foundInTheTables: measurementLinks.filter(l => l.cells.length).length, onADifferenceColumn: measurementLinks.filter(l => l.difference).length },
       textsWithFullWidthDigits: items.filter(i => i.type === '文字' && i.wide > 0).length,
       // 每一類來源各有幾段不同的文字（同一段文字出現在兩類就各算一次）
       byFile: Object.fromEntries(['SOP 知識', '不良代碼表', '製程拓樸', '歷史案例', '錯誤案例', '設定檔'].map(label => [label, [...texts.values()].filter(e => [...e.fields].some(f => f.startsWith(label))).length])),
@@ -885,6 +928,8 @@ export function run(options) {
   stopIfProblems('轉換時有些值無法處理，沒有寫出任何檔案');
   // 原本與寬表對得上的案例類別值，轉換後也要對得上；否則原專案會找不到任何相似案例
   const after = columnValues([{ header: current.header, rows: out.current.cells }, { header: baseline.header, rows: out.baseline.cells }]);
+  // 案例的量測值：轉換前等於寬表某一格的，轉換後也要等於那一格（同一筆有好幾列數值相同時，每一列都要）
+  for (const where of brokenEqualities(convertedMeasurements.flatMap(m => m.cells.map(cell => ({ where: m.where, caseValue: m.done, cellValue: convertedTables[cell.table][cell.r][cell.c].trim() }))))) fail(where, '轉換前等於寬表的那一格，轉換後不相等');
   for (const [index, key] of lostMatches(matched, after, caseValues([out.records.records, out.errorRecords.records]), same)) fail(`第 ${index} 筆案例的「${key}」`, '轉換前與寬表對得上，轉換後對不上');
   stopIfProblems('轉換後案例與寬表對不上，沒有寫出任何檔案');
   const files = [['config', OUT.config], ['current', OUT.current], ['baseline', OUT.baseline], ['sop', OUT.sop], ['ngCode', OUT.ngCode], ['topology', OUT.topology], ['records', OUT.records], ['errorRecords', OUT.errorRecords]]
