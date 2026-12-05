@@ -3,9 +3,10 @@
 //   來源資料夾底下要有 P1/P1_*.csv、P2/P2_*.csv、csv/P3_*.csv；來源只讀取，不修改。
 //   輸出資料夾必須不存在或是空的，而且不能在來源資料夾裡面。
 // 方法見同資料夾的 README.md。對照表與縮放倍率只存在於這次執行的記憶體，不寫到任何檔案。
-import { createHash, randomInt } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { DAY, NUMBER, csvCell, least, lotParts, makeFactors, normCode, numbered, pad, parseCsv, parseDate, readNumber, utc, writeNumber } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const keepValues = args.includes('--keep-values');
@@ -18,30 +19,6 @@ if ((outDir + path.sep).startsWith(srcDir + path.sep)) throw new Error('輸出�
 if (existsSync(outDir) && readdirSync(outDir).length > 0) throw new Error(`輸出資料夾不是空的：${outDir}`);
 
 // ---------- CSV ----------
-function parseCsv(text) {
-  const rows = [];
-  let row = [], cell = '', quoted = false, closed = false; // closed：這一格的引號已經結束
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (ch === '"') { quoted = false; closed = true; }
-      else cell += ch;
-    } else if (ch === '"') {
-      // 引號只能出現在欄位開頭；其他位置的引號代表檔案不是標準 CSV，不猜測怎麼讀
-      if (cell !== '' || closed) throw new Error('CSV 的引號位置不合規則');
-      quoted = true;
-    } else if (ch === ',') { row.push(cell); cell = ''; closed = false; }
-    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; closed = false; }
-    else if (ch === '\r') continue;
-    else if (closed) throw new Error('CSV 的引號結束後還有文字');
-    else cell += ch;
-  }
-  if (quoted) throw new Error('CSV 的引號沒有結束');
-  if (cell !== '' || row.length > 0) { row.push(cell); rows.push(row); }
-  return rows;
-}
-const csvCell = v => (/[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
 const toCsv = (rows, eol) => '﻿' + rows.map(r => r.map(csvCell).join(',')).join(eol) + eol;
 
 // ---------- 欄位分類：每一欄都要明確列出，沒列到的欄位會讓程式停下 ----------
@@ -49,7 +26,6 @@ const temps = kind => Array.from({ length: 16 }, (_, i) => `${kind} Temp_C${i + 
 const col = (rule, ...names) => names.map(name => [name, rule]);
 const scale = group => ({ type: 'scale', group });
 // 原樣保留的欄位只接受指定寫法的值（預設是數字），其他文字會讓程式停下，避免識別資訊從這些欄位流出
-const NUMBER = /^-?\d+(\.\d+)?$/;
 const KEEP = { type: 'keep', allow: NUMBER };
 const P1_COLUMNS = new Map([
   ...col({ type: 'lot' }, 'LOT NO.'),
@@ -136,41 +112,11 @@ const eachCell = function* () {
   }
 };
 
-// ---------- 日期 ----------
-const DAY = 86400000;
-const utc = (y, m, d) => {
-  const t = Date.UTC(y, m - 1, d);
-  const back = new Date(t);
-  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) throw new Error('不是有效日期');
-  return t;
-};
-const pad = (n, w = 2) => String(n).padStart(w, '0');
-// 回傳 { t, format }；format 用來把位移後的日期寫回原本的寫法
-function parseDate(value) {
-  let m;
-  if ((m = /^(\d{2})(\d{2})(\d{2})$/.exec(value))) return { t: utc(2000 + +m[1], +m[2], +m[3]), format: d => { if (d.getUTCFullYear() > 2099) throw new Error('平移後超過 2099 年，六碼日期寫不下'); return pad(d.getUTCFullYear() % 100) + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()); } };
-  if ((m = /^(\d{4})(\d{2})(\d{2})$/.exec(value))) return { t: utc(+m[1], +m[2], +m[3]), format: d => d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) };
-  if ((m = /^(\d{2,3})年(\s*)(\d{1,2})月(\s*)(\d{1,2})日(.*)$/.exec(value))) {
-    // 月與日各自判斷原本有沒有補零；兩位數而看不出來時（例如 11 月），跟另一個的寫法走
-    const zeroM = m[3][0] === '0', zeroD = m[5][0] === '0';
-    const padM = zeroM || (m[3].length === 2 && (zeroD || m[5].length === 2));
-    const padD = zeroD || (m[5].length === 2 && (zeroM || m[3].length === 2));
-    const time = /^(\d{1,2}):(\d{2})$/.exec(m[6]);
-    if (m[6] && !(time && +time[1] < 24 && +time[2] < 60)) throw new Error('日期後面的文字不是「時:分」');
-    // 民國年只寫兩位數（少了開頭的 1）視為筆誤，補回後再換算；輸出一律寫完整年份
-    const roc = +m[1] < 100 ? +m[1] + 100 : +m[1];
-    return { t: utc(1911 + roc, +m[3], +m[5]), format: d => `${d.getUTCFullYear() - 1911}年${m[2]}${padM ? pad(d.getUTCMonth() + 1) : d.getUTCMonth() + 1}月${m[4]}${padD ? pad(d.getUTCDate()) : d.getUTCDate()}日${m[6]}` };
-  }
-  throw new Error('看不懂的日期寫法');
-}
-
 // ---------- 第一輪：收集要置換的值 ----------
 const lotBases = new Set();
 const codes = new Map(); // kind -> Set(正規化後的值)
 const people = new Map(); // role -> Set
 const dates = [];
-const normCode = v => v.replace(/\s+/g, '').toUpperCase();
-const lotParts = v => /^(\d{7})\s*([-_]\d{2})((?:_\d{1,2})?)$/.exec(v);
 const problems = [];
 for (const cell of eachCell()) {
   const { rule, value } = cell;
@@ -207,7 +153,6 @@ if (problems.length) {
 }
 
 // ---------- 對照表 ----------
-const numbered = (values, make) => new Map([...values].sort().map((v, i) => [v, make(i + 1)]));
 const lotMap = numbered(lotBases, i => String(9900000 + i));
 const codeMaps = new Map([...codes].map(([kind, values]) => {
   const prefix = [P1_COLUMNS, P2_COLUMNS, P3_COLUMNS].flatMap(m => [...m.values()]).find(r => r.kind === kind).prefix;
@@ -215,23 +160,10 @@ const codeMaps = new Map([...codes].map(([kind, values]) => {
 }));
 const personMaps = new Map([...people].map(([role, values]) => [role, numbered(values, i => role + pad(i))]));
 // 日期整批平移同一個天數：最早的一天落在 2099-01-05，日期之間的間隔不變
-const shiftDays = Math.round((Date.UTC(2099, 0, 5) - Math.min(...dates)) / DAY);
+const shiftDays = Math.round((Date.UTC(2099, 0, 5) - least(dates)) / DAY);
 const shiftDate = value => { const { t, format } = parseDate(value); return format(new Date(t + shiftDays * DAY)); };
 // 量測值：同一群組的欄位乘上同一個倍率（0.80 到 0.95 或 1.05 到 1.20），保留原本的小數位數
-const factors = new Map();
-const factorOf = group => {
-  if (!factors.has(group)) {
-    const step = randomInt(0, 151) / 1000;
-    factors.set(group, keepValues ? 1 : randomInt(0, 2) === 0 ? 0.8 + step : 1.05 + step);
-  }
-  return factors.get(group);
-};
-// 有些數字的小數點被寫成連字號；sep 是原本用的小數符號
-const readNumber = value => {
-  const sep = value.includes('.') ? '.' : value.slice(1).includes('-') ? '-' : '';
-  return { sep, decimals: sep ? value.length - value.lastIndexOf(sep) - 1 : 0, n: Number(sep === '-' ? value.replace(/(?<=\d)-/, '.') : value) };
-};
-const writeNumber = (n, { sep, decimals }) => n.toFixed(decimals).replace('.', sep || '.');
+const { factors, factorOf } = makeFactors(keepValues);
 function scaleNumber(value, group) {
   const parsed = readNumber(value);
   return writeNumber(parsed.n * factorOf(group), parsed);
