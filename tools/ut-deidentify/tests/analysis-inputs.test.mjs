@@ -982,3 +982,33 @@ test('a number in scientific notation inside a text is shown whole, cannot be sc
     refusedWithoutOutput(convert(plain.root, review(plain.root, replacing('更換模具', replacement)).file), new RegExp(`外洩檢查沒過[${BSLASH}s${BSLASH}S]*${label.source}`));
   }
 });
+
+test('a value is recognised in a text by the same rule as in a column: 8642.0, full-width letters, another hyphen, a whole product number', () => {
+  // The columns take 8642.0 for the code 8642, a full-width spelling for the plain one, any hyphen for a hyphen.
+  // A sentence that names the same things has to end up with the same replacements, or the text and the table part ways.
+  const source = makeSource((files, paths) => {
+    for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => {
+      for (const row of rows) { row[column('P3.Machine_No.')] = '8642'; row[column('Produce_No.')] = row[column('Produce_No.')].replace(/Z9\d/, '8642'); }
+      if (name === paths.baseline) { rows[0][column('Mold No.')] = `777${HYPHEN}1`; rows[0][column('format')] = `${fullWidth('ZZ')}11`; rows[0][column('BottomTape')] = 'xy 1234'; }
+    });
+    for (const name of [paths.records, paths.errors]) files[name] = editCases(files[name], records => { for (const r of records) { r.summary.categorical['P3.Machine_No.'] = '8642.0'; r.summary.categorical['Produce_No._or_Semi_produce_No.'] = r.summary.categorical['Produce_No._or_Semi_produce_No.'].replace(/Z9\d/, '8642'); } });
+    files[paths.sop] = files[paths.sop].replace('更換模具', `機台 8642.0 與 8642.00 停機，轉速 8642.5，膠帶 ${fullWidth('XY1234')}，模具 777${HYPHEN}1，見 20310310_8642_777-1_100`);
+  });
+  const result = convert(source.root, review(source.root, careful).file);
+  assert.equal(result.code, 0, result.err);
+  const current = table(path.join(result.out, OUT.current)), baseline = table(path.join(result.out, OUT.baseline));
+  const text = readFileSync(path.join(result.out, OUT.sop), 'utf8').split('\r\n')[3].split(',')[5];
+  const m = /^機台 (M\d\d) 與 (M\d\d) 停機，轉速 8642\.5，膠帶 (BT\d\d)，模具 (D\d\d)，見 (\S+)$/.exec(text);
+  assert.ok(m, `the sentence after the run: ${text}`);
+  assert.deepEqual([m[1], m[2]], [current.get(0, 'P3.Machine_No.'), current.get(0, 'P3.Machine_No.')], 'no ".0" is left behind the replacement');
+  assert.equal(m[3], current.get(0, 'BottomTape'));
+  assert.equal(m[4], current.get(0, 'Mold No.'));
+  assert.equal(m[5], current.get(0, 'Produce_No.'), 'the product number is converted whole, its date shifted with the dates of the table');
+  // The other spellings in the baseline are the same codes as in the current table.
+  assert.equal(baseline.get(0, 'Mold No.'), current.get(0, 'Mold No.'));
+  assert.equal(baseline.get(0, 'format'), current.get(0, 'format'));
+  assert.equal(baseline.get(0, 'BottomTape'), current.get(0, 'BottomTape'));
+  assert.equal(jsonl(path.join(result.out, OUT.records))[0].summary.categorical['P3.Machine_No.'], current.get(0, 'P3.Machine_No.'));
+  const codes = JSON.parse(readFileSync(path.join(result.out, 'manifest.json'), 'utf8')).replaced.codes;
+  assert.deepEqual([codes.mold, codes.spec, codes.tape, codes.machine], [2, 2, 1, 1]);
+});

@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { DAY, NUMBER, csvCell, lotParts, makeFactors, normCode, numbered, pad, parseCsv, parseDate, readNumber, writeNumber } from './lib.mjs';
+import { DAY, NUMBER, csvCell, lotParts, makeFactors, numbered, pad, parseCsv, parseDate, readNumber, writeNumber } from './lib.mjs';
 
 /** 停下而且不寫任何檔案；lines 只含位置與原因。 */
 export class Stop extends Error {
@@ -193,8 +193,9 @@ const canonicalPath = target => {
 const inside = (child, parent) => { const c = canonicalPath(child), p = canonicalPath(parent); return c === p || (c + path.sep).startsWith(p + path.sep); };
 
 // ---------- 比對用的正規化 ----------
-// 代碼的鍵：不分大小寫、不計空白；數字寫成 8642.0 與 8642 是同一個
-const codeKey = value => { const norm = normCode(value); return /^\d+\.0+$/.test(norm) ? norm.replace(/\.0+$/, '') : norm; };
+// 代碼的鍵（哪些寫法算同一個代碼）：全形與半形相同、各種連字號相同、不分大小寫、不計空白；用數字寫的，8642.0、8642.00 與 8642 是同一個。
+// 資料表與 JSON 的欄位用 codeKey 判斷；文字裡用 codePattern 找。兩者是同一套規則的兩面：codeKey 會併在一起的寫法，codePattern 都找得到。
+const codeKey = value => { const norm = value.normalize('NFKC').replace(/\p{Pd}/gu, '-').replace(/\s+/g, '').toUpperCase(); return /^\d+\.0+$/.test(norm) ? norm.replace(/\.0+$/, '') : norm; };
 // 人名的鍵：全形與半形相同、不分大小寫、不計任何空白（含全形空白）
 const personKey = value => value.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 // 在文字裡找這個人：字與字之間可以有空白；英數的名字前後不可再接英文字母，含其他文字的名字不需要字邊界
@@ -208,6 +209,15 @@ const isSentence = value => /[^\x21-\x7E]/.test(value);
 const digitEdges = (body, norm) => `${/^\d/.test(norm) ? '(?<!\\d)' : ''}${body}${/\d$/.test(norm) ? '(?!\\d)' : ''}`;
 const literal = norm => new RegExp(digitEdges(escapeRe(norm), norm), 'u');
 const WORD_EDGES = ['(?<![A-Za-z0-9])', '(?![A-Za-z0-9])'];
+// 在文字裡找一個代碼（key 是 codeKey 的結果）。要用 i 與 u 旗標，文字要先把全形折成半形（foldWidth）。
+// 字與字之間可以有空白；連字號可以是任何一種。用數字寫的代碼後面可以帶 .0、.00，但不可以是別的小數（8642.5 是另一個數字），前面不可接數字或小數點。
+const codePattern = key => {
+  const body = [...key].map(ch => (ch === '-' ? '\\p{Pd}' : escapeRe(ch))).join('\\s*');
+  if (/^\d+$/.test(key)) return `(?<![A-Za-z0-9.])${body}(?:\\.0+)?(?![A-Za-z0-9]|\\.\\d)`;
+  return key.length >= 4 ? digitEdges(body, key) : WORD_EDGES[0] + body + WORD_EDGES[1];
+};
+// 全形的英數與符號折成半形，一個字換一個字，位置不變（文字裡的位置之後還要用來置換）
+const foldWidth = text => [...text].map(ch => { const folded = ch.normalize('NFKC'); return folded.length === ch.length ? folded : ch; }).join('');
 const smallNumber = value => (value instanceof Num ? value.source : value);
 
 /** 這支腳本所在的 repo、它的主 repo 與其他工作樹的根目錄：輸出不可以寫進其中任何一個。 */
@@ -350,6 +360,7 @@ export function run(options) {
   const people = new Set();
   const dates = [];
   const sixDigitDates = [];
+  const produceValues = new Set(); // 整個產品編號：文字裡出現時要整個換，不能只換其中的機台與模具
   const texts = new Map(); // 文字 -> { id, where, fields, count, suggest, sopFeature }
   // 外洩檢查用：每個輸出檔裡，哪些值是「表頭名稱」、哪些是「依寫法檢查後保留的結構用字」，各幾次。
   // 依出現的位置計數，不因為別處有一個相同的字就整個放行。
@@ -431,6 +442,7 @@ export function run(options) {
           // 產品編號是「日期_機台_模具_卷號」：各段照自己的規則轉，再組回去，轉換後仍與各欄對得上
           const parts = value.split('_');
           if (parts.length !== 4 || !SMALL_NUMBER.test(parts[3])) throw new Error('產品編號不是「日期_機台_模具_卷號」');
+          if (!maps) produceValues.add(value);
           const done = [apply({ type: 'date' }, parts[0], where), apply(code('machine'), parts[1], where), apply(code('mold'), parts[2], where), parts[3]];
           return maps ? done.join('_') : raw;
         }
@@ -719,15 +731,22 @@ export function run(options) {
   };
 
   // ---------- 文字：先標出對照表裡的值（自動置換），其餘的數字各要一條規則 ----------
-  const loose = norm => [...norm].map(ch => (ch === '-' ? '\\p{Pd}' : escapeRe(ch))).join('\\s*');
+  // 文字裡的值與資料表用同一套規則認：代碼用 codePattern（與 codeKey 同一套），人名用 personPattern（與 personKey 同一套），
+  // 批號前七碼前後不可接數字，產品編號整個比對後照資料表的做法各段轉換再組回去。比對前先把全形折成半形。
+  const shiftDate = text => { const form = dateForm(text); const parsed = parseDate(form.core); return form.write(parsed.format(new Date(parsed.t + shiftDays * DAY))); };
   const finders = [
+    ...[...produceValues].map(value => {
+      const [date, machine, mold, roll] = value.split('_');
+      return { re: new RegExp(`(?<![A-Za-z0-9_])${escapeRe(value)}(?![A-Za-z0-9_])`, 'gu'), to: [shiftDate(date), lookups.codes.get('machine').get(codeKey(machine)), lookups.codes.get('mold').get(codeKey(mold)), roll].join('_') };
+    }),
     ...[...lookups.lot].map(([base, to]) => ({ re: new RegExp(`(?<!\\d)${base}(?!\\d)`, 'gu'), to })),
-    ...[...lookups.codes].flatMap(([, map]) => [...map].map(([norm, to]) => ({ re: new RegExp(norm.length >= 4 ? digitEdges(loose(norm), norm) : WORD_EDGES[0] + loose(norm) + WORD_EDGES[1], 'giu'), to }))),
+    ...[...lookups.codes].flatMap(([, map]) => [...map].map(([key, to]) => ({ re: new RegExp(codePattern(key), 'giu'), to }))),
     ...[...lookups.person].map(([name, to]) => ({ re: new RegExp(personPattern(name), 'giu'), to })),
   ];
   const analyse = text => {
     const hits = [];
-    for (const { re, to } of finders) for (const m of text.matchAll(re)) if (m[0] !== '') hits.push({ start: m.index, end: m.index + m[0].length, to });
+    const folded = foldWidth(text);
+    for (const { re, to } of finders) for (const m of folded.matchAll(re)) if (m[0] !== '') hits.push({ start: m.index, end: m.index + m[0].length, to });
     hits.sort((a, b) => a.start - b.start || b.end - a.end);
     const spans = [];
     for (const hit of hits) if (!spans.length || hit.start >= spans.at(-1).end) spans.push(hit);
@@ -929,7 +948,8 @@ export function run(options) {
   // 純數字的代碼不比數字格：四位數的代碼會與縮放後的量測值隨機相撞。它們仍然在代碼欄、文字與其他格子裡比。
   const exact = [
     ...[...lotBases].map(v => ({ label: '批號', re: literal(v), loose: literal(v), letters: false, digitsOnly: false })),
-    ...allCodes.filter(c => squash(c.code).length >= 4).map(c => ({ label: `代碼(${c.kind})`, re: literal(canon(c.code)), loose: literal(squash(c.code)), letters: /[A-Za-z]/.test(c.code), digitsOnly: /^\d+(\.\d+)?$/.test(canon(c.code)) })),
+    ...[...produceValues].map(v => ({ label: '產品編號', re: literal(canon(v)), loose: literal(squash(v)), letters: true, digitsOnly: false })),
+    ...allCodes.filter(c => squash(c.code).length >= 4).map(c => ({ label: `代碼(${c.kind})`, re: new RegExp(codePattern(c.code), 'iu'), loose: /^[0-9]+$/.test(c.code) ? new RegExp(codePattern(c.code), 'iu') : literal(squash(c.code)), letters: /[A-Za-z]/.test(c.code), digitsOnly: /^\d+(\.\d+)?$/.test(canon(c.code)) })),
   ];
   const substrings = [
     ...(host ? [{ label: 'LLM 的連線位址', norm: canon(host) }] : []),
