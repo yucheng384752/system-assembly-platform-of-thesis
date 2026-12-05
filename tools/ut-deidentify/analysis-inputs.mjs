@@ -17,8 +17,9 @@ const scale = group => ({ type: 'scale', group });
 // 原樣保留的欄位只接受小的數字（判定值、卷號、機台序號）。六位數以上的數字長得像批號或日期，不放行。
 const SMALL_NUMBER = /^-?\d{1,5}(\.\d+)?$/;
 const KEEP = { type: 'keep', allow: SMALL_NUMBER };
-// 阻抗在寬表裡是展開的大數字，例外：只接受整數（可帶 .0）
-const BIG_NUMBER = { type: 'keep', allow: /^\d+(\.0+)?$/ };
+// 阻抗在寬表裡是展開的大數字，例外：只接受九位以上的整數（可帶 .0）
+// 至少九位：八位的是日期、七位的是批號的樣子
+const BIG_NUMBER = { type: 'keep', allow: /^\d{9,}(\.0+)?$/ };
 const code = kind => ({ type: 'code', kind });
 const PERSON = { type: 'person' };
 const temps = kind => Array.from({ length: 16 }, (_, i) => `${kind} Temp_C${i + 1}`);
@@ -99,7 +100,11 @@ const choice = name => ({ type: 'choice', values: CHOICES[name] });
 // strftime 的格式字串：只有百分號指令與分隔符號
 const DATE_FORMAT = /^(?:%[A-Za-z]|[ _:\/.T-])+$/;
 // 分數、次數、層級這類數字：整數部分六位以內。七位以上長得像批號或日期。
-const PLAIN_NUMBER = /^-?\d{1,6}(\.\d+)?([eE][-+]?\d+)?$/;
+// 只認純十進位的寫法。科學記號不收：5.501001e6 的尾數只有一位整數，實際上是七碼的數字。
+const PLAIN_NUMBER = /^-?\d{1,6}(\.\d+)?$/;
+const EXPONENT = /\d[eE][-+]?\d/;
+// 科學記號展開成一般的十進位寫法（外洩檢查用）
+const plainDecimal = text => { const n = Number(text); return Number.isFinite(n) ? n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }) : text; };
 const CASE_CATEGORICAL = {
   'Produce_No._or_Semi_produce_No.': { type: 'produceOrLot' }, 'P1.Machine_No.': KEEP, Material: code('material'), 'Slitting machine': KEEP,
   'Winder number': KEEP, 'Quality inspection': PERSON, 'Quality control': PERSON, 'P3.Machine_No.': code('machine'),
@@ -378,6 +383,8 @@ export function run(options) {
     const value = isNum ? raw.source : raw;
     if (value === '' || value === null || value === undefined) return raw;
     if (typeof value !== 'string') { fail(where, '不是文字也不是數字'); return raw; }
+    // JSON 的數字只收純十進位的寫法：以科學記號寫的數字，位數與型態的檢查都看不出它實際是多少
+    if (isNum && EXPONENT.test(value)) { fail(where, '數字用了科學記號，不接受（請改成一般的十進位寫法）'); return raw; }
     const convert = () => {
       switch (rule.type) {
         case 'lot': {
@@ -481,6 +488,7 @@ export function run(options) {
   };
   const plain = (value, where) => {
     if (!(value instanceof Num) && typeof value !== 'boolean' && value !== null) fail(where, '預期是數字、布林或空值');
+    else if (value instanceof Num && EXPONENT.test(value.source)) fail(where, '數字用了科學記號，不接受（請改成一般的十進位寫法）');
     else if (value instanceof Num && !PLAIN_NUMBER.test(value.source)) fail(where, '數字的位數超過預期（整數部分最多六位）');
     return value;
   };
@@ -724,7 +732,7 @@ export function run(options) {
     const spans = [];
     for (const hit of hits) if (!spans.length || hit.start >= spans.at(-1).end) spans.push(hit);
     const numbers = [];
-    for (const m of text.matchAll(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g)) {
+    for (const m of text.matchAll(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?(?:[eE][-+]?\d+)?/g)) {
       const start = m.index, end = start + m[0].length;
       if (!spans.some(s => start < s.end && end > s.start)) numbers.push({ start, end, token: m[0] });
     }
@@ -836,6 +844,7 @@ export function run(options) {
       const m = /^scale:(.+)$/.exec(numberRule.decision);
       if (numberRule.decision === 'keep') { counts.numbersKept++; return; }
       if (!m || !GROUPS.includes(m[1])) { fail(`規則檔的 ${entry.id}#${k + 1}`, `數字的「決定」只能是 keep 或 scale:<群組>，群組見 ${GROUPS_FILE}`); return; }
+      if (EXPONENT.test(n.token)) { fail(`規則檔的 ${entry.id}#${k + 1}`, '科學記號的數字不能縮放；要改寫請把所屬文字的決定填成 replace'); return; }
       edits.push({ start: n.start, end: n.end, to: scaleToken(n.token, m[1]) });
       counts.numbersScaled++;
     });
@@ -882,7 +891,7 @@ export function run(options) {
         const here = () => (f.path.endsWith('.jsonl') ? `第 ${n + 1} 行` : '') + `第 ${++order} 個值`;
         const visit = node => {
           if (typeof node === 'string') add(node, here());
-          else if (node instanceof Num) add(node.source, here(), { numeric: true }); // JSON 的數字照它在檔案裡的寫法比對
+          else if (node instanceof Num) { const at = here(); add(node.source, at, { numeric: true }); if (EXPONENT.test(node.source)) add(plainDecimal(node.source), at, { numeric: true }); } // JSON 的數字照它在檔案裡的寫法比對，科學記號另外比展開後的寫法
           else if (Array.isArray(node)) node.forEach(visit);
           else if (isObject(node)) for (const [k, v] of Object.entries(node)) { add(k, here() + '（鍵）', { name: true }); visit(v); }
         };
@@ -935,9 +944,11 @@ export function run(options) {
   for (const unit of units) {
     const { key, value, name, numeric } = unit;
     const full = value.normalize('NFKC'), tight = canon(value), loosest = squash(value), sentence = isSentence(value);
+    // 文字裡以科學記號寫的數字，另外比它展開後的寫法（5.501001e6 就是 5501001）
+    const spelledOut = [...full.matchAll(/\d+(?:\.\d+)?[eE][-+]?\d+/g)].map(m => plainDecimal(m[0]));
     for (const item of exact) {
       if (numeric && item.digitsOnly) continue;
-      if (item.re.test(tight) || ((sentence || item.letters) && item.loose.test(loosest))) leak(unit, item.label);
+      if (item.re.test(tight) || ((sentence || item.letters) && item.loose.test(loosest)) || spelledOut.some(text => item.re.test(text))) leak(unit, item.label);
     }
     for (const { label, norm } of substrings) if (tight.includes(norm)) leak(unit, label);
     for (const { label, re } of names) if (re.test(full)) leak(unit, label);

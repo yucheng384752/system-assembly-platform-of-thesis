@@ -794,7 +794,8 @@ test('the output folder appears only when it is complete', () => {
 });
 
 // ---------- third round ----------
-const SPACE = String.fromCharCode(0x3000); // the full-width blank
+const SPACE = String.fromCharCode(0x3000);
+const BSLASH = String.fromCharCode(92); // the full-width blank
 
 test('a key is known only if the rules list it: names every object answers to are not rules', () => {
   // rules[key] finds a function for "constructor" on any object; taken for a rule, the whole subtree would be written as it is.
@@ -948,4 +949,36 @@ test('one value of the source in two kinds of codes stops the run: in a text nob
   // Written a little differently, it is the same value in a text.
   twoKinds((files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) { row[column('P3.Machine_No.')] = row[column('P3.Machine_No.')].replace('Z91', 'zz-11'); row[column('Produce_No.')] = row[column('Produce_No.')].replace('Z91', 'zz-11'); } }); });
   refusedReport((files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) row[column('operator')] = 'XY1234'; }); }, /人名、代碼\(tape\)：1 個/);
+});
+
+test('a number is taken only in plain decimal writing: in scientific notation its length and its kind cannot be read off', () => {
+  // 5.501002e6 has one digit before the point and is a seven-digit lot number; 2.0310310e7 is a date.
+  const inCase = change => (files, paths) => { files[paths.records] = files[paths.records].replace(...change); };
+  refusedReport(inCase(['"anomaly_count":2', '"anomaly_count":5.501002e6']), /anomaly_count：數字用了科學記號/);
+  refusedReport(inCase(['"env":0.25', '"env":2.031031E+7']), /score_breakdown\.env：數字用了科學記號/);
+  refusedReport(inCase(['"csv_measurement":2000', '"csv_measurement":5.501002e6']), /csv_measurement：數字用了科學記號/);
+  refusedReport(inCase(['"csv_measurement":1}', '"csv_measurement":1e0}']), /csv_measurement：數字用了科學記號/);
+  refusedReport(inCase(['"Winder number":7', '"Winder number":7e0']), /Winder number：數字用了科學記號/);
+  refusedReport((files, paths) => { files[paths.topology] = files[paths.topology].replace('"order":1', '"order":5.501002e6'); }, /order：數字用了科學記號/);
+  // The same in the tables, with the other ways a number can be written that are not plain decimal.
+  for (const [name, value, reason] of [['Winder number', '5.501002e6', /原樣保留的位置/], ['Burr', '+1', /原樣保留的位置/], ['Burr', '0x1F', /原樣保留的位置/], ['lot', '0005501002', /原樣保留的位置|產品編號不是/],
+    ['Slitting speed', '8.0e3', /不是數字/], ['Slitting speed', '+8000', /不是數字/], ['Semi-finished impedance', '5501002', /原樣保留的位置/], ['Semi-finished impedance', '20310310', /原樣保留的位置/], ['Semi-finished impedance', '1e10', /原樣保留的位置/],
+    ['Production Date_y', '2.031031e7', /看不懂的日期寫法|產品編號不是/]]) {
+    refusedReport((files, paths) => { files[paths.current] = editTable(files[paths.current], (rows, column) => { rows[1][column(name)] = value; }); }, reason);
+  }
+});
+
+test('a number in scientific notation inside a text is shown whole, cannot be scaled, and is checked by what it stands for', () => {
+  const source = makeSource((files, paths) => { files[paths.ngCode] = files[paths.ngCode].replace('換刀', '超過 2.5e3 轉要換刀'); });
+  const { items } = review(source.root);
+  const text = items.find(i => i['原文'] === '超過 2.5e3 轉要換刀');
+  assert.deepEqual(items.filter(i => i['所屬文字'] === text['編號']).map(i => i['數字']), ['2.5e3']);
+  refusedWithoutOutput(convert(source.root, review(source.root, item => (item['數字'] === '2.5e3' ? ['scale:p2-speed'] : careful(item))).file), /科學記號的數字不能縮放/);
+  const kept = convert(source.root, review(source.root, careful).file);
+  assert.equal(kept.code, 0, kept.err);
+  // A lot number or a code spelt this way is still that lot number.
+  const plain = makeSource();
+  for (const [replacement, label] of [['見批號 5.501002e6', /批號/], ['見批號 55010.02E+2 的紀錄', /批號/]]) {
+    refusedWithoutOutput(convert(plain.root, review(plain.root, replacing('更換模具', replacement)).file), new RegExp(`外洩檢查沒過[${BSLASH}s${BSLASH}S]*${label.source}`));
+  }
 });
