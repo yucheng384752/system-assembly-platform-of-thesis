@@ -1089,3 +1089,36 @@ test('a measurement kept in a case is the cell of the table it was copied from, 
 test('brokenEqualities names the measurements that equalled their cell before the run and do not after it', () => {
   assert.deepEqual(brokenEqualities([{ where: 'a', caseValue: '19.2', cellValue: '19.20' }, { where: 'b', caseValue: '19', cellValue: '20' }, { where: 'c', caseValue: '7', cellValue: '7.0' }]), ['b']);
 });
+
+test('a case takes the difference of its own row, not of another row that happens to hold the same difference', () => {
+  // Forty pairs of rows. The two rows of a pair have the same difference from different upper and lower values, so after the run,
+  // where the difference is computed again from the two rounded columns, the two rows often differ by one.
+  // Each row has a case. A case that took the first row with an equal value, whatever its product number, would get its neighbour's.
+  const source = makeSource((files, paths) => {
+    files[paths.baseline] = editTable(files[paths.baseline], (rows, column, header) => {
+      const high = header.findIndex(h => h.startsWith('Thicknessss High')), low = header.findIndex(h => h.startsWith('Thicknessss Low'));
+      for (const [r, row] of rows.entries()) {
+        const pair = Math.floor(r / 2), difference = 200 + pair, upper = r % 2 ? 911 + 13 * pair : 300 + 7 * pair;
+        row[high] = String(upper); row[low] = String(upper - difference); row[column('Thickness diff')] = String(difference);
+      }
+    });
+    const [header, ...rows] = parseCsv(files[paths.baseline]);
+    const template = JSON.parse(files[paths.records].split('\r\n')[0]);
+    files[paths.records] = rows.map((row, r) => {
+      const record = structuredClone(template);
+      record.event_id = `0000bbbb-1111-2222-3333-${String(r).padStart(12, '0')}`;
+      record.summary.categorical['Produce_No._or_Semi_produce_No.'] = row[header.indexOf('Produce_No.')];
+      record.summary.anomaly_features = ['Thickness diff'];
+      record.summary.anomaly_measurements = { 'Thickness diff': { T2_score: 1, SPE_score: 1, csv_measurement: Number(row[header.indexOf('Thickness diff')]) } };
+      return JSON.stringify(record);
+    }).join('\r\n') + '\r\n';
+  }, 80);
+  const result = convert(source.root, review(source.root, careful).file);
+  assert.equal(result.code, 0, result.err);
+  const baseline = table(path.join(result.out, OUT.baseline)), records = jsonl(path.join(result.out, OUT.records));
+  assert.equal(records.length, 80);
+  for (const [r, record] of records.entries()) assert.equal(record.summary.anomaly_measurements['Thickness diff'].csv_measurement, Number(baseline.get(r, 'Thickness diff')), `row ${r}`);
+  // The data does tell the two readings apart: in some pair the two rows ended with different differences.
+  const apart = [...Array(40).keys()].filter(pair => baseline.get(2 * pair, 'Thickness diff') !== baseline.get(2 * pair + 1, 'Thickness diff')).length;
+  assert.ok(apart > 0, 'no pair of rows differs after this run, so this run could not have shown a case taking the wrong row');
+});
