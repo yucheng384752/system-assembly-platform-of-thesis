@@ -681,6 +681,18 @@ export function run(options) {
     shiftDays,
     scale: (value, group) => { const parsed = readNumber(value); return writeNumber(parsed.n * factorOf(group), parsed); },
   };
+  // 同一個原始值出現在兩個以上的類別（規格與機台用了同一個代碼、人名與代碼相同）：資料表裡各欄照自己的類別換，
+  // 但文字裡遇到它時分不出該換成哪一類的代號，換錯了就與資料表對不上，而原值已經不在、外洩檢查也看不出來。
+  // 不由腳本依順序挑一個：在產生審閱檔時就停下，只講是哪幾類、幾個，不印值。
+  const kindsOf = new Map();
+  const noteKind = (value, kind) => { const key = squash(value); if (key !== '') kindsOf.set(key, (kindsOf.get(key) ?? new Set()).add(kind)); };
+  for (const [kind, set] of codes) for (const value of set) noteKind(value, `代碼(${kind})`);
+  for (const base of lotBases) noteKind(base, '批號');
+  for (const name of people) noteKind(name, '人名');
+  const sharedKinds = new Map();
+  for (const kinds of kindsOf.values()) if (kinds.size > 1) { const id = [...kinds].sort().join('、'); sharedKinds.set(id, (sharedKinds.get(id) ?? 0) + 1); }
+  if (sharedKinds.size) throw new Stop('同一個原始值出現在兩個以上的類別，文字裡遇到它時分不出該換成哪一類的代號，沒有寫出任何檔案（請回報，由人決定怎麼處理）', [...sharedKinds].map(([id, n]) => `${id}：${n} 個`));
+
   // 原始的值若剛好長得像這支腳本要寫出的代號（原始機台代碼就叫 M01），轉換後分不出哪個是原始值，外洩檢查也一定會擋。
   // 在產生審閱檔時就停下，只講是哪一類，不印值。
   const produced = new Map([...[...lookups.codes].flatMap(([kind, map]) => [...map.values()].map(to => [canon(to), `代碼(${kind})`])),
@@ -759,7 +771,8 @@ export function run(options) {
         if (row.decision === '' && row.replacement.trim() === '') continue;
         carried.filledInOld++;
         const seen = old.get(row.check);
-        if (seen && (seen.decision !== row.decision || seen.replacement !== row.replacement)) { seen.conflict = true; continue; }
+        // 同一列在舊檔出現不只一次：只要有一次決定不同就是衝突，之後不管再出現幾次都維持衝突
+        if (seen) { if (seen.decision !== row.decision || seen.replacement !== row.replacement) seen.conflict = true; continue; }
         old.set(row.check, { decision: row.decision, replacement: row.replacement, count: row.count, used: false, conflict: false });
       }
     }

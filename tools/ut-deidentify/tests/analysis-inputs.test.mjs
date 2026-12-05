@@ -918,12 +918,13 @@ test('carrying decisions over: two different decisions for one row are not carri
   const header = Object.keys(items[0]);
   const once = items.find(i => i['原文'] === '更換模具'), shared = items.find(i => i['原文'] === '降溫');
   // The old file answers one row twice, differently; and it decided "降溫" when that text stood in fewer places than now.
-  const old = [{ ...once, 決定: 'keep' }, { ...once, 決定: 'blank' }, { ...shared, 決定: 'keep', 出現次數: '1' }, { ...items.find(i => i['原文'] === '換刀'), 決定: 'blank' }];
+  // The conflict stays one when the first decision comes back a third time, and when the same row is repeated after it.
+  const old = [{ ...once, 決定: 'keep' }, { ...once, 決定: 'blank' }, { ...once, 決定: 'keep' }, { ...once, 決定: 'keep' }, { ...shared, 決定: 'keep', 出現次數: '1' }, { ...items.find(i => i['原文'] === '換刀'), 決定: 'blank' }];
   const oldFile = path.join(dir, 'old.csv');
   writeFileSync(oldFile, '\uFEFF' + csv([header, ...old.map(r => header.map(h => r[h]))], '\r\n'));
   const carried = cli(source.root, '--report', dir, '--review-name', 'new.csv', '--carry', oldFile);
   assert.equal(carried.code, 0, carried.err);
-  assert.match(carried.out, /"filledInOld": 4,\s+"carried": 2,\s+"notFoundInNew": 0,\s+"conflicting": 1,\s+"carriedButNowInMoreOrFewerPlaces": 1/);
+  assert.match(carried.out, /"filledInOld": 6,\s+"carried": 2,\s+"notFoundInNew": 0,\s+"conflicting": 1,\s+"carriedButNowInMoreOrFewerPlaces": 1/);
   const [, ...rows] = parseCsv(readFileSync(path.join(dir, 'new.csv'), 'utf8').replace(/^\uFEFF/, ''));
   const fresh = rows.map(row => Object.fromEntries(header.map((h, i) => [h, row[i]])));
   assert.equal(fresh.find(i => i['原文'] === '更換模具')['決定'], '', 'the reader has to decide that row again');
@@ -937,4 +938,14 @@ test('lostMatches names the fields of a case that the tables answered before the
   const after = { Material: new Set(['MA01']), 'Winder number': new Set(['7', '8']) };
   assert.deepEqual(lostMatches(matched, after, [{ Material: 'MA01', 'Winder number': 7 }, { Material: 'gone', 'Winder number': 8 }], same), []);
   assert.deepEqual(lostMatches(matched, after, [{ Material: 'MA02', 'Winder number': 7 }, { Material: 'gone', 'Winder number': 9 }], same), [[1, 'Material'], [2, 'Winder number']]);
+});
+
+test('one value of the source in two kinds of codes stops the run: in a text nobody can tell which replacement is meant', () => {
+  // The machine and the specification share a code. In the tables each column knows its kind; a sentence that names the code does not.
+  // Picking the first kind would write the replacement of the wrong one, and nothing afterwards would show it.
+  const twoKinds = change => refusedReport(change, /同一個原始值出現在兩個以上的類別[\s\S]*代碼\(machine\)、代碼\(spec\)：1 個/);
+  twoKinds((files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) { row[column('P3.Machine_No.')] = row[column('P3.Machine_No.')].replace('Z91', 'ZZ11'); row[column('Produce_No.')] = row[column('Produce_No.')].replace('Z91', 'ZZ11'); } }); });
+  // Written a little differently, it is the same value in a text.
+  twoKinds((files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) { row[column('P3.Machine_No.')] = row[column('P3.Machine_No.')].replace('Z91', 'zz-11'); row[column('Produce_No.')] = row[column('Produce_No.')].replace('Z91', 'zz-11'); } }); });
+  refusedReport((files, paths) => { for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) row[column('operator')] = 'XY1234'; }); }, /人名、代碼\(tape\)：1 個/);
 });
