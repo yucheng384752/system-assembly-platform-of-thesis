@@ -67,6 +67,8 @@ export function parseDate(value) {
 // ---------- 對照表與倍率 ----------
 export const normCode = v => v.replace(/\s+/g, '').toUpperCase();
 export const lotParts = v => /^(\d{7})\s*([-_]\d{2})((?:_\d{1,2})?)$/.exec(v);
+// 最小值。不用 Math.min(...values)：陣列有十幾萬個元素時，展開成引數會超過引擎的上限而丟出 RangeError
+export const least = values => values.reduce((a, b) => (b < a ? b : a), Infinity);
 export const numbered = (values, make) => new Map([...values].sort().map((v, i) => [v, make(i + 1)]));
 // 量測值：同一群組的欄位乘上同一個倍率（0.80 到 0.95 或 1.05 到 1.20），每次執行重新抽，只存在記憶體
 export function makeFactors(keepValues) {

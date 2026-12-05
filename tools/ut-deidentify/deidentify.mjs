@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { DAY, NUMBER, csvCell, lotParts, makeFactors, normCode, numbered, pad, parseCsv, parseDate, readNumber, utc, writeNumber } from './lib.mjs';
+import { DAY, NUMBER, csvCell, least, lotParts, makeFactors, normCode, numbered, pad, parseCsv, parseDate, readNumber, utc, writeNumber } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const keepValues = args.includes('--keep-values');
@@ -160,7 +160,7 @@ const codeMaps = new Map([...codes].map(([kind, values]) => {
 }));
 const personMaps = new Map([...people].map(([role, values]) => [role, numbered(values, i => role + pad(i))]));
 // 日期整批平移同一個天數：最早的一天落在 2099-01-05，日期之間的間隔不變
-const shiftDays = Math.round((Date.UTC(2099, 0, 5) - Math.min(...dates)) / DAY);
+const shiftDays = Math.round((Date.UTC(2099, 0, 5) - least(dates)) / DAY);
 const shiftDate = value => { const { t, format } = parseDate(value); return format(new Date(t + shiftDays * DAY)); };
 // 量測值：同一群組的欄位乘上同一個倍率（0.80 到 0.95 或 1.05 到 1.20），保留原本的小數位數
 const { factors, factorOf } = makeFactors(keepValues);

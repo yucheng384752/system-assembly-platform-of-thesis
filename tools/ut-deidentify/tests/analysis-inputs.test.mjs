@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BASELINE_COLUMNS, CURRENT_COLUMNS, GROUPS_FILE, OUT, REVIEW_FILE, lostMatches } from '../analysis-inputs.mjs';
-import { parseCsv } from '../lib.mjs';
+import { least, parseCsv } from '../lib.mjs';
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'deidentify-analysis-inputs.mjs');
 const made = [];
@@ -1011,4 +1011,44 @@ test('a value is recognised in a text by the same rule as in a column: 8642.0, f
   assert.equal(jsonl(path.join(result.out, OUT.records))[0].summary.categorical['P3.Machine_No.'], current.get(0, 'P3.Machine_No.'));
   const codes = JSON.parse(readFileSync(path.join(result.out, 'manifest.json'), 'utf8')).replaced.codes;
   assert.deepEqual([codes.mold, codes.spec, codes.tape, codes.machine], [2, 2, 1, 1]);
+});
+
+test('a code or a lot number is found in a sentence whatever is around it: English words, Chinese, blanks inside it', () => {
+  // The sentences are typed by the reader as replacements, which nothing converts: the check on what leaves is all there is.
+  // With the blanks taken out first, an English sentence is one run of letters and digits, and no word edge is left to find the code by.
+  const numeric = (files, paths) => {
+    for (const name of [paths.current, paths.baseline]) files[name] = editTable(files[name], (rows, column) => { for (const row of rows) { row[column('P3.Machine_No.')] = '8642'; row[column('Produce_No.')] = row[column('Produce_No.')].replace(/Z9\d/, '8642'); } });
+    for (const name of [paths.records, paths.errors]) files[name] = editCases(files[name], records => { for (const r of records) { r.summary.categorical['P3.Machine_No.'] = '8642'; r.summary.categorical['Produce_No._or_Semi_produce_No.'] = r.summary.categorical['Produce_No._or_Semi_produce_No.'].replace(/Z9\d/, '8642'); } });
+  };
+  const source = makeSource(numeric);
+  const caught = [
+    ['machine 8642 stopped', /代碼\(machine\)/], ['No.8642 stopped', /代碼\(machine\)/], ['machine 8642.0 stopped', /代碼\(machine\)/],   // a code in digits among English words
+    ['tape XY1234 ok', /代碼\(tape\)/], ['use the xy1234 tape', /代碼\(tape\)/],                                          // a code in letters and digits among English words
+    ['machine 86 42 stopped', /代碼\(machine\)/], ['機台 86 42 停機', /代碼\(machine\)/], ['machine 86-42 stopped', /代碼\(machine\)/], ['tape XY 12 34', /代碼\(tape\)/], // written apart
+    ['機台8642停機', /代碼\(machine\)/], ['膠帶XY1234用完', /代碼\(tape\)/],                                                     // inside a Chinese sentence
+    ['lot 5501002 3 pcs', /批號/], ['批號 5501 002', /批號/], ['lot5501002x', /批號/],
+    ['see 20310310_8642_777-1_100 9 times', /產品編號/],
+  ];
+  for (const [replacement, label] of caught) {
+    const result = convert(source.root, review(source.root, replacing('更換模具', replacement)).file);
+    refusedWithoutOutput(result, new RegExp(`外洩檢查沒過[${BSLASH}s${BSLASH}S]*sop_knowledge${BSLASH}.csv：${label.source}`));
+  }
+  // What only looks like it: the digits inside a longer number, and another decimal.
+  for (const replacement of ['speed 18642 rpm', 'speed 8642.5 rpm', 'ratio 1.8642', '共 86420 件']) {
+    const result = convert(source.root, review(source.root, replacing('更換模具', replacement)).file);
+    assert.equal(result.code, 0, `${replacement}: ${result.err}`);
+  }
+});
+
+test('the earliest of very many dates is found without handing them all to one call', () => {
+  // Math.min(...dates) throws a RangeError from about a hundred and fifty thousand values on: a large table could not even get its review file.
+  const many = Array.from({ length: 400000 }, (_, i) => 1000 + ((i * 7919) % 399989));
+  many[123456] = 7;
+  assert.equal(least(many), 7);
+  assert.equal(least([]), Infinity);
+  assert.throws(() => Math.min(...many), RangeError, 'the reason this function exists');
+  for (const name of ['analysis-inputs.mjs', 'deidentify.mjs', 'lib.mjs']) {
+    const code = readFileSync(path.resolve(path.dirname(CLI), name), 'utf8').split('\n').filter(line => !line.trim().startsWith('//')).join('\n');
+    assert.ok(!/Math\.(min|max)\(\.\.\.|\.push\(\.\.\.|\.apply\(/.test(code), `${name} spreads an array into the arguments of a call`);
+  }
 });

@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { DAY, NUMBER, csvCell, lotParts, makeFactors, numbered, pad, parseCsv, parseDate, readNumber, writeNumber } from './lib.mjs';
+import { DAY, NUMBER, csvCell, least, lotParts, makeFactors, numbered, pad, parseCsv, parseDate, readNumber, writeNumber } from './lib.mjs';
 
 /** 停下而且不寫任何檔案；lines 只含位置與原因。 */
 export class Stop extends Error {
@@ -207,13 +207,15 @@ const squash = value => value.normalize('NFKC').replace(/[\s_\p{Pd}]/gu, '').toU
 const isSentence = value => /[^\x21-\x7E]/.test(value);
 // 以數字開頭或結尾的值，前後不可再接數字（免得與量測值、日期裡的一段數字相撞）
 const digitEdges = (body, norm) => `${/^\d/.test(norm) ? '(?<!\\d)' : ''}${body}${/\d$/.test(norm) ? '(?!\\d)' : ''}`;
-const literal = norm => new RegExp(digitEdges(escapeRe(norm), norm), 'u');
 const WORD_EDGES = ['(?<![A-Za-z0-9])', '(?![A-Za-z0-9])'];
+// 用數字寫的代碼在一段文字裡的前後：前面不可接英數，也不可是「數字加小數點」（1.8642 的後半不是代碼，No.8642 是）；
+// 後面可以帶 .0、.00，不可接英數或別的小數。
+const digitCodeEdges = body => `(?<![A-Za-z0-9])(?<!\\d\\.)${body}(?:\\.0+)?(?![A-Za-z0-9]|\\.\\d)`;
 // 在文字裡找一個代碼（key 是 codeKey 的結果）。要用 i 與 u 旗標，文字要先把全形折成半形（foldWidth）。
 // 字與字之間可以有空白；連字號可以是任何一種。用數字寫的代碼後面可以帶 .0、.00，但不可以是別的小數（8642.5 是另一個數字），前面不可接數字或小數點。
 const codePattern = key => {
   const body = [...key].map(ch => (ch === '-' ? '\\p{Pd}' : escapeRe(ch))).join('\\s*');
-  if (/^\d+$/.test(key)) return `(?<![A-Za-z0-9.])${body}(?:\\.0+)?(?![A-Za-z0-9]|\\.\\d)`;
+  if (/^\d+$/.test(key)) return digitCodeEdges(body);
   return key.length >= 4 ? digitEdges(body, key) : WORD_EDGES[0] + body + WORD_EDGES[1];
 };
 // 全形的英數與符號折成半形，一個字換一個字，位置不變（文字裡的位置之後還要用來置換）
@@ -675,7 +677,8 @@ export function run(options) {
   const usual = dates.filter(t => Math.abs(t - middle) <= FIVE_YEARS);
   const centuryOff = dates.length - usual.length;
   if (dates.some(t => Math.abs(t - middle) > FIVE_YEARS && Math.abs(Math.abs(t - middle) - CENTURY) > FIVE_YEARS)) throw new Stop('日期的範圍超過五年，可能是日期寫法判讀錯誤，沒有寫出任何檔案');
-  const shiftDays = Math.round((Date.UTC(2099, 0, 5) - Math.min(...usual)) / DAY);
+  // 不用 Math.min(...usual)：把十幾萬個日期展開成引數會超過引擎的上限
+  const shiftDays = Math.round((Date.UTC(2099, 0, 5) - least(usual)) / DAY);
   // 六碼的日期寫不下世紀：平移後會超過 2099 年的，在產生審閱檔時就停下，不等到轉換
   if (sixDigitDates.some(t => new Date(t + shiftDays * DAY).getUTCFullYear() > 2099)) throw new Stop('六碼的日期平移後會超過 2099 年（六碼寫不下世紀），沒有寫出任何檔案');
 
@@ -946,10 +949,17 @@ export function run(options) {
   // 批號與四個字元以上的代碼：整個值的比對（全形、連字號的寫法、空白都先對齊）。
   // 不計連字號與底線的寫法：含英文字母的代碼一律再比一次；純數字與符號的代碼只在句子裡再比（否則 093-0 會與時分 09_30 相撞）。
   // 純數字的代碼不比數字格：四位數的代碼會與縮放後的量測值隨機相撞。它們仍然在代碼欄、文字與其他格子裡比。
+  // 兩種比對都在「保留空白」的文字上做（full：全形折成半形，其餘照原樣），字邊界看的是原本的前後文：
+  //   strict：照原本的寫法，字與字之間可以有空白（86 42）。
+  //   spread：字與字之間還可以有連字號或底線（86-42、XY_1234）。含英文字母的代碼一律比；純數字的只在句子裡比。
+  // 不在「去掉空白」的文字上比字邊界：英文句子去掉空白後整句連成一串英數，邊界永遠不成立，代碼就漏過去了。
+  const SEPARATORS = '[\\s_\\p{Pd}]*';
+  const withEdges = (body, key) => (/^\d+$/.test(key) ? digitCodeEdges(body) : digitEdges(body, key));
+  const spreadOut = key => new RegExp(withEdges([...squash(key)].map(escapeRe).join(SEPARATORS), squash(key)), 'iu');
   const exact = [
-    ...[...lotBases].map(v => ({ label: '批號', re: literal(v), loose: literal(v), letters: false, digitsOnly: false })),
-    ...[...produceValues].map(v => ({ label: '產品編號', re: literal(canon(v)), loose: literal(squash(v)), letters: true, digitsOnly: false })),
-    ...allCodes.filter(c => squash(c.code).length >= 4).map(c => ({ label: `代碼(${c.kind})`, re: new RegExp(codePattern(c.code), 'iu'), loose: /^[0-9]+$/.test(c.code) ? new RegExp(codePattern(c.code), 'iu') : literal(squash(c.code)), letters: /[A-Za-z]/.test(c.code), digitsOnly: /^\d+(\.\d+)?$/.test(canon(c.code)) })),
+    ...[...lotBases].map(v => ({ label: '批號', strict: new RegExp(digitEdges([...v].join('\\s*'), v), 'u'), spread: new RegExp(digitEdges([...v].join(SEPARATORS), v), 'u'), letters: false, digitsOnly: false })),
+    ...[...produceValues].map(v => ({ label: '產品編號', strict: new RegExp(digitEdges(escapeRe(v.normalize('NFKC')), v), 'iu'), spread: spreadOut(v), letters: true, digitsOnly: false })),
+    ...allCodes.filter(c => squash(c.code).length >= 4).map(c => ({ label: `代碼(${c.kind})`, strict: new RegExp(codePattern(c.code), 'iu'), spread: spreadOut(c.code), letters: /[A-Za-z]/.test(c.code), digitsOnly: /^\d+(\.\d+)?$/.test(canon(c.code)) })),
   ];
   const substrings = [
     ...(host ? [{ label: 'LLM 的連線位址', norm: canon(host) }] : []),
@@ -963,12 +973,14 @@ export function run(options) {
   const left = new Map([...marks].map(([key, map]) => [key, new Map([...map].map(([value, n]) => [value, { ...n }]))]));
   for (const unit of units) {
     const { key, value, name, numeric } = unit;
-    const full = value.normalize('NFKC'), tight = canon(value), loosest = squash(value), sentence = isSentence(value);
+    const full = value.normalize('NFKC'), tight = canon(value), sentence = isSentence(value);
     // 文字裡以科學記號寫的數字，另外比它展開後的寫法（5.501001e6 就是 5501001）
     const spelledOut = [...full.matchAll(/\d+(?:\.\d+)?[eE][-+]?\d+/g)].map(m => plainDecimal(m[0]));
     for (const item of exact) {
       if (numeric && item.digitsOnly) continue;
-      if (item.re.test(tight) || ((sentence || item.letters) && item.loose.test(loosest)) || spelledOut.some(text => item.re.test(text))) leak(unit, item.label);
+      // spread 找得到 strict 找得到的每一種寫法，所以每個值只用其中一個比
+      const pattern = sentence || item.letters ? item.spread : item.strict;
+      if (pattern.test(full) || spelledOut.some(text => item.strict.test(text))) leak(unit, item.label);
     }
     for (const { label, norm } of substrings) if (tight.includes(norm)) leak(unit, label);
     for (const { label, re } of names) if (re.test(full)) leak(unit, label);
