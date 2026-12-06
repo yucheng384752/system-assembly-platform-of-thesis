@@ -142,6 +142,17 @@ export function compareFormAnalysis(input: CompareInput) {
   };
 }
 
+// 「沒有對應動作」各步在產出系統裡到底有沒有這個行為。2026-12-06 依 S4 三次執行與讀程式核對，
+// 依據在 docs/thesis-case/form-analysis-compare/seven-steps-recheck.md；不是程式算得出來的，所以寫在這裡。
+type RecheckKind = 'present' | 'deliberate' | 'absent';
+const RECHECK_KINDS: RecheckKind[] = ['present', 'deliberate', 'absent'];
+const RECHECK_LABEL: Record<RecheckKind, string> = {
+  present: '產出系統有這個行為，只是沒有動作可綁', deliberate: '事先決定不重做', absent: '產出系統確實沒有',
+};
+const RECHECK: Record<string, RecheckKind> = {
+  P0: 'present', L2: 'present', L7: 'deliberate', Q7: 'absent', M7: 'absent', M8: 'absent', X2: 'absent',
+};
+
 export function renderFormAnalysisComparison(input: CompareInput): string {
   const r = compareFormAnalysis(input);
   const cell = (value: string | number) => String(value).replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
@@ -150,6 +161,10 @@ export function renderFormAnalysisComparison(input: CompareInput): string {
   const total = (key: 'nodes' | 'edges' | 'actions' | 'forms' | 'params') => r.logics.reduce((sum, l) => sum + l[key], 0);
   const tabs = (list: Tab[]) => list.map(t => t.label).join('、');
   const count = (...kinds: StepCoverage[]) => r.coverage.filter(c => kinds.includes(c.kind)).reduce((sum, c) => sum + c.steps.length, 0);
+  const noneRows = r.rows.filter(row => row.coverage === 'none');
+  const unchecked = noneRows.filter(row => !(row.step in RECHECK)).map(row => row.step);
+  if (unchecked.length) throw new Error(`沒有對應動作的步驟缺少核對結果：${unchecked.join('、')}`);
+  const recheck = (kind: RecheckKind) => noneRows.filter(row => RECHECK[row.step] === kind);
   const list = (...kinds: StepCoverage[]) => r.rows.filter(row => kinds.includes(row.coverage)).map(row => `${row.step} ${row.name}`).join('、');
   return [
     '# Form-analysis 使用 AoV 加 Kit 前後比較',
@@ -168,6 +183,14 @@ export function renderFormAnalysisComparison(input: CompareInput): string {
     '## 2. 對應程度',
     '「對應程度」是凍結時讀程式碼的判斷（`form-analysis-source.json` 的 coverage），不是實測結果。',
     table(['對應程度', '步驟數', '步驟'], r.coverage.map(c => [c.label, c.steps.length, c.steps.join('、') || '無'])),
+    [
+      '2026-12-06 以三次行為等價執行（S4）的結果重新核對過這張表（`seven-steps-recheck.md`）。步驟數不變，但要連同下面兩點一起讀：',
+      '',
+      `- 「${COVERAGE.none}」不等於產出系統沒有這個行為。這 ${count('none')} 步核對後分成三類，見下表。`,
+      `- 「${COVERAGE.partial}」的 ${count('partial')} 步中，Q6 修改紀錄在實測中沒有成功過（一般使用者得到 403，管理者得到 404），M9 查詢稽核事件三種身分都得到 403（路由存在，是安裝後的授權讓這些身分用不到）；M3、M4 的支持偏弱。程式存在，所以不等於系統沒有，但這四步的「部分對應」沒有被實測證實。`,
+    ].join('\n'),
+    table(['核對結果', '步驟數', '步驟'], RECHECK_KINDS.map(kind => [RECHECK_LABEL[kind], recheck(kind).length, recheck(kind).map(row => `${row.step} ${row.name}`).join('、') || '無'])),
+    '核對的限制：Q7、M7、M8、X2「沒有路由」是讀程式的結論；S4 用的身分都不是內建管理者，路徑不在入口目錄時一律得到 403，所以 403 本身不能證明路由不存在。',
     `使用後共用到 ${r.actions.length} 個不同的動作：${r.actions.join('、')}。`,
     '## 3. 逐步對照',
     '「來源入口」是來源系統中使用者做這一步的地方（凍結清單第 2 節的「入口」欄）；「使用後」三欄是 Composer 流程中這一步綁定的動作、提供它的功能（Kit）與表單。',
@@ -197,7 +220,7 @@ export function renderFormAnalysisComparison(input: CompareInput): string {
     '## 9. 判讀與限制',
     [
       `- 使用 AoV 加 Kit 沒有改變步驟與順序：${total('nodes')} 步與 ${total('edges')} 條連線兩邊相同。差異集中在「每一步由誰提供」：使用前全部由同一份程式處理，使用後 ${count('action', 'partial')} 步綁到 Kit 的動作（其中 ${count('partial')} 步只部分對應），其餘 ${count('none', 'browser')} 步沒有對應動作，只能作為說明用的業務節點。`,
-      `- 沒有對應動作的步驟分兩類。只發生在瀏覽器內、來源也沒有後端請求的 ${count('browser')} 步：${list('browser')}。產出系統沒有對應動作的 ${count('none')} 步：${list('none')}。`,
+      `- 沒有對應動作的步驟分兩類。只發生在瀏覽器內、來源也沒有後端請求的 ${count('browser')} 步：${list('browser')}。沒有動作可綁的 ${count('none')} 步並不都是功能缺口（第 2 節的核對）：${RECHECK_KINDS.map(kind => `${RECHECK_LABEL[kind]}的 ${recheck(kind).length} 步是 ${recheck(kind).map(row => `${row.step} ${row.name}`).join('、')}`).join('；')}。第一類是套在整個系統上的規則，不是可以綁到節點的操作。`,
       '- 使用後多出的內容（表單、關聯、設定、功能清單、分頁順序）是交付時要用的資料；來源系統把這些寫在程式裡，所以使用前的 AoV 無從表達。',
       '- 「綁到某個動作」只表示 Composer 把節點對應到 Kit 的功能，不表示行為與來源相同；行為的比對是第 8 節與 S1 至 S6 的範圍。',
       '- 使用前的 AoV 是依凍結清單轉成的，不是執行來源系統錄下的；清單本身是讀程式碼的結果。',
