@@ -185,7 +185,7 @@ git -c safe.directory=* diff --numstat 518ef5d main -- kits
 - **為主案例搬入或修改的 Kit 程式**：對到第 2 節 (a) 類的提交。
 - **產出系統沒有**、**只在瀏覽器內**：沿用 `comparison.md` 的對應程度。
 
-「一定會帶入」的 Kit 指 platform-core、entry-permission、station-data-link、upload-validation、import-pipeline、generic-forms、audit-edit 七個。依據是 D219 所稱的七個必要 Kit（`services/package/e2e/vertical-slice/recipe.json`）與設定一致性檢查的說明（`apps/composer-gui/src/configConsistency.known.ts` 第 72 至 78 行：必要 Kit 都相依 entry-permission、沒有 import-pipeline 組不出系統）。這是讀文件得到的；我沒有實際拿一份完全沒有動作的流程去跑 Composer 確認帶入的正好是這七個。
+「一定會帶入」的 Kit 指 platform-core、entry-permission、station-data-link、upload-validation、import-pipeline、generic-forms、audit-edit 七個。依據是 D219 所稱的七個必要 Kit（`services/package/e2e/vertical-slice/recipe.json`）與設定一致性檢查的說明（`apps/composer-gui/src/configConsistency.known.ts` 第 72 至 78 行：必要 Kit 都相依 entry-permission、沒有 import-pipeline 組不出系統）。這原本是讀文件得到的；2026-12-07 已實跑確認（見第 4 節）。
 
 主案例另外三個 Kit 由動作帶入：
 
@@ -298,11 +298,11 @@ git -c safe.directory=* diff --numstat 518ef5d main -- kits
 
 ## 4. 不確定的地方
 
-- 「一定會帶入的七個 Kit」是讀文件得到的，沒有實跑確認。若其中某個 Kit 其實是由動作帶入，對應的步驟要從「既有 Kit 程式」改到「宣告」那一類。
-- query-traceability-kit 在消融測試裡沒有被單獨拿掉過（v07 拿掉 logs-ops、v09 拿掉 analytical-four）。它「由動作帶入」是由同一條推導規則類推的。
+- 「一定會帶入的七個 Kit」已於 2026-12-07 實跑確認（main `19670bc`，用 `docs/verification/aov-ablation/composer.mjs` 載入 Composer 自己的程式）：把主案例流程（`delivery-workflow.aov.json`）52 個節點的動作全部拿掉，推導出的 Kit 是 0 個，系統設定檔選入的正好是這七個；完整流程是 10 個。再一次只留一個動作（36 種動作各跑一次）：13 種不增加 Kit，5 種查詢與追溯的動作帶入 query-traceability，17 種分析的動作帶入 analytical-four 與 query-traceability（前者相依後者），1 種帶入 logs-ops。第 3 節的歸類不需要改。
+- query-traceability-kit 在消融測試裡沒有被單獨拿掉過（v07 拿掉 logs-ops、v09 拿掉 analytical-four）。它「由動作帶入」是由同一條推導規則類推的。上一項的實跑已直接確認：沒有動作時它不在，留一個查詢動作時它被帶入。
 - 消融的基準是 UT 的交付包，不是主案例這一份。兩者 Kit 相同、節點數相同，但我沒有拿主案例的流程重跑消融。
 - 四個基線補齊的提交是否真的逐檔等於基線，依 `kits/BASELINE.md` 的記載，這裡沒有重新比對。
-- 程式位置是以能力登錄的路徑比對路由宣告找到的，沒有逐一打開確認函式內容；行號隨 `main` 變動。
+- 程式位置是以能力登錄的路徑比對路由宣告找到的。2026-12-07 以腳本逐一打開 52 步對照表引用的 54 處位置（main `19670bc`）：都落在路由宣告或它的路徑字串上，引用的 12 個提交都存在。函式內容仍沒有逐一讀過；行號隨 `main` 變動。
 - 七個「沒有對應動作」的步驟，除了 L2 之外我都沒有重新核對產出系統到底有沒有這個功能，那是另一份文件（`seven-steps-recheck.md`）的範圍。
 - (b) 與 (c) 的界線用「Kit 有沒有被主案例選用」這條機械規則，沒有判斷每個提交的程式是否真的在 52 步的路徑上。
 
