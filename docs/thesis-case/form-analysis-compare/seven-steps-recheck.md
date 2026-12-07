@@ -134,3 +134,42 @@ Q6、M9 兩步的「不支持」指的是：照安裝後的授權，S4 用的身
 - L2 歸在「有這個行為」而不是「相近但不同」，是因為六個情境中五個相同；重啟後的差異要不要讓它改列，是判斷問題。
 - 第 4 節只看判定與回應碼，沒有追 Q6 修改得到 404 的原因。
 - 讀程式的行號以 main `69226ae` 為準。
+
+## 7. 2026-12-07 補充實測（內建管理者）
+
+第 3 節與第 6 節留下的兩件事已補做。做法：把同一份交付包（`docs/verification/composer-walkthrough-source-system/output/my-system-delivery-13975db28179.zip`，10 個 Kit）原樣組裝、併入、安裝到測試機（`services/package/e2e/pages/deploy.sh up`，main `19670bc`），以內建管理者角色的合成帳號登入後，照來源的路徑各送一次。只記方法、路徑、狀態碼與錯誤訊息。測完已拆除。
+
+對照（確認這個身分不會被入口目錄擋下）：
+
+| 請求 | 狀態碼 |
+| --- | --- |
+| `GET /api/this-path-does-not-exist`（不存在的路徑） | 404 Not Found |
+| `GET /api/edit/reasons`、`GET /api/audit/events`、`GET /api/v2/analytics/health`（存在的路徑） | 200 |
+
+不存在的路徑得到 404 而不是 403，表示這個身分走的是第 3 節說的內建管理者放行；之後的 404 就是路由不存在。
+
+| 步驟 | 送出的請求 | 結果 |
+| --- | --- | --- |
+| Q7 | `GET /api/edit/records/P1/{id}/edits` | 404 Not Found |
+| M7 | `GET /api/stations`、`/api/stations/P1/schema`、`/schema/fields`、`/validation-rules`、`/analytics-mapping`、`/api/stations/links`、`/api/stations/traceability/{id}`（7 個） | 全部 404 Not Found |
+| M8 | `POST /api/stations`、`PUT /api/stations/{code}`、`POST /api/stations/validation-rules`、`POST /api/stations/analytics-mappings`、`POST /api/stations/links`、`DELETE /api/stations/{code}`（13 個裡的 6 個） | 全部 404 Not Found |
+| X2 | `GET /api/v2/ut/flatten`、`GET /api/v2/ut/health` | 全部 404 Not Found |
+| L7 | `GET /api/auth/bootstrap-status` | 404 Not Found |
+| Q8 的初始化 | `POST /api/edit/reasons/init` | 405（路徑被 `/reasons/{reason_id}` 的修改入口比對到，沒有 POST） |
+
+結論：Q7、M7、M8、X2「確實沒有」有實測支持，第 1 節的歸類不變。限制：M8 的 13 個寫入路徑只送了 6 個；M7 的路徑用的是 `P1` 這個代碼。
+
+Q6 得到 404 的原因（第 4 節沒有追的那一項）：
+
+| 請求（帶一個剛建立、有效的原因代碼） | 結果 |
+| --- | --- |
+| `PATCH /api/edit/records/P1/{id}` | 404 `Form 'P1' not found` |
+| `PATCH /api/edit/records/P3/{id}` | 404 `Form 'P3' not found` |
+| `PATCH /api/edit/records/P2/{id}` | 409，訊息是此表單已發布、請在表單的紀錄查詢頁修改 |
+
+- 404 出自 `routes_edit.py` 第 149 至 150 行：這個入口依表單代碼找表單，產出系統安裝後沒有代碼是 `P1`、`P3` 的表單（表單清單是內附的 `P2` 與交付包的 15 張）。它不是「找不到紀錄」，也不是原因代碼的問題（原因無效會是 422）。
+- `P2` 是安裝時發布的表單（D209），第 151 至 153 行回 409，要改走 `/api/edit/form-records/{station_id}/{record_id}`。
+- 所以三道製程的紀錄都不能經來源對應的這個入口修改。S4 轉接層是用進階查詢查到的紀錄識別碼去打這個入口，查詢讀的是另一組資料表，兩邊對不上。這是 WP-C 沒做的直接結果。
+- Q6 的「不支持」因此不是授權設定造成的（與 M9 不同）：換成內建管理者也改不了。
+
+另外兩項（見 `kit-change-evidence.md` 第 4 節）：一定帶入的七個 Kit 已實跑確認；本文件引用的 23 處程式行號逐一打開核對，都落在所說的宣告上（`routes_analytics_records.py` 第 97 行是 `/flatten/monthly`、第 195 行是 `/flatten`，2.6 節列的順序相反，行號本身沒錯）。
