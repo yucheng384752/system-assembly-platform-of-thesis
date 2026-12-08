@@ -126,6 +126,15 @@ test('one form that fits is chosen; a form missing a required column of the file
   // alone, because the server keeps a name the form already reads and then misses "a" (422).
   const both = { ...form('BOTH', [col(' a'), col('a', { required: true })]), published_version: 1 };
   assert.deepEqual(codes(detectForm([' a'], [both])), { best: null, fits: [] });
+  // The page and the server must agree on what a space is. A byte order mark inside the header line is not one for the
+  // server (Python's strip leaves it), so the page must not read "﻿a" as "a" and offer a form the server refuses.
+  const marked = { ...form('MARK', [col('k'), col('a', { required: true })]), published_version: 1 };
+  assert.deepEqual(codes(detectForm(['k', '﻿a'], [marked])), { best: null, fits: [] });
+  assert.deepEqual(codes(detectForm(['k', '　a\x1f'], [marked])), { best: 'MARK', fits: ['MARK'] });
+  // The form's own columns are the ones the server uses: a field without a column name is read by its key, not by its
+  // display name, so a display name " a" does not keep the file's " a" from being read as the required column "a".
+  const keyed = { ...form('KEYED', [{ fieldKey: 'a', sourceName: 'a', required: true }], [{ fieldKey: 'b', name: ' a' }]), published_version: 1 };
+  assert.deepEqual(codes(detectForm([' a'], [keyed])), { best: 'KEYED', fits: ['KEYED'] });
   // And a name is not read onto one the file also has: " 批號" beside "批號" stays an extra column.
   assert.deepEqual(codes(detectForm(['批號', ' 批號', '數量'], [live])), { best: 'QC', fits: ['QC'] });
   assert.deepEqual(codes(detectForm([], [qc, ship])), { best: null, fits: [] });
