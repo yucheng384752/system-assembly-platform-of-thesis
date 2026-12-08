@@ -106,3 +106,13 @@ user 2026-12-06 決定：單一表單來源以畫布表單（A，FormDraft）為
 - M01：不讀 UT 原始資料；daihui 只能讀清理副本，不讀 `Desktop\daihui_project` 原檔。設計文件用虛構範例即可。
 - 回覆與文件一律繁體中文，不用 emoji。
 - 完成或卡住時寫在本 thread；能用 SendMessage 時再通知 leader。
+
+## 2026-12-08 account2 回報：工作一（D248 收尾）
+
+- 提交：`6e02198`（D248 全部改動）、`2a77629`（併入 main ac60150，無衝突）、`8a4ae58`（Codex 掃描修正）。
+- 併入 main 後重測：`npm.cmd run typecheck` 通過；`npm.cmd test` 92 個測試檔、1289 通過、1 略過（修正後 1291 通過、1 略過），node:test 各組皆 fail 0。
+- Codex 掃描（`review --base main --scope branch`）有 2 項 P2，皆已修並加測試：
+  1. 同節點多張表單時多個 `NodeRelations` 共用固定 id（`from-form` 等），label 指向錯誤控制項。改用 `useId` 前綴；新增測試確認兩個面板 id 不重複。
+  2. 同節點兩張表單調換填寫順序後，候選關聯方向仍依表單庫順序。`inferCandidates` 改依擁有節點的 `formIds` 順序；新增測試。
+- Codex 的測試因其沙箱唯讀未能執行，測試是我方跑的。修正後未再跑第二輪 Codex 掃描（未驗證修正本身是否再被挑出問題）。
+- 瀏覽器操作（資料流連線勾選多張、模擬畫面多表單填寫、匯出匯入往返）：未驗證，本次只靠單元與元件測試。
