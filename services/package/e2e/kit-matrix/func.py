@@ -79,6 +79,7 @@ for name, role in (("mgr", "manager"), ("op", "operator"), ("aud", "audit")):
     tok[name] = login(name, "changed-secret-123")
     check(f"{role} can log in after the forced password change", bool(tok[name]))
 
+run_marks = []   # what names this run's form in an audit or log entry: its code and, once published, its id
 if has("/api/forms"):
     s, _ = call("GET", "/api/forms", tok["op"])
     check("operator reads forms", s == 200, s)
@@ -105,12 +106,16 @@ if has("/api/forms"):
     # A saved definition is a draft and changes nothing until it is published (D209). A published form keeps its records
     # in a table of its own: they are written by the upload route, whole file or nothing (D220), read through
     # /api/form-records and changed through /api/edit/form-records; the older import and record routes refuse it.
-    bad_file, good_file = "lot_no,qty,note\nL1,10,a\nL2,abc,b\nL3,5,c\n", "lot_no,qty,note\nL1,10,a\nL3,5,c\n"
+    # Lot numbers of this run only: a published form and its records stay (they cannot be deleted), so a lot of an
+    # earlier run against the same system would be found by the query below whether or not this run's upload worked.
+    lot1, lot3, lot4 = ("K" + uuid.uuid4().hex[:8].upper() for _ in range(3))
+    bad_file, good_file = f"lot_no,qty,note\n{lot1},10,a\nL2,abc,b\n{lot3},5,c\n", f"lot_no,qty,note\n{lot1},10,a\n{lot3},5,c\n"
     s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file(good_file))
     check("a draft that is not published takes no upload (422)", s == 422, (s, j))
     s, j = call("POST", f"/api/forms/{code}/publish", adm)
     form_id = j.get("form_id") if s == 200 and isinstance(j, dict) else None
     check("admin publishes the draft as version 1", bool(form_id) and j.get("version") == 1, (s, j))
+    run_marks += [code] + ([form_id] if form_id else [])
     s, j = call("GET", f"/api/forms/{code}/upload-scopes", adm)
     scopes = j.get("scopes", []) if s == 200 and isinstance(j, dict) else []
     check("the scopes the admin may upload into are listed", bool(scopes), (s, j))
@@ -130,9 +135,15 @@ if has("/api/forms"):
     check("upload: a file with one bad row is refused whole (422)", s == 422, (s, j))
     s, items, j = record_list()
     check("nothing of the refused file was written", s == 200 and items == [], (s, str(j)[:200]))
+    # The check before an upload must judge a file that would be accepted and still write nothing (D220): a refused
+    # file writes nothing either way, so only a good file shows that the check itself does not write.
+    s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file(good_file), form={**scope, "dry_run": "true"})
+    check("check before upload: a good file is answered as 2 records to import", s == 200 and isinstance(j, dict) and j.get("imported_records") == 2, (s, j))
+    s, items, j = record_list()
+    check("the check before upload wrote nothing", s == 200 and items == [], (s, str(j)[:200]))
     s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file(good_file), form=scope)
     check("upload writes the 2 rows", s == 200 and isinstance(j, dict) and j.get("imported_records") == 2, (s, j))
-    s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file("lot_no,qty,note\nL1,10,a\nL4,7,d\n"), form=scope)
+    s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file(f"lot_no,qty,note\n{lot1},10,a\n{lot4},7,d\n"), form=scope)
     check("upload: a file repeating a key is refused whole (409)", s == 409, (s, j))
     s, j = call("POST", f"/api/forms/{code}/upload", adm, files={"file": ("x.exe", bytes([0x4d,0x5a,0x90,0,3,0,0xff,0xfe,0,0,4,0]) * 40, "application/octet-stream")}, form=scope)
     check("non-CSV file is rejected with 422, not 500", s == 422, (s, j))
@@ -156,14 +167,15 @@ if has("/api/forms"):
     lot_path = next((p for p in have if p.endswith("/lot/{lot_no}")), None)
     trace_path = next((p for p in have if p.endswith("/trace/{lot_no}")), None)
     if lot_path:
-        s, j = call("GET", lot_path.replace("{lot_no}", "L1"), adm)
-        check("query: known lot L1 is found (200)", s == 200 and "L1" in json.dumps(j), (s, str(j)[:200]))
+        s, j = call("GET", lot_path.replace("{lot_no}", lot1), adm)
+        found = [g for g in j if isinstance(g, dict) and g.get("station_code") == code] if s == 200 and isinstance(j, list) else []
+        check("query: the lot uploaded in this run is found in this run's form (200)", len(found) == 1 and lot1 in json.dumps(found), (s, str(j)[:200]))
         s, j = call("GET", lot_path.replace("{lot_no}", "NO-SUCH-LOT"), adm)
         check("query: unknown lot answers an empty result without error (200/404, no 5xx)", s in (200, 404) and "NO-SUCH" not in json.dumps(j), (s, str(j)[:200]))
-        s, j = call("GET", lot_path.replace("{lot_no}", "L1"), tok["aud"])
+        s, j = call("GET", lot_path.replace("{lot_no}", lot1), tok["aud"])
         check("query: audit role may read (not 401/403)", s not in (401, 403), s)
     if trace_path:
-        s, j = call("GET", trace_path.replace("{lot_no}", "L1"), adm)
+        s, j = call("GET", trace_path.replace("{lot_no}", lot1), adm)
         check("trace: known lot answers without error (200/404, no 5xx)", s in (200, 404), (s, str(j)[:200]))
         s, j = call("GET", trace_path.replace("{lot_no}", "NO-SUCH-LOT"), adm)
         check("trace: unknown lot answers an empty graph without error (200/404, no 5xx)", s in (200, 404), (s, str(j)[:200]))
@@ -209,7 +221,9 @@ if has("/api/audit/events"):
     check("audit role is refused audit events (403)", s == 403, s)
     s, j = call("GET", "/api/audit/events?limit=200", adm)
     events = j.get("items", j.get("events", [])) if isinstance(j, dict) else []
-    actions = {e.get("action") for e in events if isinstance(e, dict)}
+    # Only the events of this run's form: on a system that was tested before, the events of that run would otherwise
+    # stand in for the ones this run must have written.
+    actions = {e.get("action") for e in events if isinstance(e, dict) and any(mark in json.dumps(e) for mark in run_marks)}
     check("admin reads audit events (200)", s == 200, (s, str(j)[:200]))
     check("audit events record the form operations performed above", {"forms.create", "forms.schema.save", "forms.publish", "forms.upload"} <= actions, sorted(a for a in actions if a))
     if has("/api/edit/form-records"):
@@ -231,7 +245,7 @@ if has("/api/logs"):
     s, j = call("GET", "/api/logs/", adm)
     check("logs: list answers (200)", s == 200, (s, str(j)[:200]))
     s, j = call("GET", "/api/logs/?log_type=user_action&limit=200", adm)
-    logged = {e.get("action") for e in (j.get("items", []) if isinstance(j, dict) else [])}
+    logged = {e.get("action") for e in (j.get("items", []) if isinstance(j, dict) else []) if any(mark in json.dumps(e) for mark in run_marks)}
     check("logs: form operations appear as user actions", {"forms.create", "forms.upload"} <= logged, sorted(a for a in logged if a))
     s, j = call("GET", "/api/logs/summary", adm)
     check("logs: summary answers (200)", s == 200, (s, str(j)[:200]))
