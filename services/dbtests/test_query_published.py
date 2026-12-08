@@ -114,6 +114,84 @@ class QueryPublishedTests(HttpCase):
         other = await self.client.get(f"/api/v2/query/trace/{lot}", headers=self.bob)
         self.assertEqual((other.status_code, other.json()), (200, {"nodes": [], "edges": []}))
 
+    # ── the trace along the links between published forms (D256) ─────────────────────────────────────────────────────
+    #
+    # Why it matters: a link between two forms says which fields must be equal for two records to belong together.
+    # A trace that ignored the links showed the records of a lot side by side with nothing between them; one that
+    # joined every record of the lot along a link would join records the link does not join. And the records of
+    # another unit must stay out of the graph, link or no link.
+
+    async def linked_forms(self):
+        """Two published forms, the first linked to the second where its roll equals the other's parent roll, the link
+        written by the installation from a delivered file (D256). Returns their codes."""
+        import json
+        import tempfile
+        from pathlib import Path
+        from app.services import delivered_links
+
+        first = await self.screen_form([{"name": "lot", "type": "string", "is_key": True, "required": True, "sourceName": "批號"},
+                                        {"name": "roll", "type": "string", "sourceName": "捲號"}])
+        second = await self.screen_form([{"name": "lot", "type": "string", "is_key": True, "required": True, "sourceName": "批號"},
+                                         {"name": "seq", "type": "integer", "is_key": True, "required": True, "sourceName": "序"},
+                                         {"name": "parent", "type": "string", "sourceName": "母捲"}])
+        keys = {}
+        for code in (first, second):
+            fields = (await self.sql("select v.record_fields from station_schemas v join stations s on s.id = v.station_id "
+                                     "where s.tenant_id = :t and s.code = :c and v.status = 'published'", t=self.tenant_id, c=code))[0].record_fields
+            keys[code] = {field["sourceName"]: field["fieldKey"] for field in fields}
+        file = Path(self.enterContext(tempfile.TemporaryDirectory())) / "form-links.json"
+        file.write_text(json.dumps({"format": "composer-delivered-form-links", "version": 1, "flowCode": "default", "links": [
+            {"relationId": "rel-1", "fromCode": first, "toCode": second, "sortOrder": 0,
+             "rules": [{"from": keys[first]["捲號"], "to": keys[second]["母捲"]}]}]}), encoding="utf-8")
+        self.assertEqual(await delivered_links.apply_delivered_links(self.Session, self.tenant_id, file),
+                         {"created": 1, "updated": 0, "deleted": 0})
+        return first, second
+
+    async def graph(self, headers, lot):
+        """The trace as (nodes, edges), a record named by its form and its roll (or parent roll)."""
+        traced = await self.client.get(f"/api/v2/query/trace/{lot}", headers=headers)
+        self.assertEqual(traced.status_code, 200, traced.text)
+        body = traced.json()
+        node = {n["key"]: (n["station_code"], n["record"]["data"].get("roll") or n["record"]["data"].get("parent") or "", n["depth"]) for n in body["nodes"]}
+        return sorted(node.values()), sorted((node[e["from"]][:2], node[e["to"]][:2]) for e in body["edges"])
+
+    async def test_records_of_a_lot_are_joined_along_a_delivered_link_only_where_the_linked_fields_are_equal(self):
+        first, second = await self.linked_forms()
+        lot = "K" + self.tag
+        await self.upload(first, self.alice, csv("批號,捲號", f"{lot},R1"))
+        await self.upload(second, self.alice, csv("批號,序,母捲", f"{lot},1,R1", f"{lot},2,R2", f"{lot},3,"))
+        nodes, edges = await self.graph(self.alice, lot)
+        self.assertEqual(nodes, sorted([(first, "R1", 0), (second, "R1", 1), (second, "R2", 1), (second, "", 1)]))
+        # One edge: to the record whose parent roll is the same. Not to the other roll, not to the empty one.
+        self.assertEqual(edges, [((first, "R1"), (second, "R1"))])
+        # What the links compare is not answered: the records carry what the record list shows, nothing more.
+        traced = (await self.client.get(f"/api/v2/query/trace/{lot}", headers=self.alice)).json()
+        self.assertEqual({key for n in traced["nodes"] for key in n["record"]}, {"id", "lot_no_raw", "data", "created_at"})
+
+    async def test_a_record_of_another_unit_is_neither_a_node_nor_the_end_of_an_edge(self):
+        first, second = await self.linked_forms()
+        lot = "S" + self.tag
+        await self.upload(first, self.alice, csv("批號,捲號", f"{lot},R1"))
+        await self.upload(second, self.bob, csv("批號,序,母捲", f"{lot},1,R1"))
+        self.assertEqual(await self.graph(self.alice, lot), ([(first, "R1", 0)], []))
+        self.assertEqual(await self.graph(self.bob, lot), ([(second, "R1", 0)], []))
+        nodes, edges = await self.graph(self.admin, lot)
+        self.assertEqual((len(nodes), edges), (2, [((first, "R1"), (second, "R1"))]))
+
+    async def test_a_system_without_station_data_link_kit_traces_as_before(self):
+        # Why: this Kit may be selected without that one. Its trace must answer the nodes as it did, not fail on a
+        # model that is not there.
+        import sys
+        from unittest import mock
+
+        first, second = await self.linked_forms()
+        lot = "N" + self.tag
+        await self.upload(first, self.alice, csv("批號,捲號", f"{lot},R1"))
+        await self.upload(second, self.alice, csv("批號,序,母捲", f"{lot},1,R1"))
+        with mock.patch.dict(sys.modules, {"app.models.form_link": None}):
+            nodes, edges = await self.graph(self.alice, lot)
+        self.assertEqual((nodes, edges), (sorted([(first, "R1", 0), (second, "R1", 0)]), []))
+
     async def test_a_lot_with_more_records_than_one_page_is_answered_whole(self):
         # Why (Codex review): the entry reads 500 records a page. A lot of 501 answered with 500 would look complete.
         lot = "P" + self.tag

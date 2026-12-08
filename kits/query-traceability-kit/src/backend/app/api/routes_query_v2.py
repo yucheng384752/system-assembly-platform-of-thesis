@@ -55,6 +55,7 @@ async def _published_records_for_lot(
     tenant_id: uuid.UUID,
     request: Request,
     db: AsyncSession,
+    values: dict[str, dict[str, Any]] | None = None,
 ) -> dict[uuid.UUID, list[dict[str, Any]]]:
     """The records of the lot in forms published into tables of their own (D209, D221).
 
@@ -66,6 +67,10 @@ async def _published_records_for_lot(
 
     When the tenant has a published form and the caller's scopes cannot be told, the whole search is refused (403)
     rather than answered without those forms: a search that silently left forms out would read as "not there".
+
+    `values`, when given, is filled with what each record holds by field key, under the key of its node in a trace
+    ("<form id>:<record id>"): the trace compares them along the links between forms (D256). They are not part of
+    the answer.
     """
     station_ids = (await db.execute(
         select(FormTable.station_id).join(Station, Station.id == FormTable.station_id)
@@ -99,6 +104,8 @@ async def _published_records_for_lot(
                     break
                 offset += entry.MAX_PAGE
         if rows:
+            if values is not None:
+                values.update({f"{station_id}:{row['id']}": row["values"] for row in rows.values()})
             shown = _shown_names(mapping.record_fields)
             found[station_id] = [{
                 "id": str(row["id"]),
@@ -114,15 +121,51 @@ async def _lot_records(
     tenant_id: uuid.UUID,
     request: Request,
     db: AsyncSession,
+    values: dict[str, dict[str, Any]] | None = None,
 ) -> dict[uuid.UUID, list[dict[str, Any]]]:
     """Every record of the lot, by form, as the answers describe a record: those still in the older record table and
     those of published forms. A form normally has its records in one of the two; where it has both, both are listed,
-    the older ones first."""
+    the older ones first. `values`: see _published_records_for_lot."""
     older = await _records_by_station_for_lot(lot_no, tenant_id, db)
     grouped = {station_id: [_record_dict(record) for record in records] for station_id, records in older.items()}
-    for station_id, records in (await _published_records_for_lot(lot_no, tenant_id, request, db)).items():
+    for station_id, records in (await _published_records_for_lot(lot_no, tenant_id, request, db, values)).items():
         grouped.setdefault(station_id, []).extend(records)
     return grouped
+
+
+async def _form_link_rules(
+    tenant_id: uuid.UUID,
+    flow_code: str,
+    db: AsyncSession,
+) -> dict[tuple[uuid.UUID, uuid.UUID], list[list[dict[str, str]]]]:
+    """(from form, to form) -> the rules of each link between the two in this flow (station-data-link-kit, D209,
+    D256). A system without that Kit has no links between forms; its model is imported here, not at the top of the
+    module, so this Kit never depends on that one."""
+    try:
+        from app.models.form_link import FormLink
+    except ModuleNotFoundError as exc:
+        if exc.name != "app.models.form_link":
+            raise
+        return {}
+    links = (await db.execute(
+        select(FormLink).where(FormLink.tenant_id == tenant_id, FormLink.flow_code == flow_code)
+        .order_by(FormLink.sort_order, FormLink.id))).scalars().all()
+    found: dict[tuple[uuid.UUID, uuid.UUID], list[list[dict[str, str]]]] = {}
+    for lnk in links:
+        found.setdefault((lnk.from_station_id, lnk.to_station_id), []).append(lnk.rules)
+    return found
+
+
+def _joined_by_rules(rules: list[dict[str, str]], source: dict[str, Any] | None, target: dict[str, Any] | None) -> bool:
+    """Whether two records belong together under one link between their forms: every pair of fields holds the same
+    value on both sides, and no value is empty (an empty value links to nothing, as in reading across a link)."""
+    if source is None or target is None or not rules:
+        return False
+    for pair in rules:
+        value = source.get(pair["from"])
+        if value is None or value == "" or value != target.get(pair["to"]):
+            return False
+    return True
 
 
 async def _records_by_station_for_lot(
@@ -186,13 +229,18 @@ async def trace_lot(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, list[dict]]:
     """
-    Return the lot's StationLink graph, with each station record emitted once.
+    Return the lot's graph of linked stations, with each station record emitted once.
 
-    Records of published forms are nodes of the graph too. Edges follow StationLink only: links between published
-    forms are kept elsewhere (form links) and are not followed here.
+    Records of published forms are nodes of the graph too. Edges follow StationLink, which joins every record of the
+    lot at one station to every record of it at the next, and the links between published forms (form links, D256),
+    which join two records only when the fields the link compares hold the same, non-empty value in both.
+
+    The nodes are still the records found by the lot number alone: a record a form link would reach by another field
+    is not looked up here.
     """
     station_map = await _station_map(tenant.id, db)
-    records_by_station = await _lot_records(lot_no.strip(), tenant.id, request, db)
+    values: dict[str, dict[str, Any]] = {}
+    records_by_station = await _lot_records(lot_no.strip(), tenant.id, request, db, values)
     if not records_by_station:
         return {"nodes": [], "edges": []}
 
@@ -209,6 +257,12 @@ async def trace_lot(
         if not isinstance(configured_flows, list) and flow_code != "default":
             continue
         link_map.setdefault(lnk.from_station_id, []).append(lnk.to_station_id)
+    # Two stations joined by a StationLink join all their records of the lot; a form link between them adds nothing.
+    station_linked = {(source, target) for source, targets in link_map.items() for target in targets}
+    form_rules = await _form_link_rules(tenant.id, flow_code, db)
+    for source, target in form_rules:
+        if target not in link_map.get(source, []):
+            link_map.setdefault(source, []).append(target)
 
     nodes: dict[str, dict] = {}
     edges: set[tuple[str, str]] = set()
@@ -242,7 +296,11 @@ async def trace_lot(
                 if next_id in next_path or next_id not in station_map:
                     continue
                 for next_rec in records_by_station.get(next_id, []):
-                    edges.add((node_key, f"{next_id}:{next_rec['id']}"))
+                    next_key = f"{next_id}:{next_rec['id']}"
+                    if (station_id, next_id) in station_linked or any(
+                            _joined_by_rules(rules, values.get(node_key), values.get(next_key))
+                            for rules in form_rules.get((station_id, next_id), [])):
+                        edges.add((node_key, next_key))
                 _walk(next_id, depth + 1, next_path)
 
     record_station_ids = set(records_by_station)
