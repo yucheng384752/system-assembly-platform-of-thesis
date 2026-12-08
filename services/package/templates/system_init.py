@@ -8,12 +8,15 @@ import asyncio
 import json
 import os
 import sys
+from pathlib import Path
 from uuid import UUID
 
 from app.secret_files import load_secret_files
 
 
 REASON_MARK = "SYSTEM_INIT_REASON "
+# Where the system package carries the confirmed relations of the Composer flow document (D256).
+DELIVERED_LINKS_FILE = Path(__file__).resolve().parent / "form_links_delivered" / "form-links.json"
 
 
 def report_reason(kind, reason):
@@ -39,6 +42,26 @@ async def versions():
     finally:
         await database.close_db()
     print(json.dumps({"current": current, "heads": runner.heads()}, sort_keys=True))
+
+
+async def deliver_form_links(sessions, tenant_id):
+    """The confirmed relations of the Composer flow document, as links between the delivered forms (D256).
+
+    They are kept by station-data-link-kit. A system without that Kit keeps no links and is assembled without the file
+    (the system package lists what stayed behind), so there is nothing to do; its module is imported here, not at the
+    top, so the installation never depends on that Kit. The file without the module is a package put together wrongly:
+    it fails, naming the reason, rather than leaving the site to believe the links are in.
+    """
+    from app.form_data.definition import Rejected
+    try:
+        from app.services.delivered_links import apply_delivered_links
+    except ModuleNotFoundError as error:
+        if error.name not in ("app.services", "app.services.delivered_links"):
+            raise
+        if DELIVERED_LINKS_FILE.exists():
+            raise Rejected("設定交付包帶有表單關聯，但系統沒有「站點資料串聯」功能，關聯無法寫入；這次沒有寫入任何關聯") from None
+        return None
+    return await apply_delivered_links(sessions, tenant_id)
 
 
 async def initialize(upgrade=False):
@@ -94,6 +117,9 @@ async def initialize(upgrade=False):
             # one transaction. A form changed on site is never overwritten: a conflict fails the installation and
             # names the forms.
             await publish_delivered(database.get_db_context, tenant_id)
+            # The links between those forms the delivery confirmed (D256), once the forms they join are published, in
+            # a transaction of their own. A link that cannot be written fails the installation and names the links.
+            await deliver_form_links(database.get_db_context, tenant_id)
         except (Rejected, Busy) as error:
             # These two are written for a person and name forms only; the installation still fails (D232).
             report_reason("forms", error)
