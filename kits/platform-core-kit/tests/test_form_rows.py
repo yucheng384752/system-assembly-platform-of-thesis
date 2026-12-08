@@ -6,7 +6,7 @@ field are refused, with the rows named, so a file is written whole or not at all
 """
 from decimal import Decimal
 
-from app.form_data.rows import former_names, plan, stored_only
+from app.form_data.rows import file_columns, former_names, plan, stored_only
 
 RECORD = [{"fieldKey": "lot_no_raw", "sourceName": "批號", "type": "string", "required": True},
           {"fieldKey": "winder_number", "sourceName": "收卷機", "type": "integer", "required": True}]
@@ -116,3 +116,20 @@ def test_a_required_column_missing_because_it_was_renamed_says_so():
 def test_a_cell_that_does_not_fit_says_what_was_found_and_what_is_wanted_in_business_words():
     _, errors = plan(PLAIN, None, ["lot"], [(1, {"批號": "L1", "數量": "three"})])
     assert errors == {1: [{"field": "數量", "message": "的值「three」不是整數"}]}
+
+
+# The designer reads a sample file's header without the spaces around a name, so the form is defined without them; the
+# site's files still carry them. Such a file must be read into the form, or a form made from a file refuses that file.
+def test_a_column_that_differs_from_a_field_only_by_spaces_around_it_is_read_as_that_field():
+    assert file_columns([" 批號", "收卷機 ", "寬度", "備註 "], RECORD, ITEMS) == ["批號", "收卷機", "寬度", "備註 "]
+
+
+def test_a_column_is_not_renamed_onto_one_the_file_already_has_nor_away_from_a_name_the_form_reads():
+    assert file_columns(["批號", " 批號", "收卷機"], RECORD, ITEMS) == ["批號", " 批號", "收卷機"]
+    spaced = [{"fieldKey": "a", "sourceName": " 批號", "type": "string"}, {"fieldKey": "b", "sourceName": "批號", "type": "string"}]
+    assert file_columns([" 批號"], spaced) == [" 批號"]
+
+
+def test_a_field_switched_off_does_not_take_a_spaced_column():
+    off = [{"fieldKey": "lot_no_raw", "sourceName": "批號", "type": "string", "disabled": True}]
+    assert file_columns([" 批號"], off) == [" 批號"]

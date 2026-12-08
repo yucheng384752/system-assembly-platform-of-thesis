@@ -116,6 +116,9 @@ test('one form that fits is chosen; a form missing a required column of the file
   // The key column is absent, so the form is not offered though two columns match.
   assert.deepEqual(codes(detectForm(['數量', '備註'], [qc, ship])), { best: null, fits: [] });
   assert.deepEqual(codes(detectForm(['無關', '欄位'], [qc, ship])), { best: null, fits: [] });
+  // The server reads a header that differs from a form's column only by spaces around it as that column, so the page must
+  // offer the same form: a form made from a sample file would otherwise not be found for that very file.
+  assert.deepEqual(codes(detectForm([' 批號', '數量 '], [qc, ship])), { best: 'QC', fits: ['QC'] });
   assert.deepEqual(codes(detectForm([], [qc, ship])), { best: null, fits: [] });
 });
 

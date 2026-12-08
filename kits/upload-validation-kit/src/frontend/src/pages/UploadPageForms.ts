@@ -92,7 +92,8 @@ function columnsOf(form: FormColumns | null): { all: string[]; required: string[
 // asks about instead of guessing. This only chooses the entry in the list: the server checks a file against the form it
 // is sent to, and cannot know that another form was meant.
 export function detectForm<T extends { in_use: FormColumns | null }>(header: string[], forms: T[]): { best: T | null; tied: T[]; fits: T[] } {
-  const present = new Set(header)
+  // The server reads a name that differs from a form's column only by spaces around it as that column, so does this.
+  const present = new Set([...header, ...header.map((name) => name.trim())])
   const scored = forms.map((form) => {
     const { all, required } = columnsOf(form.in_use)
     const read = all.filter((name) => present.has(name)).length
