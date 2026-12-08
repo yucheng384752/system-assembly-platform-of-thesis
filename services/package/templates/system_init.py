@@ -59,7 +59,11 @@ async def deliver_form_links(sessions, tenant_id):
         if error.name not in ("app.services", "app.services.delivered_links"):
             raise
         if DELIVERED_LINKS_FILE.exists():
-            raise Rejected("設定交付包帶有表單關聯，但系統沒有「站點資料串聯」功能，關聯無法寫入；這次沒有寫入任何關聯") from None
+            # Written with escapes: this file is kept ASCII (a test compiles it from stdin under the console code page).
+            # It reads: "the delivery package carries form links, but the system has no station data link feature
+            # (station-data-link-kit), so the links cannot be written; no link was written this time".
+            raise Rejected("\u8a2d\u5b9a\u4ea4\u4ed8\u5305\u5e36\u6709\u8868\u55ae\u95dc\u806f"
+                           "\uff0c\u4f46\u7cfb\u7d71\u6c92\u6709\u300c\u7ad9\u9ede\u8cc7\u6599\u4e32\u806f\u300d\u529f\u80fd\uff0c\u95dc\u806f\u7121\u6cd5\u5beb\u5165\uff1b\u9019\u6b21\u6c92\u6709\u5beb\u5165\u4efb\u4f55\u95dc\u806f") from None
         return None
     return await apply_delivered_links(sessions, tenant_id)
 
