@@ -6,7 +6,7 @@ import type { Graph, GraphNode } from './workflowGraph';
 afterEach(cleanup);
 
 const node = (id: string, durationMin?: number, kind: GraphNode['kind'] = 'node'): GraphNode =>
-  ({ id, kind, name: id, when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null, ...(durationMin !== undefined ? { durationMin } : {}) });
+  ({ id, kind, name: id, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null, ...(durationMin !== undefined ? { durationMin } : {}) });
 const graph = (b?: number): Graph => ({
   id: 'g', name: '主流程',
   nodes: [node('start', undefined, 'start'), node('a', 10), node('b', b), node('c', 5), node('end', undefined, 'end')],
@@ -36,7 +36,7 @@ test('choosing a branch lifts the block and shows the picture with a download bu
 // D208: a dataflow line is not a way the work can go next, so it must never be offered as a branch.
 test('a dataflow line is neither a branch point nor a branch option', () => {
   const g = graph(20);
-  g.edges.push({ id: 'd1', from: 'b', to: 'c', kind: 'dataflow', formId: null }, { id: 'd2', from: 'a', to: 'end', kind: 'dataflow', formId: null });
+  g.edges.push({ id: 'd1', from: 'b', to: 'c', kind: 'dataflow', formIds: []}, { id: 'd2', from: 'a', to: 'end', kind: 'dataflow', formIds: [] });
   render(<GanttPanel graph={g} onLocate={() => {}} onClose={() => {}} />);
   expect(screen.queryByLabelText('「b」之後')).toBeNull();
   const options = [...(screen.getByLabelText('「a」之後') as HTMLSelectElement).options].map(o => o.value);

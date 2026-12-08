@@ -6,7 +6,7 @@ import { emptyProjectDetails, materialTypeId, type ProjectDetails } from '../../
 import { preparePlan, projectFieldIssue, type PrepInput } from '../../../libs/aov-integration/publishPrep';
 import { explanations } from './CaseProblems';
 import { projectToCanvas } from './projectToCanvas';
-import { exportAovGraph, graphErrors, integrityErrors, logicRoots, type AovGraphDocument } from './workflowGraph';
+import { exportAovGraph, graphErrors, integrityErrors, logicRoots, toCurrentCanvas, type AovGraphDocument } from './workflowGraph';
 
 // D230: the canvas and the case library exchange one file, the bundle. Its flow document is the whole canvas; its project
 // is one production logic. Node details and the form library are not fields of the bundle, so what the project cannot
@@ -110,9 +110,9 @@ export async function bundleToCanvas(text: string): Promise<BundleImport> {
   const checked = await validateAovBundle(text.replace(/^\uFEFF/, ''));
   if (!checked.ok) throw new Error(`整合包未通過檢查：${reasons(checked.errors).join('')}原流程已保留。`);
   const bundle = checked.value;
-  // The check above validated the embedded document against its own version (5 or 6); a version 5 document is a version 6
-  // document as it stands. The bundle's size limit applies, not the smaller one of a flow file on its own.
-  const value: AovGraphDocument = { ...bundle.platform, version: 6 };
+  // The check above validated the embedded document against its own version (5, 6 or 7); the older ones are read as version 7 (D248).
+  // The bundle's size limit applies, not the smaller one of a flow file on its own.
+  const value: AovGraphDocument = toCurrentCanvas(bundle.platform);
   const [broken] = integrityErrors(value);
   if (broken) throw new Error(`${broken}原流程已保留。`);
   const notices: string[] = [];

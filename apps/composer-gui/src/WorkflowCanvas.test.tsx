@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { actionCatalog } from './workflow';
 import { WorkflowCanvas } from './WorkflowCanvas';
 import { emptyGraph, integrityErrors, listToGraph, type AovGraphDocument } from './workflowGraph';
-import { addCanvasNode, addChildGraph, addFactory, addLogic, connectCanvasNodes, deleteCanvasNode, patchCanvasNode, setEdgeForm } from './canvasEditing';
+import { addCanvasNode, addChildGraph, addFactory, addLogic, connectCanvasNodes, deleteCanvasNode, patchCanvasNode, setEdgeForms } from './canvasEditing';
 import { addTool, openToolGroups, startLogic } from './testNav';
 afterEach(cleanup);
 let current = emptyGraph;
@@ -289,7 +289,7 @@ test('A-C8: upload stores only inferred fields in the selected node, never sampl
   fireEvent.change(screen.getByLabelText('選擇標準 CSV 樣本'), { target: { files: [file] } });
   await waitFor(() => expect(current.forms).toHaveLength(1));
   expect(current.forms[0].fields.map(f => f.type)).toEqual(['text', 'integer']);
-  expect(work()[0].formId).toBe(current.forms[0].id);
+  expect(work()[0].formIds).toEqual([current.forms[0].id]);
   expect(JSON.stringify(current)).not.toContain('PRIVATE_SAMPLE_SENTINEL');
 });
 test('A-C3/C4: third level disables child creation and circles contain names only', () => {
@@ -309,7 +309,7 @@ test('deletion needs in-page confirmation and cascades through descendants, form
   doc = patchCanvasNode(doc, 'node-1', { name: '收料' });
   doc = addChildGraph(doc, 'node-1');
   doc = addCanvasNode(doc, 'graph-2', null);
-  doc = patchCanvasNode(doc, 'node-3', { formId: 'form-1' });
+  doc = patchCanvasNode(doc, 'node-3', { formIds: ['form-1']});
   doc.forms = [{ id: 'form-1', name: '標準表單', fields: [] }];
   render(<Editor initial={doc} />);
   click(/^開啟：生產邏輯 1/); click('收料'); click('刪除節點');
@@ -459,7 +459,7 @@ function LayerEditorAt({ initial, at }: { initial: AovGraphDocument; at: string[
 // layerDocument plus forms: 組裝 owns 組裝單, 鎖附 (in the sub-flow) owns 鎖附單.
 function formDocument(): AovGraphDocument {
   const field = { id: 'f', name: '批號', type: 'text' as const, required: true, isKey: true };
-  const doc = patchCanvasNode(patchCanvasNode(layerDocument(), 'node-1', { formId: 'form-1' }), 'node-3', { formId: 'form-2' });
+  const doc = patchCanvasNode(patchCanvasNode(layerDocument(), 'node-1', { formIds: ['form-1']}), 'node-3', { formIds: ['form-2']});
   return { ...doc, forms: [{ id: 'form-1', name: '組裝單', fields: [field] }, { id: 'form-2', name: '鎖附單', fields: [field] }] };
 }
 
@@ -470,9 +470,9 @@ test('the predecessor list manages sequence lines only: a dataflow line neither 
   const follows = screen.getByRole('checkbox', { name: '開始' }) as HTMLInputElement;
   expect(follows.checked).toBe(false);
   fireEvent.click(follows);
-  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null }, { id: 'edge-3', from: 'graph-2-start', to: 'node-3' }]);
+  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formIds: [] }, { id: 'edge-3', from: 'graph-2-start', to: 'node-3' }]);
   fireEvent.click(screen.getByRole('checkbox', { name: '開始' }));
-  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null }]);
+  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formIds: [] }]);
 });
 
 test('the data-source list exists only in a sub-flow, creates dataflow lines and chooses their form, including "not chosen yet"', () => {
@@ -484,16 +484,23 @@ test('the data-source list exists only in a sub-flow, creates dataflow lines and
   expect(within(group).getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false]);
   expect(within(group).queryByRole('combobox')).toBeNull();
   fireEvent.click(within(group).getByRole('checkbox', { name: '資料來自：開始' }));
-  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null }]);
+  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formIds: [] }]);
   // The sequence list is untouched by the data line.
   expect((screen.getByRole('checkbox', { name: '開始' }) as HTMLInputElement).checked).toBe(false);
-  const select = screen.getByLabelText('「開始」傳遞的表單') as HTMLSelectElement;
-  expect([...select.options].map(o => o.textContent)).toEqual(['尚未指定', '組裝單', '鎖附單']);
-  expect(select.value).toBe('');
-  fireEvent.change(select, { target: { value: 'form-1' } });
-  expect(subLines()[0].formId).toBe('form-1');
-  fireEvent.change(screen.getByLabelText('「開始」傳遞的表單'), { target: { value: '' } });
-  expect(subLines()[0].formId).toBeNull();
+  // A line may pass several forms (D248): each form is a tick, and no tick at all means "not chosen yet".
+  const forms = () => screen.getByRole('group', { name: /「開始」傳遞的表單/ });
+  expect(forms().textContent).toContain('尚未指定');
+  expect(within(forms()).getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false, false]);
+  expect(within(forms()).getAllByRole('checkbox').map(c => c.closest('label')!.textContent)).toEqual(['組裝單', '鎖附單']);
+  fireEvent.click(within(forms()).getByRole('checkbox', { name: '組裝單' }));
+  expect(subLines()[0].formIds).toEqual(['form-1']);
+  fireEvent.click(within(forms()).getByRole('checkbox', { name: '鎖附單' }));
+  expect(subLines()[0].formIds).toEqual(['form-1', 'form-2']);
+  expect(forms().textContent).not.toContain('尚未指定');
+  fireEvent.click(within(forms()).getByRole('checkbox', { name: '組裝單' }));
+  expect(subLines()[0].formIds).toEqual(['form-2']);
+  fireEvent.click(within(forms()).getByRole('checkbox', { name: '鎖附單' }));
+  expect(subLines()[0].formIds).toEqual([]);
   // Unticking removes the data line only.
   fireEvent.click(screen.getByRole('checkbox', { name: '開始' }));
   fireEvent.click(screen.getByRole('checkbox', { name: '資料來自：開始' }));
@@ -510,7 +517,7 @@ test('the line-kind switch appears only where a sub-flow is on the canvas and de
   expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3' }]);
   fireEvent.click(screen.getByRole('radio', { name: '資料流' }));
   act(() => canvasStore.getState().onConnect?.({ source: 'graph-2-start', target: 'node-3', sourceHandle: null, targetHandle: null }));
-  expect(subLines()[1]).toEqual({ id: 'edge-3', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null });
+  expect(subLines()[1]).toEqual({ id: 'edge-3', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formIds: [] });
   // It lies on the same two nodes as the sequence line, so it is the dashed line drawn beside it.
   expect(canvasStore.getState().edges.find(e => e.id === 'edge-3')).toMatchObject({ className: 'canvas-dataflow-edge', type: 'dataflowBeside' });
   expect(canvasStore.getState().edges.find(e => e.id === 'edge-2')?.className).toBeUndefined();
@@ -524,7 +531,7 @@ test('in the expanded view a data line drawn in the top layer is refused with th
   expect(screen.getByRole('alert').textContent).toContain('資料流連線只能畫在子流程裡');
   expect(current).toEqual(doc);
   act(() => canvasStore.getState().onConnect?.({ source: 'graph-2-start', target: 'node-3', sourceHandle: null, targetHandle: null }));
-  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null }]);
+  expect(subLines()).toEqual([{ id: 'edge-2', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formIds: [] }]);
 });
 
 // Transfer time is the minutes material needs along a sequence line; a data line moves nothing, so it gets no minutes field.
@@ -543,11 +550,11 @@ test('transfer time is offered for incoming sequence lines only', () => {
 test('deleting a form sets the data lines that passed it back to "not chosen yet" and keeps the lines', () => {
   let doc = connectCanvasNodes(formDocument(), 'graph-2', 'graph-2-start', 'node-3', true, 'dataflow');
   doc = connectCanvasNodes(doc, 'graph-2', 'node-3', 'graph-2-end', true, 'dataflow');
-  doc = setEdgeForm(setEdgeForm(doc, 'edge-2', 'form-2'), 'edge-3', 'form-1');
+  doc = setEdgeForms(setEdgeForms(doc, 'edge-2', ['form-2']), 'edge-3', ['form-1']);
   render(<LayerEditorAt initial={doc} at={['graph-1', 'graph-2']} />);
   click('鎖附'); click('刪除此表單'); click('確認刪除表單內容');
   expect(current.forms.map(f => f.id)).toEqual(['form-1']);
-  expect(subLines().map(e => [e.id, e.formId])).toEqual([['edge-2', null], ['edge-3', 'form-1']]);
+  expect(subLines().map(e => [e.id, e.formIds])).toEqual([['edge-2', []], ['edge-3', ['form-1']]]);
   expect(integrityErrors(current)).toEqual([]);
 });
 
@@ -556,7 +563,7 @@ test.each(['展開', '疊層'])('%s shows the form gap count beside the frame ti
   // Upper layer: 組裝 follows nothing with a form and owns 組裝單, so the expected output is 組裝單 and nothing is expected as input.
   doc = connectCanvasNodes(doc, 'graph-2', 'graph-2-start', 'node-3', true, 'dataflow');
   doc = connectCanvasNodes(doc, 'graph-2', 'node-3', 'graph-2-end', true, 'dataflow');
-  doc = setEdgeForm(doc, 'edge-2', 'form-2');
+  doc = setEdgeForms(doc, 'edge-2', ['form-2']);
   const { container } = render(<LayerEditor initial={doc} />); switchView(mode);
   expect(container.querySelector('.canvas-view-gap')?.textContent).toBe('缺口 2 項，尚未指定表單 1 條');
   const list = screen.getByRole('region', { name: '表單輸入與輸出缺口' });

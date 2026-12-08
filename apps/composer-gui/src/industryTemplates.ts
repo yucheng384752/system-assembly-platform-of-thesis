@@ -14,6 +14,6 @@ export function addIndustryTemplate(doc: AovGraphDocument, graphId: string, temp
   const id = nextId('form', next.forms);
   const numeric = new Set(['數量', '計畫數量', '實際用量', '實際重量', '充填重量', '轉速', '檢驗值', '實測值', '抽樣數']);
   const fields: FormField[] = template.fields.map((name, i) => ({ id: `field-${i + 1}`, name, type: numeric.has(name) ? 'decimal' : 'text', required: true, isKey: false }));
-  next = patchCanvasNode(next, node.id, { name: template.name, formId: id, when: '完成作業時填寫紀錄', owner: '現場操作員' });
+  next = patchCanvasNode(next, node.id, { name: template.name, formIds: [id], when: '完成作業時填寫紀錄', owner: '現場操作員' });
   return { ...next, forms: [...next.forms, { id, name: `${template.name}紀錄`, fields }] };
 }

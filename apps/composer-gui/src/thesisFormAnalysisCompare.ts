@@ -27,7 +27,7 @@ export function withoutLogic(doc: AovGraphDocument, graphId: string): AovGraphDo
   }
   const graphs = doc.graphs.filter(g => !removed.has(g.id));
   const gone = new Set([...removed, ...doc.graphs.filter(g => removed.has(g.id)).flatMap(g => g.nodes.map(n => n.id))]);
-  const usedForms = new Set(graphs.flatMap(g => g.nodes.flatMap(n => n.formId ? [n.formId] : [])));
+  const usedForms = new Set(graphs.flatMap(g => g.nodes.flatMap(n => n.formIds)));
   const forms = doc.forms.filter(f => usedForms.has(f.id));
   const formIds = new Set(forms.map(f => f.id));
   const layout = Object.fromEntries(Object.entries(doc.layout).filter(([id]) => !gone.has(id)));
@@ -113,7 +113,7 @@ export function compareFormAnalysis(input: CompareInput) {
       coverage: step.coverage as StepCoverage, actionId: node.actionId,
       action: node.actionId ? actionName(node.actionId) : '',
       kits: node.actionId ? kitsOfAction(node.actionId).map(kitName) : [],
-      form: node.formId ? formName(node.formId) : '',
+      form: node.formIds.map(formName).join('、'),
       params: Object.keys(node.params),
     };
   });
@@ -123,7 +123,7 @@ export function compareFormAnalysis(input: CompareInput) {
       const graph = after.graphs.find(g => g.id === logic.id);
       const working = graph?.nodes.filter(n => n.kind === 'node') ?? [];
       return { name: logic.name, nodes: logic.nodes.length, edges: logic.edges.length,
-        actions: working.filter(n => n.actionId).length, forms: working.filter(n => n.formId).length, params: working.reduce((sum, n) => sum + Object.keys(n.params).length, 0) };
+        actions: working.filter(n => n.actionId).length, forms: working.reduce((sum, n) => sum + n.formIds.length, 0), params: working.reduce((sum, n) => sum + Object.keys(n.params).length, 0) };
     }),
     rows,
     coverage: (Object.keys(COVERAGE) as StepCoverage[]).map(kind => ({ kind, label: COVERAGE[kind], steps: rows.filter(r => r.coverage === kind).map(r => r.step) })),
@@ -134,7 +134,7 @@ export function compareFormAnalysis(input: CompareInput) {
     recipeOnly: input.recipeKits.filter(id => !derivedIds.includes(id)).map(kitName),
     gaps: derived.gaps.map(g => g.message),
     forms: after.forms.map(f => ({ name: f.name, fields: f.fields.length,
-      nodes: after.graphs.flatMap(g => g.nodes.filter(n => n.formId === f.id).map(n => `${n.id.toUpperCase()} ${n.name}`)) })),
+      nodes: after.graphs.flatMap(g => g.nodes.filter(n => n.formIds.includes(f.id)).map(n => `${n.id.toUpperCase()} ${n.name}`)) })),
     relations: after.relations.map(r => `${formName(r.from.formId)}的「${fieldName(r.from)}」對${formName(r.to.formId)}的「${fieldName(r.to)}」（${r.origin === 'user' ? '手動建立' : '系統提出'}）`),
     exclusions: [...new Map(input.exclusions.map(e => [e.reason, e.reason])).keys()].map(reason => ({
       reason, scenarios: [...new Set(input.exclusions.filter(e => e.reason === reason).map(e => e.scenario))],

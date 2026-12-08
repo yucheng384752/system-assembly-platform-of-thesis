@@ -45,6 +45,6 @@ export function NodeDetails({ value, node, onChange }: { value: AovGraphDocument
     </div>)}</fieldset>}
     <div role="status">{problems.length ? <><h3>尚未完成</h3><ul>{problems.map(p => <li key={p}>{p}</li>)}</ul></> : <p>節點基本設定已完成。</p>}</div>
     <NodeForm key={node.id} value={value} node={node} onChange={onChange} />
-    {node.formId && <NodeRelations key={node.formId} value={value} formId={node.formId} onChange={onChange} />}
+    {node.formIds.map(formId => <NodeRelations key={formId} value={value} formId={formId} onChange={onChange} />)}
   </>;
 }

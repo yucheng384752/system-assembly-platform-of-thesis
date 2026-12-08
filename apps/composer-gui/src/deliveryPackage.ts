@@ -101,7 +101,7 @@ export async function buildDeliveryPackage(recipeText: string, workflowText: str
   // The same Workflow rules as the canvas export, whether or not a site comes along (scan item 8).
   if (workflowValid) {
     const graph = workflow as AovGraphDocument;
-    if (graph.version !== 6) failures.push('流程規格不是畫布版本（version 6），請由流程畫布重新輸出。');
+    if (graph.version !== 7) failures.push('流程規格不是畫布版本（version 7），請由流程畫布重新輸出。');
     else { const [problem] = [...integrityErrors(graph), ...graphErrors(graph)]; check(!problem, `流程規格尚未完成：${problem}`); }
   }
   const recipeValid = valid('recipe', recipe);

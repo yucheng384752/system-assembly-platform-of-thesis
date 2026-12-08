@@ -28,7 +28,7 @@ test('largest intersection wins; ties keep catalog order; empty intersections st
   expect(result.notices).toContain('2 個步驟找不到對應功能。');
   for (const name of ['步驟乙', '步驟丙']) expect(result.notices).toContain(`步驟「${name}」找不到對應功能，載入為業務節點。`);
   expect(result.value.forms).toEqual([]);
-  for (const node of result.value.graphs[0].nodes) expect([node.params, node.formId, node.when, node.owner]).toEqual([{}, null, '', '']);
+  for (const node of result.value.graphs[0].nodes) expect([node.params, node.formIds, node.when, node.owner]).toEqual([{}, [], '', '']);
 });
 
 test('boundary edges, layered positions, identifiers, names and deterministic output', () => {

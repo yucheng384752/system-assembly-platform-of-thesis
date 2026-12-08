@@ -9,6 +9,7 @@ import { canonicalJson, contentSha256, validateAovBundle, type AovBundle } from 
 import { emptyProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { openCaseStore, type FlowCase, type FlowVersion } from '../../../libs/case-store';
 import { handle } from '../src/handler';
+import { asOldVersion } from '../../../apps/composer-gui/src/oldVersion.fixture';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { for (const clean of cleanup.splice(0).reverse()) clean(); });
@@ -43,7 +44,7 @@ it('畫布 → 整合包 → 案例庫（伺服器自己驗證）→ 下載 → 
   const downloaded = ((await call('GET', `/cases/${flowCase.case_id}/versions/1`)).body as FlowVersion).content;
   const loaded = await bundleToCanvas(downloaded);
   expect(canonicalJson(JSON.parse(exportAovGraph(loaded.value)))).toBe(canonicalJson(JSON.parse(exportAovGraph(input.doc))));
-  expect(loaded.value.graphs.find(g => g.id === 'sub')!.edges.filter(e => e.kind === 'dataflow')).toEqual([{ id: 'sub-data', from: 's1', to: 's2', kind: 'dataflow', formId: null }]);
+  expect(loaded.value.graphs.find(g => g.id === 'sub')!.edges.filter(e => e.kind === 'dataflow')).toEqual([{ id: 'sub-data', from: 's1', to: 's2', kind: 'dataflow', formIds: [] }]);
 
   const second = await canvasToBundle({ ...input, doc: loaded.value, details: loaded.details!, forms: loaded.forms! });
   if (!second.ok) throw new Error(second.issues.join('；'));
@@ -76,7 +77,7 @@ it('案例庫裡的第 5 版整合包照舊可存可讀，下載後可以匯回�
   expect((JSON.parse(stored.content) as AovBundle).platform.version, '存入的內容不被改寫成第 6 版').toBe(5);
 
   const loaded = await bundleToCanvas(stored.content);
-  expect({ ...loaded.value, version: 5 }).toEqual(legacyBundle.platform);
+  expect(asOldVersion(loaded.value, 5)).toEqual(legacyBundle.platform);
   expect(loaded.details, '不是畫布產生的專案不被猜成節點細項').toEqual(emptyProjectDetails);
   expect(loaded.notices.some(n => n.includes('只匯入流程；節點細項與表單庫已清空，原本畫布上的設定不再套用'))).toBe(true);
 });

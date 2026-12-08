@@ -2,7 +2,7 @@ import { sequenceEdges, type AovGraphDocument, type Graph, type GraphEdge, type 
 
 export interface ViewNode { id: string; graphId: string; node: GraphNode; position: Position; offset: Position }
 export interface ViewFrame { graphId: string; ownerNodeId: string; title: string; position: Position; offset: Position; width: number; height: number; depth: number }
-export interface ViewEdge { id: string; graphId: string; from: string; to: string; kind?: GraphEdge['kind']; formId?: string | null }
+export interface ViewEdge { id: string; graphId: string; from: string; to: string; kind?: GraphEdge['kind']; formIds?: string[] }
 export interface CanvasView { nodes: ViewNode[]; frames: ViewFrame[]; edges: ViewEdge[]; issues: string[] }
 export interface LayeredView extends CanvasView {
   bands: { depth: number; y: number; height: number }[];
@@ -175,15 +175,15 @@ export function formGaps(doc: AovGraphDocument, ownerNodeId: string): FormGaps {
   const start = child.nodes.find(n => n.kind === 'start')?.id, end = child.nodes.find(n => n.kind === 'end')?.id;
   const dataflow = child.edges.filter(e => e.kind === 'dataflow');
   const ids = (list: (string | null | undefined)[]) => [...new Set(list.filter((id): id is string => Boolean(id)))];
-  // The upper layer expects: as input the forms of the nodes right before the owner in sequence, as output the owner's own form.
+  // The upper layer expects: as input the forms of the nodes right before the owner in sequence, as output the owner's own forms (D248: compared as sets).
   const before = new Set(sequenceEdges(parent).filter(e => e.to === owner.id).map(e => e.from));
-  const expected = { input: ids(parent.nodes.filter(n => before.has(n.id)).map(n => n.formId)), output: ids([owner.formId]) };
+  const expected = { input: ids(parent.nodes.filter(n => before.has(n.id)).flatMap(n => n.formIds)), output: ids(owner.formIds) };
   // The sub-flow declares: as input what its start passes on, as output what is passed to its end.
-  const declared = { input: ids(dataflow.filter(e => e.from === start).map(e => e.formId)), output: ids(dataflow.filter(e => e.to === end).map(e => e.formId)) };
+  const declared = { input: ids(dataflow.filter(e => e.from === start).flatMap(e => e.formIds ?? [])), output: ids(dataflow.filter(e => e.to === end).flatMap(e => e.formIds ?? [])) };
   const gaps: FormGap[] = (['input', 'output'] as const).flatMap(direction => [
     ...expected[direction].filter(id => !declared[direction].includes(id)).map(formId => ({ direction, kind: 'missing' as const, formId })),
     ...declared[direction].filter(id => !expected[direction].includes(id)).map(formId => ({ direction, kind: 'extra' as const, formId })),
   ]);
   // A line without a chosen form is counted on its own: it is neither a match nor a gap.
-  return { gaps, unassigned: dataflow.filter(e => !e.formId).length };
+  return { gaps, unassigned: dataflow.filter(e => !e.formIds?.length).length };
 }

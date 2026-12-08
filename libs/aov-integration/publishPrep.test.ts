@@ -5,7 +5,7 @@ import { emptyProjectDetails, type ProjectDetails } from './projectDetails';
 import { checkFormBundle } from './formBundle';
 import { preparePlan, type PrepInput } from './publishPrep';
 
-const node = (id: string, name: string): GraphNode => ({ id, kind: 'node', name, when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null });
+const node = (id: string, name: string): GraphNode => ({ id, kind: 'node', name, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null });
 const doc: AovGraphDocument = {
   ...emptyGraph,
   factories: [{ id: 'f1', name: '岱暉', logicGraphIds: ['g1'] }],

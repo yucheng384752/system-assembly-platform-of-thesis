@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { asOldVersion } from './oldVersion.fixture';
 import { schemas } from '../../../libs/ui-runtime/schema';
 import { parseActionCatalog } from '../../../libs/ui-runtime/registry';
 import actionData from '../../../config/actions.json';
@@ -14,7 +15,7 @@ import { inferCandidates } from './relations';
 
 const field = (id: string, name: string, type: FormField['type'] = 'text', isKey = false): FormField => ({ id, name, type, required: true, isKey });
 const node = (id: string, name: string, extra: Partial<GraphNode> = {}): GraphNode =>
-  ({ id, kind: 'node', name, when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null, ...extra });
+  ({ id, kind: 'node', name, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null, ...extra });
 // A graph with its start and end (D80): the start leads to every node nothing else leads to, every node that leads nowhere reaches the end.
 function graph(id: string, name: string, nodes: GraphNode[], between: [string, string][] = []): Graph {
   const [start, end] = newGraphParts(id, name).graph.nodes;
@@ -28,12 +29,12 @@ const graphOf = (doc: AovGraphDocument, id: string) => doc.graphs.find(g => g.id
 // One factory with a production logic and two sub-levels, so the depths are 1, 2 and 3. 追溯 needs a confirmed relation.
 function sample(): AovGraphDocument {
   return {
-    format: 'composer-aov-list', version: 6, factories: [{ id: 'factory-1', name: 'A 廠', logicGraphIds: ['graph-root'] }],
+    format: 'composer-aov-list', version: 7, factories: [{ id: 'factory-1', name: 'A 廠', logicGraphIds: ['graph-root'] }],
     graphs: [
       graph('graph-root', '錫膏流程', [
-        node('node-1', '收料', { actionId: 'define-form', formId: 'form-1', childGraphId: 'graph-sub' }),
-        node('node-2', '檢驗', { actionId: 'import-records', formId: 'form-2', params: { allowDuplicate: true } }),
-        node('node-3', '追溯', { actionId: 'trace-records', formId: 'form-3' }),
+        node('node-1', '收料', { actionId: 'define-form', formIds: ['form-1'], childGraphId: 'graph-sub' }),
+        node('node-2', '檢驗', { actionId: 'import-records', formIds: ['form-2'], params: { allowDuplicate: true } }),
+        node('node-3', '追溯', { actionId: 'trace-records', formIds: ['form-3']}),
       ], [['node-1', 'node-2'], ['node-2', 'node-3']]),
       graph('graph-sub', '收料作業', [node('node-4', '點收', { childGraphId: 'graph-detail' })]),
       graph('graph-detail', '點收細項', [node('node-5', '核對數量'), node('node-6', '拍照存證')], [['node-5', 'node-6']]),
@@ -51,7 +52,7 @@ function sample(): AovGraphDocument {
 function twoFactories(): AovGraphDocument {
   const doc = sample();
   doc.factories.push({ id: 'factory-2', name: 'B 廠', logicGraphIds: ['graph-b'] });
-  doc.graphs.push(graph('graph-b', '包裝流程', [node('node-7', '包裝', { formId: 'form-4' })]));
+  doc.graphs.push(graph('graph-b', '包裝流程', [node('node-7', '包裝', { formIds: ['form-4']})]));
   doc.forms.push({ id: 'form-4', name: '包裝單', fields: [field('field-1', '批號', 'text', true)] });
   return doc;
 }
@@ -85,8 +86,8 @@ describe('D70/D71/D78: 圖形文件的結構規範', () => {
     ['重複的連線', (d: AovGraphDocument) => { graphOf(d, 'graph-root').edges.push({ id: 'edge-9', from: 'node-1', to: 'node-2' }); }, '重複的連線'],
     ['連線形成循環（迴圈在 AoV 沒有意義，D18）', (d: AovGraphDocument) => { graphOf(d, 'graph-root').edges.push({ id: 'edge-9', from: 'node-3', to: 'node-1' }); }, '形成循環'],
     ['識別碼重複', (d: AovGraphDocument) => { at(d, 'node-4').id = 'node-1'; }, '節點的識別碼重複'],
-    ['同一張表單屬於兩個節點', (d: AovGraphDocument) => { at(d, 'node-3').formId = 'form-2'; }, '不可屬於多個節點'],
-    ['引用不存在的表單', (d: AovGraphDocument) => { at(d, 'node-1').formId = 'form-9'; }, '引用的表單不存在'],
+    ['同一張表單屬於兩個節點', (d: AovGraphDocument) => { at(d, 'node-3').formIds = ['form-2']; }, '不可屬於多個節點'],
+    ['引用不存在的表單', (d: AovGraphDocument) => { at(d, 'node-1').formIds = ['form-9']; }, '引用的表單不存在'],
     ['引用不存在的動作', (d: AovGraphDocument) => { at(d, 'node-1').actionId = 'no-such-action'; }, '不存在的動作'],
     ['設定了動作沒有的參數', (d: AovGraphDocument) => { at(d, 'node-1').params = { unknown: 1 }; }, '動作沒有的參數'],
     ['沒有動作卻有參數', (d: AovGraphDocument) => { at(d, 'node-4').params = { flowCode: 'x' }; }, '沒有動作，不可設定參數'],
@@ -289,7 +290,7 @@ describe('順序、表單歸屬與建議', () => {
 describe('D73: 節點完成條件', () => {
   test('動作需要的標準表單與關聯缺少時，逐項指出', () => {
     const doc = sample();
-    at(doc, 'node-1').formId = null;
+    at(doc, 'node-1').formIds = [];
     expect(nodeErrors(doc, at(doc, 'node-1'))).toEqual(['節點「收料」的動作「建立表單」需要一張已建立欄位的標準表單。']);
     doc.relations = [];
     expect(nodeErrors(doc, at(doc, 'node-3'))).toEqual(['節點「追溯」的動作「查詢追溯」需要表單至少有一條已確認的關聯。']);
@@ -322,7 +323,7 @@ describe('D73: 節點完成條件', () => {
     const doc = sample();
     expect(nodeErrors(doc, at(doc, 'node-4'))).toEqual([]);
     expect(nodeErrors(doc, at(doc, 'graph-root-start'))).toEqual([]);
-    at(doc, 'node-3').formId = null;
+    at(doc, 'node-3').formIds = [];
     expect(graphErrors(doc)).toContain('表單「追溯單」尚未指派給任何節點。');
   });
 
@@ -349,7 +350,7 @@ describe('匯入與匯出', () => {
     const text = exportAovGraph(doc);
     expect(importAovGraph(text).value).toEqual(doc);
     expect(JSON.parse(text).forms[0].fields.map((f: object) => 'sourceName' in f)).toEqual([false, false, false, true]);
-    expect(JSON.parse(text).version).toBe(6);
+    expect(JSON.parse(text).version).toBe(7);
     expect(text).not.toMatch(/Kit|capability|requires/i);
   });
 
@@ -364,7 +365,7 @@ describe('匯入與匯出', () => {
   });
 });
 
-describe('D75/D82: 舊格式轉為目前版本（version 6）', () => {
+describe('D75/D82: 舊格式轉為目前版本（version 7）', () => {
   const step = (id: string, name: string, formIds: string[], actions: AovDocument['steps'][number]['actions'] = []) => ({ id, name, when: `${name}時`, owner: '品管', formIds, actions });
   const v3 = (steps: AovDocument['steps'], forms: AovDocument['forms'] = []): AovDocument => ({ format: 'composer-aov-list', version: 3, steps, forms, relations: [] });
   const forms = [{ id: 'form-1', name: '收料單', fields: [field('field-1', '批號', 'text', true)] }, { id: 'form-2', name: '檢驗單', fields: [field('field-1', '批號', 'text', true)] }];
@@ -373,7 +374,7 @@ describe('D75/D82: 舊格式轉為目前版本（version 6）', () => {
   test('單一動作加單一表單的步驟成為一個節點，沿用步驟名稱、時機與職務，並放進預設工廠', () => {
     const { value, notices } = listToGraph(v3([step('step-1', '收料', ['form-1'], [{ actionId: 'define-form', formIds: ['form-1'] }])], [forms[0]]));
     expect(notices).toEqual([]);
-    expect(nodesOf(value)).toEqual([node('node-1', '收料', { when: '收料時', owner: '品管', actionId: 'define-form', formId: 'form-1' })]);
+    expect(nodesOf(value)).toEqual([node('node-1', '收料', { when: '收料時', owner: '品管', actionId: 'define-form', formIds: ['form-1']})]);
     expect(value.factories).toEqual([{ id: 'factory-1', name: '預設工廠', logicGraphIds: ['graph-root'] }]);
     expect(integrityErrors(value)).toEqual([]);
     expect(graphErrors(value)).not.toContain('節點「收料」尚未接到開始與結束。');
@@ -390,15 +391,15 @@ describe('D75/D82: 舊格式轉為目前版本（version 6）', () => {
   // One node holds one form, so an action over several forms cannot convert losslessly; the user must be told.
   test('動作作用於多張表單時列出提示，其餘表單各成一個沒有動作的節點，沒有表單遺失', () => {
     const { value, notices } = listToGraph(v3([step('step-1', '收料', ['form-1', 'form-2'], [{ actionId: 'import-records', formIds: ['form-1', 'form-2'] }])], forms));
-    expect(notices).toEqual(['步驟「收料」的動作「匯入資料列」原本作用於 2 張表單，節點只能有一張表單；第一張歸此節點，其餘各成一個沒有動作的節點。']);
-    expect(nodesOf(value).map(n => [n.name, n.actionId, n.formId])).toEqual([['收料：匯入資料列', 'import-records', 'form-1'], ['收料：檢驗單', null, 'form-2']]);
+    expect(notices).toEqual(['步驟「收料」的動作「匯入資料列」原本作用於 2 張表單，轉換時維持每個節點一張表單：第一張歸此節點，其餘各成一個沒有動作的節點。']);
+    expect(nodesOf(value).map(n => [n.name, n.actionId, n.formIds])).toEqual([['收料：匯入資料列', 'import-records', ['form-1']], ['收料：檢驗單', null, ['form-2']]]);
     expect(integrityErrors(value)).toEqual([]);
     expect(value.forms.map(f => f.id)).toEqual(['form-1', 'form-2']);
   });
 
   test('只有表單的步驟是單一節點；有動作但沒有表單的動作節點也保留', () => {
     const { value } = listToGraph(v3([step('step-1', '收料', ['form-1'], []), step('step-2', '追溯', [], [{ actionId: 'trace-records', formIds: [] }])], [forms[0]]));
-    expect(nodesOf(value).map(n => [n.name, n.actionId, n.formId])).toEqual([['收料', null, 'form-1'], ['追溯', 'trace-records', null]]);
+    expect(nodesOf(value).map(n => [n.name, n.actionId, n.formIds])).toEqual([['收料', null, ['form-1']], ['追溯', 'trace-records', []]]);
   });
 
   test('沒有任何步驟的舊文件得到只有開始與結束的生產邏輯，並要求補上節點', () => {
@@ -424,7 +425,7 @@ describe('D75/D82: 舊格式轉為目前版本（version 6）', () => {
       ],
       layout: { 'graph-root': { 'node-1': { x: 0, y: 40 }, 'node-2': { x: 200, y: 40 }, 'node-3': { x: 200, y: 160 } } }, forms: [], relations: [] };
     const { value, notices } = importWorkflow(JSON.stringify(v4));
-    expect(value.version).toBe(6);
+    expect(value.version).toBe(7);
     expect(notices).toEqual(['舊版流程已放入「預設工廠」，並為每個流程補上開始與結束節點，請確認連線。']);
     expect(value.factories).toEqual([{ id: 'factory-1', name: '預設工廠', logicGraphIds: ['graph-root'] }]);
     expect(integrityErrors(value)).toEqual([]);
@@ -437,13 +438,13 @@ describe('D75/D82: 舊格式轉為目前版本（version 6）', () => {
     expect(value.layout['graph-root']['graph-root-end'].x).toBeGreaterThan(200);
   });
 
-  test('importWorkflow 對 version 1 到 6 都回傳 version 6 並合併提示', () => {
+  test('importWorkflow 對 version 1 到 7 都回傳 version 7 並合併提示', () => {
     const v1 = { format: 'composer-aov-list', version: 1, steps: [{ id: 'a', name: '檢查', when: '', owner: '', formId: 'form-1' }] };
     const fromV1 = importWorkflow(JSON.stringify(v1));
-    expect(fromV1.value.version).toBe(6);
+    expect(fromV1.value.version).toBe(7);
     expect(fromV1.notices).toEqual(['舊版流程規格不含表單定義，已清除以下步驟的表單指派：「檢查」。']);
     const v2 = { format: 'composer-aov-list', version: 2, steps: [{ id: 'a', name: '收料', when: '', owner: '', formIds: ['form-1'] }], forms: [forms[0]], relations: [] };
-    expect(nodesOf(importWorkflow(JSON.stringify(v2)).value).map(n => n.formId)).toEqual(['form-1']);
+    expect(nodesOf(importWorkflow(JSON.stringify(v2)).value).map(n => n.formIds)).toEqual([['form-1']]);
     const text = exportAovGraph(sample());
     expect(importWorkflow(text).value).toEqual(sample());
     expect(() => importWorkflow('not json')).toThrow('原流程已保留');
@@ -454,7 +455,7 @@ describe('D75/D82: 舊格式轉為目前版本（version 6）', () => {
 // It is not a statement about order: data can be passed back to an earlier step, so anything that reads "who follows whom"
 // (reading order, reachability, loops) must leave it out, or drawing a data line would silently change the workflow.
 describe('D208: 資料流連線與文件第 6 版', () => {
-  const flow = (id: string, from: string, to: string, formId: string | null = null) => ({ id, from, to, kind: 'dataflow' as const, formId });
+  const flow = (id: string, from: string, to: string, formId: string | null = null) => ({ id, from, to, kind: 'dataflow' as const, formIds: formId ? [formId] : [] });
   // graph-sub (第 2 層) gets a second node 複核 beside 點收; both follow the start and lead to the end, with no order between them.
   function twoInSub(): AovGraphDocument {
     const doc = sample();
@@ -476,7 +477,7 @@ describe('D208: 資料流連線與文件第 6 版', () => {
   // relations.ts decides which form is upstream from orderedNodes, so a data line must not flip a relation candidate either.
   test('關聯候選的上下游方向不因資料流改變（relations.ts 依賴閱讀順序）', () => {
     const doc = twoInSub();
-    at(doc, 'node-4').formId = 'form-5'; at(doc, 'node-8').formId = 'form-6';
+    at(doc, 'node-4').formIds = ['form-5']; at(doc, 'node-8').formIds = ['form-6'];
     doc.forms.push({ id: 'form-5', name: '點收單', fields: [field('field-1', '箱號', 'text', true)] }, { id: 'form-6', name: '複核單', fields: [field('field-1', '箱號', 'text', true)] });
     graphOf(doc, 'graph-sub').edges.push(flow('flow-1', 'node-8', 'node-4', 'form-6'));
     const pairs = inferCandidates(doc).map(c => `${c.from.formId}>${c.to.formId}`);
@@ -513,8 +514,8 @@ describe('D208: 資料流連線與文件第 6 版', () => {
     ['最上層的圖不可有資料流連線', (d: AovGraphDocument) => { graphOf(d, 'graph-root').edges.push(flow('flow-1', 'node-1', 'node-2')); }, '資料流連線只能畫在子流程裡'],
     ['資料流引用不存在的表單', (d: AovGraphDocument) => { graphOf(d, 'graph-detail').edges.push(flow('flow-1', 'node-5', 'node-6', 'form-9')); }, '資料流連線引用的表單不存在'],
     ['資料流帶移轉時間', (d: AovGraphDocument) => { graphOf(d, 'graph-detail').edges.push({ ...flow('flow-1', 'node-5', 'node-6'), transferMin: 3 }); }, '資料流連線不可設定移轉時間'],
-    ['先後連線帶表單', (d: AovGraphDocument) => { graphOf(d, 'graph-detail').edges[0].formId = 'form-1'; }, '先後連線不可指定傳遞的表單'],
-    ['先後連線帶「尚未指定」的表單欄位', (d: AovGraphDocument) => { graphOf(d, 'graph-detail').edges[0].formId = null; }, '先後連線不可指定傳遞的表單'],
+    ['先後連線帶表單', (d: AovGraphDocument) => { graphOf(d, 'graph-detail').edges[0].formIds = ['form-1']; }, '先後連線不可指定傳遞的表單'],
+    ['先後連線帶「尚未指定」的表單欄位', (d: AovGraphDocument) => { graphOf(d, 'graph-detail').edges[0].formIds = []; }, '先後連線不可指定傳遞的表單'],
     ['資料流的端點不在同一張圖', (d: AovGraphDocument) => { graphOf(d, 'graph-detail').edges.push(flow('flow-1', 'node-5', 'node-4')); }, '不在此子流程的節點'],
     ['資料流與先後連線的識別碼重複', (d: AovGraphDocument) => { graphOf(d, 'graph-detail').edges.push(flow(graphOf(d, 'graph-detail').edges[0].id, 'node-6', 'node-5')); }, '連線的識別碼重複'],
   ])('資料流的結構規則：%s', (_name, mutate, message) => {
@@ -540,29 +541,29 @@ describe('D208: 資料流連線與文件第 6 版', () => {
   test('第 6 版往返：匯出再匯入內容相同，資料流的種類與表單（含尚未指定）都保留', () => {
     const doc = withFlows();
     const text = exportAovGraph(doc);
-    expect(JSON.parse(text).version).toBe(6);
+    expect(JSON.parse(text).version).toBe(7);
     expect(importAovGraph(text).value).toEqual(doc);
     expect(importWorkflow(text).value).toEqual(doc);
     const lines = importAovGraph(text).value.graphs.find(g => g.id === 'graph-detail')!.edges;
-    expect(lines.find(e => e.id === 'flow-1')).toEqual({ id: 'flow-1', from: 'graph-detail-start', to: 'node-5', kind: 'dataflow', formId: 'form-1' });
-    expect(lines.find(e => e.id === 'flow-2')).toEqual({ id: 'flow-2', from: 'node-6', to: 'node-5', kind: 'dataflow', formId: null });
+    expect(lines.find(e => e.id === 'flow-1')).toEqual({ id: 'flow-1', from: 'graph-detail-start', to: 'node-5', kind: 'dataflow', formIds: ['form-1'] });
+    expect(lines.find(e => e.id === 'flow-2')).toEqual({ id: 'flow-2', from: 'node-6', to: 'node-5', kind: 'dataflow', formIds: [] });
     // A sequence line gains no field on the way out.
     expect(Object.keys(lines[0]).sort()).toEqual(['from', 'id', 'to']);
   });
 
   // Other branches and saved files are version 5; they must open unchanged, with every line a sequence line.
-  test('第 5 版文件無損載入為第 6 版（含移轉時間與標準工時），所有連線都是先後連線', () => {
+  test('第 5 版文件無損載入為第 7 版（含移轉時間與標準工時），所有連線都是先後連線', () => {
     const doc = twoFactories();
     at(doc, 'node-2').durationMin = 12;
     graphOf(doc, 'graph-root').edges[1].transferMin = 4;
-    const v5 = JSON.parse(exportAovGraph(doc)); v5.version = 5;
+    const v5 = asOldVersion(JSON.parse(exportAovGraph(doc)), 5);
     expect(schemas.aov(v5)).toBe(true);
     for (const load of [importAovGraph, importWorkflow]) {
       const { value, notices } = load(JSON.stringify(v5));
       expect(value).toEqual(doc);
-      expect(value.version).toBe(6);
+      expect(value.version).toBe(7);
       expect(notices).toEqual([]);
-      expect(value.graphs.flatMap(g => g.edges).every(e => e.kind === undefined && e.formId === undefined)).toBe(true);
+      expect(value.graphs.flatMap(g => g.edges).every(e => e.kind === undefined && e.formIds === undefined)).toBe(true);
     }
   });
 
@@ -571,10 +572,11 @@ describe('D208: 資料流連線與文件第 6 版', () => {
     const detail = (d: { graphs: Graph[] }) => d.graphs.find(g => g.id === 'graph-detail')!.edges;
     expect(schemas.aov(base())).toBe(true);
     const cases: [string, (edges: Record<string, unknown>[]) => void][] = [
-      ['先後連線帶 formId', edges => { edges[0].formId = 'form-1'; }],
+      ['先後連線帶 formIds', edges => { edges[0].formIds = ['form-1']; }],
       ['資料流帶 transferMin', edges => { edges.find(e => e.id === 'flow-1')!.transferMin = 1; }],
       ['未知的連線種類', edges => { edges.find(e => e.id === 'flow-1')!.kind = 'material'; }],
-      ['formId 不是識別碼也不是 null', edges => { edges.find(e => e.id === 'flow-1')!.formId = 7; }],
+      ['formIds 不是識別碼清單', edges => { edges.find(e => e.id === 'flow-1')!.formIds = 7; }],
+      ['formIds 含重複的表單', edges => { edges.find(e => e.id === 'flow-1')!.formIds = ['form-1', 'form-1']; }],
       ['多餘欄位', edges => { edges.find(e => e.id === 'flow-1')!.note = 'x'; }],
     ];
     for (const [name, mutate] of cases) {
@@ -588,5 +590,78 @@ describe('D208: 資料流連線與文件第 6 版', () => {
     const top = base(); top.graphs.find((g: Graph) => g.id === 'graph-root').edges.push(flow('flow-9', 'node-1', 'node-2'));
     expect(schemas.aov(top)).toBe(true);
     expect(() => importAovGraph(JSON.stringify(top))).toThrow('資料流連線只能畫在子流程裡。原流程已保留。');
+  });
+});
+
+// D248. Why it matters: a station often asks for several forms at once; before version 7 the only way to say so was to split the
+// station into several nodes, which made the number of forms decide the shape of the flow. The order of a node's forms is the
+// order they are filled in, so it must survive saving and loading; a form still belongs to one node only, or tracing and
+// relations could not say which node a record came from.
+describe('D248: 一個節點可有多張表單', () => {
+  const withTwo = () => { const doc = sample(); at(doc, 'node-2').formIds = ['form-4', 'form-2']; doc.forms.push({ id: 'form-4', name: '外觀檢查單', fields: [field('field-1', '批號', 'text', true)] }); return doc; };
+
+  test('節點可有多張表單，填寫順序在匯出再匯入後不變', () => {
+    const doc = withTwo();
+    expect(integrityErrors(doc)).toEqual([]);
+    const text = exportAovGraph(doc);
+    expect(JSON.parse(text).graphs.flatMap((g: Graph) => g.nodes).find((n: GraphNode) => n.id === 'node-2').formIds).toEqual(['form-4', 'form-2']);
+    expect(at(importAovGraph(text).value, 'node-2').formIds).toEqual(['form-4', 'form-2']);
+  });
+
+  test('一張表單仍只屬於一個節點，同一節點也不可重複列同一張，引用的表單必須存在', () => {
+    const shared = withTwo(); at(shared, 'node-3').formIds = ['form-3', 'form-2'];
+    expect(integrityErrors(shared)[0]).toContain('同一張表單不可屬於多個節點');
+    const repeated = withTwo(); at(repeated, 'node-2').formIds = ['form-2', 'form-2'];
+    expect(integrityErrors(repeated)[0]).toContain('重複引用同一張表單');
+    const missing = withTwo(); at(missing, 'node-2').formIds = ['form-2', 'form-9'];
+    expect(integrityErrors(missing)[0]).toContain('引用的表單不存在');
+  });
+
+  test('每一張表單都找得到擁有它的節點；沒有節點擁有的表單仍被指出', () => {
+    const doc = withTwo();
+    expect(nodeOfForm(doc, 'form-4')?.id).toBe('node-2');
+    expect(nodeOfForm(doc, 'form-2')?.id).toBe('node-2');
+    at(doc, 'node-2').formIds = ['form-2'];
+    expect(nodeOfForm(doc, 'form-4')).toBeUndefined();
+    expect(graphErrors(doc).some(m => m.includes('外觀檢查單') && m.includes('尚未指派給任何節點'))).toBe(true);
+  });
+
+  test('動作需要表單時，節點的每一張表單都要有欄位，不能只看第一張', () => {
+    const doc = withTwo(); at(doc, 'node-2').actionId = 'define-form';
+    expect(nodeErrors(doc, at(doc, 'node-2'))).toEqual([]);
+    doc.forms.find(f => f.id === 'form-4')!.fields = [];
+    expect(nodeErrors(doc, at(doc, 'node-2'))).toEqual(['節點「檢驗」的動作「建立表單」需要一張已建立欄位的標準表單。']);
+  });
+
+  test('第 6 版的單一 formId 載入後成為只有一個元素的清單，沒填的成為空清單，資料流連線同樣，且沒有任何提示', () => {
+    const doc = sample();
+    graphOf(doc, 'graph-detail').edges.push(
+      { id: 'flow-1', from: 'graph-detail-start', to: 'node-5', kind: 'dataflow', formIds: ['form-1'] },
+      { id: 'flow-2', from: 'node-6', to: 'node-5', kind: 'dataflow', formIds: [] });
+    const v6 = asOldVersion(JSON.parse(exportAovGraph(doc)), 6);
+    const nodes = v6.graphs.flatMap((g: { nodes: Record<string, unknown>[] }) => g.nodes);
+    expect(nodes.find((n: Record<string, unknown>) => n.id === 'node-1')).toMatchObject({ formId: 'form-1' });
+    expect(nodes.find((n: Record<string, unknown>) => n.id === 'node-4')).toMatchObject({ formId: null });
+    expect(schemas.aov(v6)).toBe(true);
+    for (const load of [importAovGraph, importWorkflow]) {
+      const { value, notices } = load(JSON.stringify(v6));
+      expect(value).toEqual(doc);
+      expect(notices).toEqual([]);
+    }
+  });
+
+  test('第 7 版的 schema 拒絕單值 formId，也拒絕節點的 formIds 含重複或不是清單', () => {
+    const base = () => JSON.parse(exportAovGraph(sample()));
+    const nodeOf = (d: { graphs: Graph[] }) => d.graphs[0].nodes.find(n => n.id === 'node-1') as unknown as Record<string, unknown>;
+    expect(schemas.aov(base())).toBe(true);
+    for (const [name, mutate] of [
+      ['舊的 formId', (n: Record<string, unknown>) => { n.formId = 'form-1'; }],
+      ['formIds 重複', (n: Record<string, unknown>) => { n.formIds = ['form-1', 'form-1']; }],
+      ['formIds 不是清單', (n: Record<string, unknown>) => { n.formIds = 'form-1'; }],
+      ['缺少 formIds', (n: Record<string, unknown>) => { delete n.formIds; }],
+    ] as const) {
+      const doc = base(); mutate(nodeOf(doc));
+      expect(schemas.aov(doc), name).toBe(false);
+    }
   });
 });

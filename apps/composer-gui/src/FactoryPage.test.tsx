@@ -79,7 +79,7 @@ test('factories and production logics are renamed in place', () => {
 function twoLogicsWithWork(): AovGraphDocument {
   let doc = addLogic(addFactory(emptyGraph, 'A 廠')!.value, 'factory-1', '收料線')!.value;
   doc = addLogic(doc, 'factory-1', '包裝線')!.value;
-  doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-1', { formId: 'form-1', name: '收料' });
+  doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-1', { formIds: ['form-1'], name: '收料' });
   return { ...doc, forms: [{ id: 'form-1', name: '收料單', fields: [{ id: 'f', name: '批號', type: 'text', required: true, isKey: true }] }] };
 }
 
@@ -118,7 +118,7 @@ test('relations are offered only between forms of the same factory', () => {
   doc = addLogic(doc, 'factory-1', '檢驗線')!.value;
   doc = addLogic(addFactory(doc, 'B 廠')!.value, 'factory-2', '包裝線')!.value;
   for (const [graphId, name, formId] of [['graph-1', '收料', 'form-1'], ['graph-2', '檢驗', 'form-2'], ['graph-3', '包裝', 'form-3']]) {
-    doc = patchCanvasNode(addCanvasNode(doc, graphId, null), `node-${formId.at(-1)}`, { name, formId });
+    doc = patchCanvasNode(addCanvasNode(doc, graphId, null), `node-${formId.at(-1)}`, { name, formIds: [formId] });
   }
   doc = { ...doc, forms: [['form-1', '收料單'], ['form-2', '檢驗單'], ['form-3', '包裝單']].map(([id, name]) => ({ id, name, fields: [field] })) };
   render(<Editor initial={doc} />);

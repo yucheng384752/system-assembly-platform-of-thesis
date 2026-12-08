@@ -37,7 +37,7 @@ export function projectToCanvas(project: ProjectFile) {
     } else if (node.category === 'measure' && node.form) {
       details.nodes = { ...details.nodes, [node.id]: { kind: 'fill', material: material!, form: node.form, requires: {} } };
     } else fail(node.name, '的物料流類別或必要設定無法辨識');
-    return { id: node.id, name: node.name, kind: 'node', when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null };
+    return { id: node.id, name: node.name, kind: 'node', when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null };
   });
   const forms: FormLibrary = { format: 'composer-form-library', version: 1, forms: project.forms ?? [] };
   const problems = checkProjectDetails(details);
