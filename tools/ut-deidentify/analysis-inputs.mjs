@@ -522,7 +522,7 @@ export function run(options) {
           // 寬表裡找不到同一筆、數值相同的那一格。量測欄：照同一個倍率縮放（捨入照這個值自己的寫法）。
           // 差值欄：分不出它原本是不是上下限相減，也沒有上下限可以重算，不猜。
           if (column.type === 'diff') throw new Error('差值欄的量測值在寬表找不到同一筆、數值相同的那一格，無法決定要重算還是縮放');
-          return maps ? maps.scale(value, column.group, precisionOf(featureColumn.get(rule.feature))) : raw;
+          return maps ? maps.scale(value, column.group) : raw;
         }
         case 'text': {
           const trimmed = value.trim();

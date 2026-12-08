@@ -293,6 +293,17 @@ test('a column written 150 in one table and 150.0 in the other is rounded alike,
   }
 });
 
+test('a measurement of a case that no cell of the tables holds keeps its own decimals, whatever the column holds', () => {
+  // The column holds whole numbers only; the case holds 24.5, which is in neither table. The decimals to round to are those of the
+  // case's own writing: taking the column's would turn 24.5 into 25 even when nothing is scaled.
+  const source = makeSource((files, paths) => {
+    files[paths.records] = editCases(files[paths.records], records => { records[0].summary.anomaly_measurements['Slitting speed'] = { T2_score: 1, SPE_score: 1, csv_measurement: 24.5 }; });
+  });
+  const result = convert(source.root, review(source.root, careful).file, '--keep-values');
+  assert.equal(result.code, 0, result.err);
+  assert.equal(jsonl(path.join(result.out, OUT.records))[0].summary.anomaly_measurements['Slitting speed'].csv_measurement, 24.5);
+});
+
 test('the byte order mark and the line ends of each file are those of its source', () => {
   const { at } = converted();
   const bytes = name => readFileSync(at(name));
