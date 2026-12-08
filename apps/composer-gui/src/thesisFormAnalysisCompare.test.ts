@@ -133,6 +133,15 @@ describe('比較', () => {
     expect(text).toContain('其餘 13 步沒有對應動作');
   });
 
+  it('沒有對應動作的 7 步照實測核對結果分三類，不寫成 7 步都沒有該功能', () => {
+    // 論文若把這 7 步都當成功能缺口會高估差距：P0、L2 在產出系統裡有，L7 是事先決定不做的。
+    const text = renderFormAnalysisComparison(input());
+    expect(text).toContain('| 產出系統有這個行為，只是沒有動作可綁 | 2 | P0 未登入時拒絕業務操作、L2 登入連續失敗時暫時擋下 |');
+    expect(text).toContain('| 事先決定不重做 | 1 | L7 以管理者金鑰解鎖管理者頁籤 |');
+    expect(text).toContain('| 產出系統確實沒有 | 4 | Q7 查看紀錄的修改歷史、M7 讀取站點設定、M8 修改站點設定、X2 提供攤平的檢測資料 |');
+    expect(text).not.toContain('產出系統沒有對應動作的 7 步');
+  });
+
   it('產生檔與重新計算的結果相同（THESIS_CASE_UPDATE=1 更新）', () => {
     const files: [string, string][] = [
       ['docs/thesis-case/form-analysis-compare/form-analysis-before.aov.json', exportCase(before)],

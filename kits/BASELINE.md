@@ -21,6 +21,22 @@
 - 2026-11-06（D182）：新增各 Kit 的 `tests/`（mod-subscription、upload-validation、station-data-link、import-pipeline、audit-edit、analytics、query-traceability、factory-core；其餘 Kit 原有）。`platform-core-kit/kit.contract.json` 的 `provides.db` 加入 `db.tenants.read`（tenant-auth-kit 廢除後無人提供）；`entry-permission-kit/kit.contract.json` 新增 `adminRoutes`；`audit-edit-kit/.../routes_edit.py` 的 `_coerce_changes` 接住 `ValueError`（`CoerceError`）並回 422，原本會回 500。若回報基線版，後兩者是基線版相容性或缺陷。
 - 2026-11-27（D229）：新增 `platform-core-kit/src/backend/app/form_data/delivered.py`，在安裝時發布 Composer 流程文件帶來的表單，重複安裝時不覆寫現場改過的表單。`form_data/` 整個資料夾是本專案在 2026-11-17（D209，commit 56c61f4）新增的，不是基線原有的檔案；這裡記一筆是為了讓基線對照時知道它的來源。
 - 2026-12-02（後端補掃的 14 項，user 當日核准；尚未配決議編號）：修改 `upload-validation-kit` 的 `services/validation.py`、`services/pdf_conversion.py`、`api/routes_upload.py`，`platform-core-kit` 的 `core/permission_config.py`、`core/endpoint_permission_middleware.py`、`api/routes_admin_permissions.py`，`audit-edit-kit` 的 `api/routes_audit_events.py`，`logs-ops-kit` 的 `api/routes_logs.py`，`query-traceability-kit` 的 `api/routes_traceability.py`，`analytics-kit` 的 `api/routes_analytics.py`，`generic-forms-kit` 的 `api/routes_generic_forms.py`，`import-pipeline-kit` 的 `api/routes_import_v2.py`。這些檔案自此與基線版 `c4b2b7b` 不同；逐項內容、行為變更與沒有修的項目見 `.codex-claude-mailbox/threads/20261202-kits-backend-rescan.md` 的「修理結果」。若回報基線版，第 1、3、8、9、10、11、12、13 項在基線版同樣存在。
+- 2026-12-06 補記（主案例 Form-analysis 復現對基線副本的修改，當時沒有記在這裡）：
+  - 2026-11-12（`0331479`）：`import-pipeline-kit/src/backend/app/services/import_v2.py`，列在 `LEGACY_TABLE_CODES_CSV` 的表單匯入時寫進自己的紀錄表。這個檔是 D90 自基線補齊的。
+  - 2026-11-12（`aec21fa`）：`platform-core-kit/src/backend/app/config/constants.py` 新增 `get_slitting_machine_display_name`、`get_slitting_machines_with_display_names` 兩個函式，分條機顯示名稱改由設定提供。這個檔是 D104 自基線補齊的。
+  - 2026-12-04（`c45f562`，D247）：`station-data-link-kit/src/backend/app/models/base_record.py` 的 `extras` 由 `JSON` 改為 `JSONB`。這個檔是 D125 自基線補齊的。同一個提交也改了 `schema_migrations/station_data_link_kit/0002_baseline.py`，那個檔是本專案新增的（D213），不是基線副本。
+
+## 自主案例來源系統搬入的檔案（不屬於基線）
+
+為了復現主案例（Form-analysis-server-specify-kit，user 2026-11-11 決定），2026-11-12 起有 12 個檔自來源系統搬進 Kit。它們不是基線版的內容，拿 `c4b2b7b` 做對照時不會在基線裡找到。每個檔的來源路徑與搬入時的改動記在各 Kit 的 `SOURCE.md`：
+
+- `logs-ops-kit/SOURCE.md`：系統日誌的路由。
+- `platform-core-kit/SOURCE.md`：常數路由，以及上面 `config/constants.py` 的兩個函式。
+- `query-traceability-kit/SOURCE.md`：紀錄查詢與追溯的路由。
+- `station-data-link-kit/SOURCE.md`：產品編號解析。
+- `analytical-four-kit/SOURCE.md`：分析已匯入紀錄的路由、服務與設定檔。這個 Kit 整個是本專案新增的，基線沒有。
+
+各提交、行數與對應的步驟見 `docs/thesis-case/form-analysis-compare/kit-change-evidence.md`。
 
 ## 補齊的後端原始碼（2026-10-06，D90）
 

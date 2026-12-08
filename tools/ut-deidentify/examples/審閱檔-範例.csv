@@ -1,0 +1,11 @@
+編號,類型,所屬文字,第一次出現的位置,出現的欄位,出現次數,原文,數字,自動置換的對照表值,疑似代碼或型號,全形數字,建議,決定,替換文字,檢查碼
+T001,文字,,SOP 知識第 2 行「Issue_Category」,SOP 知識「Issue_Category」,2,Process,,0,0,0,keep,keep,,h3a1f0c2b9d
+T002,文字,,SOP 知識第 2 行「Root_Cause_Description」,SOP 知識「Root_Cause_Description」；歷史案例.summary.sop_details.issue,3,溫度超過 250.5℃ 會焦化，機台 Z91 要停機,,1,0,0,keep,keep,,h7c44e1a0f2
+T002#1,數字,T002,SOP 知識第 2 行「Root_Cause_Description」,,3,溫度超過 【250.5】℃ 會焦化，機台 Z91 要停機,250.5,,,,scale:p1-temp-c,scale:p1-temp-c,,h91b0d3e7a5
+T003,文字,,SOP 知識第 2 行「Recommended_Action」,SOP 知識「Recommended_Action」；歷史案例.summary.sop_details.suggestion,3,第 2 步降溫,,0,0,0,keep,keep,,h0e5d2c8b41
+T003#1,數字,T003,SOP 知識第 2 行「Recommended_Action」,,3,第 【2】 步降溫,2,,,,keep,keep,,h5f6a7b8c9d
+T004,文字,,SOP 知識第 3 行「Recommended_Action」,SOP 知識「Recommended_Action」,1,請洽 ACME 公司的 XR-200 產線主管,,0,1,0,keep,replace,請洽產線主管,h2d3c4b5a69
+T004#1,數字,T004,SOP 知識第 3 行「Recommended_Action」,,1,請洽 ACME 公司的 XR-【200】 產線主管,200,,,,keep,,,h4c5d6e7f80
+T005,文字,,不良代碼表第 1 項.details.phenomenon,不良代碼表.details.phenomenon,1,表面刮傷,,0,0,0,blank,blank,,h8a7b6c5d4e
+T006,文字,,製程拓樸.topology第 1 段.feature[1].id,製程拓樸.topology.feature.id；歷史案例.summary.anomaly_features,3,actual_temp_c3,,0,1,0,keep,keep,,h1b2c3d4e5f
+T006#1,數字,T006,製程拓樸.topology第 1 段.feature[1].id,,3,actual_temp_c【3】,3,,,,keep,keep,,h6a7b8c9d0e
