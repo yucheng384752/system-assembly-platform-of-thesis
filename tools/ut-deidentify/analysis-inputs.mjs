@@ -329,6 +329,24 @@ export function run(options) {
   };
   const current = table('本次資料', CURRENT_COLUMNS, 'current_data', 'descriptive');
   const baseline = table('基準資料', BASELINE_COLUMNS, 'baseline_data', 'descriptive');
+  // 量測欄實際用到的小數位數：兩張表同名的那一欄一起看，去掉尾端的 0 之後最多有幾位。
+  // 同一欄在兩張表的寫法可以不同（一張寫 150、另一張寫 150.0）。各照自己的寫法捨入的話，縮放後
+  // 兩張表原本相等的值就不再相等，原專案拿本次資料與基準資料的界線比，會把整欄判成離群。
+  // 所以縮放後先捨入到這個位數，再照每一格原本的寫法補 0。
+  const columnPrecision = new Map();
+  for (const file of [current, baseline]) {
+    file.header.forEach((name, c) => {
+      if (!['scale', 'diff'].includes(file.columns.get(name).type)) return;
+      for (const row of file.rows) {
+        const cell = row[c].trim();
+        if (!/^-?\d+([.-]\d+)?$/.test(cell)) continue;
+        const { sep, decimals } = readNumber(cell);
+        const used = sep ? decimals - (/0*$/.exec(cell)[0].length) : 0;
+        columnPrecision.set(name, Math.max(columnPrecision.get(name) ?? 0, used));
+      }
+    });
+  }
+  const precisionOf = name => columnPrecision.get(name);
   const sop = load('SOP 知識', 'baseline_data', 'rag_knowledge');
   const json = (label, ...keys) => {
     const file = load(label, ...keys);
@@ -419,7 +437,7 @@ export function run(options) {
     texts.set(value, { id: 'T' + pad(texts.size + 1, 3), where, fields: new Set([field(where)]), count: 1, suggest, sopFeature });
   };
   // 每一個值都經過這裡。回傳轉換後的值（第一輪回傳原值）。
-  const apply = (rule, raw, where, row) => {
+  const apply = (rule, raw, where, row, column) => {
     const isNum = raw instanceof Num;
     const value = isNum ? raw.source : raw;
     if (value === '' || value === null || value === undefined) return raw;
@@ -451,7 +469,7 @@ export function run(options) {
         }
         case 'scale': {
           if (!/^-?\d+([.-]\d+)?$/.test(value)) throw new Error('不是數字');
-          return maps ? maps.scale(value, rule.group) : raw;
+          return maps ? maps.scale(value, rule.group, precisionOf(column)) : raw;
         }
         case 'diff': {
           if (!/^-?\d+([.-]\d+)?$/.test(value)) throw new Error('不是數字');
@@ -459,9 +477,9 @@ export function run(options) {
           // 差值欄：原本等於兩欄相減時，用轉換後的兩欄重算，否則照倍率縮放
           const a = row(rule.minuend), b = row(rule.subtrahend);
           if (a !== '' && b !== '' && Math.abs(readNumber(a).n - readNumber(b).n - readNumber(value).n) < 1e-9) {
-            return writeNumber(readNumber(maps.scale(a, rule.group)).n - readNumber(maps.scale(b, rule.group)).n, readNumber(value));
+            return writeNumber(readNumber(maps.scale(a, rule.group, precisionOf(rule.minuend))).n - readNumber(maps.scale(b, rule.group, precisionOf(rule.subtrahend))).n, readNumber(value));
           }
-          return maps.scale(value, rule.group);
+          return maps.scale(value, rule.group, precisionOf(column));
         }
         case 'keep': {
           if (!rule.allow.test(value)) throw new Error('原樣保留的位置出現不在允許寫法內的值');
@@ -504,7 +522,7 @@ export function run(options) {
           // 寬表裡找不到同一筆、數值相同的那一格。量測欄：照同一個倍率縮放（捨入照這個值自己的寫法）。
           // 差值欄：分不出它原本是不是上下限相減，也沒有上下限可以重算，不猜。
           if (column.type === 'diff') throw new Error('差值欄的量測值在寬表找不到同一筆、數值相同的那一格，無法決定要重算還是縮放');
-          return maps ? maps.scale(value, column.group) : raw;
+          return maps ? maps.scale(value, column.group, precisionOf(featureColumn.get(rule.feature))) : raw;
         }
         case 'text': {
           const trimmed = value.trim();
@@ -572,7 +590,7 @@ export function run(options) {
       const rows = file.rows.map((row, r) => row.map((value, c) => {
         const cell = value.trim();
         if (cell === '') return value;
-        const done = apply(file.columns.get(file.header[c]), cell, `${file.label}第 ${r + 2} 列「${file.header[c]}」`, name => row[file.header.indexOf(name)].trim());
+        const done = apply(file.columns.get(file.header[c]), cell, `${file.label}第 ${r + 2} 列「${file.header[c]}」`, name => row[file.header.indexOf(name)].trim(), file.header[c]);
         const lead = value.slice(0, value.indexOf(cell));
         return lead + done + value.slice(lead.length + cell.length);
       }));
@@ -744,7 +762,12 @@ export function run(options) {
     codes: new Map([...codes].map(([kind, values]) => [kind, numbered(values, i => PREFIX[kind] + pad(i))])),
     person: numbered(people, i => 'person' + pad(i)),
     shiftDays,
-    scale: (value, group) => { const parsed = readNumber(value); return writeNumber(parsed.n * factorOf(group), parsed); },
+    // precision：這一欄在兩張寬表裡實際用到的小數位數（見 columnPrecision）。沒給就照這一格的寫法。
+    scale: (value, group, precision) => {
+      const parsed = readNumber(value);
+      const digits = precision === undefined ? parsed.decimals : Math.min(parsed.decimals, precision);
+      return writeNumber(Number((parsed.n * factorOf(group)).toFixed(digits)), parsed);
+    },
   };
   // 同一個原始值出現在兩個以上的類別（規格與機台用了同一個代碼、人名與代碼相同）：資料表裡各欄照自己的類別換，
   // 但文字裡遇到它時分不出該換成哪一類的代號，換錯了就與資料表對不上，而原值已經不在、外洩檢查也看不出來。
