@@ -28,3 +28,6 @@ class FormLink(Base):
     # [{"from": fieldKey of the from form, "to": fieldKey of the to form}, ...]: all pairs equal, or not linked.
     rules: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Who put the link there: "composer-delivery" for a link the installation wrote from the confirmed relations of the
+    # Composer flow document (D256), empty for a link made at the site. An upgrade changes or removes only the former.
+    created_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
