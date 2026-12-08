@@ -57,6 +57,15 @@ test('D19: candidates need matching name (ignoring spaces), matching type and on
   expect(inferCandidates(confirmed)).toEqual([candidates[1]]);
 });
 
+test('D248: two forms of one node take their direction from the fill order of that node, not from the form library order', () => {
+  const doc = graph();
+  const [first] = nodes(doc); const second = nodes(doc)[1];
+  first.formIds = ['form-1', 'form-2']; second.formIds = [];
+  expect(inferCandidates(doc)[0]).toMatchObject({ from: { formId: 'form-1' }, to: { formId: 'form-2' } });
+  first.formIds = ['form-2', 'form-1'];
+  expect(inferCandidates(doc)[0]).toMatchObject({ from: { formId: 'form-2' }, to: { formId: 'form-1' } });
+});
+
 test('A21 and D22: mismatched key types, duplicate pairs, self links and cycles block export and name the fields', () => {
   const doc = graph();
   const mismatch = addRelation(doc, { from: { formId: 'form-1', fieldId: 'field-2' }, to: { formId: 'form-2', fieldId: 'field-2' } }, 'user');
