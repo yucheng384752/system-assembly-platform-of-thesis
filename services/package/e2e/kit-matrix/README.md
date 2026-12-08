@@ -11,6 +11,6 @@ node services/package/bundle-frontend.mjs <kv-out>/<config>             # fronte
 bash services/package/e2e/kit-matrix/run-config.sh <config>             # ship, images, sign, license, plan, apply, smoke, func, clean
 ```
 
-`smoke.py` exercises login and every parameterless GET route the running backend lists; `func.py` runs forms, CSV import, edits,
+`smoke.py` exercises login and every parameterless GET route the running backend lists; `func.py` runs forms (draft, publish, upload), edits,
 dataflow links and the checks of each optional kit, choosing sections by the routes that exist. Never run the install steps with a
 restrictive `umask`: the engine's extracted files inherit it (finding 2 of the thread).
