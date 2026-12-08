@@ -264,6 +264,46 @@ test('the two wide tables keep their headers, their blanks and the number of dec
   assert.ok(current.header.includes('Quality inspection') && baseline.header.includes('Qaulity inspection'));
 });
 
+test('a column written 150 in one table and 150.0 in the other is rounded alike, so equal values stay equal', () => {
+  // The original program takes the bounds of a column from the baseline table and holds the current rows against them.
+  // A set point that is the same in both tables must still be the same after scaling. Rounded each to its own writing
+  // (150 to a whole number, 150.0 to one decimal), the two differ and every current row turns into an outlier.
+  const values = ['150', '163', '171', '188'];
+  for (let run = 0; run < 2; run += 1) {
+    const source = makeSource((files, paths) => {
+      files[paths.current] = editTable(files[paths.current], (rows, column) => { values.forEach((v, r) => { rows[r][column('Slitting speed')] = v; }); });
+      files[paths.baseline] = editTable(files[paths.baseline], (rows, column) => {
+        rows.forEach((row, r) => { row[column('Slitting speed')] = `${values[r % values.length]}.0`; });
+        // A column that does hold decimals keeps them: only the zeros written after the point are not counted.
+        rows.forEach((row, r) => { row[column('Actual Temp_C1')] = ['250.5', '263.3', '271.7', '288.0'][r % 4]; });
+      });
+    });
+    const result = convert(source.root, review(source.root, careful).file);
+    assert.equal(result.code, 0, result.err);
+    const current = table(path.join(result.out, OUT.current)), baseline = table(path.join(result.out, OUT.baseline));
+    for (const [r] of baseline.rows.entries()) {
+      const cell = baseline.get(r, 'Slitting speed');
+      assert.equal(decimals(cell), 1, 'the baseline cell is still written with one decimal');
+      assert.equal(Number(cell), Number(current.get(r % values.length, 'Slitting speed')), `baseline row ${r} equals the current row with the same value`);
+    }
+    const ratio = Number(baseline.get(3, 'Actual Temp_C1')) / 288;
+    for (const [r, before] of [[0, 250.5], [1, 263.3], [2, 271.7]]) {
+      assert.ok(Math.abs(Number(baseline.get(r, 'Actual Temp_C1')) - before * ratio) < 0.2, `row ${r}: a column with decimals is not rounded to whole numbers`);
+    }
+  }
+});
+
+test('a measurement of a case that no cell of the tables holds keeps its own decimals, whatever the column holds', () => {
+  // The column holds whole numbers only; the case holds 24.5, which is in neither table. The decimals to round to are those of the
+  // case's own writing: taking the column's would turn 24.5 into 25 even when nothing is scaled.
+  const source = makeSource((files, paths) => {
+    files[paths.records] = editCases(files[paths.records], records => { records[0].summary.anomaly_measurements['Slitting speed'] = { T2_score: 1, SPE_score: 1, csv_measurement: 24.5 }; });
+  });
+  const result = convert(source.root, review(source.root, careful).file, '--keep-values');
+  assert.equal(result.code, 0, result.err);
+  assert.equal(jsonl(path.join(result.out, OUT.records))[0].summary.anomaly_measurements['Slitting speed'].csv_measurement, 24.5);
+});
+
 test('the byte order mark and the line ends of each file are those of its source', () => {
   const { at } = converted();
   const bytes = name => readFileSync(at(name));
