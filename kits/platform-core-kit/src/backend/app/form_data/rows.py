@@ -42,6 +42,27 @@ def former_names(record_fields, earlier):
     return {key: names for key, names in found.items() if key in current}
 
 
+def file_columns(names, record_fields, item_fields=None):
+    """The column names of a file as they are compared with the form: a name that differs from a field's import column
+    name only by spaces around it is read as that name. The designer reads a sample file's header without those spaces,
+    so the form is defined without them, and the files of the same source still carry them.
+
+    A name the form already reads is never changed, and a name is not changed onto one the file also has: such a column
+    stays what it was and is kept as an extra, as before."""
+    names = [str(name) for name in names]
+    known = {_source(field) for field in [*(active(record_fields) or []), *(active(item_fields) or [])]}
+    taken = set(names)
+    out = []
+    for name in names:
+        bare = name.strip()
+        if name not in known and bare != name and bare in known and bare not in taken:
+            taken.add(bare)
+            out.append(bare)
+        else:
+            out.append(name)
+    return out
+
+
 def renamed(field, former, present):
     """How a missing column was renamed, when the file still has one of the field's former names; else ""."""
     old = next((name for name in former.get(field["fieldKey"], []) if name in present), None)

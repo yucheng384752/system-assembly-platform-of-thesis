@@ -85,16 +85,44 @@ function columnsOf(form: FormColumns | null): { all: string[]; required: string[
   }
 }
 
+// The names of a file's columns as the upload of a published form compares them with that form: the same rule as
+// file_columns on the server (platform-core-kit, form_data/rows.py), so the page never offers a form on a reading the
+// server will not make. A name that differs from a column the form reads only by spaces around it is that column;
+// a name the form already reads is not changed, and a name is not changed onto one the file also has.
+// The characters Python's str.strip() removes, which is what the server uses. Not String.prototype.trim(): that one
+// also removes U+FEFF and leaves U+001C to U+001F and U+0085, so the two would read some headers differently.
+const SPACE = '\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000'
+const EDGE_SPACE = new RegExp(`^[${SPACE}]+|[${SPACE}]+$`, 'g')
+
+// The column names the server takes as the form's own when it reads a file into a published form: of every field that
+// is not switched off, its column name, else its key (never its display name, which columnsOf falls back to).
+function serverColumns(form: FormColumns | null): Set<string> {
+  const fields = [...(form?.fields ?? []), ...(form?.item_fields ?? [])].filter((field) => !field.disabled)
+  return new Set(fields.map((field) => field.sourceName || field.fieldKey || '').filter(Boolean))
+}
+
+export function fileColumns(header: string[], known: Set<string>): Set<string> {
+  const taken = new Set(header)
+  const out = new Set<string>()
+  for (const name of header) {
+    const bare = name.replace(EDGE_SPACE, '')
+    if (!known.has(name) && bare !== name && known.has(bare) && !taken.has(bare)) { taken.add(bare); out.add(bare) }
+    else out.add(name)
+  }
+  return out
+}
+
 // The forms a file could be for, the likeliest first, and the one to choose when there is no doubt.
 // A form fits when the file has every column the form requires and at least one column the form reads. Among those,
 // the form that reads more of the file's columns comes first, then the one with fewer columns the file lacks.
 // `best` is set only when one form is ahead of all the others; `tied` are the forms that share the lead, which the page
 // asks about instead of guessing. This only chooses the entry in the list: the server checks a file against the form it
 // is sent to, and cannot know that another form was meant.
-export function detectForm<T extends { in_use: FormColumns | null }>(header: string[], forms: T[]): { best: T | null; tied: T[]; fits: T[] } {
-  const present = new Set(header)
+export function detectForm<T extends { in_use: FormColumns | null; published_version?: number | null }>(header: string[], forms: T[]): { best: T | null; tied: T[]; fits: T[] } {
   const scored = forms.map((form) => {
     const { all, required } = columnsOf(form.in_use)
+    // Only the upload of a published form reads a spaced name as the form's column; the older import compares exactly.
+    const present = form.published_version != null ? fileColumns(header, serverColumns(form.in_use)) : new Set(header)
     const read = all.filter((name) => present.has(name)).length
     return { form, read, absent: all.length - read, fits: read > 0 && required.every((name) => present.has(name)) }
   }).filter((entry) => entry.fits).sort((a, b) => b.read - a.read || a.absent - b.absent)
