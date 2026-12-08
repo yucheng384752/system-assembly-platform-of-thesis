@@ -17,7 +17,8 @@ export function inferCandidates(doc: Workflow): Candidate[] {
   const owners = orderedNodes(doc).map(x => x.node);
   const order = (form: FormDraft) => {
     const step = nodeOfForm(doc, form.id);
-    return [step ? owners.findIndex(n => n.id === step.id) : owners.length, doc.forms.indexOf(form)];
+    // Forms of one node follow that node's fill order (formIds); a form no node owns keeps library order.
+    return [step ? owners.findIndex(n => n.id === step.id) : owners.length, step ? step.formIds.indexOf(form.id) : doc.forms.indexOf(form)];
   };
   const sorted = [...doc.forms].sort((a, b) => order(a)[0] - order(b)[0] || order(a)[1] - order(b)[1]);
   const result: Candidate[] = [];

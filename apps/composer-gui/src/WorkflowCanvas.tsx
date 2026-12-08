@@ -5,7 +5,7 @@ import { ReactFlow, ReactFlowProvider, Handle, Position, ConnectionLineType, use
 import '@xyflow/react/dist/style.css';
 import { actionCatalog, describeEndpoint } from './workflow';
 import { graphDepths, graphPlaces, integrityErrors, isSequence, MAX_DEPTH, MAX_GRAPHS, MAX_NODES, suggestActions, type AovGraphDocument, type GraphNode } from './workflowGraph';
-import { addCanvasNode, addChildGraph, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setEdgeForm } from './canvasEditing';
+import { addCanvasNode, addChildGraph, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setEdgeForms } from './canvasEditing';
 import { parentContext, expandedView, layeredView, toLayoutPosition, frameAt, type CanvasView } from './canvasView';
 import { CanvasViewSwitch, CanvasEdgeKindSwitch, FrameNode, BandNode, FrameGapList, edgeTypes, flowElements, frameGapSummaries, viewConnection, type BusinessNode, type EdgeKindChoice, type NodeSize, type ViewFlowNode, type ViewMode } from './CanvasViewElements';
 import { Column } from './Column';
@@ -152,8 +152,8 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
       const name = n.name || '（未命名節點）';
       return <div key={n.id}>
         <label><input type="checkbox" checked={Boolean(line)} onChange={e => commit(connectCanvasNodes(value, editGraph.id, n.id, target.id, e.target.checked, 'dataflow'))} /><span className="visually-hidden">資料來自：</span>{name}</label>
-        {line && <><label htmlFor={`dataflow-form-${line.id}`}>「{name}」傳遞的表單</label>
-          <select id={`dataflow-form-${line.id}`} value={line.formId ?? ''} onChange={e => commit(setEdgeForm(value, line.id, e.target.value || null))}><option value="">尚未指定</option>{value.forms.map(f => <option key={f.id} value={f.id}>{f.name.trim() || '（未命名表單）'}</option>)}</select></>}
+        {line && <fieldset className="dataflow-forms"><legend>「{name}」傳遞的表單{line.formIds?.length ? '' : '（尚未指定）'}</legend>
+          {value.forms.map(f => <label key={f.id}><input type="checkbox" checked={Boolean(line.formIds?.includes(f.id))} onChange={e => commit(setEdgeForms(value, line.id, e.target.checked ? [...(line.formIds ?? []), f.id] : (line.formIds ?? []).filter(id => id !== f.id)))} />{f.name.trim() || '（未命名表單）'}</label>)}</fieldset>}
       </div>;
     })}</fieldset>}</>;
   const selectNode = (id: string) => {

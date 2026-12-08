@@ -8,81 +8,39 @@ import { Modal } from './Modal';
 import { exampleHints } from './exampleHints';
 import { useExampleHints } from './ExampleHintSettings';
 
+interface SampleHeld { formId: string; report: SampleReport }
+
+// A node holds its forms in the order they are filled in (D248); each one is edited in its own block, and one more can be added below.
 export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; node: GraphNode; onChange: (next: AovGraphDocument) => boolean }) {
-  const hints = useExampleHints();
   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [sample, setSample] = useState<{ formId: string; report: SampleReport } | null>(null);
-  const openButton = useRef<HTMLButtonElement>(null);
+  const [sample, setSample] = useState<SampleHeld | null>(null);
   const latest = useRef(value); latest.current = value;
   const mounted = useRef(true);
-  const focus = useRef('');
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useLayoutEffect(() => { if (focus.current) { const input = document.getElementById(focus.current); input?.focus(); if (input instanceof HTMLInputElement) input.select(); focus.current = ''; } }, [value]);
-  const form = value.forms.find(f => f.id === node.formId);
-  // Nothing left to show full screen once the last field is gone.
-  useEffect(() => { if (expanded && !form?.fields.length) setExpanded(false); }, [expanded, form?.fields.length]);
-  const changeForm = (next: FormDraft) => onChange({ ...value, forms: value.forms.map(f => f.id === next.id ? next : f) });
-  const field = (id: string, patch: Partial<FormField>) => form && changeForm({ ...form, fields: form.fields.map(f => f.id === id ? { ...f, ...patch } : f) });
+  const forms = node.formIds.flatMap(id => value.forms.find(f => f.id === id) ?? []);
   function create(draft: Omit<FormDraft, 'id'>) {
     const doc = latest.current;
     const owner = doc.graphs.flatMap(g => g.nodes).find(n => n.id === node.id);
-    if (!owner || owner.formId || doc.forms.length >= MAX_FORMS) { setError('節點已變更或表單數量已達上限，未加入樣本。'); return ''; }
+    if (!owner || doc.forms.length >= MAX_FORMS) { setError('節點已變更或表單數量已達上限，未加入樣本。'); return ''; }
     const id = nextId('form', doc.forms);
-    onChange({ ...patchCanvasNode(doc, node.id, { formId: id }), forms: [...doc.forms, { ...draft, id }] });
+    onChange({ ...patchCanvasNode(doc, node.id, { formIds: [...owner.formIds, id] }), forms: [...doc.forms, { ...draft, id }] });
     return id;
   }
-  const removedRelations = value.relations.filter(r => [r.from, r.to].some(at => at.formId === form?.id && (deleting === 'form' || at.fieldId === deleting)));
-  // Shown wherever the fields are being edited, the full-screen dialog included: a warning behind a dialog is not read.
-  const renderNotes = (form: FormDraft) => sample?.formId === form.id && <SampleNotes form={form} report={sample.report} />;
-  const renderTable = (form: FormDraft) => <div className="field-table-wrap" role="region" aria-label="欄位設定" tabIndex={0}>
-  {/* Laid out like the CSV: one column per field with its name on top, one row per setting (D87). */}
-  <table className="field-table">
-    <caption className="visually-hidden">每一欄是一個欄位，每一列是欄位的一項設定</caption>
-    <thead><tr><th scope="col"><span className="visually-hidden">設定項目</span></th>{form.fields.map((f, index) => <th scope="col" key={f.id}>
-      <label className="field-no" htmlFor={`${f.id}-name`}>欄位 {index + 1}</label>
-      <input id={`${f.id}-name`} placeholder={hints ? exampleHints.field : undefined} aria-label={`欄位 ${index + 1} 名稱`} maxLength={100} value={f.name} onChange={e => field(f.id, { name: e.target.value })} />
-    </th>)}</tr></thead>
-    <tbody>
-      <tr><th scope="row">型別</th>{form.fields.map((f, index) => <td key={f.id}>
-        <select id={`${f.id}-type`} aria-label={`欄位 ${index + 1} 型別`} value={f.type} onChange={e => field(f.id, { type: e.target.value as FieldType, validation: undefined })}>{Object.entries(fieldTypes).map(([type, name]) => <option key={type} value={type}>{name}</option>)}</select>
-      </td>)}</tr>
-      <tr><th scope="row">必填</th>{form.fields.map((f, index) => <td key={f.id} className="check-cell"><input type="checkbox" aria-label={`欄位 ${index + 1} 必填`} checked={f.required} onChange={e => field(f.id, { required: e.target.checked })} /></td>)}</tr>
-      <tr><th scope="row">識別欄位</th>{form.fields.map((f, index) => <td key={f.id} className="check-cell"><input type="checkbox" aria-label={`欄位 ${index + 1} 識別欄位`} checked={f.isKey} onChange={e => field(f.id, { isKey: e.target.checked })} /></td>)}</tr>
-      {/* Empty means the files use the field name. Not trimmed: the spaces are the reason to write one (D228). */}
-      <tr><th scope="row">檔案中的欄名</th>{form.fields.map((f, index) => <td key={f.id}>
-        <input aria-label={`欄位 ${index + 1} 檔案中的欄名`} placeholder="與欄位名稱相同" maxLength={MAX_SOURCE_NAME} value={f.sourceName ?? ''} onChange={e => field(f.id, { sourceName: e.target.value === '' ? undefined : e.target.value })} />
-        {f.sourceName !== undefined && f.sourceName !== f.sourceName.trim() && <small>前後含空白</small>}
-      </td>)}</tr>
-      <tr><th scope="row">驗證</th>{form.fields.map(f => <td key={f.id}><FieldRules field={f} onChange={validation => field(f.id, { validation })} /></td>)}</tr>
-      <tr><th scope="row">操作</th>{form.fields.map((f, index) => <td key={f.id}><button className="danger" aria-label={`刪除欄位 ${index + 1}`} onClick={() => setDeleting(f.id)}>刪除</button></td>)}</tr>
-    </tbody>
-  </table>
-</div>;
-  const renderActions = (form: FormDraft) => <div className="actions"><button id="node-add-field" disabled={form.fields.length >= 100} onClick={() => {
-  const id = nextId('field', form.fields); focus.current = `${id}-name`;
-  changeForm({ ...form, fields: [...form.fields, { id, name: `新欄位 ${form.fields.length + 1}`, type: 'text', required: false, isKey: false }] });
-}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div>;
-  const renderConfirm = (form: FormDraft) => <section aria-label="確認刪除表單內容"><h3>確認刪除</h3><p>{deleting === 'form' ? `表單「${form.name}」與全部欄位` : `欄位「${form.fields.find(f => f.id === deleting)?.name}」`}</p>
-  <ul>{removedRelations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}</ul>
-  <button className="danger" onClick={() => {
-    // A dataflow line that passed the deleted form stays, back at "not chosen yet" (D208).
-    const next = deleting === 'form' ? { ...clearEdgeForms(patchCanvasNode(value, node.id, { formId: null }), new Set([form.id])), forms: value.forms.filter(f => f.id !== form.id) } : { ...value, forms: value.forms.map(f => f.id === form.id ? { ...f, fields: f.fields.filter(x => x.id !== deleting) } : f) };
-    if (onChange({ ...next, relations: value.relations.filter(r => !removedRelations.includes(r)) })) {
-      // Ids are used again by the next form or field: what the sample said about the deleted one must not pass to it.
-      const gone = deleting;
-      setSample(held => !held || gone === 'form' ? null : { ...held, report: { ...held.report, paddedTitles: held.report.paddedTitles.filter(id => id !== gone), repeated: held.report.repeated.filter(id => id !== gone), empty: held.report.empty.filter(id => id !== gone) } });
-      setDeleting(null); focus.current = 'node-add-field';
-    }
-  }}>確認刪除表單內容</button><button onClick={() => setDeleting(null)}>取消刪除表單內容</button>
-</section>;
+  // The fill order is the stored order: moving a form only swaps it with its neighbour.
+  const move = (id: string, delta: -1 | 1) => {
+    const from = node.formIds.indexOf(id), to = from + delta;
+    if (from < 0 || to < 0 || to >= node.formIds.length) return;
+    const next = [...node.formIds]; [next[from], next[to]] = [next[to], next[from]];
+    onChange(patchCanvasNode(value, node.id, { formIds: next }));
+  };
   return <section aria-labelledby="node-form-title"><h3 id="node-form-title">標準表單</h3>
     <p id="sample-privacy">請使用已去識別化的樣本。表單名稱取自檔名，請確認已去識別化；原始資料列不保留、不上傳。勿輸入個資或秘密值。</p>
-    {!form ? <fieldset disabled={busy || value.forms.length >= MAX_FORMS}><legend className="visually-hidden">建立標準表單</legend>
+    {forms.map((form, index) => <FormEditor key={form.id} value={value} node={node} form={form} index={index} count={forms.length}
+      sample={sample} setSample={setSample} onChange={onChange} onMove={move} />)}
+    <fieldset disabled={busy || value.forms.length >= MAX_FORMS}><legend className={forms.length ? undefined : 'visually-hidden'}>{forms.length ? '新增另一張表單（排在最後填寫）' : '建立標準表單'}</legend>
       <input id="node-sample" className="file-input" type="file" accept=".csv,text/csv" aria-describedby="sample-privacy node-sample-limits" onChange={async e => {
         const files = Array.from(e.target.files ?? []); e.target.value = ''; if (!files.length) return;
-        if (files.length !== 1) { setError('每個節點只能上傳一個樣本檔。'); return; }
+        if (files.length !== 1) { setError('每次只能上傳一個樣本檔。'); return; }
         setBusy(true); setError('');
         try {
           const result = await inferForms(files, latest.current.forms.length);
@@ -94,14 +52,81 @@ export function NodeForm({ value, node, onChange }: { value: AovGraphDocument; n
       }} /><label htmlFor="node-sample" className="file-button">選擇標準 CSV 樣本</label>
       <p id="node-sample-limits">單檔 2 MB 以下、最多 100 欄、10000 筆；整份流程最多 50 張表單。</p>
       <button onClick={() => create({ name: `新表單 ${value.forms.length + 1}`, fields: [] })}>新增空白表單</button>
-    </fieldset> : <>
-      <label htmlFor="node-form-name">表單名稱</label><input id="node-form-name" placeholder={hints ? exampleHints.form : undefined} maxLength={100} value={form.name} onChange={e => changeForm({ ...form, name: e.target.value })} />
-      <p role="status">{!form.fields.length ? '尚未建立欄位。' : formError(form)}</p>
-      {form.fields.length > 0 && <div className="actions"><button ref={openButton} aria-haspopup="dialog" aria-expanded={expanded} onClick={() => setExpanded(true)}><Icon name="expand" />展開全螢幕</button></div>}
-      {!expanded && <>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</>}
-      {expanded && form.fields.length > 0 && <Modal title="欄位設定" onClose={() => setExpanded(false)} returnFocusTo={openButton}>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</Modal>}
-    </>}
+    </fieldset>
     <p role={error ? 'alert' : undefined}>{error}</p><p role="status">{notice}</p>
+  </section>;
+}
+
+function FormEditor({ value, node, form, index, count, sample, setSample, onChange, onMove }: {
+  value: AovGraphDocument; node: GraphNode; form: FormDraft; index: number; count: number; sample: SampleHeld | null;
+  setSample: (update: (held: SampleHeld | null) => SampleHeld | null) => void; onChange: (next: AovGraphDocument) => boolean; onMove: (id: string, delta: -1 | 1) => void;
+}) {
+  const hints = useExampleHints();
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const focus = useRef('');
+  // Ids are unique per form: two forms of one node may both have a "field-1". The first form keeps the plain ids.
+  const at = (id: string) => index ? `${id}-${form.id}` : id;
+  const fieldId = (id: string, part: string) => `${index ? `${form.id}-` : ''}${id}-${part}`;
+  useLayoutEffect(() => { if (focus.current) { const input = document.getElementById(focus.current); input?.focus(); if (input instanceof HTMLInputElement) input.select(); focus.current = ''; } }, [value]);
+  // Nothing left to show full screen once the last field is gone.
+  useEffect(() => { if (expanded && !form.fields.length) setExpanded(false); }, [expanded, form.fields.length]);
+  const changeForm = (next: FormDraft) => onChange({ ...value, forms: value.forms.map(f => f.id === next.id ? next : f) });
+  const field = (id: string, patch: Partial<FormField>) => changeForm({ ...form, fields: form.fields.map(f => f.id === id ? { ...f, ...patch } : f) });
+  const removedRelations = value.relations.filter(r => [r.from, r.to].some(end => end.formId === form.id && (deleting === 'form' || end.fieldId === deleting)));
+  // Shown wherever the fields are being edited, the full-screen dialog included: a warning behind a dialog is not read.
+  const renderNotes = (form: FormDraft) => sample?.formId === form.id && <SampleNotes form={form} report={sample.report} />;
+  const renderTable = (form: FormDraft) => <div className="field-table-wrap" role="region" aria-label="欄位設定" tabIndex={0}>
+  {/* Laid out like the CSV: one column per field with its name on top, one row per setting (D87). */}
+  <table className="field-table">
+    <caption className="visually-hidden">每一欄是一個欄位，每一列是欄位的一項設定</caption>
+    <thead><tr><th scope="col"><span className="visually-hidden">設定項目</span></th>{form.fields.map((f, i) => <th scope="col" key={f.id}>
+      <label className="field-no" htmlFor={fieldId(f.id, 'name')}>欄位 {i + 1}</label>
+      <input id={fieldId(f.id, 'name')} placeholder={hints ? exampleHints.field : undefined} aria-label={`欄位 ${i + 1} 名稱`} maxLength={100} value={f.name} onChange={e => field(f.id, { name: e.target.value })} />
+    </th>)}</tr></thead>
+    <tbody>
+      <tr><th scope="row">型別</th>{form.fields.map((f, i) => <td key={f.id}>
+        <select id={fieldId(f.id, 'type')} aria-label={`欄位 ${i + 1} 型別`} value={f.type} onChange={e => field(f.id, { type: e.target.value as FieldType, validation: undefined })}>{Object.entries(fieldTypes).map(([type, name]) => <option key={type} value={type}>{name}</option>)}</select>
+      </td>)}</tr>
+      <tr><th scope="row">必填</th>{form.fields.map((f, i) => <td key={f.id} className="check-cell"><input type="checkbox" aria-label={`欄位 ${i + 1} 必填`} checked={f.required} onChange={e => field(f.id, { required: e.target.checked })} /></td>)}</tr>
+      <tr><th scope="row">識別欄位</th>{form.fields.map((f, i) => <td key={f.id} className="check-cell"><input type="checkbox" aria-label={`欄位 ${i + 1} 識別欄位`} checked={f.isKey} onChange={e => field(f.id, { isKey: e.target.checked })} /></td>)}</tr>
+      {/* Empty means the files use the field name. Not trimmed: the spaces are the reason to write one (D228). */}
+      <tr><th scope="row">檔案中的欄名</th>{form.fields.map((f, i) => <td key={f.id}>
+        <input aria-label={`欄位 ${i + 1} 檔案中的欄名`} placeholder="與欄位名稱相同" maxLength={MAX_SOURCE_NAME} value={f.sourceName ?? ''} onChange={e => field(f.id, { sourceName: e.target.value === '' ? undefined : e.target.value })} />
+        {f.sourceName !== undefined && f.sourceName !== f.sourceName.trim() && <small>前後含空白</small>}
+      </td>)}</tr>
+      <tr><th scope="row">驗證</th>{form.fields.map(f => <td key={f.id}><FieldRules field={f} idPrefix={index ? `${form.id}-` : ''} onChange={validation => field(f.id, { validation })} /></td>)}</tr>
+      <tr><th scope="row">操作</th>{form.fields.map((f, i) => <td key={f.id}><button className="danger" aria-label={`刪除欄位 ${i + 1}`} onClick={() => setDeleting(f.id)}>刪除</button></td>)}</tr>
+    </tbody>
+  </table>
+</div>;
+  const renderActions = (form: FormDraft) => <div className="actions"><button id={at('node-add-field')} disabled={form.fields.length >= 100} onClick={() => {
+  const id = nextId('field', form.fields); focus.current = fieldId(id, 'name');
+  changeForm({ ...form, fields: [...form.fields, { id, name: `新欄位 ${form.fields.length + 1}`, type: 'text', required: false, isKey: false }] });
+}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div>;
+  const renderConfirm = (form: FormDraft) => <section aria-label="確認刪除表單內容"><h3>確認刪除</h3><p>{deleting === 'form' ? `表單「${form.name}」與全部欄位` : `欄位「${form.fields.find(f => f.id === deleting)?.name}」`}</p>
+  <ul>{removedRelations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}</ul>
+  <button className="danger" onClick={() => {
+    // A dataflow line that passed the deleted form stays, without it (D208, D248); a node keeps its other forms and their order.
+    const next = deleting === 'form' ? { ...clearEdgeForms(patchCanvasNode(value, node.id, { formIds: node.formIds.filter(id => id !== form.id) }), new Set([form.id])), forms: value.forms.filter(f => f.id !== form.id) } : { ...value, forms: value.forms.map(f => f.id === form.id ? { ...f, fields: f.fields.filter(x => x.id !== deleting) } : f) };
+    if (onChange({ ...next, relations: value.relations.filter(r => !removedRelations.includes(r)) })) {
+      // Ids are used again by the next form or field: what the sample said about the deleted one must not pass to it.
+      const gone = deleting;
+      setSample(held => !held || gone === 'form' ? (held?.formId === form.id ? null : held) : held.formId !== form.id ? held : { ...held, report: { ...held.report, paddedTitles: held.report.paddedTitles.filter(id => id !== gone), repeated: held.report.repeated.filter(id => id !== gone), empty: held.report.empty.filter(id => id !== gone) } });
+      setDeleting(null); focus.current = at('node-add-field');
+    }
+  }}>確認刪除表單內容</button><button onClick={() => setDeleting(null)}>取消刪除表單內容</button>
+</section>;
+  return <section aria-label={count > 1 ? `第 ${index + 1} 張表單` : undefined}>
+    {count > 1 && <div className="actions"><h4>第 {index + 1} 張表單（共 {count} 張，依序填寫）</h4>
+      <button aria-label={`第 ${index + 1} 張表單提前填寫`} disabled={index === 0} onClick={() => onMove(form.id, -1)}>提前</button>
+      <button aria-label={`第 ${index + 1} 張表單延後填寫`} disabled={index === count - 1} onClick={() => onMove(form.id, 1)}>延後</button></div>}
+    <label htmlFor={at('node-form-name')}>表單名稱</label><input id={at('node-form-name')} placeholder={hints ? exampleHints.form : undefined} maxLength={100} value={form.name} onChange={e => changeForm({ ...form, name: e.target.value })} />
+    <p role="status">{!form.fields.length ? '尚未建立欄位。' : formError(form)}</p>
+    {form.fields.length > 0 && <div className="actions"><button ref={openButton} aria-haspopup="dialog" aria-expanded={expanded} onClick={() => setExpanded(true)}><Icon name="expand" />展開全螢幕</button></div>}
+    {!expanded && <>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</>}
+    {expanded && form.fields.length > 0 && <Modal title="欄位設定" onClose={() => setExpanded(false)} returnFocusTo={openButton}>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</Modal>}
   </section>;
 }
 
@@ -116,7 +141,7 @@ function SampleNotes({ form, report }: { form: FormDraft; report: SampleReport }
     </ul></section>;
 }
 
-function FieldRules({ field, onChange }: { field: FormField; onChange: (rules: FieldValidation) => void }) {
+function FieldRules({ field, idPrefix, onChange }: { field: FormField; idPrefix: string; onChange: (rules: FieldValidation) => void }) {
   const rules = field.validation ?? {};
   const [inputError, setInputError] = useState('');
   const keys: (keyof FieldValidation)[] = field.type === 'date' ? ['minimumDate', 'maximumDate'] : field.type === 'text' ? ['maxLength', 'allowedValues'] : field.type === 'boolean' ? [] : ['minimum', 'maximum'];
@@ -139,8 +164,8 @@ function FieldRules({ field, onChange }: { field: FormField; onChange: (rules: F
   };
   const count = Object.keys(rules).length; const problem = Boolean(inputError || validationError(field));
   return <details><summary>{problem ? '請檢查' : count ? `${count} 項規則` : '未設定'}</summary>{keys.length ? keys.map(key => <div key={key}>
-    <label htmlFor={`${field.id}-${key}`}>{labels[key]}</label>
-    {key === 'allowedValues' ? <textarea id={`${field.id}-${key}`} defaultValue={rules.allowedValues?.join('\n') ?? ''} onBlur={e => update(key, e.target.value)} />
-      : <input id={`${field.id}-${key}`} type={key.endsWith('Date') ? 'text' : 'number'} placeholder={key.endsWith('Date') ? 'YYYY-MM-DD' : undefined} step={field.type === 'integer' || key === 'maxLength' ? 1 : 'any'} min={key === 'maxLength' ? 1 : undefined} max={key === 'maxLength' ? 10000 : undefined} value={rules[key] ?? ''} onChange={e => update(key, e.target.value)} />}
+    <label htmlFor={`${idPrefix}${field.id}-${key}`}>{labels[key]}</label>
+    {key === 'allowedValues' ? <textarea id={`${idPrefix}${field.id}-${key}`} defaultValue={rules.allowedValues?.join('\n') ?? ''} onBlur={e => update(key, e.target.value)} />
+      : <input id={`${idPrefix}${field.id}-${key}`} type={key.endsWith('Date') ? 'text' : 'number'} placeholder={key.endsWith('Date') ? 'YYYY-MM-DD' : undefined} step={field.type === 'integer' || key === 'maxLength' ? 1 : 'any'} min={key === 'maxLength' ? 1 : undefined} max={key === 'maxLength' ? 10000 : undefined} value={rules[key] ?? ''} onChange={e => update(key, e.target.value)} />}
   </div>) : <p>是／否欄位無額外驗證規則。</p>}<p role="status">{inputError || validationError(field)}</p></details>;
 }

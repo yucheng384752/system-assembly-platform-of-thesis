@@ -6,7 +6,7 @@ import { setEdgeTransfer } from './canvasEditing';
 import { exportAovGraph, importAovGraph, type AovGraphDocument } from './workflowGraph';
 
 const node = (id: string, durationMin?: number, kind: GraphNode['kind'] = 'node'): GraphNode =>
-  ({ id, kind, name: id, when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null, ...(durationMin !== undefined ? { durationMin } : {}) });
+  ({ id, kind, name: id, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null, ...(durationMin !== undefined ? { durationMin } : {}) });
 const edge = (id: string, from: string, to: string, transferMin?: number) => ({ id, from, to, ...(transferMin !== undefined ? { transferMin } : {}) });
 
 // start -> a(10) -> b(20) -> end, plus a -> c(5) -> end: a branches into b and c.
@@ -124,7 +124,7 @@ describe('branchPoints', () => {
 
 describe('minutes in the workflow file', () => {
   const doc = (): AovGraphDocument => ({
-    format: 'composer-aov-list', version: 6, factories: [{ id: 'factory-1', name: '工廠', logicGraphIds: ['g'] }],
+    format: 'composer-aov-list', version: 7, factories: [{ id: 'factory-1', name: '工廠', logicGraphIds: ['g'] }],
     graphs: [{ ...branching(), id: 'g', name: '主流程' }], layout: {}, forms: [], relations: [],
   });
 

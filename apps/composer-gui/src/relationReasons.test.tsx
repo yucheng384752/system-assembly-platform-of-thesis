@@ -73,3 +73,12 @@ test('the relations page shows the explanation next to the candidates, and hides
   render(<NodeRelations value={doc([form('form-1', 'a', field('f1', '批號', 'integer', true))])} formId="form-1" onChange={() => true} />);
   expect(screen.queryByRole('region', { name: '未成為候選的原因' })).toBeNull();
 });
+test('D248: two relation panels on one page do not share control ids, so each label points at its own select', () => {
+  const value = reported();
+  render(<><NodeRelations value={value} formId="form-1" onChange={() => true} /><NodeRelations value={value} formId="form-2" onChange={() => true} /></>);
+  const selects = screen.getAllByLabelText('上游表單');
+  expect(selects.length).toBe(2);
+  expect(new Set(selects.map(s => s.id)).size).toBe(2);
+  const ids = Array.from(document.querySelectorAll('[id]')).map(e => e.id);
+  expect(new Set(ids).size).toBe(ids.length);
+});

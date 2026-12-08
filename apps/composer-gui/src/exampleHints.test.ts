@@ -17,10 +17,10 @@ test('the documented scenario has six business nodes, five owned forms and four 
   expect(doc.factories).toHaveLength(1);
   const nodes = workingNodes(doc.graphs[0]);
   expect(nodes.map(n => n.name)).toEqual(['開立領料單', '領料', '配料', '混合', '品質檢驗', '包裝入庫']);
-  expect(nodes[1].formId).toBeNull();
+  expect(nodes[1].formIds).toEqual([]);
   expect(nodes.every(n => n.actionId === null)).toBe(true);
   expect(doc.forms.map(f => f.name)).toEqual(['領料單', '配料紀錄', '混合紀錄', '檢驗紀錄', '包裝紀錄']);
-  expect(nodes.filter(n => n.formId)).toHaveLength(5);
+  expect(nodes.filter(n => n.formIds.length)).toHaveLength(5);
   expect(doc.relations).toHaveLength(4);
   doc.relations.forEach((r, i) => {
     expect(r).toMatchObject({ kind: 'shared-key', origin: 'user', confirmed: true,
@@ -71,7 +71,7 @@ test('example ids avoid the ids of existing dataflow lines', () => {
   // A dataflow line lives in a sub-flow, so the existing document gets one under its first working node.
   const withChild = addChildGraph(original, original.graphs[0].nodes[1].id);
   const child = withChild.graphs.at(-1)!;
-  child.edges.push({ id: 'example-edge', from: child.nodes[0].id, to: child.nodes[1].id, kind: 'dataflow', formId: null });
+  child.edges.push({ id: 'example-edge', from: child.nodes[0].id, to: child.nodes[1].id, kind: 'dataflow', formIds: []});
   const ids = loadExample(withChild).graphs.flatMap(g => g.edges.map(e => e.id));
   expect(ids).toContain('example-edge');
   expect(new Set(ids).size).toBe(ids.length);

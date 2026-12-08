@@ -67,7 +67,7 @@ export function loadExample(doc: AovGraphDocument): AovGraphDocument {
   const graph = newGraphParts(fresh('graph'), '配料混合產線（範例）').graph;
   const [start, end] = graph.nodes.map(node => ({ ...node, id: fresh(node.kind) }));
   const nodes: GraphNode[] = steps.map(([name, when, owner, formId]) => ({
-    id: fresh('node'), kind: 'node', name, when, owner, formId, actionId: null, params: {}, childGraphId: null,
+    id: fresh('node'), kind: 'node', name, when, owner, formIds: formId ? [formId] : [], actionId: null, params: {}, childGraphId: null,
   }));
   graph.nodes = [start, ...nodes, end];
   graph.edges = graph.nodes.slice(1).map((node, i) => ({ id: fresh('edge'), from: graph.nodes[i].id, to: node.id }));

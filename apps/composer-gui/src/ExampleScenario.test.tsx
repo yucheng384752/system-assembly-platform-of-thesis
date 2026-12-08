@@ -73,7 +73,7 @@ test('clearing follows example factory ownership, including added logics and chi
   doc = addCanvasNode(logic.value, logic.graphId, null);
   const nodeId = doc.graphs.at(-1)!.nodes.at(-1)!.id;
   doc = addChildGraph(doc, nodeId);
-  doc = patchCanvasNode(doc, nodeId, { formId: 'form-added' });
+  doc = patchCanvasNode(doc, nodeId, { formIds: ['form-added']});
   doc = { ...doc, forms: [...doc.forms, { id: 'form-added', name: '配料紀錄', fields: [{ id: 'field-added', name: '批號', type: 'text', required: true, isKey: true }] }] };
   expect(integrityErrors(doc)).toEqual([]);
   const before = structuredClone(doc);

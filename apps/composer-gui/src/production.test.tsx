@@ -110,7 +110,7 @@ describe('逐站模擬的欄位檢查沿用表單規則', () => {
 function twoStations(): AovGraphDocument {
   let doc = addLogic(addFactory(emptyGraph, '甲廠')!.value, 'factory-1', '')!.value;
   doc = addCanvasNode(addCanvasNode(doc, 'graph-1', null), 'graph-1', null);
-  doc = patchCanvasNode(patchCanvasNode(doc, 'node-1', { name: '備料' }), 'node-2', { name: '檢驗', formId: 'form-1' });
+  doc = patchCanvasNode(patchCanvasNode(doc, 'node-1', { name: '備料' }), 'node-2', { name: '檢驗', formIds: ['form-1']});
   doc = connectCanvasNodes(doc, 'graph-1', 'graph-1-start', 'node-1', true);
   doc = connectCanvasNodes(doc, 'graph-1', 'node-1', 'node-2', true);
   doc = connectCanvasNodes(doc, 'graph-1', 'node-2', 'graph-1-end', true);
@@ -155,7 +155,7 @@ describe('逐站模擬：只演練填寫，前置站未完成不能完成後站�
   test('資料流不是前置作業：只有資料流相連的站可以各自完成，也不因對方改填而失效', () => {
     let doc = addChildGraph(addCanvasNode(addLogic(addFactory(emptyGraph, '甲廠')!.value, 'factory-1', '')!.value, 'graph-1', null), 'node-1');
     doc = addCanvasNode(addCanvasNode(doc, 'graph-2', null), 'graph-2', null);
-    doc = patchCanvasNode(patchCanvasNode(doc, 'node-2', { name: '備料', formId: 'form-2' }), 'node-3', { name: '檢驗', formId: 'form-1' });
+    doc = patchCanvasNode(patchCanvasNode(doc, 'node-2', { name: '備料', formIds: ['form-2']}), 'node-3', { name: '檢驗', formIds: ['form-1']});
     for (const [from, to] of [['graph-2-start', 'node-2'], ['graph-2-start', 'node-3'], ['node-2', 'graph-2-end'], ['node-3', 'graph-2-end']]) doc = connectCanvasNodes(doc, 'graph-2', from, to, true);
     doc = connectCanvasNodes(doc, 'graph-2', 'node-2', 'node-3', true, 'dataflow');
     doc = { ...doc, forms: [{ id: 'form-1', name: '檢驗紀錄', fields: [field({ id: 'field-1' })] }, { id: 'form-2', name: '備料紀錄', fields: [field({ id: 'field-2', name: '重量' })] }] };
@@ -239,7 +239,7 @@ describe('產業紀錄範本：只提供表單欄位起點，加入後仍是通�
       const doc = addIndustryTemplate(base(), 'graph-1', template.id);
       const node = doc.graphs[0].nodes.find(n => n.name === template.name);
       expect(node, template.id).toBeTruthy();
-      expect(doc.forms.find(f => f.id === node!.formId)?.fields.map(f => f.name), template.id).toEqual(template.fields);
+      expect(doc.forms.find(f => node!.formIds.includes(f.id))?.fields.map(f => f.name), template.id).toEqual(template.fields);
       expect(integrityErrors(doc), template.id).toEqual([]);
     }
   });

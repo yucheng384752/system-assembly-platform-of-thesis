@@ -61,7 +61,7 @@ export interface LogicSource {
 /** 一個工廠、多個生產邏輯的畫布；論文的兩個案例共用（節點沒有指定動作時是業務節點）。 */
 export function logicsToCanvas(factory: string, logics: LogicSource[]): AovGraphDocument {
   const parts = logics.map(logic => canvasWithLayout(logic.id, logic.name,
-    logic.nodes.map(node => ({ id: node.id, name: node.name, kind: 'node', when: '', owner: '', actionId: node.actionId ?? null, params: {}, formId: null, childGraphId: null })),
+    logic.nodes.map(node => ({ id: node.id, name: node.name, kind: 'node', when: '', owner: '', actionId: node.actionId ?? null, params: {}, formIds: [], childGraphId: null })),
     logic.edges.map(({ from, to }) => ({ from, to }))));
   if (!parts.length) throw new Error('來源沒有生產邏輯。');
   const value = parts[0];

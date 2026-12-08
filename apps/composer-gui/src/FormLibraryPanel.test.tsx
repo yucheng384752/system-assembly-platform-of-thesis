@@ -10,7 +10,7 @@ import { MAX_CSV_BYTES } from '../../../libs/aov-integration/formCsvImport';
 import { emptyGraph, type AovGraphDocument, type GraphNode } from './workflowGraph';
 afterEach(cleanup);
 
-const node = (id: string, name: string): GraphNode => ({ id, kind: 'node', name, when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null });
+const node = (id: string, name: string): GraphNode => ({ id, kind: 'node', name, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null });
 const graph: AovGraphDocument = {
   ...emptyGraph,
   factories: [{ id: 'f1', name: '岱暉', logicGraphIds: ['g1'] }],

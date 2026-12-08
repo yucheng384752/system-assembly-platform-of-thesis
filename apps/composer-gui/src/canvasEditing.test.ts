@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addCanvasNode, addChildGraph, addFactory, addLogic, clearEdgeForms, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, deleteFactory, deleteLogic, patchCanvasNode, renameFactory, renameGraph, setEdgeForm, setEdgeTransfer } from './canvasEditing';
+import { addCanvasNode, addChildGraph, addFactory, addLogic, clearEdgeForms, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, deleteFactory, deleteLogic, patchCanvasNode, renameFactory, renameGraph, setEdgeForms, setEdgeTransfer } from './canvasEditing';
 import { emptyGraph, integrityErrors, MAX_FACTORIES, MAX_GRAPHS, MAX_LOGICS, type AovGraphDocument } from './workflowGraph';
 
 const withLogic = (name = 'A 廠'): AovGraphDocument => addLogic(addFactory(emptyGraph, name)!.value, 'factory-1', '')!.value;
@@ -75,8 +75,8 @@ describe('D84: deleting a node removes only its own lines', () => {
     let doc = addCanvasNode(withLogic(), 'graph-1', null);
     doc = addChildGraph(doc, 'node-1');
     doc = addCanvasNode(doc, 'graph-2', null);
-    doc = patchCanvasNode(doc, 'node-2', { formId: 'form-1' });
-    doc = patchCanvasNode(doc, 'node-1', { formId: 'form-2' });
+    doc = patchCanvasNode(doc, 'node-2', { formIds: ['form-1']});
+    doc = patchCanvasNode(doc, 'node-1', { formIds: ['form-2']});
     const field = { id: 'f', name: '批號', type: 'text' as const, required: true, isKey: true };
     doc = { ...doc, forms: [{ id: 'form-1', name: '子表單', fields: [field] }, { id: 'form-2', name: '母表單', fields: [field] }, { id: 'form-3', name: '別人的表單', fields: [field] }],
       relations: [{ id: 'r1', kind: 'shared-key', from: { formId: 'form-1', fieldId: 'f' }, to: { formId: 'form-3', fieldId: 'f' }, origin: 'user', confirmed: true }] };
@@ -137,7 +137,7 @@ describe('sub-flows, factories and production logics', () => {
 
   test('deleting a factory removes all its logics, forms and relations but leaves other factories alone', () => {
     let doc = addLogic(addFactory(addCanvasNode(withLogic(), 'graph-1', null), 'B 廠')!.value, 'factory-2', '')!.value;
-    doc = patchCanvasNode(doc, 'node-1', { formId: 'form-1' });
+    doc = patchCanvasNode(doc, 'node-1', { formIds: ['form-1']});
     doc = { ...doc, forms: [{ id: 'form-1', name: '收料單', fields: [{ id: 'f', name: '批號', type: 'text', required: true, isKey: true }] }] };
     const removed = deleteFactory(doc, 'factory-1');
     expect(removed.forms.map(f => f.id)).toEqual(['form-1']);
@@ -178,14 +178,14 @@ describe('D208: dataflow lines are edited by kind', () => {
     let doc = addChildGraph(addCanvasNode(withLogic(), 'graph-1', null), 'node-1');
     doc = addCanvasNode(addCanvasNode(doc, 'graph-2', null), 'graph-2', null);
     const field = { id: 'f', name: '批號', type: 'text' as const, required: true, isKey: true };
-    return { ...patchCanvasNode(doc, 'node-2', { formId: 'form-1' }), forms: [{ id: 'form-1', name: '點收單', fields: [field] }, { id: 'form-2', name: '無主表單', fields: [field] }] };
+    return { ...patchCanvasNode(doc, 'node-2', { formIds: ['form-1']}), forms: [{ id: 'form-1', name: '點收單', fields: [field] }, { id: 'form-2', name: '無主表單', fields: [field] }] };
   };
   const sub = (doc: AovGraphDocument) => doc.graphs.find(g => g.id === 'graph-2')!.edges;
 
   test('a new dataflow line has no form yet; a sequence line carries neither kind nor form', () => {
     let doc = connectCanvasNodes(subFlow(), 'graph-2', 'node-2', 'node-3', true, 'dataflow');
     doc = connectCanvasNodes(doc, 'graph-2', 'node-2', 'node-3', true);
-    expect(sub(doc)).toEqual([{ id: 'edge-1', from: 'node-2', to: 'node-3', kind: 'dataflow', formId: null }, { id: 'edge-2', from: 'node-2', to: 'node-3' }]);
+    expect(sub(doc)).toEqual([{ id: 'edge-1', from: 'node-2', to: 'node-3', kind: 'dataflow', formIds: [] }, { id: 'edge-2', from: 'node-2', to: 'node-3' }]);
     expect(integrityErrors(doc)).toEqual([]);
   });
 
@@ -198,9 +198,9 @@ describe('D208: dataflow lines are edited by kind', () => {
 
   test('reconnecting a dataflow line keeps its id, kind and form', () => {
     let doc = connectCanvasNodes(subFlow(), 'graph-2', 'node-2', 'node-3', true, 'dataflow');
-    doc = setEdgeForm(doc, 'edge-1', 'form-1');
+    doc = setEdgeForms(doc, 'edge-1', ['form-1']);
     const moved = reconnectCanvasEdge(doc, 'graph-2', 'edge-1', 'graph-2-start', 'node-3');
-    expect(sub(moved)).toEqual([{ id: 'edge-1', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: 'form-1' }]);
+    expect(sub(moved)).toEqual([{ id: 'edge-1', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formIds: ['form-1'] }]);
     expect(integrityErrors(moved)).toEqual([]);
   });
 
@@ -210,8 +210,8 @@ describe('D208: dataflow lines are edited by kind', () => {
     doc = connectCanvasNodes(doc, 'graph-2', 'node-2', 'node-3', true);
     const timed = setEdgeTransfer(setEdgeTransfer(doc, 'edge-1', 5), 'edge-2', 5);
     expect(sub(timed).map(e => e.transferMin)).toEqual([undefined, 5]);
-    const formed = setEdgeForm(setEdgeForm(doc, 'edge-1', 'form-2'), 'edge-2', 'form-2');
-    expect(sub(formed).map(e => e.formId)).toEqual(['form-2', undefined]);
+    const formed = setEdgeForms(setEdgeForms(doc, 'edge-1', ['form-2']), 'edge-2', ['form-2']);
+    expect(sub(formed).map(e => e.formIds)).toEqual([['form-2'], undefined]);
     expect(integrityErrors(timed)).toEqual([]);
     expect(integrityErrors(formed)).toEqual([]);
   });
@@ -220,14 +220,14 @@ describe('D208: dataflow lines are edited by kind', () => {
   test('deleting a node clears the form of the dataflow lines that passed its form, without removing those lines', () => {
     let doc = connectCanvasNodes(subFlow(), 'graph-2', 'graph-2-start', 'node-3', true, 'dataflow');
     doc = connectCanvasNodes(doc, 'graph-2', 'node-3', 'graph-2-end', true, 'dataflow');
-    doc = setEdgeForm(setEdgeForm(doc, 'edge-1', 'form-1'), 'edge-2', 'form-2');
+    doc = setEdgeForms(setEdgeForms(doc, 'edge-1', ['form-1']), 'edge-2', ['form-2']);
     const removed = deleteCanvasNode(doc, 'node-2');
     expect(removed.forms.map(f => f.id)).toEqual(['form-1']);
     expect(sub(removed.value)).toEqual([
-      { id: 'edge-1', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formId: null },
-      { id: 'edge-2', from: 'node-3', to: 'graph-2-end', kind: 'dataflow', formId: 'form-2' },
+      { id: 'edge-1', from: 'graph-2-start', to: 'node-3', kind: 'dataflow', formIds: [] },
+      { id: 'edge-2', from: 'node-3', to: 'graph-2-end', kind: 'dataflow', formIds: ['form-2'] },
     ]);
     expect(integrityErrors(removed.value)).toEqual([]);
-    expect(sub(clearEdgeForms(doc, new Set(['form-2']))).map(e => e.formId)).toEqual(['form-1', null]);
+    expect(sub(clearEdgeForms(doc, new Set(['form-2']))).map(e => e.formIds)).toEqual([['form-1'], []]);
   });
 });

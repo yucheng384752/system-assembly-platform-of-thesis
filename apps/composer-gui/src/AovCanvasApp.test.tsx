@@ -8,6 +8,7 @@ import { loadExample } from './exampleHints';
 import { addTool, startLogic } from './testNav';
 import { readFileSync } from 'node:fs';
 import { emptyProjectDetails, withoutNodeSettings, withoutRemovedNodes } from '../../../libs/aov-integration/projectDetails';
+import { asOldVersion } from './oldVersion.fixture';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -79,10 +80,10 @@ test('incomplete flow keeps download enabled but blocks the file with an alert',
   expect(screen.getByRole('alert').textContent).toContain('尚未建立節點');
 });
 
-test.each([5, 6])('importing a canvas file of version %i does not say an old flow was converted', async version => {
-  // Versions 5 and 6 are already canvases (5 loads as 6 unchanged); only versions 1 to 4 are converted and get the notice.
+test.each([5, 6] as const)('importing a canvas file of version %i does not say an old flow was converted', async version => {
+  // Versions 5 and 6 are already canvases (they load as version 7, losing nothing); only versions 1 to 4 are converted and get the notice.
   render(<App />);
-  await importFile(JSON.stringify({ ...JSON.parse(exportAovGraph(loadExample(emptyGraph))), version }));
+  await importFile(JSON.stringify(asOldVersion(JSON.parse(exportAovGraph(loadExample(emptyGraph))), version)));
   await waitFor(() => expect(screen.getByText('流程匯入成功，已替換流程、表單與關聯。')).toBeTruthy());
   expect(screen.queryByText(/舊版流程已轉換為畫布/)).toBeNull();
 });

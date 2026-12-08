@@ -11,7 +11,7 @@ export function addCanvasNode(doc: AovGraphDocument, graphId: string, actionId: 
   const action = actionCatalog.actions.find(a => a.id === actionId);
   const id = nextId('node', doc.graphs.flatMap(g => g.nodes));
   const node: GraphNode = { id, kind: 'node', name: action?.name ?? '業務節點', when: '', owner: '', actionId,
-    params: Object.fromEntries(action?.parameters.filter(p => p.default !== undefined).map(p => [p.id, p.default!]) ?? []), formId: null, childGraphId: null };
+    params: Object.fromEntries(action?.parameters.filter(p => p.default !== undefined).map(p => [p.id, p.default!]) ?? []), formIds: [], childGraphId: null };
   const count = graph.nodes.filter(n => n.kind === 'node').length;
   const placed = position ?? { x: 100 * (count % 6), y: 120 + 120 * Math.floor(count / 6) };
   return { ...doc, graphs: doc.graphs.map(g => g.id === graphId ? { ...g, nodes: [...g.nodes, node] } : g),
@@ -25,7 +25,7 @@ export function patchCanvasNode(doc: AovGraphDocument, nodeId: string, patch: Pa
 // One pair of nodes may have a sequence line and a dataflow line (D208): adding or removing one kind never touches the other.
 // A new dataflow line starts without a chosen form.
 export function connectCanvasNodes(doc: AovGraphDocument, graphId: string, from: string, to: string, connected: boolean, kind?: GraphEdge['kind']): AovGraphDocument {
-  const edge: GraphEdge = { id: nextId('edge', allEdges(doc)), from, to, ...(kind ? { kind, formId: null } : {}) };
+  const edge: GraphEdge = { id: nextId('edge', allEdges(doc)), from, to, ...(kind ? { kind, formIds: [] } : {}) };
   return { ...doc, graphs: doc.graphs.map(g => g.id !== graphId ? g : { ...g,
     edges: connected ? [...g.edges, edge] : g.edges.filter(e => e.from !== from || e.to !== to || e.kind !== kind) }) };
 }
@@ -47,13 +47,13 @@ export function setEdgeTransfer(doc: AovGraphDocument, edgeId: string, transferM
   }) })) };
 }
 
-// Which form a dataflow line passes; null means not chosen yet. A sequence line passes no form, so it is left alone.
-export function setEdgeForm(doc: AovGraphDocument, edgeId: string, formId: string | null): AovGraphDocument {
-  return { ...doc, graphs: doc.graphs.map(g => ({ ...g, edges: g.edges.map(e => e.id === edgeId && !isSequence(e) ? { ...e, formId } : e) })) };
+// Which forms a dataflow line passes; an empty list means not chosen yet. A sequence line passes no form, so it is left alone.
+export function setEdgeForms(doc: AovGraphDocument, edgeId: string, formIds: string[]): AovGraphDocument {
+  return { ...doc, graphs: doc.graphs.map(g => ({ ...g, edges: g.edges.map(e => e.id === edgeId && !isSequence(e) ? { ...e, formIds: [...new Set(formIds)] } : e) })) };
 }
-// When forms go away, the dataflow lines that passed them stay but go back to "not chosen yet", so no line names a missing form.
+// When forms go away, the dataflow lines that passed them stay and only lose those forms (none left means "not chosen yet"), so no line names a missing form.
 export function clearEdgeForms(doc: AovGraphDocument, formIds: Set<string>): AovGraphDocument {
-  return { ...doc, graphs: doc.graphs.map(g => ({ ...g, edges: g.edges.map(e => e.formId && formIds.has(e.formId) ? { ...e, formId: null } : e) })) };
+  return { ...doc, graphs: doc.graphs.map(g => ({ ...g, edges: g.edges.map(e => e.formIds?.some(id => formIds.has(id)) ? { ...e, formIds: e.formIds.filter(id => !formIds.has(id)) } : e) })) };
 }
 
 // A sub-flow of a node: its own start and end are created with it (D80).
@@ -101,7 +101,7 @@ function withDescendants(doc: AovGraphDocument, rootIds: string[]): Set<string> 
 function removal(doc: AovGraphDocument, graphIds: Set<string>, nodeIds: Set<string>, factoryIds = new Set<string>()) {
   const removedNodes = doc.graphs.flatMap(g => g.nodes.filter(n => graphIds.has(g.id) || nodeIds.has(n.id)));
   const gone = new Set(removedNodes.map(n => n.id));
-  const formIds = new Set(removedNodes.flatMap(n => n.formId ? [n.formId] : []));
+  const formIds = new Set(removedNodes.flatMap(n => n.formIds));
   const relations = doc.relations.filter(r => formIds.has(r.from.formId) || formIds.has(r.to.formId));
   const value: AovGraphDocument = clearEdgeForms({ ...doc,
     factories: doc.factories.filter(f => !factoryIds.has(f.id)).map(f => ({ ...f, logicGraphIds: f.logicGraphIds.filter(id => !graphIds.has(id)) })),

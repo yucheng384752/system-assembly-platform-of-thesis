@@ -11,7 +11,7 @@ import { emptyGraph, type AovGraphDocument, type GraphNode } from './workflowGra
 afterEach(cleanup);
 
 const node = (id: string, name: string, kind: GraphNode['kind'] = 'node'): GraphNode =>
-  ({ id, kind, name, when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null });
+  ({ id, kind, name, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null });
 const graph: AovGraphDocument = {
   ...emptyGraph,
   factories: [{ id: 'f1', name: '岱暉', logicGraphIds: ['g1'] }],

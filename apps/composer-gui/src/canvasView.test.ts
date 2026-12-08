@@ -3,7 +3,7 @@ import { expandedView, formGaps, layeredView, parentContext, toLayoutPosition, f
 import { emptyGraph, type AovGraphDocument, type Graph, type GraphNode, type Position } from './workflowGraph';
 
 const node = (id: string, childGraphId: string | null = null): GraphNode =>
-  ({ id, name: id, kind: 'node', childGraphId, when: '', owner: '', actionId: null, params: {}, formId: null });
+  ({ id, name: id, kind: 'node', childGraphId, when: '', owner: '', actionId: null, params: {}, formIds: []});
 const graph = (id: string, nodes: GraphNode[]): Graph => ({ id, name: id, nodes, edges: [] });
 
 test.each([expandedView, layeredView])('%s: frame hit testing finds the deepest graph and retains its layout origin', build => {
@@ -166,8 +166,8 @@ test.each([expandedView, layeredView])('%s: frame bounds depend on content size,
 // is not a previous or a next step, so it must not be listed (and must not be offered as a way back).
 test('parent context lists sequence neighbours only; dataflow lines add none', () => {
   const doc = threeLayers();
-  doc.graphs[1].edges.push({ id: 'data-in', from: 'child-after', to: 'nested', kind: 'dataflow', formId: null },
-    { id: 'data-out', from: 'nested', to: 'child-before', kind: 'dataflow', formId: null });
+  doc.graphs[1].edges.push({ id: 'data-in', from: 'child-after', to: 'nested', kind: 'dataflow', formIds: []},
+    { id: 'data-out', from: 'nested', to: 'child-before', kind: 'dataflow', formIds: []});
   const context = parentContext(doc, 'grandchild')!;
   expect(context.before.map(n => n.id)).toEqual(['child-before']);
   expect(context.after.map(n => n.id)).toEqual([]);
@@ -175,9 +175,9 @@ test('parent context lists sequence neighbours only; dataflow lines add none', (
 
 test.each([expandedView, layeredView])('%s: view edges keep the kind and form of dataflow lines', build => {
   const doc = threeLayers();
-  doc.graphs[1].edges.push({ id: 'data', from: 'child-before', to: 'child-after', kind: 'dataflow', formId: 'form-a' });
+  doc.graphs[1].edges.push({ id: 'data', from: 'child-before', to: 'child-after', kind: 'dataflow', formIds: ['form-a']});
   const edges = build(doc, 'root').edges;
-  expect(edges.find(e => e.id === 'data')).toEqual({ id: 'data', graphId: 'child', from: 'child-before', to: 'child-after', kind: 'dataflow', formId: 'form-a' });
+  expect(edges.find(e => e.id === 'data')).toEqual({ id: 'data', graphId: 'child', from: 'child-before', to: 'child-after', kind: 'dataflow', formIds: ['form-a'] });
   expect(edges.find(e => e.id === 'child-in')).toEqual({ id: 'child-in', graphId: 'child', from: 'child-before', to: 'nested' });
 });
 
@@ -185,13 +185,13 @@ test.each([expandedView, layeredView])('%s: view edges keep the kind and form of
 // as output; the sub-flow declares its input on the lines leaving its start and its output on the lines reaching its end.
 function gapDocument(): AovGraphDocument {
   const system = (id: string, kind: 'start' | 'end'): GraphNode => ({ ...node(id), kind });
-  const root = graph('root', [system('root-start', 'start'), { ...node('prev'), formId: 'form-a' }, { ...node('other'), formId: 'form-x' }, { ...node('owner', 'child'), formId: 'form-b' }, system('root-end', 'end')]);
+  const root = graph('root', [system('root-start', 'start'), { ...node('prev'), formIds: ['form-a']}, { ...node('other'), formIds: ['form-x']}, { ...node('owner', 'child'), formIds: ['form-b']}, system('root-end', 'end')]);
   root.edges = [{ id: 's1', from: 'root-start', to: 'prev' }, { id: 's2', from: 'prev', to: 'owner' }, { id: 's3', from: 'owner', to: 'root-end' }];
   const child = graph('child', [system('child-start', 'start'), node('work'), system('child-end', 'end')]);
   child.edges = [{ id: 'c1', from: 'child-start', to: 'work' }, { id: 'c2', from: 'work', to: 'child-end' }];
   return { ...emptyGraph, factories: [{ id: 'factory', name: '工廠', logicGraphIds: ['root'] }], graphs: [root, child] };
 }
-const flow = (id: string, from: string, to: string, formId: string | null) => ({ id, from, to, kind: 'dataflow' as const, formId });
+const flow = (id: string, from: string, to: string, formId: string | null) => ({ id, from, to, kind: 'dataflow' as const, formIds: formId ? [formId] : [] });
 
 test('form gaps: nothing declared means every expected form is missing', () => {
   expect(formGaps(gapDocument(), 'owner')).toEqual({ unassigned: 0, gaps: [
@@ -219,8 +219,8 @@ test('form gaps: only direct sequence predecessors with a form are expected; a d
   const doc = gapDocument();
   // 'other' is not connected to the owner by a sequence line; a dataflow line from it must not make its form an expected input.
   doc.graphs[0].edges.push(flow('up', 'other', 'owner', 'form-x'));
-  doc.graphs[0].nodes.find(n => n.id === 'prev')!.formId = null;
-  doc.graphs[0].nodes.find(n => n.id === 'owner')!.formId = null;
+  doc.graphs[0].nodes.find(n => n.id === 'prev')!.formIds = [];
+  doc.graphs[0].nodes.find(n => n.id === 'owner')!.formIds = [];
   expect(formGaps(doc, 'owner')).toEqual({ gaps: [], unassigned: 0 });
   expect(formGaps(doc, 'prev')).toEqual({ gaps: [], unassigned: 0 });
   expect(formGaps(doc, 'missing')).toEqual({ gaps: [], unassigned: 0 });

@@ -11,7 +11,7 @@ import { canonicalJson, contentSha256, HASH_LIMITATION, MAX_BUNDLE_BYTES, valida
 
 const actionCatalog = parseActionCatalog(actionData);
 
-const fresh = () => structuredClone(fixture) as AovBundle;
+const fresh = () => structuredClone(fixture) as unknown as AovBundle;
 async function seal(bundle: AovBundle) {
   const parts: [string, unknown][] = [
     ['platform.json', bundle.platform], ['aov.json', bundle.aov], ['bindings.json', bundle.bindings],
@@ -50,7 +50,7 @@ describe('WP2 整合包的候選驗證', () => {
     const sixth = fresh();
     Object.assign(sixth.platform, { version: 6 });
     const [from, to] = sixth.platform.graphs[0].nodes.filter(n => n.kind === 'node');
-    sixth.platform.graphs[0].edges.push({ id: 'example-dataflow', from: from.id, to: to.id, kind: 'dataflow', formId: null });
+    sixth.platform.graphs[0].edges.push({ id: 'example-dataflow', from: from.id, to: to.id, kind: 'dataflow', formId: null } as never);
     await seal(sixth);
     const accepted = await validateAovBundle(JSON.stringify(sixth));
     expect(accepted.ok, JSON.stringify(accepted)).toBe(true);
@@ -58,7 +58,7 @@ describe('WP2 整合包的候選驗證', () => {
     // A version 5 document has no dataflow lines: saying "5" while carrying one is a broken file, not a version 6 file.
     const mislabelled = structuredClone(sixth); Object.assign(mislabelled.platform, { version: 5 }); await seal(mislabelled);
     expect((await validateAovBundle(JSON.stringify(mislabelled))).ok).toBe(false);
-    for (const version of [4, 7]) {
+    for (const version of [4, 8]) {
       const other = fresh(); Object.assign(other.platform, { version });
       await rejected(JSON.stringify(other), '/platform/version', 'version');
     }

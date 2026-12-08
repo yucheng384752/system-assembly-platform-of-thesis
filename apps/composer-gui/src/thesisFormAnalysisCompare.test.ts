@@ -49,7 +49,7 @@ describe('使用前：來源系統照實轉成的 AoV', () => {
   it('有凍結清單的 52 步，而且沒有任何 Kit 動作、表單或設定', () => {
     const working = before.graphs.flatMap(g => g.nodes.filter(n => n.kind === 'node'));
     expect(working).toHaveLength(52);
-    expect(working.every(n => n.actionId === null && n.formId === null && Object.keys(n.params).length === 0)).toBe(true);
+    expect(working.every(n => n.actionId === null && n.formIds.length === 0 && Object.keys(n.params).length === 0)).toBe(true);
     expect(before.forms).toEqual([]);
     expect(before.relations).toEqual([]);
     expect(importAny(exportAovGraphDraft(before))).toEqual({ value: before, notices: [] });
@@ -71,9 +71,9 @@ describe('使用後：Composer 上以 AoV 加 Kit 建出的流程', () => {
   it('移除一個邏輯時，只被它用到的表單與關聯一起移除，找不到邏輯時失敗', () => {
     const small: AovGraphDocument = { ...delivery, factories: [{ id: 'f', name: 'f', logicGraphIds: ['a', 'b'] }],
       graphs: [
-        { id: 'a', name: 'A', nodes: [{ ...delivery.graphs[1].nodes[3], id: 'a1', formId: 'fa', childGraphId: null }], edges: [] },
-        { id: 'b', name: 'B', nodes: [{ ...delivery.graphs[1].nodes[3], id: 'b1', formId: 'fb', childGraphId: 'c' }], edges: [] },
-        { id: 'c', name: 'C', nodes: [{ ...delivery.graphs[1].nodes[3], id: 'c1', formId: null, childGraphId: null }], edges: [] },
+        { id: 'a', name: 'A', nodes: [{ ...delivery.graphs[1].nodes[3], id: 'a1', formIds: ['fa'], childGraphId: null }], edges: [] },
+        { id: 'b', name: 'B', nodes: [{ ...delivery.graphs[1].nodes[3], id: 'b1', formIds: ['fb'], childGraphId: 'c' }], edges: [] },
+        { id: 'c', name: 'C', nodes: [{ ...delivery.graphs[1].nodes[3], id: 'c1', formIds: [], childGraphId: null }], edges: [] },
       ],
       layout: { a: { a1: { x: 0, y: 0 } }, b: { b1: { x: 0, y: 0 } }, c: { c1: { x: 0, y: 0 } } },
       forms: [{ ...delivery.forms[0], id: 'fa' }, { ...delivery.forms[0], id: 'fb' }],

@@ -8,7 +8,7 @@ import type { AovGraphDocument, GraphNode } from './workflowGraph';
 export function bundleCanvas(): { doc: AovGraphDocument; details: ProjectDetails; forms: FormLibrary } {
   const { graph, details, forms } = example();
   const step = (id: string, name: string, kind: GraphNode['kind'] = 'node'): GraphNode =>
-    ({ id, kind, name, when: kind === 'node' ? '每天' : '', owner: kind === 'node' ? '操作員' : '', actionId: null, params: {}, formId: null, childGraphId: null });
+    ({ id, kind, name, when: kind === 'node' ? '每天' : '', owner: kind === 'node' ? '操作員' : '', actionId: null, params: {}, formIds: [], childGraphId: null });
   const doc: AovGraphDocument = {
     ...graph,
     factories: [{ ...graph.factories[0], logicGraphIds: ['g', 'g2'] }],
@@ -16,7 +16,7 @@ export function bundleCanvas(): { doc: AovGraphDocument; details: ProjectDetails
       { ...graph.graphs[0], nodes: graph.graphs[0].nodes.map(n => n.id === 'n1' ? { ...n, childGraphId: 'sub' } : n) },
       { id: 'sub', name: '填單細節', nodes: [step('sub-start', '開始', 'start'), step('s1', '秤重'), step('s2', '登記'), step('sub-end', '結束', 'end')],
         edges: [{ id: 'sub-e1', from: 'sub-start', to: 's1' }, { id: 'sub-e2', from: 's1', to: 's2' }, { id: 'sub-e3', from: 's2', to: 'sub-end' },
-          { id: 'sub-data', from: 's1', to: 's2', kind: 'dataflow', formId: null }] },
+          { id: 'sub-data', from: 's1', to: 's2', kind: 'dataflow', formIds: []}] },
       { id: 'g2', name: '另一條生產邏輯', nodes: [step('g2-start', '開始', 'start'), step('m1', '領料二'), step('g2-end', '結束', 'end')],
         edges: [{ id: 'g2-e1', from: 'g2-start', to: 'm1' }, { id: 'g2-e2', from: 'm1', to: 'g2-end' }] },
     ],

@@ -6,7 +6,7 @@ import type { GraphNode } from './workflowGraph';
 
 export function example(full = true) {
   const names = full ? ['領料', '填單', '入庫', '客戶出庫', '外部出庫', '客戶領料', '外部領料'] : ['領料', '入庫'];
-  const nodes: GraphNode[] = names.map((name, i) => ({ id: `n${i}`, name, kind: 'node', when: '每天', owner: '操作員', actionId: null, params: {}, formId: null, childGraphId: null }));
+  const nodes: GraphNode[] = names.map((name, i) => ({ id: `n${i}`, name, kind: 'node', when: '每天', owner: '操作員', actionId: null, params: {}, formIds: [], childGraphId: null }));
   const edges = full ? [{ id: 'e0', from: 'n0', to: 'n1' }, { id: 'e2', from: 'n1', to: 'n2' }, { id: 'e3', from: 'n5', to: 'n3' }, { id: 'e4', from: 'n6', to: 'n4' }] : [{ id: 'e0', from: 'n0', to: 'n1' }];
   const graph = canvasWithLayout('g', '測試流程', nodes, edges);
   const details: ProjectDetails = { ...emptyProjectDetails, materials: [{ key: 'tin', name: '錫', dimension: 'mass', baseUnit: 'kg' }], nodes: {

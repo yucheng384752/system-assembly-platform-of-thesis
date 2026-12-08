@@ -44,7 +44,7 @@ async function seal(bundle: AovBundle): Promise<string> {
   return canonicalJson(bundle);
 }
 async function content(actions: (string | null)[] = ['a', 'b']): Promise<string> {
-  const bundle = structuredClone(fixture) as AovBundle;
+  const bundle = structuredClone(fixture) as unknown as AovBundle;
   const graph = bundle.platform.graphs[0];
   const template = graph.nodes.find(n => n.kind === 'node')!;
   graph.nodes = [graph.nodes[0], ...actions.map((actionId, i) => ({ ...template, id: `node-${i}`, actionId, formId: null })), graph.nodes.at(-1)!];
@@ -194,7 +194,7 @@ describe('批一資料契約', () => {
   it.each(['bundle', 'platform', 'aov', 'library'])(
     '拒絕未知內嵌或外殼版本：%s', async target => {
       const store = open(), flow = value(store.createCase('案例'));
-      const bundle = structuredClone(fixture) as AovBundle;
+      const bundle = structuredClone(fixture) as unknown as AovBundle;
       if (target === 'bundle') Object.assign(bundle, { version: 99 });
       if (target === 'platform') Object.assign(bundle.platform, { version: 99 });
       if (target === 'aov') Object.assign(bundle.aov, { formatVersion: 99 });
@@ -304,7 +304,7 @@ describe('批一資料契約', () => {
       const bundle = JSON.parse(await content(['a', 'c', 'b'])) as AovBundle;
       Object.assign(bundle.platform, { version: 6 });
       const edges = bundle.platform.graphs[0].edges;
-      edges.push({ id: 'data-a-b', from: 'node-0', to: 'node-2', kind: 'dataflow', formId: null });
+      edges.push({ id: 'data-a-b', from: 'node-0', to: 'node-2', kind: 'dataflow', formId: null } as never);
       if (sequence) edges.push({ id: 'seq-a-b', from: 'node-0', to: 'node-2' });
       return seal(bundle);
     };
@@ -314,6 +314,21 @@ describe('批一資料契約', () => {
     expect(value(store.scanUsage(['a', 'b']))).toEqual([]);
     const errors = code(await store.saveVersion(input(flow.case_id, await sixth(true), 1)), 'E-DEPRECATED');
     expect(errors[0]).toMatchObject({ combo: ['a', 'b'], graph: 'example-graph' });
+  });
+
+  // D248. Why it matters: the canvas writes version 7 now, where a node and a dataflow line carry a list of forms; a library that
+  // could only hold versions 5 and 6 could not store anything people draw today.
+  it('第 7 版流程（節點與資料流連線帶表單清單）可存入並原樣可讀，資料流連線一樣不構成組合', async () => {
+    const store = open(), flow = value(store.createCase('案例'));
+    value(store.deprecateCombo(['a', 'b'], '過時'));
+    const bundle = JSON.parse(await content(['a', 'c', 'b'])) as unknown as { platform: { version: number; graphs: { nodes: Record<string, unknown>[]; edges: Record<string, unknown>[] }[] } };
+    bundle.platform.version = 7;
+    for (const node of bundle.platform.graphs[0].nodes) { node.formIds = node.formId ? [node.formId] : []; delete node.formId; }
+    bundle.platform.graphs[0].edges.push({ id: 'data-a-b', from: 'node-0', to: 'node-2', kind: 'dataflow', formIds: [] });
+    const text = await seal(bundle as unknown as AovBundle);
+    const row = value(await store.saveVersion(input(flow.case_id, text)));
+    expect(value(store.getVersion(flow.case_id, row.version)).content).toBe(text);
+    expect(value(store.scanUsage(['a', 'b']))).toEqual([]);
   });
 
   it('三節點組合不能用分支湊成，兩側別名正規化後仍命中', async () => {

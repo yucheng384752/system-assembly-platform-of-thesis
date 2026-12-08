@@ -27,14 +27,14 @@ const nodes = (doc: AovGraphDocument) => doc.graphs[0].nodes.filter(n => n.kind 
 test('A20: nodes must reference existing, complete forms and each form belongs to exactly one node', () => {
   expect(graphErrors(graph()).filter(e => !e.includes('關聯'))).toEqual([]);
   expect(graphErrors(emptyGraph)).toEqual(['請先建立工廠與生產邏輯。']);
-  const dangling = graph(); nodes(dangling)[0].formId = 'form-9';
+  const dangling = graph(); nodes(dangling)[0].formIds = ['form-9'];
   expect(integrityErrors(dangling)[0]).toContain('節點「收料」引用的表單不存在');
   const incomplete = graph(); incomplete.forms[1].fields = [];
   // The message names both the node and the form so the user knows where to fix it.
   expect(graphErrors(incomplete)).toContain('節點「檢驗」的表單「檢驗單」尚未完成：尚未建立欄位。');
-  const orphan = graph(); nodes(orphan)[2].formId = null;
+  const orphan = graph(); nodes(orphan)[2].formIds = [];
   expect(graphErrors(orphan)).toContain('表單「出貨單」尚未指派給任何節點。');
-  const shared = graph(); nodes(shared)[1].formId = 'form-1';
+  const shared = graph(); nodes(shared)[1].formIds = ['form-1'];
   expect(integrityErrors(shared)).toEqual(['同一張表單不可屬於多個節點。']);
   expect(() => exportAovGraph(dangling)).toThrow('引用的表單不存在');
 });
@@ -55,6 +55,15 @@ test('D19: candidates need matching name (ignoring spaces), matching type and on
   const confirmed = addRelation(doc, candidates[0], 'inferred');
   expect(confirmed.relations[0]).toMatchObject({ id: 'rel-1', origin: 'inferred', confirmed: true });
   expect(inferCandidates(confirmed)).toEqual([candidates[1]]);
+});
+
+test('D248: two forms of one node take their direction from the fill order of that node, not from the form library order', () => {
+  const doc = graph();
+  const [first] = nodes(doc); const second = nodes(doc)[1];
+  first.formIds = ['form-1', 'form-2']; second.formIds = [];
+  expect(inferCandidates(doc)[0]).toMatchObject({ from: { formId: 'form-1' }, to: { formId: 'form-2' } });
+  first.formIds = ['form-2', 'form-1'];
+  expect(inferCandidates(doc)[0]).toMatchObject({ from: { formId: 'form-2' }, to: { formId: 'form-1' } });
 });
 
 test('A21 and D22: mismatched key types, duplicate pairs, self links and cycles block export and name the fields', () => {

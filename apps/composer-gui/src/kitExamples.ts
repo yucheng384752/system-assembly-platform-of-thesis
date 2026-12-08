@@ -33,7 +33,7 @@ export function canvasWithLayout(id: string, name: string, working: GraphNode[],
     return [node.id, { x: depth * 100, y: row * 120 }];
   }));
   const value: AovGraphDocument = {
-    format: 'composer-aov-list', version: 6,
+    format: 'composer-aov-list', version: 7,
     factories: [{ id, name, logicGraphIds: [id] }],
     graphs: [{ id, name, nodes, edges }], layout: { [id]: positions }, forms: [], relations: [],
   };
@@ -51,7 +51,7 @@ export function kitWorkflowToCanvas(workflow: KitWorkflow, kit: Kit): { value: A
       const overlap = new Set(action.requires.filter(capability => node.capabilityIds.includes(capability))).size;
       if (overlap > best) { best = overlap; actionId = action.id; }
     }
-    return { id: node.id, name: node.name, kind: 'node', when: '', owner: '', actionId, params: {}, formId: null, childGraphId: null };
+    return { id: node.id, name: node.name, kind: 'node', when: '', owner: '', actionId, params: {}, formIds: [], childGraphId: null };
   });
   const value = canvasWithLayout(id, kit.displayName, working, workflow.edges);
   const unmapped = working.filter(node => node.actionId === null);
