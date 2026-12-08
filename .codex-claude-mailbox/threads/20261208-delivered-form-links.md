@@ -1,0 +1,324 @@
+# 已確認的表單關聯隨交付進入產出系統（暫定 D256）
+
+日期：2026-12-08
+狀態：設計草案，待使用者核定；尚未寫任何程式。
+分支：`feature/delivered-form-links`（自 main f3d3fe8 開出）
+來源：使用者 2026-12-08 指示「要補關聯交付功能」。設計由規劃代理做唯讀調查後提出，協調者抽查過其中關於 `relations` 無人讀取、消融測試 v23、Kit 手冊「目前沒有畫面」三處證據，其餘行號未逐一複核。
+背景：以去識別化資料實測時發現流程規格有 1 條已確認的關聯，執行中的系統表單關聯為 0 條（見分支 `docs/ut-aov-diff` 的 `docs/verification/ut-aov-diff/report.md` 第 7.5、7.6 節）。
+
+---
+
+# D256（暫定）設計：已確認的表單關聯隨交付進入產出系統
+
+唯讀調查，未改任何檔案。基準 main f3d3fe8。行號皆為我這次實際讀到的位置。
+
+## 0. 複核結果
+
+**已確認（讀程式得到）**
+
+- 沒有任何程式讀 `relations`：
+- `services/package/delivered-forms.mjs:62` 只取 `workflow.forms`。
+- `services/package/merge-delivery.mjs:77-94` 只把表單定義寫入 `backend/app/form_definitions_delivered/`，角色 `delivered-form`；`:101-106` 寫 `delivery.forms` 與 `notCarried`。
+- `services/package/templates/system_init.py:83-100` 依序跑 `check_overlap`、`publish_bundled`、`publish_delivered`，遇 `Rejected`/`Busy` 以 `report_reason("forms", …)` 帶出原因。
+- 追溯只沿 StationLink：`kits/query-traceability-kit/src/backend/app/api/routes_query_v2.py:188-193` 的說明寫明「Edges follow StationLink only」，`:199-211` 只查 `StationLink`。契約 `docs/form-table-data-contract.md:403` 與 D221 說法相同。
+- 追溯是「以批號找紀錄」：已發布表單的紀錄只有在「唯一鍵中文字型別的欄位值等於批號」時才成為節點（同檔 `:88-100`）。
+- 系統端 FormLink（`kits/station-data-link-kit/src/backend/app/models/form_link.py:12-30`）：
+- 欄位為 `tenant_id`、`from_station_id`、`to_station_id`、`flow_code`、`rules`（`[{from,to}]` 欄位鍵配對）、`sort_order`。
+- 唯一鍵是 `(tenant, from, to, flow_code, sort_order)`。
+- 沒有任何來源標記欄位。
+- 既有檢查可重用：`services/form_links.py:15-33` 的 `read_rules`（欄位須為紀錄欄位、型別相同、1 至 10 組）與 `:36-49` 的 `would_create_cycle`（同一 `flow_code` 內）。自連檢查在 `routes_form_links.py:61-62`。
+- 權限：`form_links.manage`（建立、刪除）預設給 admin、manager（`kits/station-data-link-kit/kit.contract.json:46-64`）。API 沒有修改，只有建立與刪除。
+- 選用 Kit 的處理已有先例：`kits/platform-core-kit/src/backend/app/core/db_capabilities.py:357-366` 以延後 import 加 `ModuleNotFoundError`（比對模組名）處理未選 station-data-link-kit。
+- 停用被關聯引用的欄位會被發布擋下（`form_data/publish.py:48`、契約 13.5），帶入的關聯自動受這層保護。
+- D248 沒有改 `relations`：
+- `schemas/aov.schema.json:54-64` 的形狀不變，各版本共用同一個 `$defs/relations`。
+- 關聯仍以頂層 `formId`、`fieldId` 為端點；D248 只改節點與資料流邊的 `formIds`。
+- 本設計只讀 `forms` 與 `relations`、不讀圖，所以第 5、6、7 版都相容。
+- Composer 端已保證 D19、D22、D81：`apps/composer-gui/src/workflow.ts:38-53`（端點存在、不自連、型別相同、同一對一條、不成環）與 `workflowGraph.ts:253-256`（同工廠）。
+- D232 的引擎只接受 `kind == "forms"`（`services/installer/engine/common.py:113`）。
+- 升級已驗證過「在 `form_links` 加可為空的欄位」這條路：`services/package/e2e/upgrade/next_version.py:10` 的探針就是 `form_links.note`。
+- 缺口紀錄屬實：`docs/verification/aov-ablation/README.md:171-177`、`variants.mjs:261-266`、`services/dll-poc/patch/recipe-patch.mjs:138`。Composer 輸出頁已寫「已確認的表單關聯」在流程規格內（`apps/composer-gui/src/OutputPage.tsx:25`、`:109`），但沒說它不進系統。
+
+**推測（未執行驗證）**
+
+- `system-manifest.json` 沒有 JSON Schema 約束 `delivery` 的鍵。我只找到 `merge-delivery.mjs:50` 讀它，實作時要再確認安裝引擎的 `package.py` 不檢查角色名稱。
+- `read_rules` 不檢查欄位是否停用（從程式看只比型別）。帶入時要不要拒絕停用欄位，見第 2 節檢查項。
+
+## 1. 資料模型與契約
+
+- **檔案**：`backend/app/form_links_delivered/form-links.json`，單一檔。
+- 放 `backend/` 的理由與 D229 相同：初始化在後端映像內執行。
+- 用單一檔是因為不成環、同一對一條是整組的性質，要整組檢查。
+- 命名沿用系統既有的 `form_links`、`rules`、`flow_code`（D02），不另造詞。
+- **格式**（Data-First，鍵已是系統端的代碼與欄位鍵，安裝時不必再懂 Composer 文件）：
+```json
+{ "format": "composer-delivered-form-links", "version": 1, "flowCode": "default",
+  "links": [ { "relationId": "rel-1", "fromCode": "form-1", "toCode": "form-3",
+               "rules": [ { "from": "field_1", "to": "field_3" } ], "sortOrder": 0 } ] }
+```
+- `links` 依 `(fromCode, toCode)` 排序，使系統包可重現（D31 的精神）。
+- `relationId` 只供訊息與比對差異用，不寫進資料庫。
+- **對應規則**（完全沿用 D229，不新增規則）：
+- `formId` 就是表單代碼。
+- `fieldId` 的連字號換成底線就是欄位鍵（`delivered-forms.mjs:95`）。實作時把這一行抽成共用函式，兩處用同一份。
+- `kind: shared-key` 對應一組 `{from, to}`。
+- 方向 `from → to` 不變。
+- `flowCode` 固定 `default`：追溯的預設流程就是 `default`（`routes_query_v2.py:184`），查詢頁也不帶 `flow_code`（`QueryPage.tsx:50`）。
+- **system-manifest**：
+- `files` 加一筆，角色 `delivered-form-link`。
+- `delivery.formLinks = { count, sha256 }`。
+- 沒有關聯時不產生檔案、不加鍵，系統包與 D229 當時逐位元相同（沿用 `merge-delivery.mjs:103` 的做法）。
+- **Schema**：
+- `aov.schema.json` 不動。
+- `package-manifest.schema.json` 不動（設定交付包沒變，關聯本來就在 `aov/workflow.aov.json` 裡）。
+- 新檔格式建議先由組裝端與安裝端各自的讀取函式嚴格檢查（鍵集合必須完全相符，與 `bundled.py:27` 的做法一致），不新增 schema 檔。要不要補一份見第 9 節。
+
+## 2. 寫入時機與位置
+
+**組裝時（`merge-delivery.mjs`，在 `deliveredForms` 之後）**
+
+- 靜態檢查，全部列完才拒絕、什麼都不寫：
+- 端點的表單與欄位存在於本次交付的表單。
+- 不自連。
+- 兩端型別相同。
+- 同一對最多一條（不分方向）。
+- 整體不成環。
+- 這些 Composer 已檢查過；這裡是第二道，因為交付包可能不是 Composer 產生的。
+
+**安裝時（新函式 `apply_delivered_links(sessions, tenant_id)`）**
+
+- 位置：`kits/station-data-link-kit/src/backend/app/services/delivered_links.py`。
+- 呼叫點：`system_init.py` 在 `publish_delivered` 之後、同一個 `try` 內（約第 96 行後）。
+- 用延後 import 加 `ModuleNotFoundError` 判斷 Kit 是否存在。
+- 首次安裝與升級同一段程式（`install.py` 與 `upgrade.py` 跑同一支）。
+
+**交易**
+
+- 自己一筆交易，不與 `publish_delivered` 同一筆。
+- 理由：同一筆要改 `platform-core-kit` 的 `delivered.py`，多動一個 Kit。
+- 分開的代價：關聯失敗時表單已提交。重跑時表單「定義沒變就不動」，所以可重入；升級失敗則由引擎還原備份。
+- 交易內先取一把 advisory lock（鍵由 `"delivered-form-links:" + tenant` 雜湊，仿 `delivered.py:51-53`）。
+- 讀狀態、全部檢查、全部寫入、提交一次。任何問題整批不寫。
+
+**來源標記（需要改資料表）**
+
+- `form_links` 新增可為空的 `created_by`，交付寫入者記 `composer-delivery`。與 D229 在 `station_schemas.created_by` 的用詞相同。
+- 沒有標記就無法分辨「上次交付帶來、這次被拿掉」與「現場自己建的」。
+- 替代做法（保留的 `flow_code`，不改表）見第 9 節。
+
+**重複初始化與升級的判定**（以「表單對」為身分，因 D22 保證一對一條）
+
+| 情況 | 處理 |
+|---|---|
+| 交付有，系統已有同對的交付關聯，`rules` 相同 | 不動 |
+| 交付有，系統已有同對的交付關聯，`rules` 不同 | 更新 `rules` |
+| 交付有，系統沒有 | 新增 |
+| 交付有，現場已建同對、同流程的關聯，`rules` 相同 | 不動、不接管，仍算現場的 |
+| 交付有，現場已建同對、同流程的關聯，`rules` 不同 | 衝突，初始化失敗並列出 |
+| 交付關聯在系統有，新交付沒有 | 刪除（見第 9 節問題 1） |
+| 現場建立的（`created_by` 為空） | 永不更動 |
+
+**未選 station-data-link-kit**
+
+- 組裝時看組裝目錄有沒有 `backend/app/models/form_link.py`（與 `kitForms` 讀組裝目錄同一種做法）。
+- 沒有就不寫檔，在 `delivery.formLinksNotCarried = { count, reason }` 列出。
+- Composer 輸出步驟同時警告（第 5 節）。
+- 安裝時若有檔案卻沒有模組（不該發生），視為錯誤並失敗，不略過。
+
+**安裝時的檢查**（任一不過就整批拒絕）
+
+- 兩端表單都已發布且屬本租戶。
+- 欄位是紀錄欄位、型別相同（直接呼叫 `read_rules`）。
+- 不自連。
+- 檔內同一對一條。
+- 與現場既有 `default` 流程的關聯合併後不成環（`would_create_cycle`）。
+- 欄位未停用（新增的檢查；停用欄位的關聯永遠不成立）。
+
+**失敗處理**
+
+- 拒絕初始化，不做「記錄後略過」。
+- 丟 `Rejected`，訊息逐條列出表單名稱、代碼、欄位與原因，經 `report_reason("forms", …)` 帶到安裝引擎。
+- 沿用 `kind: "forms"`，引擎不用改（`common.py:113`）。
+- 理由：略過會讓現場以為關聯已在，與 D229「不靜默略過」一致。
+
+## 3. 追溯
+
+- 建議一併改。
+- 不改的話，這個功能在產出系統上唯一可見的效果是 `GET /api/form-links` 與 `/api/form-links/{id}/records/{id}` 兩支 API（沒有畫面），加上「停用關聯欄位會被擋」。
+- 對使用者幾乎不可見，消融測試的 v23 也只會多一個檔案不同。
+- 最小改法（只動 `routes_query_v2.py` 的 `trace_lot` 與 `_published_records_for_lot`，約 40 行）：
+1. 延後 import `FormLink`（未選 Kit 時沒有關聯，行為與現在相同）。
+2. 讀本租戶、`flow_code` 相符的關聯。
+3. `_published_records_for_lot` 另外保留每筆紀錄以欄位鍵為鍵的原始值（目前只回傳以顯示名稱為鍵的 `data`）。
+4. 兩張表單間有關聯時，只在「兩筆紀錄每一組 `rules` 的值都相等且非空」時畫邊；站點層級的走訪順序併入現有 `link_map`。
+- 不能直接把 FormLink 當 StationLink 用：StationLink 的邊是「同批號的所有紀錄互連」，而 FormLink 的規則可能不是批號欄位，直接併入會畫出錯的邊。
+- 這個最小改法的限制（要寫進決議）：
+- 節點仍只來自「唯一鍵等於批號」的紀錄。
+- 關聯欄位不在對方唯一鍵裡的紀錄不會被找到。例如 v23 的 form-3「Semi-finished productsLOT NO」剛好在鍵裡所以可見，其他情況不一定。
+- 完整做法（沿關聯以值查另一端，仿 `linked_records`，要定深度與筆數上限）建議另立一案。
+
+## 4. 系統畫面
+
+- 建議做唯讀清單，可獨立核准、可延後。
+- 位置：`generic-forms-kit` 的「資料流管理」頁（`DataflowPage.tsx`）。
+- 該頁已因 D209 拒絕已發布表單，使用者正是在這裡找不到關聯。
+- 加一段「已發布表單的關聯」：來源表單、目的表單、相連欄位、來源（設定交付包或現場）。
+- 資料來自 `GET /api/form-links` 與既有的表單清單。
+- `station-data-link-kit` 沒有前端，另開一頁要登記 `config/kits/pages.json`，成本較高。
+- 明確不做：在畫面上建立、刪除、修改關聯。
+
+## 5. Composer 端
+
+- `OutputPage.tsx`：
+- 有關聯且已選「站點資料串聯」時，顯示「N 條已確認的關聯會隨系統包帶入，安裝後即生效」。
+- 有關聯但未選時，顯示警告並指出要加哪個功能。
+- 設定交付包本身不變。
+- `deliveryPackage.ts:70` 的 README 文字補一句同樣的說明。
+- 消融測試：
+- `variants.mjs:261-266` 的 v23 預期改為系統包多一個 `delivered-form-links` 檔，`basis` 改寫。
+- `README.md` 第 7 節第 1 項把 v23 從「沒有帶進系統」移出，第 2 項「會讓系統不同的修改」加上表單關聯。
+- `results/` 需重跑產生，不手改。
+- `recipe-patch.mjs:138`：差異包仍不套用關聯，`notApplied` 保留，原因改為「表單關聯由完整升級帶入（D256），差異包不處理」。`services/dll-poc/tests/patch.test.mjs` 若比對文字要一起改。
+
+## 6. 安全與權限
+
+- 寫入在初始化程序內直接經資料庫，不經 HTTP、沒有身分，租戶固定為 `DEFAULT_TENANT_ID`。
+- 檔案在系統包的 `files` 清單內有 SHA-256，受既有的簽章與完整性檢查保護。
+- 內容只有代碼與欄位鍵，寫入前以既有規則驗證，經 ORM 寫入，不組 SQL 字串。
+- 之後的修改與刪除沿用 `form_links.manage`（admin、manager）。現場能不能刪交付帶入的關聯見第 9 節問題 1。
+- 訊息只含表單名稱、代碼、欄位名稱，不含資料庫錯誤，符合 D232 的輸出保護。
+
+## 7. 測試計畫
+
+每個測試檔開頭寫明為什麼重要：關聯決定哪些紀錄被當成同一批的前後站。帶錯比沒帶更糟；帶入失敗卻不說，現場會以為追溯是完整的。
+
+**單元測試（不需資料庫）**
+
+- `services/package/tests/merge-delivery.test.mjs`：
+- 關聯轉成檔案且代碼與欄位鍵依 D229 對應。
+- 沒有關聯時系統包與以前相同。
+- 未選 Kit 時列在 `formLinksNotCarried` 而不寫檔。
+- 端點不存在、自連、型別不同、同對兩條、成環各自拒絕且不寫任何檔。
+- `kits/station-data-link-kit/tests/`：檔案格式的讀取（多鍵、少鍵、非 JSON 皆拒絕）、差異計算（新增、更新、刪除、不動）為純函式。
+- `apps/composer-gui/src/output.test.tsx`：有關聯時，已選與未選 Kit 兩種文字。
+- 消融測試 v23 的新預期。
+
+**資料庫測試（`services/dbtests/test_delivered_links.py`，PostgreSQL）**
+
+- 首次安裝後關聯存在，且依關聯取得到另一端紀錄。
+- 再跑一次不多一筆。
+- 新交付改欄位則更新。
+- 新交付移除則刪除，且現場自建的不受影響。
+- 現場同對不同規則為衝突，訊息點名、什麼都不寫。
+- 與現場關聯合併成環時拒絕。
+- 表單未發布或欄位已停用時拒絕。
+- 失敗時印出一行 `SYSTEM_INIT_REASON`。
+- 兩個初始化同時跑不重複寫。
+- 沒有 Kit 模組時不做任何事也不報錯。
+- 追溯（併入 `test_query_published.py`）：
+- 有關聯且值相等才有邊。
+- 值不同沒有邊。
+- 沒有 Kit 時結果與現在相同。
+- 資料範圍外的紀錄不出現。
+- 結構：`test_schema_versions.py` 既有的「逐版遷移與 `create_all` 相同」要涵蓋新欄位。
+
+**組裝與部署後實測**
+
+- 測試機以帶關聯的流程規格組裝、安裝，不跑任何腳本。
+- 查 `GET /api/form-links` 與流程規格一致。
+- 上傳兩張表單同批號的資料，追溯頁看得到邊。
+- 以移除一條關聯的新版走 `upgrade`，確認該條消失、其餘不變。
+- 沿用 `docs/verification/system-forms-from-composer/` 的寫法另立一份紀錄。
+
+## 8. 改動清單、順序與規模
+
+**kits/ 的改動（需逐項核准）**
+
+| 項 | 檔案 | 改動 | 必要性 |
+|---|---|---|---|
+| K1 | `kits/station-data-link-kit/src/backend/app/models/form_link.py` | 加可為空的 `created_by` | 必要（若採來源欄位） |
+| K2 | `kits/station-data-link-kit/src/backend/app/schema_migrations/station_data_link_kit/0004_*.py` | 新增欄位的版本檔 | 隨 K1 |
+| K3 | `kits/station-data-link-kit/src/backend/app/services/delivered_links.py`（新檔） | 讀檔、檢查、比對、寫入 | 必要 |
+| K4 | `kits/station-data-link-kit/src/backend/app/api/routes_form_links.py` | `_link` 回傳多帶 `created_by`（1 行） | 畫面需要 |
+| K5 | `kits/station-data-link-kit/tests/` 與手冊 `manuals/kits/station-data-link-kit/…/mis.md:37`、`developer.md` | 測試與說明 | 隨 K3 |
+| K6 | `kits/query-traceability-kit/src/backend/app/api/routes_query_v2.py` | 追溯沿表單關聯畫邊（第 3 節） | 建議 |
+| K7 | `kits/generic-forms-kit/src/frontend/src/pages/DataflowPage.tsx` | 唯讀清單 | 可延後 |
+
+- `platform-core-kit` 不需要改。
+- Kit 的 `workflow.aov.json` 與 `CHANGELOG.md` 是否要補節點待確認：交付帶入不是 API 能力，我判斷不需要。
+
+**非 kits/ 的改動**
+
+- `services/package/delivered-forms.mjs`：抽出欄位鍵函式，新增 `deliveredLinks`。
+- `services/package/merge-delivery.mjs`：寫檔與 manifest。
+- `services/package/templates/system_init.py`：呼叫。
+- `services/package/tests/merge-delivery.test.mjs`、`services/dbtests/test_delivered_links.py`、`test_query_published.py`。
+- `apps/composer-gui/src/OutputPage.tsx`、`deliveryPackage.ts` 與測試。
+- `docs/verification/aov-ablation/variants.mjs`、`README.md`。
+- `services/dll-poc/patch/recipe-patch.mjs`。
+- `docs/decision-log.md`（D256）、`docs/project-spec.md` §12、`docs/form-table-data-contract.md` 第 16 節、`docs/installation-operations-manual.md`。
+
+**實作順序與每步驗證**
+
+1. 組裝端（`deliveredLinks`、`mergeDelivery`）。驗證：`npm.cmd test` 的 merge-delivery 測試。
+2. K1、K2。驗證：結構版本測試、升級 e2e。
+3. K3 加 `system_init`。驗證：`services/dbtests/run.sh` 的新測試。
+4. K6。驗證：`test_query_published.py`。
+5. Composer 文字與消融測試。驗證：`npm.cmd run typecheck`、`npm.cmd test`，重跑消融。
+6. K4、K7。驗證：前端建置與頁面操作。
+7. 測試機實測。
+8. 文件與決議。
+
+**規模估計**
+
+- 產品程式約 350 至 450 行，其中 kits/ 約 230 行、6 至 7 個檔。
+- 測試約 450 至 550 行。
+- 文件另計。
+
+## 9. 需要使用者決定的開放問題
+
+1. **新版交付拿掉一條關聯時，系統裡那條要怎麼處理？現場刪掉交付帶入的關聯後，下次升級又該如何？**
+ - 建議：交付帶入的關聯以 Composer 為準，拿掉就刪，現場刪了下次升級會再帶回。要永久拿掉就在 Composer 取消。
+ - 理由：系統沒有編輯畫面，不刪的話被取消的關聯會一直影響追溯而沒人看得到；刪關聯不刪任何紀錄。
+ - 代價：與 D229「現場改過就不動」不對稱。若要對稱，需要另存刪除紀錄，改動較大。
+2. **流程規格有關聯、卻沒有選「站點資料串聯」時，組裝應該怎麼反應？**
+ - 建議：照樣組裝，在系統包列出未帶入的數量與原因，Composer 輸出步驟警告。
+ - 理由：既有的流程（含論文案例）可能有關聯而沒選這個功能，直接拒絕會讓原本能出的包出不來。
+3. **用什麼方式標記「這條關聯是交付帶來的」？**
+ - 建議：`form_links` 加可為空的 `created_by`。
+ - 理由：資料自己說明來源，與 D229 用詞一致，升級加可為空欄位已驗證過。
+ - 另一種不改表的做法是保留一個 `flow_code` 專給交付用。但那是把流程代碼挪作來源標記，追溯還得另外處理多個流程。
+4. **追溯要做到哪裡？**
+ - 建議：這一輪只做「已找到的批號紀錄之間，依關聯規則值相等才連線」，沿關聯去找批號以外的紀錄另立一案。
+ - 理由：後者要定深度、筆數上限與資料範圍的行為，風險與測試量都大得多。
+5. **產出系統要不要有畫面看到這些關聯，放哪裡？**
+ - 建議：在「資料流管理」頁加唯讀清單。可與本案分開核准。
+6. **初始化成功時，帶入、更新、刪除了哪些關聯要不要讓現場看得到？**
+ - 現況：引擎只在失敗時讀一行原因，成功時的輸出全部丟棄。
+ - 建議：這一輪不擴充引擎，靠畫面清單與 API 查看；要進升級報告的話另案擴充 D232。
+7. **關聯衝突時整個初始化失敗，是否接受？**
+ - 建議：接受。與 D229 一致，且升級失敗會自動還原。
+8. **新檔案格式要不要補一份 JSON Schema？**
+ - 建議：先不補，由兩端讀取函式嚴格檢查。等差異包（D245）也要帶關聯時再補。
+
+## 10. 與論文的關係
+
+- **補上的一段**：AoV 設定到系統的對應中，「表單之間的關聯」從只當文件（消融測試暫歸 L5）變成會改變產出系統的設定。「真正會讓系統不同的 AoV 修改」由三種（動作集合、表單、分頁順序）變四種。
+- **做完並實測後可以寫**：
+- 在 Composer 確認的表單關聯，不需任何人或腳本另外設定，安裝後即存在於系統，且符合同一組限制（D22 與系統端檢查一致）。
+- 重複安裝與升級不重複、不靜默略過。
+- 若第 3 節一併做：同批號的紀錄依已確認的關聯在追溯圖上相連。
+- **仍不能寫**：
+- 「任一表單紀錄可經已確認的關聯連到前後步驟的紀錄」（`docs/project-spec.md` 的可追溯性定義）。追溯仍以批號找節點，非批號的共用欄位只在兩端都被批號找到時才連得起來。
+- 多欄位關聯、跨工廠關聯、關聯基數。
+- 不重新部署就更新關聯（差異包仍不處理）。
+- 動作參數、子功能選項等其餘 L4、L5 設定進入系統。
+- 任何效能或大量資料下的追溯主張。
+
+### Critical Files for Implementation
+
+- C:\Users\gslab\Desktop\composer-refactor\services\package\merge-delivery.mjs
+- C:\Users\gslab\Desktop\composer-refactor\services\package\delivered-forms.mjs
+- C:\Users\gslab\Desktop\composer-refactor\services\package\templates\system_init.py
+- C:\Users\gslab\Desktop\composer-refactor\kits\station-data-link-kit\src\backend\app\services\form_links.py
+- C:\Users\gslab\Desktop\composer-refactor\kits\query-traceability-kit\src\backend\app\api\routes_query_v2.py
