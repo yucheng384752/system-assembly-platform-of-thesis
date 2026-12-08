@@ -118,7 +118,16 @@ test('one form that fits is chosen; a form missing a required column of the file
   assert.deepEqual(codes(detectForm(['無關', '欄位'], [qc, ship])), { best: null, fits: [] });
   // The server reads a header that differs from a form's column only by spaces around it as that column, so the page must
   // offer the same form: a form made from a sample file would otherwise not be found for that very file.
-  assert.deepEqual(codes(detectForm([' 批號', '數量 '], [qc, ship])), { best: 'QC', fits: ['QC'] });
+  const live = { ...qc, published_version: 1 };
+  assert.deepEqual(codes(detectForm([' 批號', '數量 '], [live, ship])), { best: 'QC', fits: ['QC'] });
+  // The older import of a form that was never published compares names exactly, so the page must not offer it.
+  assert.deepEqual(codes(detectForm([' 批號', '數量 '], [qc, ship])), { best: null, fits: [] });
+  // One column of the file is one column: a form that reads both " a" and a required "a" is not satisfied by " a"
+  // alone, because the server keeps a name the form already reads and then misses "a" (422).
+  const both = { ...form('BOTH', [col(' a'), col('a', { required: true })]), published_version: 1 };
+  assert.deepEqual(codes(detectForm([' a'], [both])), { best: null, fits: [] });
+  // And a name is not read onto one the file also has: " 批號" beside "批號" stays an extra column.
+  assert.deepEqual(codes(detectForm(['批號', ' 批號', '數量'], [live])), { best: 'QC', fits: ['QC'] });
   assert.deepEqual(codes(detectForm([], [qc, ship])), { best: null, fits: [] });
 });
 
