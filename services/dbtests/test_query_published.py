@@ -11,6 +11,8 @@ import secrets
 import unittest
 import uuid
 
+from sqlalchemy import text
+
 from app.api import deps, routes_generic_forms
 from app.models.core.edit_reason import EditReason
 from app.models.core.tenant import Tenant
@@ -177,6 +179,20 @@ class QueryPublishedTests(HttpCase):
         self.assertEqual(await self.graph(self.bob, lot), ([(second, "R1", 0)], []))
         nodes, edges = await self.graph(self.admin, lot)
         self.assertEqual((len(nodes), edges), (2, [((first, "R1"), (second, "R1"))]))
+
+    async def test_a_link_of_another_flow_is_followed_only_when_that_flow_is_traced(self):
+        # Why: one pair of forms may be linked differently in different flows (contract 3.6). A trace of one flow that
+        # followed the links of another would join records by a rule that does not belong to it.
+        first, second = await self.linked_forms()
+        async with self.Session() as db:
+            await db.execute(text("update form_links set flow_code = 'repair' where tenant_id = :t"), {"t": self.tenant_id})
+            await db.commit()
+        lot = "F" + self.tag
+        await self.upload(first, self.alice, csv("批號,捲號", f"{lot},R1"))
+        await self.upload(second, self.alice, csv("批號,序,母捲", f"{lot},1,R1"))
+        self.assertEqual((await self.graph(self.alice, lot))[1], [])
+        repair = await self.client.get(f"/api/v2/query/trace/{lot}", headers=self.alice, params={"flow_code": "repair"})
+        self.assertEqual((repair.status_code, len(repair.json()["edges"])), (200, 1), repair.text)
 
     async def test_a_system_without_station_data_link_kit_traces_as_before(self):
         # Why: this Kit may be selected without that one. Its trace must answer the nodes as it did, not fail on a
