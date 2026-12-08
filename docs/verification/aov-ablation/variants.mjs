@@ -254,11 +254,11 @@ export const variants = [
     basis: '「取消匯入」是 u17 獨有的動作，但它要的能力由 import-pipeline-kit 提供，該 Kit 仍被「匯入工作追蹤」需要，所以 Kit 不變；系統包少一個定義檔。已安裝系統上那張表單會怎樣是第二階段的事。',
   },
   {
-    id: 'v23-relation-add', group: '表單關聯', level: '分級表沒有明列（暫歸 L5：只當文件）', title: '改表單關聯：新增一條已確認的關聯',
+    id: 'v23-relation-add', group: '表單關聯', level: '分級表沒有明列（D256 起會進系統）', title: '改表單關聯：新增一條已確認的關聯',
     change: 'form-1 的「LOT NO.」連到 form-3 的「Semi-finished productsLOT NO」（都是文字）',
     apply: doc => { doc.relations.push({ id: 'relation-1', kind: 'shared-key', from: { formId: 'form-1', fieldId: 'field-1' }, to: { formId: 'form-3', fieldId: 'field-3' }, origin: 'user', confirmed: true }); },
-    expect: { outcome: 'ok', ...DOC, ...SAME },
-    basis: 'delivered-forms.mjs 只讀 forms，不讀 relations；系統裡的表單關聯要在產出系統的畫面上另外設定（generic-forms-kit 的 form-links）。所以預期關聯只留在流程規格裡。',
+    expect: { outcome: 'ok', ...DOC, system: [...DOC.system, 'delivered-form-links'], ...SAME },
+    basis: 'D256：已確認的關聯隨系統包帶出，整組一個檔（delivered-forms.mjs 的 deliveredLinks，backend/app/form_links_delivered/form-links.json），安裝時寫成系統的表單關聯。基準已選 station-data-link-kit，所以預期系統包多這一個檔，其餘與基準相同。D256 之前的預期是「只留在流程規格裡，系統包與基準相同」（2026-12-02 的結果檔記的是那時的行為）。',
   },
   // ---- 參數與設定 ----
   {
