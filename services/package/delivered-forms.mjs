@@ -27,6 +27,15 @@ const SAFE_CODE = /^[a-z0-9-]+$/;
 /** Where the system package carries the forms of the Composer flow document (D229). Under backend/ because the
  * installation step runs in the backend image, which copies backend/ only. */
 export const DELIVERED_DIR = 'backend/app/form_definitions_delivered';
+/** Where the system package carries the confirmed relations of the flow document (D256): one file, because "no loop"
+ * and "one relation per pair of forms" are properties of the whole set and are checked on the whole set. */
+export const DELIVERED_LINKS_FILE = 'backend/app/form_links_delivered/form-links.json';
+/** The flow the installed system follows when none is named (the trace of query-traceability-kit, its query page). */
+export const DELIVERED_FLOW_CODE = 'default';
+
+/** A Composer field id as the system's field key (D229): hyphens become underscores. The one place this is written,
+ * so a delivered relation always names the key its form was delivered with. @param {string} id */
+export const fieldKeyOf = id => id.replaceAll('-', '_');
 
 /** Composer field type -> type of the system's field definition (contract 7.1). */
 const TYPES = /** @type {Record<string, string>} */ ({ text: 'string', integer: 'integer', decimal: 'decimal', date: 'date', boolean: 'boolean' });
@@ -92,7 +101,7 @@ export function deliveredForms(workflowBytes, kitForms = new Map()) {
     for (const field of Array.isArray(form?.fields) ? form.fields : []) {
       const name = String(field?.name ?? '');
       const where = `${at}的欄位「${name}」`;
-      const fieldKey = typeof field?.id === 'string' ? field.id.replaceAll('-', '_') : '';
+      const fieldKey = typeof field?.id === 'string' ? fieldKeyOf(field.id) : '';
       if (!FIELD_KEY.test(fieldKey)) problems.push(`${where}的識別碼（${field?.id}）轉成欄位鍵 ${fieldKey} 不合規則：須為小寫英文字母開頭，只含小寫英文字母、數字與連字號，最長 48 個字元`);
       else if (seen.has(fieldKey)) problems.push(`${where}的欄位鍵 ${fieldKey} 與另一個欄位相同`);
       seen.add(fieldKey);
@@ -136,4 +145,80 @@ export function deliveredForms(workflowBytes, kitForms = new Map()) {
   }
   if (problems.length) throw new Error(`流程規格的表單無法帶進系統：${problems.join('；')}`);
   return { entries, forms: listed, notCarried };
+}
+
+/**
+ * The confirmed relations of a Composer flow document (`relations`) as the links between forms the installed system
+ * keeps (form_links of station-data-link-kit), in one file (D256). The codes and field keys are the ones the forms are
+ * delivered with (D229), so the installation needs to know nothing of the Composer's document.
+ *
+ * The Composer has checked the relations already (D19, D22, D81); they are checked again here because a delivery
+ * package need not come from the Composer. Every problem of every relation is listed before anything is returned.
+ * A flow document without relations gives no file.
+ * @param {Buffer | string} workflowBytes the flow document as the delivery package carries it
+ * @returns {{count: number, bytes?: Buffer, sha256?: string}}
+ */
+export function deliveredLinks(workflowBytes) {
+  /** @type {any} */
+  let workflow;
+  try { workflow = JSON.parse(String(workflowBytes).replace(/^\uFEFF/, '')); }
+  catch (error) { throw new Error(`流程規格無法讀取：${error instanceof Error ? error.message : error}`); }
+  const relations = Array.isArray(workflow?.relations) ? workflow.relations : [];
+  if (!relations.length) return { count: 0 };
+  if (!flowSchema()(workflow)) {
+    throw new Error(`流程規格不符合格式，表單關聯無法帶進系統：${(flowSchema().errors ?? []).slice(0, 5).map(e => `${e.instancePath || '/'} ${e.message}`).join('；')}`);
+  }
+  /** @type {Map<string, any>} */
+  const forms = new Map(workflow.forms.map(/** @param {any} form */ form => [form.id, form]));
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {{relationId: string, fromCode: string, toCode: string, rules: {from: string, to: string}[], sortOrder: number}[]} */
+  const links = [];
+  const pairs = new Set();
+  /** @type {Map<string, string[]>} */
+  const graph = new Map();
+  for (const relation of relations) {
+    const at = `關聯 ${relation.id}`;
+    const ends = [relation.from, relation.to].map(end => {
+      const form = forms.get(end.formId);
+      return { form, field: form?.fields.find(/** @param {any} f */ f => f.id === end.fieldId), ...end };
+    });
+    const missing = ends.filter(end => !end.field);
+    for (const end of missing) {
+      problems.push(end.form ? `${at}用到表單「${end.form.name}」（${end.formId}）沒有的欄位（${end.fieldId}）` : `${at}用到流程規格裡沒有的表單（${end.formId}）`);
+    }
+    if (missing.length) continue;
+    const [from, to] = ends;
+    const said = `${at}（「${from.form.name}」的「${from.field.name}」到「${to.form.name}」的「${to.field.name}」）`;
+    if (from.formId === to.formId) { problems.push(`${said}的兩端是同一張表單`); continue; }
+    if (from.field.type !== to.field.type) problems.push(`${said}兩個欄位的型別不同（${from.field.type}、${to.field.type}），無法比對相等`);
+    const pair = [from.formId, to.formId].sort().join('|');
+    if (pairs.has(pair)) problems.push(`${said}：這兩張表單之間已有另一條關聯，一對表單只能有一條`);
+    pairs.add(pair);
+    graph.set(from.formId, [...(graph.get(from.formId) ?? []), to.formId]);
+    links.push({ relationId: relation.id, fromCode: from.formId, toCode: to.formId,
+      rules: [{ from: fieldKeyOf(from.fieldId), to: fieldKeyOf(to.fieldId) }], sortOrder: 0 });
+  }
+  // A loop anywhere in the set: followed from every form, a form met again on the way down closes one.
+  /** @type {Set<string>} */
+  const clear = new Set();
+  /** @param {string} id @param {string[]} trail @returns {string[] | undefined} */
+  const loopFrom = (id, trail) => {
+    if (trail.includes(id)) return [...trail.slice(trail.indexOf(id)), id];
+    if (clear.has(id)) return undefined;
+    for (const next of graph.get(id) ?? []) {
+      const found = loopFrom(next, [...trail, id]);
+      if (found) return found;
+    }
+    clear.add(id);
+    return undefined;
+  };
+  for (const id of [...graph.keys()].sort()) {
+    const loop = loopFrom(id, []);
+    if (loop) { problems.push(`關聯形成循環：${loop.map(code => `「${forms.get(code)?.name}」（${code}）`).join(' → ')}`); break; }
+  }
+  if (problems.length) throw new Error(`流程規格的表單關聯無法帶進系統：${problems.join('；')}`);
+  links.sort((a, b) => (a.fromCode < b.fromCode ? -1 : a.fromCode > b.fromCode ? 1 : a.toCode < b.toCode ? -1 : a.toCode > b.toCode ? 1 : 0));
+  const bytes = Buffer.from(JSON.stringify({ format: 'composer-delivered-form-links', version: 1, flowCode: DELIVERED_FLOW_CODE, links }, null, 2) + '\n');
+  return { count: links.length, bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
