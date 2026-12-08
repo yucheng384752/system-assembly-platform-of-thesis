@@ -17,12 +17,14 @@ def has(prefix):
     return any(p.startswith(prefix) for p in have)
 
 
-def call(method, path, token=None, body=None, files=None, headers=None):
+def call(method, path, token=None, body=None, files=None, headers=None, form=None):
     h = dict(headers or {})
     data = None
     if files is not None:
         boundary = "kv" + uuid.uuid4().hex
         parts = []
+        for name, value in (form or {}).items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
         for name, (fname, content, ctype) in files.items():
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{fname}"\r\nContent-Type: {ctype}\r\n\r\n'.encode() + content + b"\r\n")
         data = b"".join(parts) + f"--{boundary}--\r\n".encode()
@@ -89,8 +91,8 @@ if has("/api/forms"):
     s, j = call("POST", "/api/edit/reasons", adm, {"code": "kv-" + uuid.uuid4().hex[:6], "label": "verification"})
     reason = j.get("id") if s in (200, 201) and isinstance(j, dict) else None
     check("admin creates an edit reason", bool(reason), (s, j))
-    code, code2 = "kv" + uuid.uuid4().hex[:6], "kw" + uuid.uuid4().hex[:6]
-    for c_ in (code, code2):
+    code, code2, code3 = "kv" + uuid.uuid4().hex[:6], "kw" + uuid.uuid4().hex[:6], "kx" + uuid.uuid4().hex[:6]
+    for c_ in (code, code2, code3):
         s, j = call("POST", "/api/forms", adm, {"code": c_, "name": "KV " + c_, "sort_order": 0})
         check(f"admin creates form {c_}", s in (200, 201), (s, j))
     fields = [{"name": "lot_no", "type": "string", "required": True, "is_key": True}, {"name": "qty", "type": "integer"}, {"name": "note", "type": "string"}]
@@ -100,25 +102,50 @@ if has("/api/forms"):
     def csv_file(text):
         return {"file": ("rows.csv", text.encode("utf-8"), "text/csv")}
 
-    s, j = call("POST", f"/api/forms/{code}/import/preview", adm, files=csv_file("lot_no,qty,note\nL1,10,a\nL2,abc,b\nL3,5,c\n"))
-    ok = s == 200 and isinstance(j, dict) and j.get("total") == 3 and j.get("valid_count") == 2 and len(j.get("errors", [])) == 1
-    check("preview: 3 rows, 2 importable, 1 row error", ok, (s, j))
-    msg = json.dumps(j.get("errors", []), ensure_ascii=False) if isinstance(j, dict) else ""
-    check("row error is in business language (整數), no English type name", "整數" in msg and "integer" not in msg, msg)
-    s, j = call("POST", f"/api/forms/{code}/import/commit", adm, files=csv_file("lot_no,qty,note\nL1,10,a\nL2,abc,b\nL3,5,c\n"))
-    check("commit imports the 2 valid rows", s in (200, 202) and isinstance(j, dict) and j.get("imported") == 2, (s, j))
-    s, j = call("POST", f"/api/forms/{code}/import/preview", adm, files=csv_file("lot_no,qty,note\nL1,10,a\nL4,7,d\n"))
-    rows = j.get("preview_rows", []) if isinstance(j, dict) else []
-    check("preview: duplicate counted once and left out of the table", isinstance(j, dict) and j.get("duplicate_count") == 1 and [r.get("lot_no") for r in rows] == ["L4"], (s, j))
-    s, j = call("POST", f"/api/forms/{code}/import/preview", adm, files={"file": ("x.exe", bytes([0x4d,0x5a,0x90,0,3,0,0xff,0xfe,0,0,4,0]) * 40, "application/octet-stream")})
-    check("non-CSV file is rejected with 422, not 500", s == 422, (s, j))
-    s, j = call("POST", f"/api/forms/{code}/import/preview", adm, files=csv_file(""))
-    check("empty file is rejected with 422", s == 422, (s, j))
+    # A saved definition is a draft and changes nothing until it is published (D209). A published form keeps its records
+    # in a table of its own: they are written by the upload route, whole file or nothing (D220), read through
+    # /api/form-records and changed through /api/edit/form-records; the older import and record routes refuse it.
+    bad_file, good_file = "lot_no,qty,note\nL1,10,a\nL2,abc,b\nL3,5,c\n", "lot_no,qty,note\nL1,10,a\nL3,5,c\n"
+    s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file(good_file))
+    check("a draft that is not published takes no upload (422)", s == 422, (s, j))
+    s, j = call("POST", f"/api/forms/{code}/publish", adm)
+    form_id = j.get("form_id") if s == 200 and isinstance(j, dict) else None
+    check("admin publishes the draft as version 1", bool(form_id) and j.get("version") == 1, (s, j))
+    s, j = call("GET", f"/api/forms/{code}/upload-scopes", adm)
+    scopes = j.get("scopes", []) if s == 200 and isinstance(j, dict) else []
+    check("the scopes the admin may upload into are listed", bool(scopes), (s, j))
+    # Named every time: with more than one scope the upload refuses a file that names none.
+    scope = {"scope_code": "default" if "default" in scopes else (scopes[0] if scopes else "")}
 
+    def record_list():
+        s_, j_ = call("GET", f"/api/form-records/{form_id}", adm)
+        return s_, (j_.get("records", []) if isinstance(j_, dict) else []), j_
+
+    s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file(bad_file), form={**scope, "dry_run": "true"})
+    errors = j.get("detail", {}).get("errors", []) if isinstance(j, dict) and isinstance(j.get("detail"), dict) else []
+    check("check before upload: the file with one bad row is refused (422) and that row is named", s == 422 and [e.get("row") for e in errors] == [2], (s, j))
+    msg = json.dumps(errors, ensure_ascii=False)
+    check("row error is in business language (整數), no English type name", "整數" in msg and "integer" not in msg, msg)
+    s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file(bad_file), form=scope)
+    check("upload: a file with one bad row is refused whole (422)", s == 422, (s, j))
+    s, items, j = record_list()
+    check("nothing of the refused file was written", s == 200 and items == [], (s, str(j)[:200]))
+    s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file(good_file), form=scope)
+    check("upload writes the 2 rows", s == 200 and isinstance(j, dict) and j.get("imported_records") == 2, (s, j))
+    s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file("lot_no,qty,note\nL1,10,a\nL4,7,d\n"), form=scope)
+    check("upload: a file repeating a key is refused whole (409)", s == 409, (s, j))
+    s, j = call("POST", f"/api/forms/{code}/upload", adm, files={"file": ("x.exe", bytes([0x4d,0x5a,0x90,0,3,0,0xff,0xfe,0,0,4,0]) * 40, "application/octet-stream")}, form=scope)
+    check("non-CSV file is rejected with 422, not 500", s == 422, (s, j))
+    s, j = call("POST", f"/api/forms/{code}/upload", adm, files=csv_file(""), form=scope)
+    check("empty file is rejected with 422", s == 422, (s, j))
+    s, j = call("POST", f"/api/forms/{code}/import/preview", adm, files=csv_file(good_file))
+    check("the older import route refuses a published form (409)", s == 409, (s, j))
     s, j = call("GET", f"/api/forms/{code}/records", adm)
-    items = j.get("records", j) if isinstance(j, dict) else j
-    check("records list shows the 2 imported rows", s == 200 and isinstance(items, list) and len(items) == 2, (s, str(j)[:200]))
-    rid = items[0].get("id") if isinstance(items, list) and items else None
+    check("the older record list refuses a published form (409)", s == 409, (s, j))
+
+    s, items, j = record_list()
+    check("records list shows the 2 uploaded rows and not the refused ones", s == 200 and len(items) == 2, (s, str(j)[:200]))
+    rid = items[0].get("id") if items else None
 
     if "/api/analytics/trend" in have:
         s, j = call("GET", f"/api/analytics/trend?code={code}&field=qty", adm)
@@ -141,29 +168,40 @@ if has("/api/forms"):
         s, j = call("GET", trace_path.replace("{lot_no}", "NO-SUCH-LOT"), adm)
         check("trace: unknown lot answers an empty graph without error (200/404, no 5xx)", s in (200, 404), (s, str(j)[:200]))
 
-    if has("/api/edit/records") and rid:
-        s, j = call("PATCH", f"/api/edit/records/{code}/{rid}", adm, {"reason_id": reason, "changes": {"qty": 99}})
+    if has("/api/edit/form-records") and rid:
+        # A change names the field by its key, which the definition assigned when it was saved.
+        s, j = call("GET", "/api/forms", adm)
+        mine = next((f for f in j if f.get("code") == code), {}) if s == 200 and isinstance(j, list) else {}
+        qty_key = next((f.get("fieldKey") for f in mine.get("fields") or [] if f.get("name") == "qty"), None)
+        check("the published definition names the key of field qty", bool(qty_key), (s, str(mine)[:200]))
+        s, j = call("PATCH", f"/api/edit/form-records/{form_id}/{rid}", adm, {"reason_id": reason, "changes": {qty_key: 99}})
         check("admin edits a record with a reason", s == 200, (s, j))
-        s, j = call("GET", f"/api/forms/{code}/records", adm)
-        items = j.get("records", j) if isinstance(j, dict) else j
-        check("edited value is visible in the list", "99" in json.dumps(items), str(items)[:200])
-        s, j = call("PATCH", f"/api/edit/records/{code}/{rid}", tok["op"], {"reason_id": reason, "changes": {"qty": 1}})
+        s, j = call("GET", f"/api/form-records/{form_id}/{rid}", adm)
+        check("edited value is visible in the record", s == 200 and isinstance(j, dict) and j.get("values", {}).get(qty_key) == 99, (s, str(j)[:200]))
+        s, j = call("PATCH", f"/api/edit/form-records/{form_id}/{rid}", tok["op"], {"reason_id": reason, "changes": {qty_key: 1}})
         check("operator edit follows the entry permission (not 401)", s != 401, (s, j))
     if rid:
         s, j = call("DELETE", f"/api/forms/{code}/records/{rid}", adm)
-        check("admin deletes a record", s in (200, 204), (s, j))
+        check("a record of a published form is not deleted through the older route (409)", s == 409, (s, j))
 
     if has("/api/dataflows"):
-        s, j = call("POST", "/api/dataflows/links", adm, {"flow_code": "kv", "from_station_code": code, "to_station_code": code2, "parent_column": "lot_no", "child_column": "lot_no"})
+        # Links between published forms are not set on this page: the two forms linked here were never published.
+        link = {"flow_code": "kv", "parent_column": "lot_no", "child_column": "lot_no"}
+        s, j = call("POST", "/api/dataflows/links", adm, {**link, "from_station_code": code, "to_station_code": code2})
+        check("a link from the published form is refused here (409)", s == 409, (s, j))
+        s, j = call("POST", "/api/dataflows/links", adm, {**link, "from_station_code": code3, "to_station_code": code2})
         check("admin creates a dataflow link", s in (200, 201), (s, j))
         s, j = call("GET", "/api/dataflows/links?flow_code=kv", adm)
         check("link appears in the list", s == 200 and code2 in json.dumps(j), (s, str(j)[:200]))
-        s, j = call("DELETE", f"/api/dataflows/links/{code}/{code2}?flow_code=kv", adm)
+        s, j = call("DELETE", f"/api/dataflows/links/{code3}/{code2}?flow_code=kv", adm)
         check("admin deletes the link", s in (200, 204), (s, j))
 
-    for c_ in (code, code2):
+    # A published form keeps its records and cannot be deleted; the form that was never published can.
+    s, j = call("DELETE", f"/api/forms/{code}", adm)
+    check(f"deleting the published form {code} is refused (409)", s == 409, (s, j))
+    for c_ in (code2, code3):
         s, j = call("DELETE", f"/api/forms/{c_}", adm)
-        check(f"admin deletes form {c_}", s in (200, 204), (s, j))
+        check(f"admin deletes the unpublished form {c_}", s in (200, 204), (s, j))
 
 if has("/api/audit/events"):
     # The entry declaration and the endpoint now agree: only the system administrator reads audit events.
@@ -173,8 +211,8 @@ if has("/api/audit/events"):
     events = j.get("items", j.get("events", [])) if isinstance(j, dict) else []
     actions = {e.get("action") for e in events if isinstance(e, dict)}
     check("admin reads audit events (200)", s == 200, (s, str(j)[:200]))
-    check("audit events record the form operations performed above", {"forms.create", "forms.schema.save", "forms.import"} <= actions, sorted(a for a in actions if a))
-    if has("/api/edit/records"):
+    check("audit events record the form operations performed above", {"forms.create", "forms.schema.save", "forms.publish", "forms.upload"} <= actions, sorted(a for a in actions if a))
+    if has("/api/edit/form-records"):
         check("audit events record the record edit", "records.edit" in actions, sorted(a for a in actions if a))
 
 if has("/api/analytics"):
@@ -194,7 +232,7 @@ if has("/api/logs"):
     check("logs: list answers (200)", s == 200, (s, str(j)[:200]))
     s, j = call("GET", "/api/logs/?log_type=user_action&limit=200", adm)
     logged = {e.get("action") for e in (j.get("items", []) if isinstance(j, dict) else [])}
-    check("logs: form operations appear as user actions", {"forms.create", "forms.import"} <= logged, sorted(a for a in logged if a))
+    check("logs: form operations appear as user actions", {"forms.create", "forms.upload"} <= logged, sorted(a for a in logged if a))
     s, j = call("GET", "/api/logs/summary", adm)
     check("logs: summary answers (200)", s == 200, (s, str(j)[:200]))
     s, _ = call("GET", "/api/logs/", tok["op"])
