@@ -81,6 +81,15 @@ Not covered here: editing items and the screens. A deployed system is checked by
   uploaded to a published form is found with its values; a record of another unit looks exactly like a lot nobody
   uploaded; every record of a lot when the key is the lot and something more. Skipped, and counted as skipped, when
   the assembled system has no query-traceability-kit: assemble with that Kit to run it.
+  The trace along the links between published forms (D256): two records of a lot are joined only where the fields a
+  link compares are equal and not empty, in the flow that is traced; a record of another unit is neither a node nor
+  the end of an edge; without station-data-link-kit the trace answers as before.
+- `test_delivered_links.py`: the links between forms the Composer delivered with the system (D256). A first
+  installation writes them and records are read across them; running it again changes nothing; a new delivery
+  changes or removes its own links and never the site's; a conflict with a link made at the site, a loop, a form not
+  published and a field switched off each fail the installation naming the link, with nothing written; the
+  installation step says why in the one line the engine reads; two installations at once write each link once; a
+  system without station-data-link-kit does nothing, and a links file without it fails.
 
 - `test_legacy_record_search.py`: the specification search over the P1/P2/P3 record tables (D247). The `extras`
   column of the three tables is `jsonb`, and a search that asks for DISTINCT records answers instead of failing on a

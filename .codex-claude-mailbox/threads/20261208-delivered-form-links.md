@@ -1,7 +1,7 @@
-# 已確認的表單關聯隨交付進入產出系統（暫定 D256）
+# 已確認的表單關聯隨交付進入產出系統（D256）
 
 日期：2026-12-08
-狀態：設計草案，待使用者核定；尚未寫任何程式。
+狀態：已實作（2026-12-08），尚未合併、尚未在測試機或實機驗證。使用者 2026-12-08 核定範圍：K1 至 K6 與所有非 kits/ 的改動；K7（資料流管理頁的唯讀清單）延後；第 9 節各題照建議。實作紀錄、測試結果與未驗證事項在文末「實作紀錄」。以下第 0 至 10 節是核定時的設計原文，沒有改動。
 分支：`feature/delivered-form-links`（自 main f3d3fe8 開出）
 來源：使用者 2026-12-08 指示「要補關聯交付功能」。設計由規劃代理做唯讀調查後提出，協調者抽查過其中關於 `relations` 無人讀取、消融測試 v23、Kit 手冊「目前沒有畫面」三處證據，其餘行號未逐一複核。
 背景：以去識別化資料實測時發現流程規格有 1 條已確認的關聯，執行中的系統表單關聯為 0 條（見分支 `docs/ut-aov-diff` 的 `docs/verification/ut-aov-diff/report.md` 第 7.5、7.6 節）。
@@ -322,3 +322,83 @@
 - C:\Users\gslab\Desktop\composer-refactor\services\package\templates\system_init.py
 - C:\Users\gslab\Desktop\composer-refactor\kits\station-data-link-kit\src\backend\app\services\form_links.py
 - C:\Users\gslab\Desktop\composer-refactor\kits\query-traceability-kit\src\backend\app\api\routes_query_v2.py
+
+---
+
+# 實作紀錄（2026-12-08）
+
+分支 `feature/delivered-form-links`，開工時先併入 main（e75ac65，無衝突）。沒有合併回 main、沒有推送。決議寫入 `docs/decision-log.md` 的 D256。
+
+## 提交
+
+| 提交 | 內容 |
+|---|---|
+| 8476145 | 組裝端：`deliveredLinks`、`fieldKeyOf`、`mergeDelivery` 寫關聯檔與 manifest，測試 |
+| 411d1b9 | K1、K2：`form_links.created_by` 與結構版本 `station_data_link_kit_0004` |
+| b7abae5 | K3：`delivered_links.py`、`system_init.py` 呼叫、Kit 單元測試、資料庫測試 |
+| b9b2797 | K6：追溯沿表單關聯畫邊、Kit 單元測試、資料庫測試 |
+| 81c921c | 修正：`system_init.py` 維持純 ASCII（見「與設計不同之處」第 5 點） |
+| 735c1fb | 補測試：追溯只讀所追溯流程的表單關聯 |
+| 80c554b | K4：`/api/form-links` 回傳多帶 `created_by`，資料庫測試 |
+| 53b208b | Composer 輸出步驟與交付包說明的文字，元件測試 |
+| 其後兩個提交 | 消融測試預期與 dll-poc 文字；手冊、規格、契約、維運手冊、決議與本紀錄（雜湊見 `git log`） |
+
+## 改了哪些檔
+
+kits/（都在核定的 K1 至 K6 內）：
+
+- `kits/station-data-link-kit/src/backend/app/models/form_link.py`（K1）
+- `kits/station-data-link-kit/src/backend/app/schema_migrations/station_data_link_kit/0004_form_link_created_by.py`（K2，新檔）
+- `kits/station-data-link-kit/src/backend/app/services/delivered_links.py`（K3，新檔）
+- `kits/station-data-link-kit/src/backend/app/api/routes_form_links.py`（K4）
+- `kits/station-data-link-kit/tests/test_delivered_links.py`（K5，新檔）
+- `kits/query-traceability-kit/src/backend/app/api/routes_query_v2.py`（K6）
+- `kits/query-traceability-kit/tests/test_query_trace.py`（K6 的測試；見「與設計不同之處」第 6 點）
+
+沒有改 `platform-core-kit`、`generic-forms-kit`，也沒有改任何 Kit 的 `workflow.aov.json`、`CHANGELOG.md`、`kit.contract.json`。
+
+非 kits/：`services/package/delivered-forms.mjs`、`merge-delivery.mjs`、`templates/system_init.py`、`tests/merge-delivery.test.mjs`；`services/dbtests/test_delivered_links.py`（新檔）、`test_query_published.py`、`test_group_two.py`、`README.md`；`apps/composer-gui/src/OutputPage.tsx`、`deliveryPackage.ts`、`output.test.tsx`；`docs/verification/aov-ablation/variants.mjs`、`summary.mjs`、`README.md`；`services/dll-poc/patch/recipe-patch.mjs`；`manuals/kits/station-data-link-kit/c4b2b7b-ui.1/mis.md`、`developer.md`；`manuals/kits/query-traceability-kit/c4b2b7b-ui.1/mis.md`、`developer.md`；`docs/decision-log.md`、`project-spec.md`、`form-table-data-contract.md`、`installation-operations-manual.md`。
+
+## 測試結果
+
+都在本機執行。資料庫與 Python 測試用本機 Docker 的暫時容器（名稱 `d256-` 開頭，沒有對外發布連接埠，結束後連同資料卷與網路刪除），沒有使用測試機。
+
+| 類別 | 指令 | 結果 |
+|---|---|---|
+| 型別檢查 | `npm.cmd run typecheck` | 通過 |
+| 全部前端與 node 測試 | `npm.cmd test` | 結束碼 0。vitest 92 檔、1294 項通過、1 項略過（既有的「未涵蓋」）；其後各組 node 測試全部通過、0 失敗 |
+| 組裝與打包 | `node --test services/package/tests` | 121 項通過、0 失敗、0 略過（併入交付包 28 項，其中新增 10 項） |
+| 差異包 | `node --test services/dll-poc/tests/*.test.mjs` | 19 項通過、0 失敗 |
+| 資料庫（PostgreSQL 16.6） | `services/dbtests/run.sh`，全新資料庫，組裝的系統含 vertical-slice 的七個 Kit 加 `query-traceability-kit` | 214 項通過、0 失敗、4 項略過（`test_analytics_published.py`，這次的組裝沒有 `analytics-kit`）；194 個子測試通過。新增：`test_delivered_links.py` 21 項、`test_query_published.py` 4 項、`test_group_two.py` 1 項 |
+| Kit 單元測試（Python 3.12.8 容器，`PYTHONPATH` 為組裝後的後端） | 每個 Kit 各自 `pytest tests` | 八個 Kit 全部通過，共 554 項：platform-core 213、entry-permission 81、station-data-link 89、upload-validation 55、import-pipeline 47、generic-forms 8、audit-edit 25、query-traceability 36 |
+| 改壞程式確認測試會失敗 | 在暫時的組裝副本上逐一改壞後跑對應測試 | 17 種改法（共執行 19 次）全部被測試擋下。第一輪「追溯讀所有流程的關聯」沒有被擋下，補了 735c1fb 的測試後擋下 |
+| 消融測試 | `run.mjs <工作目錄> --only <變體>`，29 個變體逐一執行，只印結果、不改寫 `results/` | v23 與新的預期相符（系統包多一個關聯檔）。23 個相符；v05、v06、v10 丟出 `TypeError`，v20、v21 與預期不符，這五個在 main（e75ac65）上結果相同，是 D248 之後 `variants.mjs` 沒有跟著改，與本案無關、沒有處理；v09 是 README 第 6 節已記的不符 |
+
+沒有執行的：
+
+- 升級 e2e（`services/package/e2e/upgrade`，需要測試機）。只確認 `next_version.py good` 對改過的 Kit 仍套得上（它在 `form_link.py` 的 `sort_order` 那一行之後加 `note` 欄位）。
+- 設計第 7 節的「組裝與部署後實測」整段：沒有在測試機安裝帶關聯的系統包，沒有以安裝引擎製造關聯衝突看顯示，沒有走升級（新增、更新、刪除關聯），沒有在追溯頁上看邊。
+- Composer 輸出步驟沒有在瀏覽器看過。
+- `docs/verification/aov-ablation/results/` 沒有重新產生。
+
+## 與設計不同之處
+
+1. **交付沒有關聯檔時，先前交付帶入的關聯會被刪除。** 設計的判定表只寫「交付關聯在系統有，新交付沒有：刪除」，沒有講「新交付一條關聯都沒有、所以沒有檔」的情況。實作把沒有檔案當成空的一組，所以最後一條被拿掉時也會刪。副作用：一個沒有併入任何設定交付包的系統包拿去升級，也會刪掉先前交付帶入的關聯（現場自建的不受影響）。這符合「以 Composer 為準」，但值得協調者知道。
+2. **比對交付關聯的身分用「來源、目的」有方向的一對**，不是設計寫的「表單對」。方向相反的新交付會被當成刪舊加新；方向相反的現場關聯會在成環檢查被擋下。檔內「同一對只有一條」仍不分方向檢查。
+3. **現場已在同一對表單建了多筆關聯時**（API 允許不同序號），只要其中一筆欄位相同就不動；全部不同才算衝突。系統已有這一對的交付關聯時，現場另外加的關聯不算衝突（設計表的第一、二列優先）。
+4. **沒有選用 `station-data-link-kit` 時，組裝不檢查關聯**，只數有幾條列進 `formLinksNotCarried`。理由是核定的做法「照樣組裝」：這時若因關聯不合規則而拒絕，原本做得出的包會做不出來。
+5. **`system_init.py` 的一句中文訊息以跳脫字元寫成**。`services/package/tests/package.test.mjs` 從標準輸入編譯這個範本，Windows 上以主控台的字碼頁解讀，範本原本是純 ASCII；執行時的訊息不變。關聯檔的位置另外寫成模組常數 `DELIVERED_LINKS_FILE`，測試才指得到別處。
+6. **`kits/query-traceability-kit/tests/test_query_trace.py` 也改了**。這個檔以固定順序的假資料庫回應測追溯；追溯多讀一次表單關聯後，原本的測試在含 `station-data-link-kit` 的組裝上會壞，所以把讀關聯的函式一併換成測試指定的內容，並新增 7 項。設計的 K6 只列了路由檔，沒有列測試檔。
+7. **消融測試的 `summary.mjs` 也改了**（加一個檔案分類「表單關聯」）。設計只提 `variants.mjs` 與 `README.md`；不加的話新的檔會被歸到「Kit 後端程式」，v23 的預期寫不出設計要的樣子。
+8. **Composer 的測試放在 `output.test.tsx`，直接呈現輸出頁元件**，不經整個 App。提示放在「下載設定交付包」按鈕與它的訊息之後，不推動主要操作；未選功能時的文字不寫步驟名稱，只寫要加選的功能名稱。
+9. **追溯的站點走訪**：兩張表單之間有關聯、但沒有任何一對紀錄值相等時，目的表單的紀錄仍排在來源表單之後（深度加一），只是沒有邊。設計第 3 節第 4 點寫「走訪順序併入現有 link_map」，這是它的結果。
+10. **`manuals/kits/query-traceability-kit` 的兩份手冊也改了**：原文寫「連線仍只依站點關聯，不依已發布表單之間的關聯」，K6 之後不再成立。
+11. 設計第 0 節「推測」的兩項已確認：安裝引擎與其他程式都不檢查 `system-manifest.json` 的角色名稱與 `delivery` 的鍵；`read_rules` 不檢查欄位是否停用，所以安裝端另外加了這項檢查。
+
+## 沒做到與需要決定的事
+
+- K7（資料流管理頁的唯讀清單）依核定延後。現在要看交付帶入了哪些關聯，只能用 `GET /api/form-links`（每筆帶 `created_by`）。
+- 測試機實測（設計第 7 節末段）沒有做，需要另外安排；論文裡「安裝後即存在於系統」目前的證據是 PostgreSQL 上的初始化步驟測試，不是實機安裝。
+- 消融測試 `results/` 是否整批重跑改寫，以及 D248 之後壞掉的五個變體由誰修，需要協調者決定。
+- 上面第 1 點（沒有關聯檔時刪除先前交付帶入的關聯）若不是使用者要的行為，改法是把「沒有檔案」當成「不處理」，但那樣最後一條被取消的關聯就不會被刪。
+- 併入後，`docs/verification/ut-aov-diff/report.md`（另一個分支）第 7.5、7.6 節記的「關聯為 0 條」可以用新的系統包重驗。

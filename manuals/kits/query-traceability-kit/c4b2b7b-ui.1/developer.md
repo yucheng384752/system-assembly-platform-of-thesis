@@ -22,7 +22,7 @@ query.records.search：GET /api/v2/query/records，尚未提供可核對實作�
 
 ## 可設定項目
 
-trace_lot 的 flow_code 預設 default；MAX_TRACE_DEPTH 為 5。關聯以 link_config.flowCodes 篩選，但紀錄比對依 lot_no_raw 或 lot_no_norm，不使用 keyMappings。
+trace_lot 的 flow_code 預設 default；MAX_TRACE_DEPTH 為 5。關聯以 link_config.flowCodes 篩選，但紀錄比對依 lot_no_raw 或 lot_no_norm，不使用 keyMappings。已發布表單之間的關聯（form_links，station-data-link-kit）由 _form_link_rules 以延後匯入讀取同一 flow_code 的規則，沒有該 Kit 時回空；兩筆已發布表單的紀錄只在規則的每一組欄位值相等且非空時連線（_joined_by_rules），比對用的欄位值不放進回應。
 
 ## 操作步驟
 
