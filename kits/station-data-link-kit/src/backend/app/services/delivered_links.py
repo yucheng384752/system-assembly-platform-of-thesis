@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 
 from app.form_data.definition import NotFound, Rejected
 from app.services.form_links import MAX_PAIRS, read_rules, record_fields, would_create_cycle
@@ -216,15 +217,22 @@ async def apply_delivered_links(sessions, tenant_id, path=FILE):
             if problems:
                 raise Rejected(REFUSED + "；".join(problems))
             by_id = {row.id: row for row in rows}
-            for identifier in decided.delete:
-                await db.delete(by_id[identifier])
-            await db.flush()   # removed before any is added: a new link may take the number of one that goes
-            for identifier, link in decided.update:
-                by_id[identifier].rules = link["rules"]
-            for link in decided.create:
-                db.add(FormLink(tenant_id=tenant_id, from_station_id=link["from_id"], to_station_id=link["to_id"],
-                                flow_code=flow_code, rules=link["rules"], sort_order=link["sort_order"], created_by=DELIVERED))
-            await db.commit()
+            try:
+                for identifier in decided.delete:
+                    await db.delete(by_id[identifier])
+                await db.flush()   # removed before any is added: a new link may take the number of one that goes
+                for identifier, link in decided.update:
+                    by_id[identifier].rules = link["rules"]
+                for link in decided.create:
+                    db.add(FormLink(tenant_id=tenant_id, from_station_id=link["from_id"], to_station_id=link["to_id"],
+                                    flow_code=flow_code, rules=link["rules"], sort_order=link["sort_order"], created_by=DELIVERED))
+                await db.commit()
+            except IntegrityError:
+                # The lock above keeps two installations apart, not a person setting a link up on the site while this
+                # one runs (that route takes no such lock): a link made, or a form removed, between the reading and
+                # the writing. Said as a reason for the person, without the text of the database's error.
+                raise Rejected(REFUSED + "安裝期間現場的表單關聯或表單有了變動（例如有人同時建立了同一對表單的關聯），"
+                                         "無法確定寫入的結果；請稍後再執行一次") from None
         except BaseException:
             await db.rollback()
             raise

@@ -210,6 +210,44 @@ class DeliveredLinkTests(DbCase):
         # The site's link with the same fields: no conflict, left alone; the delivered link of the other flow goes.
         self.assertEqual(await self.install(), {"created": 0, "updated": 0, "deleted": 1})
 
+    async def test_a_link_made_on_the_site_while_the_installation_writes_fails_it_with_a_reason(self):
+        # Why: the lock of the installation keeps two installations apart, not a person who sets up the same link on
+        # the site between the installation's reading and its writing. The database then refuses the second row; that
+        # is not a refusal written for a person, so the engine showed nothing. It must be one, without the database's
+        # own words, and nothing of the installation may stay.
+        self.deliver(self.link(self.a, self.b), self.link(self.b, self.c, relation="rel-2"))
+        made = []
+
+        async def site_makes_it(db, *args, **options):
+            if not made:
+                # Decided while the pair was free; taken by a person before the installation writes.
+                made.append(await self.site_link(self.a, self.b, (("lot", "parent"),)))
+            return await real_flush(db, *args, **options)
+        from sqlalchemy.ext.asyncio import AsyncSession
+        real_flush = AsyncSession.flush
+        with mock.patch.object(AsyncSession, "flush", site_makes_it):
+            with self.assertRaises(Rejected) as raised:
+                await self.install()
+        said = str(raised.exception)
+        self.assertIn("這次沒有寫入任何關聯", said)
+        self.assertIn("請稍後再執行一次", said)
+        for word in ("uq_form_links", "duplicate", "IntegrityError", "INSERT"):
+            self.assertNotIn(word, said)
+        # Only the site's link is there; the harmless second link of the delivery was not written either.
+        self.assertEqual({key: value[1] for key, value in (await self.links()).items()}, {(self.a, self.b, "default", 0): None})
+        # Run again, it meets the site's link as any other: a conflict, by name.
+        self.assertIn("現場已為這兩張表單建立了欄位不同的關聯", await self.refused())
+        # And the installation step puts the reason of the first failure on the one line the engine reads.
+        async with self.Session() as db:
+            await db.execute(text("delete from form_links where tenant_id = :t"), {"t": self.tenant_id})
+            await db.commit()
+        made.clear()
+        with mock.patch.object(AsyncSession, "flush", site_makes_it):
+            error, printed = await self.initialize()
+        self.assertIsInstance(error, Rejected)
+        self.assertEqual(len([line for line in printed.splitlines() if line.startswith("SYSTEM_INIT_REASON ")]), 1, printed)
+        self.assertNotIn("uq_form_links", printed)
+
     async def test_a_site_link_in_another_flow_is_not_in_the_way(self):
         await self.site_link(self.a, self.b, (("lot", "parent"),), flow="qc")
         self.deliver(self.link(self.a, self.b))
