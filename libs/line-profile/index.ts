@@ -1,7 +1,6 @@
 import Ajv2020 from 'ajv/dist/2020';
 import { schemas } from '../ui-runtime/schema';
-import { isSensitiveKey } from '../ui-runtime/site';
-import orderKeys from './orderKeys.json';
+import { ORDER_NAMES, SECRET_ADVICE, SECRET_TEXT, isOrderKey, secretKeyName } from './rules.mjs';
 
 // D259: a line profile holds the values of one production line for the setting templates its Kits declare. It says nothing about order:
 // the order of stations is read from the flow alone, so the same profile cannot disagree with the canvas about who comes first.
@@ -29,9 +28,9 @@ export interface LineContext {
 }
 export interface LineIssue { code: string; message: string; entry?: number; /** A notice does not refuse the profile. */ severity?: 'error' | 'notice' }
 
-/** Names that would carry order, in the one spelling they are compared in (see orderKeys.json). */
-export const ORDER_KEYS: readonly string[] = orderKeys.names;
-export const isOrderKey = (key: string): boolean => ORDER_KEYS.includes(key.toLowerCase().replace(/[^a-z0-9]/g, ''));
+/** Names that would carry order, in the one spelling they are compared in (rules.mjs). */
+export const ORDER_KEYS: readonly string[] = ORDER_NAMES;
+const join = (path: string, key: string) => path ? `${path}.${key}` : key;
 
 /** Order in a value: an order-named property at any depth, or a list that names two or more of the line's nodes (a list of nodes is an order whatever it is called). */
 const hasOrder = (value: unknown, nodeIds: ReadonlySet<string>, path = ''): string | undefined => {
@@ -42,24 +41,23 @@ const hasOrder = (value: unknown, nodeIds: ReadonlySet<string>, path = ''): stri
   }
   if (typeof value !== 'object' || value === null) return undefined;
   for (const [key, inner] of Object.entries(value)) {
-    if (isOrderKey(key)) return `${path}.${key}`.replace(/^\./, '');
-    const deeper = hasOrder(inner, nodeIds, `${path}.${key}`);
+    if (isOrderKey(key)) return join(path, key);
+    const deeper = hasOrder(inner, nodeIds, join(path, key));
     if (deeper) return deeper;
   }
   return undefined;
 };
 
 // A profile is kept in the repository and shipped in a package: no credential or connection string, only a reference (D259, security baseline).
-// Same patterns as the site file and the integration package; `secret_ref` is the one allowed key and must hold a plain reference.
-const SECRET_TEXT = /\w+:\/\/[^\s]*@|BEGIN (?:[A-Z]+ )*PRIVATE KEY|BEGIN CERTIFICATE|Bearer\s+|(?:password|pwd|token|api[_-]?key)\s*=/i;
+// `secret_ref` is the one allowed key and must hold a plain reference. Names are judged by their last word, not a substring (rules.mjs).
 const secretAt = (value: unknown, path = ''): string | undefined => {
   if (typeof value === 'string') return SECRET_TEXT.test(value) ? (path || '（根）') : undefined;
   if (Array.isArray(value)) return value.map((v, i) => secretAt(v, `${path}[${i}]`)).find(Boolean);
   if (typeof value !== 'object' || value === null) return undefined;
   for (const [key, inner] of Object.entries(value)) {
-    const at = `${path}.${key}`.replace(/^\./, '');
+    const at = join(path, key);
     if (key === 'secret_ref') { if (typeof inner !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/.test(inner)) return at; continue; }
-    if (isSensitiveKey(key) || /^(pwd|dsn)$/i.test(key)) return at;
+    if (secretKeyName(key)) return at;
     const deeper = secretAt(inner, at);
     if (deeper) return deeper;
   }
@@ -67,8 +65,9 @@ const secretAt = (value: unknown, path = ''): string | undefined => {
 };
 
 const validTimestamp = (text: string): boolean => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(text);
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(text);
   if (!m) return false;
+  if (m[7] !== undefined && (Number(m[7]) > 23 || Number(m[8]) > 59)) return false;
   const [y, mo, d, h, mi, se] = m.slice(1).map(Number);
   const date = new Date(Date.UTC(y, mo - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d && h < 24 && mi < 60 && se < 60;
@@ -78,7 +77,7 @@ const validTimestamp = (text: string): boolean => {
 export function declarationsOf(kit: string, contract: { settingTemplates?: { type: string; scope: 'line' | 'node'; schemaRef: string }[] }, readForm: (schemaRef: string) => unknown): TemplateDeclaration[] {
   return (contract.settingTemplates ?? []).map(template => {
     // One Ajv per template: two templates may share a value form that carries an $id, and one Ajv refuses the same $id twice.
-    const ajv = new Ajv2020({ allErrors: true, strict: false });
+    const ajv = new Ajv2020({ allErrors: true }); // the same options as kit-check, so a form is valid when declared exactly when it is valid when used
     const validate = ajv.compile(readForm(template.schemaRef) as object);
     return { kit, type: template.type, scope: template.scope, check: value => validate(value) ? [] : [ajv.errorsText(validate.errors, { separator: '；' })] };
   });
@@ -96,7 +95,7 @@ export function checkLineProfile(raw: unknown, context: LineContext): LineIssue[
     issues.push({ code: 'line-code-mismatch', message: `這份設定組是產線「${profile.lineCode}」的，不能用在產線「${context.lineCode}」。` });
   }
   if (!validTimestamp(profile.effectiveFrom)) issues.push({ code: 'effective-from-invalid', message: `生效時間「${profile.effectiveFrom}」不是存在的日期與時間。` });
-  if (context.contentSha256 === null) {
+  if (context.contentSha256 == null) {
     issues.push({ code: 'aov-ref-unchecked', severity: 'notice', message: '沒有現在的流程雜湊可比對，無法確認這份設定組是針對現在這版流程做的。' });
   } else if (profile.aovRef.contentSha256 !== context.contentSha256) {
     issues.push({ code: 'aov-ref-mismatch', message: '這份設定組是針對另一版流程做的（流程的雜湊不同），請對照現在的流程重新確認後再使用。' });
@@ -117,9 +116,9 @@ export function checkLineProfile(raw: unknown, context: LineContext): LineIssue[
       else if (!node.kits.includes(entry.kit)) add('node-kit', `${nodeLabel(entry.nodeId)}的動作由 ${node.kits.join('、')} 實作，不是 ${entry.kit}。`);
     }
     const secretPath = secretAt(entry.value);
-    if (secretPath) add('secret-value', `值裡有疑似連線字串、憑證或秘密值欄位（${secretPath}）。設定組不放秘密值，請改用 secret_ref 外部引用。`);
+    if (secretPath) add('secret-value', `值裡有疑似連線字串、憑證或秘密值欄位（${secretPath}）。設定組不放秘密值，${SECRET_ADVICE}`);
     const orderPath = hasOrder(entry.value, nodeIds);
-    if (orderPath) add('order-info', `值裡有站別順序的欄位（${orderPath}）。順序只讀流程，設定組不可帶順序。`);
+    if (orderPath) add('order-info', `值裡有站別順序的欄位（${orderPath}）。順序只讀流程，設定組不可帶順序。若這個欄位不是順序，請 Kit 把值格式裡的欄位改成別的名稱。`);
     for (const message of template.check(entry.value)) add('value-invalid', `值不符合樣板格式：${message}`);
   });
   for (const need of context.required) {

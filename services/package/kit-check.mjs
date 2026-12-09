@@ -14,6 +14,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { inventory, pythonCheck, directory as preview, repository } from '../preview/assemble.mjs';
 import { backendTree, missingKits, systemExcluded } from './assemble-system.mjs';
 import { KIT_PAGES } from './frontend.mjs';
+import { isOrderKey, secretKeyName, SECRET_ADVICE } from '../../libs/line-profile/rules.mjs';
 import { catalogKits, readCatalogSources, requiredKitIds } from '../../libs/kit-catalog/node.mjs';
 
 const kitsDir = path.join(repository, 'kits');
@@ -133,23 +134,27 @@ export function checkSettingTemplates(kit, contract, dir = kitsDir) {
       // A fresh Ajv each time: two templates may share a form that carries an $id, and one Ajv refuses the same $id twice.
       new Ajv2020({ allErrors: true }).compile(valueForm); // a value form that cannot be compiled can judge nothing
     } catch (error) { problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式不是有效的 JSON Schema（${error instanceof Error ? error.message : error}）`); continue; }
+    const secret = secretNamesIn(valueForm);
+    if (secret.length) problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式宣告了像秘密值的欄位（${secret.join('、')}）。設定組不放秘密值。${SECRET_ADVICE}`);
     const named = orderNamesIn(valueForm);
-    if (named.length) problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式宣告了站別順序的欄位（${named.join('、')}）。順序只讀流程，設定值不可帶順序`);
+    if (named.length) problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式宣告了站別順序的欄位（${named.join('、')}）。順序只讀流程，設定值不可帶順序。若這個欄位不是順序，請改用別的欄位名稱`);
   }
   return problems;
 }
 
-const ORDER_NAMES = new Set(readJson(path.join(repository, 'libs/line-profile/orderKeys.json')).names);
-/** Property names in a value form (any depth) that carry the order of stations. Only the usual spellings are caught (libs/line-profile/orderKeys.json).
- * @param {unknown} node @returns {string[]} */
-export function orderNamesIn(node) {
+// Keywords whose content is data, not a schema: a property called "properties" inside an enum or a default is a value, not a declaration.
+const DATA_KEYWORDS = new Set(['enum', 'const', 'default', 'examples', 'example']);
+/** Property names declared in a value form (any depth) that satisfy `test`. Only the places a schema declares properties are read.
+ * @param {unknown} node @param {(name: string) => boolean} test @returns {string[]} */
+function declaredNames(node, test) {
   const found = [];
   const walk = value => {
     if (Array.isArray(value)) { value.forEach(walk); return; }
     if (!value || typeof value !== 'object') return;
     for (const [key, inner] of Object.entries(value)) {
+      if (DATA_KEYWORDS.has(key)) continue;
       if (key === 'properties' && inner && typeof inner === 'object' && !Array.isArray(inner)) {
-        for (const name of Object.keys(inner)) if (ORDER_NAMES.has(name.toLowerCase().replace(/[^a-z0-9]/g, ''))) found.push(name);
+        for (const name of Object.keys(inner)) if (test(name)) found.push(name);
       }
       walk(inner);
     }
@@ -157,6 +162,12 @@ export function orderNamesIn(node) {
   walk(node);
   return [...new Set(found)];
 }
+/** Property names in a value form that carry the order of stations (only the usual spellings, libs/line-profile/rules.mjs).
+ * @param {unknown} node @returns {string[]} */
+export const orderNamesIn = node => declaredNames(node, isOrderKey);
+/** Property names in a value form that say their value is a secret; `secret_ref` is the allowed reference.
+ * @param {unknown} node @returns {string[]} */
+export const secretNamesIn = node => declaredNames(node, name => name !== 'secret_ref' && secretKeyName(name));
 
 /** The two hand-kept lists a Kit must be entered in (D223). Neither omission fails anything by itself: a Kit outside the
  * catalog is simply not offered in Composer, and a page outside the page list is shipped as a file and never shown.

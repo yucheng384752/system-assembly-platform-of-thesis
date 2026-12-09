@@ -70,10 +70,14 @@ describe('產線設定組（D259）', () => {
     expect(withValue({ max: 5, orderNo: 'W-1' }), '字面相近但不是順序的欄位不誤擋').toEqual([]);
   });
 
+  it('值格式用 format 這類宣告時嚴格度與 kit-check 相同：宣告時就丟出，不是執行時才被忽略', () => {
+    expect(() => declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'a', scope: 'node', schemaRef: 'x.json' }] }, () => ({ type: 'string', format: 'no-such-format' }))).toThrow();
+  });
+
   it('兩個樣板共用同一份帶 $id 的值格式時，宣告不會丟例外', () => {
-    const shared = { $id: 'https://example.test/x.schema.json', type: 'object' };
+    // two reads of the same file give two objects with the same $id, which is what one shared Ajv refuses
     const both = declarationsOf('demo-flow-kit', { settingTemplates: [
-      { type: 'a', scope: 'node', schemaRef: 'x.json' }, { type: 'b', scope: 'line', schemaRef: 'x.json' }] }, () => shared);
+      { type: 'a', scope: 'node', schemaRef: 'x.json' }, { type: 'b', scope: 'line', schemaRef: 'x.json' }] }, () => ({ $id: 'https://example.test/x.schema.json', type: 'object' }));
     expect(both).toHaveLength(2);
     expect(both.every(t => t.check({}).length === 0)).toBe(true);
   });
@@ -90,6 +94,7 @@ describe('產線設定組（D259）', () => {
   it('設定組是針對另一版流程做的時要說：流程雜湊不同；沒有雜湊可比對時也要說', () => {
     expect(codes(profile([]), context({ contentSha256: 'b'.repeat(64) }))).toEqual(['aov-ref-mismatch']);
     expect(codes(profile([]), context({ contentSha256: 'a'.repeat(64) }))).toEqual([]);
+    expect(codes(profile([]), context({ contentSha256: undefined as unknown as null }))).toEqual(['aov-ref-unchecked']); // left out by a JS caller: not a mismatch
     const unchecked = checkLineProfile(profile([]), context({ contentSha256: null }));
     expect(unchecked.map(i => [i.code, i.severity])).toEqual([['aov-ref-unchecked', 'notice']]);
   });
@@ -100,6 +105,8 @@ describe('產線設定組（D259）', () => {
     expect(codes(profile([], { effectiveFrom: '2026-99-99T00:00:00Z' }))).toEqual(['effective-from-invalid']);
     expect(codes(profile([], { effectiveFrom: '2026-02-30T00:00:00Z' }))).toEqual(['effective-from-invalid']);
     expect(codes(profile([], { effectiveFrom: '2026-02-28T24:00:00Z' }))).toEqual(['effective-from-invalid']);
+    expect(codes(profile([], { effectiveFrom: '2026-02-28T00:00:00+99:99' }))).toEqual(['effective-from-invalid']);
+    expect(codes(profile([], { effectiveFrom: '2026-02-28T00:00:00+08:00' }))).toEqual([]);
   });
 
   it('設定值不可放秘密值或連線字串：欄位名、值的樣子兩種都擋，只有乾淨的 secret_ref 引用可以', () => {
@@ -107,12 +114,31 @@ describe('產線設定組（D259）', () => {
     const withValue = (value: Record<string, unknown>) => codes(profile([gate('inspect', value)]), context({ templates: wide }));
     expect(withValue({ password: 'x' })).toEqual(['secret-value']);
     expect(withValue({ db: 'postgres://user:pw@host/x' })).toEqual(['secret-value']);
-    expect(withValue({ header: 'Bearer abc.def' })).toEqual(['secret-value']);
+    expect(withValue({ header: 'Bearer abcdef0123456789.xyz' })).toEqual(['secret-value']);
     expect(withValue({ nested: [{ apiKey: 'k' }] })).toEqual(['secret-value']);
     expect(withValue({ secret_ref: 'plant-a/db-main' })).toEqual([]);
     expect(withValue({ secret_ref: 'postgres://user:pw@host/x' })).toEqual(['secret-value']);
     expect(withValue({ secret_ref: { inline: 1 } })).toEqual(['secret-value']);
     expect(withValue({ max: 5 })).toEqual([]);
+  });
+
+  it('秘密值檢查不誤擋平常的欄位與內容，擋下時說明出路', () => {
+    const wide = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'gate-rule', scope: 'node', schemaRef: 'x.json' }] }, () => ({ type: 'object' }));
+    const withValue = (value: Record<string, unknown>) => codes(profile([gate('inspect', value)]), context({ templates: wide }));
+    for (const key of ['tokenCount', 'connectionType', 'pipeConnection', 'secretary', 'credentialLevel', 'keyboard']) expect(withValue({ [key]: 1 }), key).toEqual([]);
+    expect(withValue({ spec: 'https://example.test/docs?a=b@c' }), '含 @ 的規格網址').toEqual([]);
+    expect(withValue({ note: 'Bearer ring size 5' }), '一般文字').toEqual([]);
+    for (const key of ['accessToken', 'db_password', 'connectionString', 'api-key', 'apiKey', 'clientSecret']) expect(withValue({ [key]: 'x' }), key).toEqual(['secret-value']);
+    const [issue] = checkLineProfile(profile([gate('inspect', { password: 'x' })]), context({ templates: wide }));
+    expect(issue.message).toContain('Kit 把欄位改成別的名稱');
+    expect(issue.message).toContain('secret_ref');
+  });
+
+  it('順序訊息的路徑不以點開頭，並說明不是順序時怎麼辦', () => {
+    const wide = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'gate-rule', scope: 'node', schemaRef: 'x.json' }] }, () => ({ type: 'object' }));
+    const [issue] = checkLineProfile(profile([gate('inspect', { rules: [{ stations: ['a'] }] })]), context({ templates: wide }));
+    expect(issue.message).toContain('（rules[0].stations）');
+    expect(issue.message).toContain('改成別的名稱');
   });
 
   it('修改權限是角色鍵，格式不對被拒；沒寫也可以（對應由部署決定）', () => {

@@ -51,6 +51,15 @@ manuals/kits/<kit-id>/<版本>/{user,mis,developer}.md   手冊片段
 6. **相依要涵蓋程式實際用到的 Kit（D217）。** 程式在檔案開頭匯入別的 Kit 的模組，或資料表的外鍵指向別的 Kit 的資料表，那個 Kit 必須是相依，或已在 Composer 一定會帶入的功能裡（目前是平台基礎、入口權限、通用表單、稽核修正、站點資料連結、檔案上傳驗證、匯入流程這 7 個）。只在缺少時才用到的匯入，要包在 `try` 裡並回報功能未安裝（例如回 501），才算有防護。`node services/package/kit-check.mjs <kit-id>` 會檢查這件事（`npm test` 也會跑），失敗時指名哪個 Kit 用到哪個 Kit 的哪個程式或資料表。不要宣告互相依賴：Composer 的目錄遇到相依循環會拒絕載入；兩個 Kit 互相用到時，讓它們都屬於一定會帶入的功能。
 7. 不需要也不能寫安裝順序。系統包是整包安裝：所有 Python 套件合併成一份依賴檔，建映像時一次裝完；所有 Kit 的程式在啟動前合併完成。會讓安裝失敗的是缺少 Kit，不是順序。
 
+### 設定樣板 `settingTemplates`（選填，D259）
+
+Kit 可宣告它接受哪些產線設定（`type`、`scope: line | node`、`schemaRef`）。`schemaRef` 指向這個 Kit 資料夾內的 JSON Schema 檔，描述該種設定的值。`services/package/kit-check.mjs` 在宣告時檢查（`npm test` 也跑）：同一 `type` 不可兩次；`schemaRef` 必須在 Kit 資料夾內（含連結指向的真實位置，資料夾與檔名的大小寫須完全相同）；檔案存在、是可解析的 JSON、能編譯成 JSON Schema。值格式的限制：
+
+1. **用 Ajv 預設的嚴格模式編譯**，宣告時與產線設定組檢查時用同一組選項。因此值格式不能用沒有載入的 `format`（例如 `date-time`）或未知的關鍵字；要限制字串請用 `pattern`。
+2. **不可宣告像秘密值的欄位**：欄位名稱的最後一個字是 password、secret、token、credential、dsn，或最後兩個字是 api key、private key、access key、connection string 等（`tokenCount`、`connectionType`、`secretary` 不算）。要放祕密請用 `secret_ref` 外部引用。若欄位不是秘密，改用別的名稱。
+3. **不可宣告站別順序的欄位**：`stations`、`station_order`、`sequence`、`steps`、`next`、`route` 等（不分大小寫與分隔符；清單在 `libs/line-profile/rules.mjs`）。順序只讀流程。只抓常見寫法，抓不到不代表沒有順序。
+4. 只讀 `properties` 底下宣告的名稱；`enum`、`const`、`default`、`examples` 裡的資料不讀。
+
 ## 4. 登錄
 
 1. `config/kits/overlay.json` 的 `add`（新 Kit）：`id`、`version`、`displayName`、`category`、`required`、`businessCapability`、`dependencies`、`subfeatures`。顯示名稱與說明只寫業務語言，不出現程式或資料表名稱。
