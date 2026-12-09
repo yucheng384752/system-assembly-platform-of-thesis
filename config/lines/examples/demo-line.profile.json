@@ -1,0 +1,13 @@
+{
+  "format": "composer-line-profile",
+  "version": 1,
+  "lineCode": "DEMO-LINE",
+  "aovRef": { "contentSha256": "0000000000000000000000000000000000000000000000000000000000000000" },
+  "revision": 1,
+  "effectiveFrom": "2026-12-09T00:00:00Z",
+  "editorRole": "line-profile-editor",
+  "entries": [
+    { "kit": "demo-flow-kit", "template": "spec-table", "nodeId": null, "value": { "max": 100, "unit": "kg" } },
+    { "kit": "demo-flow-kit", "template": "gate-rule", "nodeId": "n-inspect", "value": { "max": 5 } }
+  ]
+}
