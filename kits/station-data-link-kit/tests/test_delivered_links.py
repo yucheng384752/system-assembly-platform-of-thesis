@@ -14,7 +14,7 @@ import uuid
 import pytest
 
 from app.form_data.definition import Rejected
-from app.services.delivered_links import DELIVERED, apply_delivered_links, plan, read_delivered, tenant_lock
+from app.services.delivered_links import DELIVERED, apply_delivered_links, plan, read_delivered, same_rules, tenant_lock
 
 LINK = {"relationId": "rel-1", "fromCode": "form-1", "toCode": "form-3", "rules": [{"from": "field_1", "to": "field_9"}], "sortOrder": 0}
 FILE = {"format": "composer-delivered-form-links", "version": 1, "flowCode": "default", "links": [LINK]}
@@ -148,6 +148,16 @@ def test_a_link_the_site_made_with_other_fields_is_a_conflict_that_names_the_lin
     assert len(result.conflicts) == 1 and f"{A}>{B}" in result.conflicts[0] and "現場" in result.conflicts[0]
     # The harmless link is still planned; the caller writes nothing at all while there is a conflict.
     assert (result.update, result.delete) == ([], [])
+
+
+def test_the_order_the_pairs_are_written_in_makes_no_other_link():
+    # Why: all pairs must hold, so (lot, qty) and (qty, lot) say the same. Read as different they would rewrite the
+    # delivered link at every upgrade and report a conflict with a link the site made with the very same fields.
+    one = [{"from": "lot", "to": "lot"}, {"from": "qty", "to": "qty"}]
+    other = list(reversed(one))
+    assert same_rules(one, other) and not same_rules(one, one[:1]) and not same_rules(one, [{"from": "lot", "to": "qty"}, {"from": "qty", "to": "lot"}])
+    assert decided(plan([wanted(A, B, other)], [there(A, B, one)])) == ([], [], [], [])
+    assert decided(plan([wanted(A, B, other)], [there(A, B, one, created_by=None)])) == ([], [], [], [])
 
 
 def test_a_mark_other_than_the_deliverys_counts_as_the_sites():

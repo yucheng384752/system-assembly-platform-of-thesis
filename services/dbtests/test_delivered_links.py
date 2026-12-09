@@ -197,6 +197,19 @@ class DeliveredLinkTests(DbCase):
         self.assertIn("現場已為這兩張表單建立了欄位不同的關聯", said)
         self.assertNotIn("rel-2", said)
 
+    async def test_the_same_pairs_of_fields_in_another_order_are_the_same_link(self):
+        # Why: every pair must hold, so their order says nothing. Taking another order for another link would rewrite
+        # the delivered link at every upgrade, and report a conflict with a link the site set up with the same fields.
+        one, other = (("lot", "lot"), ("qty", "qty")), (("qty", "qty"), ("lot", "lot"))
+        self.deliver(self.link(self.a, self.b, one))
+        await self.install()
+        self.deliver(self.link(self.a, self.b, other))
+        self.assertEqual(await self.install(), {"created": 0, "updated": 0, "deleted": 0})
+        await self.site_link(self.a, self.b, one, flow="qc")
+        self.deliver(self.link(self.a, self.b, other), flow="qc")
+        # The site's link with the same fields: no conflict, left alone; the delivered link of the other flow goes.
+        self.assertEqual(await self.install(), {"created": 0, "updated": 0, "deleted": 1})
+
     async def test_a_site_link_in_another_flow_is_not_in_the_way(self):
         await self.site_link(self.a, self.b, (("lot", "parent"),), flow="qc")
         self.deliver(self.link(self.a, self.b))

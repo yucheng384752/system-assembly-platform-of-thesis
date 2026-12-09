@@ -114,6 +114,12 @@ class Plan:
     conflicts: list = field(default_factory=list)
 
 
+def same_rules(one, other):
+    """Whether two sets of rules say the same. All pairs must hold, so the order they are written in means nothing:
+    the same pairs listed otherwise are not another link, and never a conflict with the site."""
+    return {(pair["from"], pair["to"]) for pair in one} == {(pair["from"], pair["to"]) for pair in other}
+
+
 def plan(wanted, existing):
     """Compare the delivered links with the links of the same tenant and flow. Reads nothing, writes nothing.
 
@@ -127,11 +133,11 @@ def plan(wanted, existing):
         delivered = [row for row in there if row["created_by"] == DELIVERED]
         if delivered:
             kept.add(delivered[0]["id"])
-            if delivered[0]["rules"] != link["rules"]:
+            if not same_rules(delivered[0]["rules"], link["rules"]):
                 result.update.append((delivered[0]["id"], link))
         elif not there:
             result.create.append(link)
-        elif not any(row["rules"] == link["rules"] for row in there):
+        elif not any(same_rules(row["rules"], link["rules"]) for row in there):
             result.conflicts.append(f"{link['named']}：現場已為這兩張表單建立了欄位不同的關聯，交付包的關聯沒有套用，現場的保留")
     result.delete = [row["id"] for row in existing if row["created_by"] == DELIVERED and row["id"] not in kept]
     return result
