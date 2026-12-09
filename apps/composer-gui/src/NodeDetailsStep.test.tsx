@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
 import { afterEach, expect, test } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { emptyFormLibrary, type FormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { emptyProjectDetails, type ProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { App } from './App';
@@ -21,10 +21,13 @@ const base: ProjectDetails = { ...emptyProjectDetails, materials: [{ key: 'ingot
 
 let latest: ProjectDetails = base;
 let latestForms: FormLibrary = emptyFormLibrary;
+let replaceAll: (details: ProjectDetails) => void = () => {}; // what loading another details file does: the whole table is swapped
+const note = () => [...document.querySelectorAll('.key-note')].map(a => a.textContent).join('');
+import { readFileSync } from 'node:fs';
 function Harness({ initial = base, library = emptyFormLibrary }: { initial?: ProjectDetails; library?: FormLibrary }) {
   const [details, setDetails] = useState(initial);
   const [forms, setForms] = useState(library);
-  latest = details; latestForms = forms;
+  latest = details; latestForms = forms; replaceAll = setDetails;
   return <NodeDetailsStep graph={graph} details={details} forms={forms} onChange={setDetails} onFormsChange={setForms} />;
 }
 const card = (name: string) => screen.getByRole('group', { name });
@@ -172,10 +175,10 @@ test('改識別碼途中打成另一個已有的識別碼：這個改動不被�
   fireEvent.change(second(), { target: { value: 'operation1' } }); // one character deleted: now the same as the first
   expect(latest.operations.map(o => o.key), '撞名的文字不交給畫面外的設定').toEqual(['operation1', 'operation12']);
   expect(latest.rework).toEqual(start.rework);
-  expect(screen.getByRole('alert').textContent, '撞名時要說明原因，不能無聲卡住').toContain('不能相同');
+  expect(note(), '撞名時要說明原因，不能無聲卡住').toContain('不能相同');
   expect((second() as HTMLInputElement).value, '輸入框顯示正在打的字').toBe('operation1');
   fireEvent.change(second(), { target: { value: 'operation13' } }); // keeps typing to a free key
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(note()).toBe('');
   expect(latest.rework).toEqual([{ material: 'ingot', operation: 'operation1', reworkable: true }, { material: 'ingot', operation: 'operation13', reworkable: false }]);
 
   cleanup();
@@ -192,47 +195,59 @@ test('撞名時離開欄位會還原；想把 a 改成既有的 b 再清空，�
   render(<Harness initial={start} />);
   const first = () => within(screen.getByRole('group', { name: /^加工操作 1/ })).getByLabelText('識別碼（英文字母、數字與底線）') as HTMLInputElement;
   fireEvent.change(first(), { target: { value: 'b' } });
-  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(note()).not.toBe('');
   fireEvent.change(first(), { target: { value: '' } }); // delete it: free again (an empty key is for the check to report, not for this field)
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(note()).toBe('');
   fireEvent.change(first(), { target: { value: 'b' } });
   fireEvent.blur(first());
   expect(first().value, '離開欄位還原成目前採用的值（清空那一刻已採用空白）').toBe('');
   expect(latest.operations.map(o => o.key)).toEqual(['', 'b']);
 });
 
-test('外部把撞名的那一列移除或改名後，輸入框顯示的字就是設定裡的字，不殘留', () => {
-  const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }] };
-  const view = render(<Harness initial={start} />);
-  const first = () => within(screen.getByRole('group', { name: /^加工操作 1/ })).getByLabelText('識別碼（英文字母、數字與底線）') as HTMLInputElement;
-  fireEvent.change(first(), { target: { value: 'b' } });
-  expect(screen.getByRole('alert').textContent, '說明還原成哪一個值').toContain('目前採用的「a」');
-  // the second row is renamed from outside: 'b' is free now, so the field and the settings must agree
-  fireEvent.change(within(screen.getByRole('group', { name: /^加工操作 2/ })).getByLabelText('識別碼（英文字母、數字與底線）'), { target: { value: 'c' } });
-  expect(screen.queryByRole('alert')).toBeNull();
-  expect(first().value).toBe('b');
-  expect(latest.operations.map(o => o.key), '欄位顯示 b，設定就是 b').toEqual(['b', 'c']);
-  view.unmount();
-});
-
-test('移除前面的列時，後面的列不會閃出撞名說明，也不帶著前一列正在打的字', () => {
-  const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }, { key: 'c', name: '丙' }] };
+test('外部改動（改名、整份換掉）時，打到一半的字只被丟棄、不會被寫進設定；欄位回到設定裡的字', () => {
+  const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }],
+    rework: [{ material: 'ingot', operation: 'a', reworkable: true }, { material: 'ingot', operation: 'b', reworkable: false }] };
   render(<Harness initial={start} />);
-  const row = (n: number) => within(screen.getByRole('group', { name: new RegExp(`^加工操作 ${n}`) })).getByLabelText('識別碼（英文字母、數字與底線）') as HTMLInputElement;
-  fireEvent.change(row(2), { target: { value: 'a' } }); // row 2 is typing toward a clash
-  fireEvent.click(within(screen.getByRole('group', { name: /^加工操作 1/ })).getByRole('button', { name: '移除加工操作' }));
-  expect(latest.operations.map(o => o.key)).toEqual(['b', 'c']);
-  expect(screen.queryByRole('alert')).toBeNull();
-  expect([row(1).value, row(2).value]).toEqual(['b', 'c']);
+  const field = (n: number) => within(screen.getByRole('group', { name: new RegExp(`^加工操作 ${n}`) })).getByLabelText('識別碼（英文字母、數字與底線）') as HTMLInputElement;
+  fireEvent.change(field(1), { target: { value: 'b' } });
+  expect(note(), '說明還原成哪一個值').toContain('目前採用的「a」');
+  // the second row is renamed from outside: the typed 'b' is dropped, never written
+  fireEvent.change(field(2), { target: { value: 'c' } });
+  expect(note()).toBe('');
+  expect(field(1).value).toBe('a');
+  expect(latest.operations.map(o => o.key), '欄位顯示的就是設定').toEqual(['a', 'c']);
+
+  // another details file is loaded while row 2 is half typed into a clash: the new file's table must not change
+  const loaded: ProjectDetails = { ...base, operations: [{ key: 'x', name: '新甲' }, { key: 'b', name: '新乙' }],
+    rework: [{ material: 'ingot', operation: 'x', reworkable: true }, { material: 'ingot', operation: 'b', reworkable: false }] };
+  fireEvent.change(field(2), { target: { value: 'x' } });
+  act(() => replaceAll(loaded));
+  expect(latest, '載入的檔案原樣，草稿沒有被寫進去').toEqual(loaded);
+  expect([field(1).value, field(2).value]).toEqual(['x', 'b']);
+  expect(note()).toBe('');
 });
 
-test('撞名說明的位置一直預留：出現與消失時，下方按鈕的位置不變（否則失焦當下按鈕上移，第一次點擊落空）', () => {
+test('載入的檔案本身就有重複識別碼：說明講的是重複，不是「還原成」同一個字', () => {
+  const duplicated: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'a', name: '乙' }] };
+  render(<Harness initial={duplicated} />);
+  expect(note()).toContain('與另一項重複');
+  expect(note()).not.toContain('還原成');
+});
+
+test('撞名說明的元素一直在、是常駐的即時區域，只換文字（報讀器才念得出來）；位置預留固定高度的樣式存在', () => {
   const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }] };
   render(<Harness initial={start} />);
   const group = within(screen.getByRole('group', { name: /^加工操作 1/ }));
-  const note = group.getByLabelText('識別碼（英文字母、數字與底線）').closest('details')!.querySelector('.key-note')!;
-  expect(note.textContent).toBe('');
-  expect(note.tagName, '空白時仍在畫面流中佔位').toBe('P');
-  fireEvent.change(group.getByLabelText('識別碼（英文字母、數字與底線）'), { target: { value: 'b' } });
-  expect(group.getByLabelText('識別碼（英文字母、數字與底線）').closest('details')!.querySelector('.key-note'), '同一個元素，不是新插入的一行').toBe(note);
+  const input = group.getByLabelText('識別碼（英文字母、數字與底線）');
+  const el = input.closest('details')!.querySelector('.key-note')!;
+  expect(el.getAttribute('aria-live'), '常駐的即時區域：內容換字就會被念出來').toBe('assertive');
+  expect(el.textContent).toBe('');
+  fireEvent.change(input, { target: { value: 'b' } });
+  expect(input.closest('details')!.querySelector('.key-note'), '同一個元素，不是新插入的一行').toBe(el);
+  expect(el.textContent).not.toBe('');
+  // jsdom has no layout, so the reservation itself is held by the stylesheet rule: a fixed height, not min-height, or the line grows with its text
+  const css = readFileSync(import.meta.dirname + '/style.css', 'utf8');
+  const rule = /\.key-note\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  expect(rule).toMatch(/(^|[\s;])height:\s*[\d.]+em/);
+  expect(rule).not.toMatch(/min-height|display:\s*none/);
 });
