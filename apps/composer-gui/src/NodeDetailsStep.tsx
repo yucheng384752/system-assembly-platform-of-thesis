@@ -177,23 +177,28 @@ function FillSettings({ behavior, forms, onChange }: { behavior: FillBehavior; f
 
 // A key typed on the way to another one can equal a key already in the list (deleting one character of operation12 gives operation1).
 // The text is kept here while it is typed and only handed over once it is free, so the field never refuses a keystroke and says nothing.
-// Invariant: what the field shows is what the settings hold, or the person is told why not. The note's space is always reserved
-// (it appears and disappears while the field loses focus, and a line that comes and goes would move the buttons below it so the first click misses).
+// Invariant: the field shows what the settings hold, or the person is told why not. A draft is only ever dropped, never written by an
+// outside change: when the other entries or this entry's own key change from outside (a row was removed, another file was loaded), the draft goes
+// and the field shows the setting again, so a half-typed key cannot be carried into a different file's table.
+// The note's space is always reserved and its element is a standing assertive live region (only the text changes; a standing role="alert" would put an empty alert in every table row): a line that comes and goes would
+// move the buttons below it while the field loses focus so the first click misses, and an alert that appears together with its text may not be read out.
 function KeyInput({ value, taken, readOnly, describedBy, onCommit }: { value: string; taken: string[]; readOnly: boolean; describedBy?: string; onCommit: (key: string) => void }) {
+  const takenKey = taken.join(' ');
   const [draft, setDraft] = useState(value);
-  const [seen, setSeen] = useState(value);
-  // Adjusted while rendering, not in an effect: a row that takes over another row's value (an earlier row was removed) must not show one frame of the old text.
-  if (seen !== value) { setSeen(value); setDraft(value); }
+  const [seen, setSeen] = useState({ value, takenKey });
+  // Adjusted while rendering, not in an effect: a row that takes over another row's value must not show one frame of the old text.
+  if (seen.value !== value || seen.takenKey !== takenKey) { setSeen({ value, takenKey }); setDraft(value); }
   const clash = taken.includes(draft);
   const noteId = useId();
-  // The other entries change from outside (one was removed or renamed): a typed key that has become free is the key the field shows, so hand it over.
-  const takenKey = taken.join(' ');
-  useEffect(() => { if (draft !== value && !taken.includes(draft)) onCommit(draft); }, [takenKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = draft === '' ? '（空白）' : `「${draft}」`;
+  // The two entries already had the same key when they were loaded: nothing was typed here, so there is nothing to restore.
+  const note = !clash ? '' : draft === value
+    ? `這個識別碼${shown}與另一項重複（載入的檔案本身就有重複），請把其中一項改成別的。`
+    : `已有另一個識別碼是${shown}，不能相同。離開這個欄位會還原成目前採用的「${value}」。`;
   return <>
     <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={draft} readOnly={readOnly} aria-describedby={clash ? noteId : describedBy} aria-invalid={clash || undefined}
       onChange={e => { setDraft(e.target.value); if (!taken.includes(e.target.value)) onCommit(e.target.value); }}
       onBlur={() => { if (clash) setDraft(value); }} /></label>
-    <p id={noteId} className="key-note" role={clash ? 'alert' : undefined}>{clash ? `已有另一個識別碼是${shown}，不能相同。離開這個欄位會還原成目前採用的「${value}」。` : ''}</p>
+    <p id={noteId} className="key-note" aria-live="assertive" aria-atomic="true">{note}</p>
   </>;
 }
