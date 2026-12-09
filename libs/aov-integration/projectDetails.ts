@@ -100,7 +100,12 @@ export function checkProjectDetails(raw: unknown, names?: ReadonlyMap<string, st
   if (!isObject(raw)) return [{ code: 'details-shape', message: '專案細項檔必須是一個物件。' }];
   if (raw.format !== 'composer-project-details') return [{ code: 'details-format', message: '這不是專案細項檔。' }];
   if (raw.version !== 1 && raw.version !== 2) return [{ code: 'details-version', message: `不支援的專案細項檔版本：${String(raw.version)}。` }];
-  // a version 1 file has no operations or rework table: it is the same as a version 2 with both empty
+  // A version 1 file has no operations or rework table, so it is the same as a version 2 with both empty. One that carries
+  // something version 2 introduced says it is the wrong version; reading it as 1 would drop that without a word.
+  if (raw.version === 1) {
+    const newer = Object.values(isObject(raw.nodes) ? raw.nodes : {}).some(b => isObject(b) && (b.kind === 'process' || b.direction === 'rework' || b.direction === 'scrap'));
+    if ('operations' in raw || 'rework' in raw || newer) return [{ code: 'details-version', message: '這份專案細項檔標示為第 1 版，卻含有第 2 版才有的加工操作、可重工對照表、加工節點或回鍋與報廢方向；請把版本改為 2。' }];
+  }
   const file: Record<string, unknown> = raw.version === 1 ? { ...raw, operations: [], rework: [] } : raw;
   if (!Array.isArray(file.materials) || !isObject(file.nodes)) return [{ code: 'details-shape', message: '專案細項檔缺少物料型別或節點的清單。' }];
   if (!Array.isArray(file.operations) || !Array.isArray(file.rework)) return [{ code: 'details-shape', message: '專案細項檔缺少加工操作或可重工對照表的清單。' }];
@@ -113,6 +118,7 @@ export function checkProjectDetails(raw: unknown, names?: ReadonlyMap<string, st
     keys.add(key);
   }
   const operationKeys = new Set<string>();
+  const shownName = (list: unknown[], key: unknown) => { const hit = list.find(x => isObject(x) && x.key === key); return isObject(hit) && isText(hit.name) ? hit.name : String(key); };
   file.operations.forEach((operation, index) => {
     if (!isObject(operation)) { issues.push({ code: 'operation-shape', message: `第 ${index + 1} 個加工操作必須是一個物件。` }); return; }
     const label = isText(operation.name) ? `加工操作「${operation.name}」` : `第 ${index + 1} 個加工操作`;
@@ -124,7 +130,7 @@ export function checkProjectDetails(raw: unknown, names?: ReadonlyMap<string, st
   const cells = new Set<string>();
   file.rework.forEach((rule, index) => {
     if (!isObject(rule)) { issues.push({ code: 'rework-shape', message: `可重工對照表的第 ${index + 1} 格必須是一個物件。` }); return; }
-    const label = `可重工對照表（${String(rule.material)}、${String(rule.operation)}）`;
+    const label = `可重工對照表（物料「${shownName(file.materials as unknown[], rule.material)}」、加工「${shownName(file.operations as unknown[], rule.operation)}」）`;
     if (typeof rule.material !== 'string' || !keys.has(rule.material)) issues.push({ code: 'rework-material', message: `${label}選擇的物料型別不存在。` });
     if (typeof rule.operation !== 'string' || !operationKeys.has(rule.operation)) issues.push({ code: 'rework-operation', message: `${label}選擇的加工操作不存在。` });
     if (typeof rule.reworkable !== 'boolean') issues.push({ code: 'rework-value', message: `${label}必須明確標示可重工或不可重工，不採預設值。` });

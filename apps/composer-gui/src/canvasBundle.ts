@@ -76,17 +76,22 @@ export async function canvasToBundle(input: CanvasBundleInput): Promise<CanvasBu
   const unusedForms = forms.forms.filter(f => !project.forms?.some(used => used.id === f.id));
   const narrowed = project.nodes.filter(n => { const b = details.nodes[n.id]; return b?.kind === 'fill' && Object.keys(b.requires).length > 0; });
   const keep = '需要保留時，請另外下載節點細項與表單庫。';
+  // The project file holds a process node (its operation key rides in the node's description) but not the operations' names or the rework table (D249).
+  const tables = details.operations.length || details.rework.length
+    ? [report('/details/operations', `加工操作的名稱與可重工對照表（${details.operations.length} 項操作、${details.rework.length} 格）沒有保存；加工節點只留操作識別碼。`, `${keep}匯回畫布後請重新宣告對照表。`)] : [];
   const stepCount = allNodes.filter(n => n.kind === 'node').length;
   const migrationReport = input.nonMaterial ? [
     report(NON_MATERIAL_PATH, `保存時宣告這份流程沒有物料流：${stepCount} 個節點是操作步驟，沒有領料、填單、入庫或出庫，所以版本內的專案沒有節點、連線與物料。`,
       '保存前的規則檢查對象是這個空的專案，沒有檢查任何物料流。日後這些步驟若有物料流，請取消宣告、設定節點的物料流類別後另存新版本。'),
     ...(otherNodes > 0 ? [report('/details/nodes', `有 ${otherNodes} 個物料流設定所屬的節點不在畫布上，沒有保存。`, keep)] : []),
     ...(unusedMaterials.length ? [report('/details/materials', `物料型別沒有保存：${unusedMaterials.map(m => m.name).join('、')}。`, keep)] : []),
+    ...tables,
     ...(unusedForms.length ? [report('/forms', `表單庫的表單沒有保存：${unusedForms.map(f => f.name ?? f.id).join('、')}。`, keep)] : []),
   ] : [
     ...(otherLogics > 0 ? [report('/platform/factories', `節點細項只包含生產邏輯「${logicName}」；其餘 ${otherLogics} 個生產邏輯只保存流程。`, '其他生產邏輯請各自保存為版本，或另外下載節點細項。')] : []),
     ...(otherNodes > 0 ? [report('/details/nodes', `有 ${otherNodes} 個節點的物料流設定不屬於生產邏輯「${logicName}」，沒有保存。`, keep)] : []),
     ...(unusedMaterials.length ? [report('/details/materials', `這個生產邏輯沒有用到的物料型別沒有保存：${unusedMaterials.map(m => m.name).join('、')}。`, keep)] : []),
+    ...tables,
     ...(unusedForms.length ? [report('/forms', `沒有被填單節點用到的表單沒有保存：${unusedForms.map(f => f.name ?? f.id).join('、')}。`, keep)] : []),
     ...(narrowed.length ? [report('/details/nodes/requires', `填單節點「流程會用到的欄位」沒有保存：${narrowed.map(n => n.name).join('、')}。`, '匯回畫布後請重新勾選。')] : []),
   ];

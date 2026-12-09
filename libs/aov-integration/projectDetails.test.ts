@@ -121,5 +121,19 @@ describe('專案細項檔的輸出與載入', () => {
       expect(sink('burn')).toEqual(['behavior-direction']);
       expect(codes({ ...v2(), version: 3 })).toEqual(['details-version']);
     });
+
+    it('第 1 版的檔案若帶了第 2 版才有的內容，要指出版本不符，不是悄悄覆蓋成空', () => {
+      const base = { format: 'composer-project-details', version: 1, materials: details().materials, nodes: details().nodes };
+      expect(codes({ ...base, operations: [{ key: 'cast', name: '澆鑄' }] })).toEqual(['details-version']);
+      expect(codes({ ...base, rework: [] })).toEqual(['details-version']);
+      expect(codes({ ...base, nodes: { n2: { kind: 'sink', direction: 'rework', location: 'wh.rw', material: 'bar' } } })).toEqual(['details-version']);
+      expect(codes({ ...base, nodes: { n2: { kind: 'process', material: 'bar', operation: 'cast' } } })).toEqual(['details-version']);
+    });
+
+    it('對照表的訊息用物料與加工的名稱', () => {
+      const [message] = checkProjectDetails(v2({ rework: [{ material: 'bar', operation: 'ghost', reworkable: true }] })).map(i => i.message);
+      expect(message).toContain('「錫棒」'.replace('錫棒', '錫棒')); // the material is shown by its name
+      expect(message).not.toContain('（bar');
+    });
   });
 });

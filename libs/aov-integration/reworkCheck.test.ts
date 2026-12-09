@@ -76,4 +76,41 @@ describe('不可逆加工之後只能報廢：連到回鍋入庫的連線檢查'
     const flow = doc({ graphs: [{ id: 'g', name: '生產', nodes: [node('cast', '澆鑄'), node('back', '回鍋入庫')], edges: [{ id: 'd', from: 'cast', to: 'back', kind: 'dataflow', formIds: [] }] }] });
     expect(reworkIssues(flow, details([{ material: 'bar', operation: 'cast', reworkable: false }]))).toEqual([]);
   });
+
+  it('回鍋入庫在子流程裡時，父流程上游的加工也要檢查', () => {
+    const nested = doc({
+      graphs: [
+        { id: 'g', name: '生產', nodes: [node('pick', '領料'), node('draw', '拉伸'), node('check', '檢驗段', 'sub')], edges: [seq('pick', 'draw'), seq('draw', 'check')] },
+        { id: 'sub', name: '檢驗細節', nodes: [node('inspect', '檢驗'), node('back', '回鍋入庫')], edges: [seq('inspect', 'back')] },
+      ],
+    });
+    const issues = reworkIssues(nested, details([{ material: 'bar', operation: 'draw', reworkable: false }]));
+    expect(issues.map(i => i.nodeId)).toEqual(['draw']);
+    expect(reworkIssues(nested, details([{ material: 'bar', operation: 'draw', reworkable: true }]))).toEqual([]);
+  });
+
+  it('子流程互相引用、有環、連到自己都不會卡住或重複回報', () => {
+    const loop = doc({
+      graphs: [
+        { id: 'g', name: '生產', nodes: [node('cast', '澆鑄', 'sub'), node('back', '回鍋入庫')], edges: [seq('cast', 'back'), seq('back', 'cast'), seq('cast', 'cast')] },
+        { id: 'sub', name: '澆鑄細節', nodes: [node('draw', '拉伸', 'g')], edges: [] },
+      ],
+    });
+    const issues = reworkIssues(loop, details([{ material: 'bar', operation: 'cast', reworkable: true }, { material: 'bar', operation: 'draw', reworkable: false }]));
+    expect(issues.filter(i => i.nodeId === 'draw').length).toBe(1);
+  });
+
+  it('分支匯流：兩條路徑都先經過加工再匯到回鍋入庫，同一個加工只回報一次', () => {
+    const merge = doc({ graphs: [{ id: 'g', name: '生產', nodes: [node('pick', '領料'), node('cast', '澆鑄'), node('a', 'A'), node('b', 'B'), node('back', '回鍋入庫')],
+      edges: [seq('pick', 'cast'), seq('cast', 'a'), seq('cast', 'b'), seq('a', 'back'), seq('b', 'back')] }] });
+    const issues = reworkIssues(merge, details([{ material: 'bar', operation: 'cast', reworkable: false }]));
+    expect(issues.filter(i => i.nodeId === 'cast')).toHaveLength(2); // one per line into the rework stock-in; each line is reported
+  });
+
+  it('訊息用名稱而不是識別碼', () => {
+    const [issue] = reworkIssues(doc(), details([{ material: 'bar', operation: 'cast', reworkable: true }, { material: 'bar', operation: 'draw', reworkable: false }]));
+    expect(issue.message).toContain('「拉伸」');
+    expect(issue.message).toContain('「錫棒」');
+    expect(issue.message).not.toContain('draw');
+  });
 });

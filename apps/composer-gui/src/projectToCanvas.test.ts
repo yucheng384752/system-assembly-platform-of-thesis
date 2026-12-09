@@ -64,3 +64,28 @@ test('專案與 Kit 的同形狀流程使用相同分層版面', () => {
   const restored = projectToCanvas(p).value;
   expect(Object.values(restored.layout![restored.graphs[0].id])).toEqual(Object.values(kit.layout![kit.graphs[0].id]));
 });
+
+test('回鍋入庫、報廢與加工：畫布轉成專案檔再還原，每個選項都回到原來的設定（D249）', async () => {
+  const { convertCanvas } = await import('../../../libs/aov-integration/canvasToProject');
+  const { emptyProjectDetails } = await import('../../../libs/aov-integration/projectDetails');
+  const { emptyGraph } = await import('./workflowGraph');
+  const node = (id: string, name: string, kind: 'node' | 'start' | 'end' = 'node') => ({ id, kind, name, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null });
+  const doc = { ...emptyGraph, factories: [{ id: 'f1', name: '工廠', logicGraphIds: ['g1'] }], graphs: [{ id: 'g1', name: '生產', nodes: [node('s', '開始', 'start'), node('p', '領料'), node('c', '澆鑄'), node('r', '回鍋倉'), node('q', '領另一批'), node('x', '報廢'), node('e', '結束', 'end')],
+    edges: [{ id: 's-p', from: 's', to: 'p' }, { id: 'p-c', from: 'p', to: 'c' }, { id: 'c-r', from: 'c', to: 'r' }, { id: 's-q', from: 's', to: 'q' }, { id: 'q-x', from: 'q', to: 'x' }, { id: 'r-e', from: 'r', to: 'e' }, { id: 'x-e', from: 'x', to: 'e' }] }] };
+  const details = { ...emptyProjectDetails, materials: [{ key: 'bar', name: '錫棒', dimension: 'mass' as const, baseUnit: 'kg' }],
+    operations: [{ key: 'cast', name: '澆鑄' }], rework: [{ material: 'bar', operation: 'cast', reworkable: true }],
+    nodes: {
+      p: { kind: 'pick' as const, location: 'wh.raw', material: 'bar' }, q: { kind: 'pick' as const, location: 'wh.raw', material: 'bar' }, c: { kind: 'process' as const, material: 'bar', operation: 'cast' },
+      r: { kind: 'sink' as const, direction: 'rework' as const, location: 'wh.rework', material: 'bar' }, x: { kind: 'sink' as const, direction: 'scrap' as const, location: 'wh.scrap', material: 'bar' },
+    } };
+  const converted = convertCanvas({ doc, factoryId: 'f1', graphId: 'g1', details, meta: { id: 'bar', name: '錫棒', version: 1, status: 'draft' } });
+  expect(converted.ok, converted.ok ? '' : converted.issues.map(i => i.message).join('；')).toBe(true);
+  if (!converted.ok) return;
+  const project = JSON.parse(JSON.stringify(converted.project));
+  expect(project.nodes.find((n: { id: string }) => n.id === 'r').boundary.kind, '回鍋入庫在專案檔裡與一般入庫不同').toBe('exception');
+  const back = importAny(JSON.stringify(project)); // the screen's import path, not only projectToCanvas
+  expect(back.details?.nodes).toEqual(details.nodes);
+  expect(back.details?.operations).toEqual([{ key: 'cast', name: 'cast' }]);
+  expect(back.details?.rework, '對照表不在專案檔裡').toEqual([]);
+  expect(back.notices.join('')).toContain('可重工對照表');
+});

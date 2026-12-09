@@ -2,12 +2,19 @@ import type { BoundaryDef, NodeCategory, PortDef } from '../aov-core';
 import { materialTypeId, SINK_DIRECTIONS, type NodeBehavior, type SinkDirection } from './projectDetails';
 
 // What a business setting becomes in aov-core terms. Pick is the flow's source and a stock-in or ship-out is its sink;
-// the three ship/stock directions are one category that differ only in what lies beyond the boundary.
+// the directions are one category that differ only in what lies beyond the boundary: a warehouse, a rework warehouse (the 'exception'
+// boundary, which is how a rework stock-in is told apart from an ordinary one in the project file), a customer, the outside, or scrap.
 export const SINK_BOUNDARY: Record<SinkDirection, BoundaryDef['kind']> = {
-  'stock-in': 'warehouse', rework: 'warehouse', 'ship-customer': 'customer', 'ship-external': 'external', scrap: 'scrap',
+  'stock-in': 'warehouse', rework: 'exception', 'ship-customer': 'customer', 'ship-external': 'external', scrap: 'scrap',
 };
 
 export interface NodeShape { category: Extract<NodeCategory, 'source' | 'sink' | 'measure' | 'transform'>; boundary?: BoundaryDef; inputs: PortDef[]; outputs: PortDef[] }
+
+// A process node is a transform in the project file, which has no place for the operation; it goes into the node's description so the
+// project reads back the same. The operation's name and the rework table stay in the details (a project file cannot hold them).
+const OPERATION_NOTE = '加工操作：';
+export const operationNote = (operation: string) => `${OPERATION_NOTE}${operation}`;
+export const operationOfNote = (description: string | undefined): string | undefined => description?.startsWith(OPERATION_NOTE) ? description.slice(OPERATION_NOTE.length) : undefined;
 
 export const PICK_OUT_PORT = 'out';
 export const SINK_IN_PORT = 'in';
