@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -54,15 +55,27 @@ def link(a, b, flows=None):
 # Records of published forms come through the common data entry, which needs a database (services/dbtests,
 # test_query_published.py). Here that one function is replaced by what a test says it found.
 PUBLISHED: dict = {}
+# The links between published forms are kept by another Kit (station-data-link-kit), which a system may be without;
+# here they are what a test says they are: (from form id, to form id) -> the rules of each link between the two.
+FORM_LINKS: dict = {}
 
 
 @pytest.fixture(autouse=True)
 def published(monkeypatch):
     PUBLISHED.clear()
+    FORM_LINKS.clear()
 
-    async def found(lot_no, tenant_id, request, db):
-        return {station_id: list(records) for station_id, records in PUBLISHED.items()}
+    async def found(lot_no, tenant_id, request, db, values=None):
+        if values is not None:
+            values.update({f"{station_id}:{item['id']}": item["values"] for station_id, records in PUBLISHED.items()
+                           for item in records if "values" in item})
+        return {station_id: [{key: value for key, value in item.items() if key != "values"} for item in records]
+                for station_id, records in PUBLISHED.items()}
+
+    async def links(tenant_id, flow_code, db):
+        return {(source, target): list(rules) for (flow, source, target), rules in FORM_LINKS.items() if flow == flow_code}
     monkeypatch.setattr(query, "_published_records_for_lot", found)
+    monkeypatch.setattr(query, "_form_link_rules", links)
 
 
 def search(session, lot="2507173_02"):
@@ -185,3 +198,200 @@ def test_two_fields_with_the_same_display_name_keep_both_their_values():
     spec = lambda name, disabled=False: SimpleNamespace(name=name, disabled=disabled)
     fields = {"field_1": spec("lot"), "field_2": spec("數量"), "field_3": spec("數量"), "field_4": spec("舊欄位", disabled=True)}
     assert query._shown_names(fields) == {"field_1": "lot", "field_2": "數量（field_2）", "field_3": "數量（field_3）"}
+
+
+# ── links between published forms (D256) ──────────────────────────────────────────────────────────────────────────────
+#
+# Why it matters: a StationLink says "these two stations follow each other" and joins every record of the lot. A link
+# between forms says which fields must be equal, and those need not be the lot number: joining every record of the lot
+# along it would draw edges between records that do not belong together, which is worse than drawing none.
+
+def form_record(lot="2507173_02", **values):
+    """A record of a published form: what the answer shows, and what it holds by field key for the links to compare."""
+    return {**published_record(lot, **values), "values": values}
+
+
+def form_link(a, b, *rules, flow="default"):
+    FORM_LINKS.setdefault((flow, a.id, b.id), []).append([{"from": left, "to": right} for left, right in rules])
+
+
+def edges(graph):
+    return [(edge["from"].split(":")[1], edge["to"].split(":")[1]) for edge in graph["edges"]]
+
+
+def test_two_records_are_joined_along_a_form_link_only_when_the_linked_fields_hold_the_same_value():
+    a, b = station("qc1"), station("qc2")
+    ra = form_record(lot="L", roll="R1")
+    same, other = form_record(lot="L", parent="R1"), form_record(lot="L", parent="R2")
+    PUBLISHED.update({a.id: [ra], b.id: [same, other]})
+    form_link(a, b, ("roll", "parent"))
+    graph = trace(Session([a, b], [], []), lot="L")
+    assert edges(graph) == [(ra["id"], same["id"])]
+    # Every record of the lot is still a node, joined or not, and the form the link leads to comes after the other.
+    assert {n["record"]["id"]: n["depth"] for n in graph["nodes"]} == {ra["id"]: 0, same["id"]: 1, other["id"]: 1}
+    # What the links compare is not part of the answer.
+    assert all("values" not in n["record"] for n in graph["nodes"])
+
+
+def test_an_empty_value_joins_nothing_even_when_both_sides_are_empty():
+    a, b = station("qc1"), station("qc2")
+    PUBLISHED.update({a.id: [form_record(roll=None), form_record(roll="")], b.id: [form_record(parent=None), form_record(parent="")]})
+    form_link(a, b, ("roll", "parent"))
+    assert trace(Session([a, b], [], []))["edges"] == []
+
+
+def test_every_pair_of_fields_of_a_link_must_be_equal():
+    a, b = station("qc1"), station("qc2")
+    ra = form_record(roll="R1", shift=1)
+    both, one = form_record(parent="R1", shift=1), form_record(parent="R1", shift=2)
+    PUBLISHED.update({a.id: [ra], b.id: [both, one]})
+    form_link(a, b, ("roll", "parent"), ("shift", "shift"))
+    assert edges(trace(Session([a, b], [], []))) == [(ra["id"], both["id"])]
+
+
+def test_a_form_link_is_followed_in_its_own_direction_and_flow_only():
+    a, b = station("qc1"), station("qc2")
+    ra, rb = form_record(roll="R1"), form_record(parent="R1")
+    PUBLISHED.update({a.id: [ra], b.id: [rb]})
+    form_link(a, b, ("roll", "parent"), flow="repair")
+    assert trace(Session([a, b], [], []))["edges"] == []
+    assert edges(trace(Session([a, b], [], []), flow="repair")) == [(ra["id"], rb["id"])]
+
+
+def test_without_any_form_link_the_trace_is_what_it_was():
+    # A system without station-data-link-kit has no links between forms: nodes, and the edges of StationLink only.
+    a, b = station("qc1"), station("qc2")
+    ra, rb = form_record(roll="R1"), form_record(parent="R1")
+    PUBLISHED.update({a.id: [ra], b.id: [rb]})
+    assert trace(Session([a, b], [], []))["edges"] == []
+    assert edges(trace(Session([a, b], [], [link(a, b)]))) == [(ra["id"], rb["id"])]
+
+
+def test_a_station_link_still_joins_every_record_whatever_a_form_link_between_the_same_two_says():
+    a, b = station("qc1"), station("qc2")
+    ra, rb = form_record(roll="R1"), form_record(parent="R2")
+    PUBLISHED.update({a.id: [ra], b.id: [rb]})
+    form_link(a, b, ("roll", "parent"))
+    assert edges(trace(Session([a, b], [], [link(a, b)]))) == [(ra["id"], rb["id"])]
+
+
+def test_a_record_of_the_older_table_is_never_joined_by_a_form_link():
+    # Links between forms compare fields of published forms; a record of the older table has none of them.
+    a, b = station("p1"), station("qc")
+    old, new = record(a), form_record(parent="R1")
+    PUBLISHED[b.id] = [new]
+    form_link(a, b, ("roll", "parent"))
+    assert trace(Session([a, b], [old], []))["edges"] == []
+
+
+# ── what the review of 2026-12-09 asked for ───────────────────────────────────────────────────────────────────────────
+
+def chain(length, per_station, value):
+    """Forms linked one after the other (roll equals parent), `per_station` records of the lot in each; value(form
+    number, record number) is what a record holds in both fields. Returns (stations, records by station)."""
+    stations = [station(f"f{n}") for n in range(length)]
+    records = [[form_record(roll=value(n, i), parent=value(n, i)) for i in range(per_station)] for n in range(length)]
+    PUBLISHED.update({st.id: recs for st, recs in zip(stations, records)})
+    for a, b in zip(stations, stations[1:]):
+        form_link(a, b, ("roll", "parent"))
+    return stations, records
+
+
+def test_setting_up_links_between_forms_never_makes_a_record_of_the_lot_disappear():
+    # Why: without links, seven forms holding the lot answer seven nodes. With the forms linked one after the other the
+    # walk used to stop at its depth limit and the seventh record was gone from the answer: adding a link, which is
+    # meant to add lines between the records found, hid one of them. A person tracing the lot would take the last
+    # station for one the lot never reached.
+    stations, records = chain(7, 1, lambda n, i: "R")
+    without = trace(Session(stations, [], []), flow="another-flow")     # the same records, no link in this flow
+    graph = trace(Session(stations, [], []))
+    assert [n["key"] for n in graph["nodes"]] == [n["key"] for n in without["nodes"]]
+    assert len(graph["nodes"]) == 7
+    assert sorted(edges(graph)) == sorted((records[n][0]["id"], records[n + 1][0]["id"]) for n in range(6))
+    # Each form sits one step after the one its link comes from, past the limit of the older walk too.
+    assert [n["depth"] for n in graph["nodes"]] == list(range(7))
+    assert {n["depth"] for n in without["nodes"]} == {0}
+
+
+def test_a_chain_of_links_no_record_matches_still_answers_every_record_and_no_edge():
+    stations, records = chain(7, 2, lambda n, i: f"R{n}-{i}")           # no value is held twice
+    graph = trace(Session(stations, [], []))
+    assert sorted(n["record"]["id"] for n in graph["nodes"]) == sorted(r["id"] for recs in records for r in recs)
+    assert graph["edges"] == []
+
+
+def test_the_work_grows_with_the_records_not_with_records_times_records(monkeypatch):
+    # Why: three forms linked one after the other with N records of the lot each used to cost N times N comparisons
+    # per pair, repeated for every record before (a million for N = 100, a thousand million for N = 1000), on the one
+    # event loop every other request waits for. Each record is now read once per link and looked up by value.
+    per_station = 60
+    stations, records = chain(3, per_station, lambda n, i: f"R{i}" if i < 2 else f"only-{n}-{i}")   # two rolls match
+    reads, real = [], query._rule_key
+
+    def counted(rules, side, record):
+        reads.append(side)
+        return real(rules, side, record)
+    monkeypatch.setattr(query, "_rule_key", counted)
+    graph = trace(Session(stations, [], []))
+    assert len(graph["nodes"]) == 3 * per_station
+    assert len(graph["edges"]) == 2 * 2                                 # two rolls, across two links
+    # Two pairs of forms, each record of either side read once: 4 N. Far below N times N.
+    assert len(reads) == 4 * per_station
+    assert len(reads) < per_station * per_station
+
+
+def test_many_records_along_station_links_are_walked_once_per_station(monkeypatch):
+    # The older walk went down the rest of the chain again for every record. The answer is the same; the walk is not
+    # repeated. Counted by how often the records of the last station are asked for.
+    stations = [station(f"p{n}") for n in range(3)]
+    records = [record(st, order=i) for st in stations for i in range(30)]
+    asked = []
+
+    class Counting(dict):
+        def get(self, key, default=None):
+            asked.append(key)
+            return super().get(key, default)
+
+    real = query._lot_records
+
+    async def counting(*args):
+        return Counting(await real(*args))
+    monkeypatch.setattr(query, "_lot_records", counting)
+    graph = trace(Session(stations, records, [link(stations[0], stations[1]), link(stations[1], stations[2])]))
+    assert len(graph["nodes"]) == 90 and len(graph["edges"]) == 2 * 30 * 30
+    # Per record of a station one look at the next station's records, plus one per station walked: about a hundred,
+    # where walking again for every record asked some thousand times.
+    assert len(asked) <= 4 * 90
+
+
+def test_numbers_and_dates_are_joined_by_their_value():
+    # A decimal read as 1.50 and one read as 1.5 are the same number; a date equals the same date and no other.
+    a, b = station("qc1"), station("qc2")
+    ra = form_record(width=Decimal("1.50"), made=date(2026, 12, 1))
+    same = form_record(width=Decimal("1.5"), made=date(2026, 12, 1))
+    other_day = form_record(width=Decimal("1.5"), made=date(2026, 12, 2))
+    other_width = form_record(width=Decimal("1.51"), made=date(2026, 12, 1))
+    zero_a, zero_b = form_record(width=Decimal("0"), made=date(2026, 12, 3)), form_record(width=Decimal("0"), made=date(2026, 12, 3))
+    PUBLISHED.update({a.id: [ra, zero_a], b.id: [same, other_day, other_width, zero_b]})
+    form_link(a, b, ("width", "width"), ("made", "made"))
+    # Zero is a value, not an empty field: it joins.
+    assert sorted(edges(trace(Session([a, b], [], [])))) == sorted([(ra["id"], same["id"]), (zero_a["id"], zero_b["id"])])
+
+
+def test_an_empty_text_is_empty_for_the_trace_although_reading_across_a_link_would_match_it():
+    # Pinned on purpose: the trace takes None and "" both for "nothing was entered". Reading across one link
+    # (linked_records of station-data-link-kit) stops at None only; that older behaviour is left as it is.
+    assert query._rule_key([{"from": "roll", "to": "parent"}], "from", {"roll": ""}) is None
+    assert query._rule_key([{"from": "roll", "to": "parent"}], "from", {"roll": None}) is None
+    assert query._rule_key([{"from": "roll", "to": "parent"}], "from", {}) is None
+    assert query._rule_key([{"from": "roll", "to": "parent"}], "to", {"parent": 0}) == (0,)
+
+
+def test_two_links_between_the_same_two_forms_each_join_by_their_own_fields():
+    a, b = station("qc1"), station("qc2")
+    ra = form_record(roll="R1", shift="S1")
+    by_roll, by_shift, neither = form_record(parent="R1", shift="S9"), form_record(parent="R9", shift="S1"), form_record(parent="R9", shift="S9")
+    PUBLISHED.update({a.id: [ra], b.id: [by_roll, by_shift, neither]})
+    form_link(a, b, ("roll", "parent"))
+    form_link(a, b, ("shift", "shift"))
+    assert sorted(edges(trace(Session([a, b], [], [])))) == sorted([(ra["id"], by_roll["id"]), (ra["id"], by_shift["id"])])

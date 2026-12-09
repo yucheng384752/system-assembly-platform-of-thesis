@@ -9,6 +9,7 @@ export function groupOf(name) {
   if (name === 'docs/delivery-README.md') return 'delivery-readme';
   if (name === 'validation/delivery-report.json') return 'delivery-report';
   if (name.startsWith('backend/app/form_definitions_delivered/')) return 'delivered-forms';
+  if (name.startsWith('backend/app/form_links_delivered/')) return 'delivered-form-links';
   if (name === 'backend/app/main.py') return 'backend-main';
   if (/^backend\/app\/(system_init|secret_files|guard|license_hardware|license_gate|selfcheck)\.py$/.test(name)) return 'backend-entry';
   if (name.startsWith('backend/')) return 'backend-source';
@@ -28,7 +29,7 @@ export function groupOf(name) {
 }
 export const GROUP_NAMES = /** @type {Record<string, string>} */ ({
   recipe: '系統設定檔的副本', 'flow-document': '流程規格的副本', 'kit-workflow-summary': '功能流程總表', manuals: '操作手冊', 'delivery-readme': '交付包說明',
-  'delivery-report': '交付包檢查報告', 'delivered-forms': '表單定義', 'backend-main': '後端路由接線', 'backend-entry': '後端啟動與初始化程式',
+  'delivery-report': '交付包檢查報告', 'delivered-forms': '表單定義', 'delivered-form-links': '表單關聯', 'backend-main': '後端路由接線', 'backend-entry': '後端啟動與初始化程式',
   'backend-source': 'Kit 後端程式', 'entry-points': '入口目錄', 'endpoint-permissions': '端點權限', 'frontend-app': '前端分頁外框',
   'frontend-source': '前端頁面原始碼', 'kit-metadata': 'Kit 契約與清單', 'kit-workflow': 'Kit 流程描述', requirements: 'Python 依賴', deployment: '部署檔',
   'migration-plan': '資料庫結構版本', evaluator: '求值器', 'operations-manual': '安裝維運手冊', 'validation-report': '組裝檢查報告',

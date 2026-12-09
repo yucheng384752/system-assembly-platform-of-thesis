@@ -135,7 +135,7 @@ function notApplied(before, after, nodes, removedForms) {
       reason: '動作參數目前組裝與 Kit 都不讀，套用後也不會生效' });
   }
   if (!same(before.factories, after.factories)) out.push({ level: 'L4', what: '工廠與生產邏輯', reason: '工廠計畫有自己的上傳與核准流程，差異包不繞過它' });
-  if (!same(before.relations, after.relations)) out.push({ level: 'L5', what: '表單關聯', reason: '表單關聯目前不隨交付帶入系統（D229 只帶表單）' });
+  if (!same(before.relations, after.relations)) out.push({ level: 'L5', what: '表單關聯', reason: '表單關聯由完整升級帶入系統（D256），差異包不處理' });
   // Any other part of the document that differs is named as a whole: a patch never looks empty while the content differs.
   for (const key of Object.keys(changedFields(before, after, DOCUMENT_PARTS))) {
     out.push({ level: 'L4', what: `流程文件的「${key}」`, reason: '差異包不認得這一部分，沒有逐項比對，套用後也不會生效' });

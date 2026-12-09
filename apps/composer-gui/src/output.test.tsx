@@ -8,6 +8,8 @@ import { validateSchema } from '../../../libs/ui-runtime/schema';
 import { catalog } from './previewCatalog';
 import { downloadJson } from './fileTransfer';
 import { sha256Hex } from './workflow';
+import { OutputPage } from './OutputPage';
+import { emptyGraph, type AovGraphDocument } from './workflowGraph';
 import { readZip } from './testZip';
 import * as manual from './manual';
 import siteA from '../../../config/site/examples/demo-site-a.site.json';
@@ -265,4 +267,44 @@ test('the contents column says what the package holds and that it is not an inst
   expect(within(contents).getByText(/檔案清單：各檔案的校驗碼/)).toBeTruthy();
   expect(within(contents).getByText(/程式碼、資料庫變更與安裝腳本：設定交付包不是安裝包/)).toBeTruthy();
   expect(screen.getByRole('region', { name: '設定交付包' }).textContent).toContain('不能直接安裝或部署');
+});
+
+// D256. Why: the confirmed relations reach the delivered system only when the feature that keeps links between forms is
+// selected. The person making the package must be told which of the two will happen, here, not learn at the site that
+// the relations they confirmed are not there.
+const related: AovGraphDocument = { ...emptyGraph,
+  forms: [{ id: 'form-1', name: '押出', fields: [{ id: 'field-1', name: '批號', type: 'text', required: true, isKey: true }] },
+    { id: 'form-2', name: '分條', fields: [{ id: 'field-1', name: '母批', type: 'text', required: true, isKey: true }] }],
+  relations: [{ id: 'rel-1', kind: 'shared-key', from: { formId: 'form-1', fieldId: 'field-1' }, to: { formId: 'form-2', fieldId: 'field-1' }, origin: 'user', confirmed: true }] };
+const outputWith = (workflow: AovGraphDocument, enabledKits: string[]) => render(<OutputPage recipe={{ ...initialRecipe, clientName: '示範客戶', enabledKits }}
+  workflow={workflow} selectedFlows={[]} onChange={() => {}} onImport={() => {}} />);
+
+test('the output step says the confirmed relations travel with the system package when the linking feature is selected (D256)', () => {
+  outputWith(related, [...new Set([...initialRecipe.enabledKits, 'station-data-link-kit'])]);
+  const note = document.getElementById('relation-delivery')!;
+  expect(note.textContent).toBe('1 條已確認的表單關聯會隨系統包帶入，安裝後即生效。');
+  expect(note.className).not.toContain('note-warning');
+  // Read out with the button it is about: a person using a screen reader hears it before downloading.
+  expect(screen.getByRole('button', { name: /下載設定交付包/ }).getAttribute('aria-describedby')!.split(' ')).toContain('relation-delivery');
+});
+
+test('the output step warns that the confirmed relations stay behind when the linking feature is not selected, and names it (D256)', () => {
+  outputWith(related, initialRecipe.enabledKits.filter(id => id !== 'station-data-link-kit'));
+  const note = document.getElementById('relation-delivery')!;
+  expect(note.textContent).toContain('1 條已確認的表單關聯');
+  expect(note.textContent).toContain('不會帶進系統');
+  // By the name people chose the feature under, never by its identifier.
+  expect(note.textContent).toContain('「站點資料串聯」');
+  expect(note.textContent).not.toContain('station-data-link-kit');
+  expect(note.className).toContain('note-warning');
+  // It informs; the package can still be made (decided 2026-12-08: such flows were delivered before).
+  // The warning belongs to the button: without it in the description a screen reader user downloads unwarned.
+  expect(screen.getByRole('button', { name: /下載設定交付包/ }).getAttribute('aria-describedby')!.split(' ')).toContain('relation-delivery');
+});
+
+test('a flow without relations says nothing about them on the output step (D256)', () => {
+  outputWith(emptyGraph, initialRecipe.enabledKits);
+  expect(document.getElementById('relation-delivery')).toBeNull();
+  // Nothing is described by an element that is not there.
+  expect(screen.getByRole('button', { name: /下載設定交付包/ }).getAttribute('aria-describedby')!.split(' ')).not.toContain('relation-delivery');
 });

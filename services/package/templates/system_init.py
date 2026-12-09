@@ -8,12 +8,15 @@ import asyncio
 import json
 import os
 import sys
+from pathlib import Path
 from uuid import UUID
 
 from app.secret_files import load_secret_files
 
 
 REASON_MARK = "SYSTEM_INIT_REASON "
+# Where the system package carries the confirmed relations of the Composer flow document (D256).
+DELIVERED_LINKS_FILE = Path(__file__).resolve().parent / "form_links_delivered" / "form-links.json"
 
 
 def report_reason(kind, reason):
@@ -39,6 +42,33 @@ async def versions():
     finally:
         await database.close_db()
     print(json.dumps({"current": current, "heads": runner.heads()}, sort_keys=True))
+
+
+async def deliver_form_links(sessions, tenant_id):
+    """The confirmed relations of the Composer flow document, as links between the delivered forms (D256).
+
+    They are kept by station-data-link-kit. A system without that Kit keeps no links and is assembled without the file
+    (the system package lists what stayed behind), so there is nothing to do; its module is imported here, not at the
+    top, so the installation never depends on that Kit. The file without the module is a package put together wrongly:
+    it fails, naming the reason, rather than leaving the site to believe the links are in.
+
+    With the Kit, a package no delivery was merged into has no file and no link is touched; a delivery without
+    relations carries the file with an empty list, and only that removes the links an earlier delivery brought.
+    """
+    from app.form_data.definition import Rejected
+    try:
+        from app.services.delivered_links import apply_delivered_links
+    except ModuleNotFoundError as error:
+        if error.name not in ("app.services", "app.services.delivered_links"):
+            raise
+        if DELIVERED_LINKS_FILE.exists():
+            # Written with escapes: this file is kept ASCII (a test compiles it from stdin under the console code page).
+            # It reads: "the delivery package carries form links, but the system has no station data link feature
+            # (station-data-link-kit), so the links cannot be written; no link was written this time".
+            raise Rejected("\u8a2d\u5b9a\u4ea4\u4ed8\u5305\u5e36\u6709\u8868\u55ae\u95dc\u806f"
+                           "\uff0c\u4f46\u7cfb\u7d71\u6c92\u6709\u300c\u7ad9\u9ede\u8cc7\u6599\u4e32\u806f\u300d\u529f\u80fd\uff0c\u95dc\u806f\u7121\u6cd5\u5beb\u5165\uff1b\u9019\u6b21\u6c92\u6709\u5beb\u5165\u4efb\u4f55\u95dc\u806f") from None
+        return None
+    return await apply_delivered_links(sessions, tenant_id)
 
 
 async def initialize(upgrade=False):
@@ -94,6 +124,9 @@ async def initialize(upgrade=False):
             # one transaction. A form changed on site is never overwritten: a conflict fails the installation and
             # names the forms.
             await publish_delivered(database.get_db_context, tenant_id)
+            # The links between those forms the delivery confirmed (D256), once the forms they join are published, in
+            # a transaction of their own. A link that cannot be written fails the installation and names the links.
+            await deliver_form_links(database.get_db_context, tenant_id)
         except (Rejected, Busy) as error:
             # These two are written for a person and name forms only; the installation still fails (D232).
             report_reason("forms", error)

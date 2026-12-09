@@ -68,6 +68,7 @@ function readme(manifest: Omit<PackageManifest, 'artifacts'>, hasSite = false, s
     '## 包含', '',
     '- `config/system.recipe.json`：系統設定檔（已選功能與畫面設定）。',
     '- `aov/workflow.aov.json`：流程規格（流程節點、子流程、表單欄位與驗證規則、已確認的表單關聯）。',
+    '  已確認的表單關聯在已選用「站點資料串聯」功能時，會隨發行端建置的系統包帶入系統、安裝後即生效；未選用時不會帶入，系統包會列出未帶入的數量與原因。',
     '- `aov/kit-workflows.json`、`aov/kit-workflows.md`：所選功能流程總表，包含已啟用步驟與明確連線；缺漏與草稿逐項標示，不代表執行驗證。',
     ...(hasSite ? ['- `config/site/site.profile.json`：場域設定原文（已去除 BOM），含場域限制與資料來源引用，不含秘密值。'] : []),
     ...(settings.detailsText !== undefined ? [`- \`aov/${PROJECT_DETAILS_FILE}\`：節點細項（物料型別、領料、填單、入庫與出庫的設定），以流程節點識別碼對應。`] : []),

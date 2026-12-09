@@ -226,3 +226,116 @@ test('limits and allowed values only go where the system can hold them', () => f
   field('field-3', 'Whole', 'integer', { validation: { maximum: 2.5 } }),
   field('field-4', 'Range', 'decimal', { validation: { minimum: 5, maximum: 1 } }),
 ] }]) }));
+
+// ── D256: the confirmed relations of the flow document become links between forms of the installed system ─────────
+//
+// Why these matter: a link decides which records are taken to be the same lot at the station before and after. A link
+// carried wrongly is worse than none (records joined that do not belong together), and a link left behind without a
+// word leaves the site believing its trace is complete. So the package either carries every relation exactly as the
+// Composer confirmed it, or says how many it left out and why, or is not built.
+
+const LINKS = 'backend/app/form_links_delivered/form-links.json';
+const relation = (id, from, to) => ({ id, kind: 'shared-key', from: { formId: from[0], fieldId: from[1] }, to: { formId: to[0], fieldId: to[1] }, origin: 'user', confirmed: true });
+const LINKED_FORMS = [
+  { id: 'form-1', name: 'P1 押出', fields: [field('field-1', 'LOT NO', 'text', { isKey: true }), field('field-2', 'Weight', 'decimal')] },
+  { id: 'form-3', name: 'P2 分條檢驗', fields: [field('field-9', 'Semi-finished productsLOT NO', 'text', { isKey: true }), field('field-2', 'Winder number', 'decimal')] },
+  { id: 'form-7', name: 'P3 檢驗', fields: [field('field-1', 'lot no', 'text'), field('field-2', 'Burr', 'integer')] },
+];
+const flowWith = (relations, forms = LINKED_FORMS) => JSON.stringify({ format: 'composer-aov-list', version: 6, factories: [], graphs: [], layout: {}, forms, relations });
+/** The assembled system selected station-data-link-kit: its model of a link is among the files. */
+const withLinkKit = system => write(system, 'backend/app/models/form_link.py', '# FormLink');
+
+test('every confirmed relation arrives in the system package as a link between the delivered forms, by their codes and field keys', () => fixture(async (system, delivery) => {
+  await withLinkKit(system);
+  const manifest = await mergeDelivery(system, delivery);
+  const bytes = await readFile(path.join(system, LINKS));
+  assert.deepEqual(JSON.parse(bytes.toString('utf8')), { format: 'composer-delivered-form-links', version: 1, flowCode: 'default', links: [
+    // The form id is the form code and the field id with underscores is the field key, exactly as the forms are
+    // delivered (D229): field-9 here, so a key taken from the wrong end or from a field's place would show.
+    { relationId: 'rel-2', fromCode: 'form-1', toCode: 'form-3', rules: [{ from: 'field_1', to: 'field_9' }], sortOrder: 0 },
+    // In the order of the codes, whatever order the flow document lists them in, so the package can be reproduced.
+    { relationId: 'rel-1', fromCode: 'form-3', toCode: 'form-7', rules: [{ from: 'field_9', to: 'field_1' }], sortOrder: 0 },
+  ] });
+  // Every key a link names is a key of the delivered form it points at.
+  for (const link of JSON.parse(bytes.toString('utf8')).links) {
+    for (const [code, side] of [[link.fromCode, 'from'], [link.toCode, 'to']]) {
+      const form = JSON.parse(await readFile(path.join(system, DIR, `${code}.json`), 'utf8'));
+      assert.ok(form.recordFields.some(f => f.fieldKey === link.rules[0][side]), `${code} ${link.rules[0][side]}`);
+    }
+  }
+  // Recorded like every other file, so the signed manifest covers it.
+  const entry = manifest.files.find(f => f.path === LINKS);
+  assert.deepEqual(entry, { path: LINKS, sha256: hash(bytes), bytes: bytes.length, role: 'delivered-form-link' });
+  assert.deepEqual(manifest.delivery.formLinks, { count: 2, sha256: hash(bytes) });
+  assert.equal(manifest.delivery.formLinksNotCarried, undefined);
+}, { workflow: flowWith([relation('rel-1', ['form-3', 'field-9'], ['form-7', 'field-1']), relation('rel-2', ['form-1', 'field-1'], ['form-3', 'field-9'])]) }));
+
+test('a delivery without relations says so with an empty list, so the installation can tell it from a package no delivery was merged into', () => fixture(async (system, delivery) => {
+  // Why: at the site, "the Composer dropped the last relation" must remove the link an earlier delivery brought,
+  // while a package built without any delivery (a Kit update only) must leave the links alone. Both would carry no
+  // file if an empty set wrote none, and the installation could not tell a request to clear from no request at all.
+  await withLinkKit(system);
+  const manifest = await mergeDelivery(system, delivery);
+  const bytes = await readFile(path.join(system, LINKS));
+  assert.deepEqual(JSON.parse(bytes.toString('utf8')), { format: 'composer-delivered-form-links', version: 1, flowCode: 'default', links: [] });
+  assert.deepEqual(manifest.files.find(f => f.path === LINKS), { path: LINKS, sha256: hash(bytes), bytes: bytes.length, role: 'delivered-form-link' });
+  assert.deepEqual(manifest.delivery.formLinks, { count: 0, sha256: hash(bytes) });
+}, { workflow: flowWith([]) }));
+
+test('without station-data-link-kit a delivery without relations gives the same system package as before', () => fixture(async (system, delivery) => {
+  // Why: a system that cannot keep links carries nothing about them, as before D256.
+  const manifest = await mergeDelivery(system, delivery);
+  assert.equal(await stat(path.join(system, path.dirname(LINKS))).catch(() => null), null);
+  assert.equal(manifest.files.some(f => f.role === 'delivered-form-link'), false);
+  assert.deepEqual(Object.keys(manifest.delivery).sort(), ['clientName', 'forms', 'manifestSha256', 'source']);
+}, { workflow: flowWith([]) }));
+
+test('a delivery whose flow document is not a flow document yet still says it has no relation', () => fixture(async (system, delivery) => {
+  // The empty "{}" older packages carry: no forms, no relations, and with the Kit an empty list all the same.
+  await withLinkKit(system);
+  const manifest = await mergeDelivery(system, delivery);
+  assert.equal(manifest.delivery.formLinks.count, 0);
+  assert.equal(manifest.delivery.forms, undefined);
+}, { workflow: '{}' }));
+
+test('without station-data-link-kit the package is still built, and says how many relations stayed behind and why', () => fixture(async (system, delivery) => {
+  // Why: flows made before D256 may hold relations without this Kit selected; refusing them would stop packages that
+  // were built before. Saying nothing would let the site take the relations to be installed.
+  const manifest = await mergeDelivery(system, delivery);
+  assert.equal(await stat(path.join(system, path.dirname(LINKS))).catch(() => null), null);
+  assert.equal(manifest.files.some(f => f.role === 'delivered-form-link'), false);
+  assert.equal(manifest.delivery.formLinks, undefined);
+  assert.equal(manifest.delivery.formLinksNotCarried.count, 1);
+  assert.match(manifest.delivery.formLinksNotCarried.reason, /站點資料串聯/);
+  assert.deepEqual(manifest.delivery.forms.map(f => f.code), ['form-1', 'form-3', 'form-7']);   // the forms still go
+}, { workflow: flowWith([relation('rel-1', ['form-1', 'field-1'], ['form-3', 'field-9'])]) }));
+
+for (const [what, relations, said] of [
+  ['names a form the flow document does not have', [relation('rel-1', ['form-1', 'field-1'], ['form-99', 'field-1'])], /關聯 rel-1用到流程規格裡沒有的表單（form-99）/],
+  ['names a field its form does not have', [relation('rel-1', ['form-1', 'field-1'], ['form-3', 'field-1'])], /關聯 rel-1用到表單「P2 分條檢驗」（form-3）沒有的欄位（field-1）/],
+  ['links a form to itself', [relation('rel-1', ['form-1', 'field-1'], ['form-1', 'field-2'])], /關聯 rel-1.*兩端是同一張表單/],
+  ['compares two fields of different types', [relation('rel-1', ['form-1', 'field-1'], ['form-3', 'field-2'])], /關聯 rel-1.*型別不同（text、decimal）/],
+  ['is the second one between the same two forms, in either direction', [relation('rel-1', ['form-1', 'field-1'], ['form-3', 'field-9']), relation('rel-2', ['form-3', 'field-2'], ['form-1', 'field-2'])], /關聯 rel-2.*一對表單只能有一條/],
+  ['closes a loop', [relation('rel-1', ['form-1', 'field-1'], ['form-3', 'field-9']), relation('rel-2', ['form-3', 'field-9'], ['form-7', 'field-1']), relation('rel-3', ['form-7', 'field-1'], ['form-1', 'field-1'])],
+    /關聯形成循環：「P1 押出」（form-1） → 「P2 分條檢驗」（form-3） → 「P3 檢驗」（form-7） → 「P1 押出」（form-1）/],
+]) {
+  test(`a relation that ${what} refuses the package and nothing is written`, () => fixture(async (system, delivery) => {
+    // Why: the Composer refuses these too (D22), but a delivery package need not come from the Composer, and the
+    // installation would refuse it at the site, after the package was signed and shipped.
+    await withLinkKit(system);
+    const error = await refusal(system, delivery);
+    assert.match(error, /流程規格的表單關聯無法帶進系統/);
+    assert.match(error, said);
+    for (const folder of ['docs', 'aov', 'backend/app/form_definitions_delivered', 'backend/app/form_links_delivered']) {
+      assert.equal(await stat(path.join(system, folder)).catch(() => null), null, folder);
+    }
+    assert.equal(JSON.parse(await readFile(path.join(system, 'system-manifest.json'), 'utf8')).delivery, undefined);
+  }, { workflow: flowWith(relations) }));
+}
+
+test('every problem of every relation is listed at once', () => fixture(async (system, delivery) => {
+  // Why: a person fixing the flow should not have to build the package once per mistake.
+  await withLinkKit(system);
+  const error = await refusal(system, delivery);
+  assert.match(error, /rel-1.*同一張表單.*rel-2.*型別不同/);
+}, { workflow: flowWith([relation('rel-1', ['form-1', 'field-1'], ['form-1', 'field-2']), relation('rel-2', ['form-1', 'field-1'], ['form-3', 'field-2'])]) }));
