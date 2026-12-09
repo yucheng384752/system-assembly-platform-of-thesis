@@ -197,6 +197,21 @@ class DeliveredLinkTests(DbCase):
         self.assertIn("現場已為這兩張表單建立了欄位不同的關聯", said)
         self.assertNotIn("rel-2", said)
 
+    async def test_a_delivery_that_names_another_flow_takes_its_links_out_of_the_flow_it_left(self):
+        # Why: the delivered links are the delivery's wherever they are. If a later delivery wrote them under another
+        # flow and the old ones stayed, the trace of the old flow would go on joining records by links no delivery
+        # carries any more, with nothing on the site that shows them. The site's own links of either flow stay.
+        self.deliver(self.link(self.a, self.b))
+        await self.install()
+        site_default = await self.site_link(self.b, self.c)
+        site_qc = await self.site_link(self.a, self.c, flow="qc")
+        self.deliver(self.link(self.a, self.b), flow="qc")
+        self.assertEqual(await self.install(), {"created": 1, "updated": 0, "deleted": 1})
+        found = await self.links()
+        self.assertEqual({key: value[1] for key, value in found.items()}, {
+            (self.a, self.b, "qc", 0): "composer-delivery", (self.b, self.c, "default", 0): None, (self.a, self.c, "qc", 0): None})
+        self.assertEqual((found[(self.b, self.c, "default", 0)][2], found[(self.a, self.c, "qc", 0)][2]), (site_default, site_qc))
+
     async def test_the_same_pairs_of_fields_in_another_order_are_the_same_link(self):
         # Why: every pair must hold, so their order says nothing. Taking another order for another link would rewrite
         # the delivered link at every upgrade, and report a conflict with a link the site set up with the same fields.
