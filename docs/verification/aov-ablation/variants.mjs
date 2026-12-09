@@ -31,7 +31,7 @@ const formOf = (doc, id) => doc.forms.find(/** @param {any} f */ f => f.id === i
 /** @param {any} doc @param {string} formId @param {string} fieldId */
 const fieldOf = (doc, formId, fieldId) => formOf(doc, formId).fields.find(/** @param {any} f */ f => f.id === fieldId);
 /** @param {string} id @param {string} name @param {string | null} actionId @param {Record<string, unknown>} [params] */
-const newNode = (id, name, actionId, params = {}) => ({ id, kind: 'node', name, when: '', owner: '', actionId, params, formId: null, childGraphId: null });
+const newNode = (id, name, actionId, params = {}) => ({ id, kind: 'node', name, when: '', owner: '', actionId, params, formIds: [], childGraphId: null });
 /** 系統包裡某張表單某個欄位的定義。@param {any} facts @param {string} form @param {string} key */
 const delivered = (facts, form, key) => facts.forms[form]?.recordFields.find(/** @param {any} f */ f => f.fieldKey === key);
 /** @param {string} claim @param {boolean} ok */
@@ -94,7 +94,7 @@ export const variants = [
     change: '上傳的 u7「在表格中修正內容」加一層子流程，裡面一個沒有動作的節點',
     apply: doc => {
       nodeOf(doc, 'u7').childGraphId = 'u7-detail';
-      const bare = { when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null };
+      const bare = { when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null };
       doc.graphs.push({ id: 'u7-detail', name: '修正內容的步驟', nodes: [
         { ...bare, id: 'u7-detail-start', kind: 'start', name: '開始' }, newNode('u7-a', '逐列修正後存檔', null), { ...bare, id: 'u7-detail-end', kind: 'end', name: '結束' },
       ], edges: [{ id: 'u7-detail-edge-start', from: 'u7-detail-start', to: 'u7-a' }, { id: 'u7-detail-edge-end', from: 'u7-a', to: 'u7-detail-end' }] });
@@ -228,7 +228,7 @@ export const variants = [
     apply: doc => {
       doc.forms.push({ id: 'form-16', name: '批號查詢紀錄', fields: [
         { id: 'field-1', name: 'lot no', type: 'text', required: false, isKey: true }, { id: 'field-2', name: '查詢時間', type: 'text', required: false, isKey: false }] });
-      nodeOf(doc, 'q3').formId = 'form-16';
+      nodeOf(doc, 'q3').formIds = ['form-16'];
     },
     expect: { outcome: 'ok', ...DOC, system: [...DOC.system, 'delivered-forms'], kits: SAME.kits, forms: { added: ['form-16'], removed: [], changed: [] } },
     basis: 'D229：每張表單一個定義檔。節點的動作不需要表單時仍可擁有表單（workflowGraph.ts 的 nodeErrors 只檢查「需要而沒有」）。',
@@ -236,7 +236,7 @@ export const variants = [
   {
     id: 'v21-form-delete-only', group: '表單', level: 'L3（刪除整張表單；分級表沒有明列）', title: '刪除表單（節點留著）',
     change: '刪除 form-13，上傳的 u17「取消匯入工作」不再有表單',
-    apply: doc => { doc.forms = doc.forms.filter(/** @param {any} f */ f => f.id !== 'form-13'); nodeOf(doc, 'u17').formId = null; },
+    apply: doc => { doc.forms = doc.forms.filter(/** @param {any} f */ f => f.id !== 'form-13'); nodeOf(doc, 'u17').formIds = []; },
     expect: { outcome: 'composer-blocked', message: '需要一張已建立欄位的標準表單' },
     basis: 'u17 的動作「取消匯入」需要表單（config/actions.json 的 needs: form）；workflowGraph.ts 的 nodeErrors 會擋下，交付包不產生。',
   },

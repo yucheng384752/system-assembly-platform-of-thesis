@@ -8,7 +8,7 @@
 | --- | --- |
 | 來源 | `docs/verification/composer-package-end-to-end/output/my-system-delivery-f01feae3fb26.zip` |
 | 流程文件 | 1 個工廠、6 個生產邏輯或子流程、52 個節點、83 條連線、15 張表單、0 條關聯 |
-| 重新走一次目前的 Composer | 流程規格與來源逐位元相同；系統設定檔與來源不同的欄位：database |
+| 重新走一次目前的 Composer | 流程規格與來源不同；系統設定檔與來源不同的欄位：database、workflowRef |
 | 由動作推導的 Kit | 10 個；推導時的缺口 3 項、需要人決定的 0 項 |
 | 系統設定檔的已選功能 | platform-core-kit、entry-permission-kit、station-data-link-kit、audit-edit-kit、generic-forms-kit、upload-validation-kit、query-traceability-kit、analytical-four-kit、import-pipeline-kit、logs-ops-kit |
 | 系統包 | 354 個檔 |
