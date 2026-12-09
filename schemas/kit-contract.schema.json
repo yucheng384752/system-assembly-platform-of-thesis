@@ -41,6 +41,20 @@
         }
       }
     },
+    "settingTemplates": {
+      "$comment": "D259. Which kinds of setting this Kit accepts and the form of each value. The Kit holds no line's values: those are in a line profile (schemas/line-profile.schema.json). schemaRef is a file in the Kit's own folder; an expression string is not a value form.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "scope", "schemaRef"],
+        "properties": {
+          "type": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "scope": { "enum": ["line", "node"] },
+          "schemaRef": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*[.]json$" }
+        }
+      }
+    },
     "adminRoutes": {
       "type": "array",
       "items": {

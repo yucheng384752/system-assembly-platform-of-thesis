@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.form-system-kit-composer/schemas/line-profile.schema.json",
+  "title": "Line profile (config/lines/<line code>/profile.json)",
+  "$comment": "D259. Shape only. Which entries are valid for a Kit (its declared setting templates, the form of each value), whether a node exists on the line, and which values are missing are checked by libs/line-profile, which needs the Kit contracts and the flow. A profile carries values, never order: the order of stations is read from the flow alone.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "lineCode", "aovRef", "revision", "effectiveFrom", "entries"],
+  "properties": {
+    "format": { "const": "composer-line-profile" },
+    "version": { "const": 1 },
+    "lineCode": { "$ref": "#/$defs/lineCode" },
+    "aovRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contentSha256"],
+      "properties": { "contentSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+    },
+    "revision": { "type": "integer", "minimum": 1 },
+    "effectiveFrom": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$" },
+    "editorRole": { "$comment": "The role key that may change this profile. What it maps to (for now the administrator) is a deployment setting, not written here.", "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+    "entries": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kit", "template", "nodeId", "value"],
+        "properties": {
+          "kit": { "$ref": "#/$defs/kitId" },
+          "template": { "$ref": "#/$defs/templateType" },
+          "nodeId": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 200 }] },
+          "value": { "type": "object" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "lineCode": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,39}$" },
+    "kitId": { "type": "string", "pattern": "^[a-z][a-z0-9-]*-kit$" },
+    "templateType": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+  }
+}

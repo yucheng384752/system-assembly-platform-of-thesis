@@ -85,9 +85,36 @@ export function checkMetadata(kit, dir = kitsDir) {
     try { value = readJson(full); } catch (error) { problems.push(`${kit}/${file}：讀不到或不是 JSON（${error instanceof Error ? error.message : error}）`); continue; }
     if (!validate(value)) problems.push(`${kit}/${file}：格式不符，${ajv.errorsText(validate.errors, { separator: '；' })}`);
     if (value?.kit !== kit) problems.push(`${kit}/${file}：kit 欄位是「${value?.kit}」，必須與資料夾同名`);
+    if (file === 'kit.contract.json') problems.push(...checkSettingTemplates(kit, value, dir));
     if (file === 'manifest.json') for (const script of Object.values(value?.scripts ?? {})) {
       if (typeof script === 'string' && !existsSync(path.join(dir, kit, script))) problems.push(`${kit}/manifest.json：安裝腳本 ${script} 不存在`);
     }
+  }
+  return problems;
+}
+
+/** The setting templates a Kit declares (D259): each type once, and each value form a JSON Schema file inside the Kit's own folder.
+ * A Kit that declares none has nothing to check. The schema (kit-contract.schema.json) has already judged the shape.
+ * @param {string} kit @param {any} contract @param {string} [dir] @returns {string[]} */
+export function checkSettingTemplates(kit, contract, dir = kitsDir) {
+  const templates = Array.isArray(contract?.settingTemplates) ? contract.settingTemplates : [];
+  const problems = [];
+  const seen = new Set();
+  const root = path.resolve(dir, kit);
+  for (const template of templates) {
+    if (typeof template?.type !== 'string' || typeof template?.schemaRef !== 'string') continue; // not the shape's business here
+    if (seen.has(template.type)) problems.push(`${kit}/kit.contract.json：設定樣板「${template.type}」宣告了兩次，無法決定用哪一個`);
+    seen.add(template.type);
+    const file = path.resolve(root, template.schemaRef);
+    if (template.schemaRef.split('/').includes('..') || (file !== root && !file.startsWith(root + path.sep))) {
+      problems.push(`${kit}/kit.contract.json：設定樣板「${template.type}」的 schemaRef（${template.schemaRef}）必須在這個 Kit 的資料夾內`);
+      continue;
+    }
+    if (!existsSync(file)) { problems.push(`${kit}/kit.contract.json：設定樣板「${template.type}」的 schemaRef（${template.schemaRef}）不存在`); continue; }
+    try {
+      const valueForm = readJson(file);
+      validators().ajv.compile(valueForm); // a value form that cannot be compiled can judge nothing
+    } catch (error) { problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式不是有效的 JSON Schema（${error instanceof Error ? error.message : error}）`); }
   }
   return problems;
 }

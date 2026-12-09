@@ -379,6 +379,7 @@ const KIT_ID_SCHEMA_LOCATIONS: [string, string][] = [
   ['schemas/action-catalog.schema.json', '/properties/actions/items/properties/requiresKits/items/properties/kitId'],
   ['schemas/entry-points.schema.json', '/$defs/entryPoint/properties/kitId'],
   ['schemas/executable-plan.schema.json', '/$defs/node/properties/binding/properties/kitId'],
+  ['schemas/line-profile.schema.json', '/properties/entries/items/properties/kit'],
   ['schemas/license.schema.json', '/$defs/licensePayload/properties/enabledKits'],
   ['schemas/license.schema.json', '/$defs/licensePayloadV3/properties/enabledKits'],
   ['schemas/manual.schema.json', '/properties/kitId'],

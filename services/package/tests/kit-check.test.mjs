@@ -121,3 +121,52 @@ test('the command line runs the registration check with the others', async () =>
   assert.match(problems[0], /DeveloperLogsPage\.tsx 沒有登記在頁面清單/);
   assert.deepEqual(await checkKit('logs-ops-kit'), []);
 });
+
+// D259: a Kit may declare the kinds of setting it accepts. None does yet, so these build a Kit in a temporary folder.
+import { checkSettingTemplates } from '../kit-check.mjs';
+import { mkdirSync } from 'node:fs';
+
+function withTemplates(templates, files = { 'templates/gate-rule.schema.json': { type: 'object', additionalProperties: false, properties: { max: { type: 'number' } } } }) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'kit-templates-'));
+  const kitDir = path.join(dir, 'demo-flow-kit');
+  mkdirSync(path.join(kitDir, 'templates'), { recursive: true });
+  for (const [name, schema] of Object.entries(files)) writeFileSync(path.join(kitDir, name), typeof schema === 'string' ? schema : JSON.stringify(schema));
+  const contract = { kit: 'demo-flow-kit', provides: { api: [] }, consumes: { api: [], db: [] }, settingTemplates: templates };
+  writeFileSync(path.join(kitDir, 'kit.contract.json'), JSON.stringify(contract));
+  writeFileSync(path.join(kitDir, 'manifest.json'), JSON.stringify({}));
+  return { dir, contract };
+}
+
+test('a Kit that declares no setting templates has nothing to check, so the Kits as they are stay clean', () => {
+  assert.deepEqual(checkSettingTemplates('demo-flow-kit', { kit: 'demo-flow-kit' }), []);
+  for (const kit of kits) assert.deepEqual(checkSettingTemplates(kit, JSON.parse(readFileSync(path.join(repository, 'kits', kit, 'kit.contract.json'), 'utf8').replace(/^﻿/, ''))), [], kit);
+});
+
+test('declared templates: a value form that exists and compiles passes', () => {
+  const { dir, contract } = withTemplates([{ type: 'gate-rule', scope: 'node', schemaRef: 'templates/gate-rule.schema.json' }]);
+  try { assert.deepEqual(checkSettingTemplates('demo-flow-kit', contract, dir), []); } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('declared templates: a type twice, a missing file, a file that is not a schema and a path out of the Kit folder are each named', () => {
+  const entry = (type, schemaRef) => ({ type, scope: 'node', schemaRef });
+  const { dir } = withTemplates([], { 'templates/gate-rule.schema.json': { type: 'object' }, 'templates/broken.schema.json': { type: 'not-a-type' }, 'outside.json': {} });
+  try {
+    const problems = checkSettingTemplates('demo-flow-kit', { settingTemplates: [
+      entry('gate-rule', 'templates/gate-rule.schema.json'), entry('gate-rule', 'templates/gate-rule.schema.json'),
+      entry('ghost', 'templates/ghost.schema.json'), entry('broken', 'templates/broken.schema.json'), entry('escape', '../outside.json'),
+    ] }, dir);
+    assert.equal(problems.length, 4, problems.join('\n'));
+    assert.match(problems[0], /宣告了兩次/);
+    assert.match(problems.join('\n'), /ghost.*不存在/);
+    assert.match(problems.join('\n'), /broken.*不是有效的 JSON Schema/);
+    assert.match(problems.join('\n'), /escape.*必須在這個 Kit 的資料夾內/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('checkMetadata runs the template check on the contract, and the schema refuses a template with a bad scope', () => {
+  const { dir } = withTemplates([{ type: 'gate-rule', scope: 'everywhere', schemaRef: 'templates/gate-rule.schema.json' }]);
+  try {
+    const problems = checkMetadata('demo-flow-kit', dir);
+    assert.ok(problems.some(p => p.includes('kit.contract.json：格式不符')), problems.join('\n'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
