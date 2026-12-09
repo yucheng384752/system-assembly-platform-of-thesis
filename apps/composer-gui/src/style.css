@@ -330,6 +330,7 @@ dd { margin: 0 0 0 var(--space); }
 .simulation-tabs button[aria-pressed=true] { background: var(--selected); border-color: var(--primary); }
 .workflow-simulation form label, .production-columns label { display: flex; flex-direction: column; gap: var(--space-sm); margin-block: .75rem; }
 .workflow-simulation input, .workflow-simulation select, .production-columns input, .production-columns select { width: 100%; min-width: 0; }
+.production-columns .key-note { height: 5.5em; margin-block: 0; overflow: auto; overflow-wrap: anywhere; color: var(--error); }
 .production-columns fieldset { min-width: 0; margin-block: var(--space); padding: var(--space); border: 1px solid var(--card-border); }
 .kit-confirm { padding: var(--space); border: 2px solid var(--border); border-radius: var(--radius); margin-block: var(--space); }
 .kit-confirm button + button { margin-left: var(--space-sm); }

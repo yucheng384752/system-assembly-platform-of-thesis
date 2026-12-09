@@ -170,9 +170,12 @@ test('改識別碼途中打成另一個已有的識別碼：這個改動不被�
   render(<Harness initial={start} />);
   const second = () => within(screen.getByRole('group', { name: /^加工操作 2/ })).getByLabelText('識別碼（英文字母、數字與底線）');
   fireEvent.change(second(), { target: { value: 'operation1' } }); // one character deleted: now the same as the first
-  expect(latest.operations.map(o => o.key)).toEqual(['operation1', 'operation12']);
+  expect(latest.operations.map(o => o.key), '撞名的文字不交給畫面外的設定').toEqual(['operation1', 'operation12']);
   expect(latest.rework).toEqual(start.rework);
-  fireEvent.change(second(), { target: { value: 'operation13' } }); // typed straight to a free key
+  expect(screen.getByRole('alert').textContent, '撞名時要說明原因，不能無聲卡住').toContain('不能相同');
+  expect((second() as HTMLInputElement).value, '輸入框顯示正在打的字').toBe('operation1');
+  fireEvent.change(second(), { target: { value: 'operation13' } }); // keeps typing to a free key
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(latest.rework).toEqual([{ material: 'ingot', operation: 'operation1', reworkable: true }, { material: 'ingot', operation: 'operation13', reworkable: false }]);
 
   cleanup();
@@ -182,4 +185,54 @@ test('改識別碼途中打成另一個已有的識別碼：這個改動不被�
   fireEvent.change(within(screen.getByRole('group', { name: /^物料型別 2/ })).getByLabelText('識別碼（英文字母、數字與底線）'), { target: { value: 'ingot' } });
   expect(latest.materials.map(m => m.key)).toEqual(['ingot', 'ingot2']);
   expect(latest.rework).toEqual(twoMaterials.rework);
+});
+
+test('撞名時離開欄位會還原；想把 a 改成既有的 b 再清空，清空後設定也跟著變成空白', () => {
+  const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }] };
+  render(<Harness initial={start} />);
+  const first = () => within(screen.getByRole('group', { name: /^加工操作 1/ })).getByLabelText('識別碼（英文字母、數字與底線）') as HTMLInputElement;
+  fireEvent.change(first(), { target: { value: 'b' } });
+  expect(screen.getByRole('alert')).toBeTruthy();
+  fireEvent.change(first(), { target: { value: '' } }); // delete it: free again (an empty key is for the check to report, not for this field)
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.change(first(), { target: { value: 'b' } });
+  fireEvent.blur(first());
+  expect(first().value, '離開欄位還原成目前採用的值（清空那一刻已採用空白）').toBe('');
+  expect(latest.operations.map(o => o.key)).toEqual(['', 'b']);
+});
+
+test('外部把撞名的那一列移除或改名後，輸入框顯示的字就是設定裡的字，不殘留', () => {
+  const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }] };
+  const view = render(<Harness initial={start} />);
+  const first = () => within(screen.getByRole('group', { name: /^加工操作 1/ })).getByLabelText('識別碼（英文字母、數字與底線）') as HTMLInputElement;
+  fireEvent.change(first(), { target: { value: 'b' } });
+  expect(screen.getByRole('alert').textContent, '說明還原成哪一個值').toContain('目前採用的「a」');
+  // the second row is renamed from outside: 'b' is free now, so the field and the settings must agree
+  fireEvent.change(within(screen.getByRole('group', { name: /^加工操作 2/ })).getByLabelText('識別碼（英文字母、數字與底線）'), { target: { value: 'c' } });
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(first().value).toBe('b');
+  expect(latest.operations.map(o => o.key), '欄位顯示 b，設定就是 b').toEqual(['b', 'c']);
+  view.unmount();
+});
+
+test('移除前面的列時，後面的列不會閃出撞名說明，也不帶著前一列正在打的字', () => {
+  const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }, { key: 'c', name: '丙' }] };
+  render(<Harness initial={start} />);
+  const row = (n: number) => within(screen.getByRole('group', { name: new RegExp(`^加工操作 ${n}`) })).getByLabelText('識別碼（英文字母、數字與底線）') as HTMLInputElement;
+  fireEvent.change(row(2), { target: { value: 'a' } }); // row 2 is typing toward a clash
+  fireEvent.click(within(screen.getByRole('group', { name: /^加工操作 1/ })).getByRole('button', { name: '移除加工操作' }));
+  expect(latest.operations.map(o => o.key)).toEqual(['b', 'c']);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect([row(1).value, row(2).value]).toEqual(['b', 'c']);
+});
+
+test('撞名說明的位置一直預留：出現與消失時，下方按鈕的位置不變（否則失焦當下按鈕上移，第一次點擊落空）', () => {
+  const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }] };
+  render(<Harness initial={start} />);
+  const group = within(screen.getByRole('group', { name: /^加工操作 1/ }));
+  const note = group.getByLabelText('識別碼（英文字母、數字與底線）').closest('details')!.querySelector('.key-note')!;
+  expect(note.textContent).toBe('');
+  expect(note.tagName, '空白時仍在畫面流中佔位').toBe('P');
+  fireEvent.change(group.getByLabelText('識別碼（英文字母、數字與底線）'), { target: { value: 'b' } });
+  expect(group.getByLabelText('識別碼（英文字母、數字與底線）').closest('details')!.querySelector('.key-note'), '同一個元素，不是新插入的一行').toBe(note);
 });

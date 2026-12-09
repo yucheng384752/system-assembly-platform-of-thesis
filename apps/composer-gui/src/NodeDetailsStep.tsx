@@ -1,3 +1,4 @@
+import { useEffect, useId, useState } from 'react';
 import { UNITS } from '../../../libs/aov-core';
 import { reportLogics } from '../../../libs/aov-integration/canvasToProject';
 import { reworkIssues } from '../../../libs/aov-integration/reworkCheck';
@@ -32,8 +33,7 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
   const usedForms = new Set(Object.values(details.nodes).flatMap(b => b.kind === 'fill' && b.form ? [b.form] : []));
   const usedOperations = new Set(Object.values(details.nodes).flatMap(b => b.kind === 'process' ? [b.operation] : []));
   // A key is what the nodes and the rework table point at: changing it carries the table along, so no row is left naming something that is gone.
-  // A key typed on the way to another one can equal a key already in the list (deleting one character of operation12 gives operation1):
-  // that edit is not taken, or the rows of the other entry would be taken over by this one.
+  // A key that equals another entry's is never committed (KeyInput keeps it as text being typed), or the other entry's rows would be taken over.
   const setMaterial = (index: number, patch: Partial<MaterialType>) => {
     if (patch.key !== undefined && details.materials.some((m, i) => i !== index && m.key === patch.key)) return;
     const old = details.materials[index].key;
@@ -75,7 +75,7 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
             {MATERIAL_DIMENSIONS.map(d => <option key={d} value={d}>{DIMENSION_LABEL[d]}</option>)}</select></label>
           <label>計量單位<select value={m.baseUnit} onChange={e => setMaterial(i, { baseUnit: e.target.value })}>{unitsOf(m.dimension).map(u => <option key={u} value={u}>{u}</option>)}</select></label>
           <details><summary>進階</summary>
-            <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={m.key} readOnly={inUse} aria-describedby={inUse ? `material-${i}-locked` : undefined} onChange={e => setMaterial(i, { key: e.target.value })} /></label>
+            <KeyInput value={m.key} taken={details.materials.filter((_, j) => j !== i).map(x => x.key)} readOnly={inUse} describedBy={inUse ? `material-${i}-locked` : undefined} onCommit={key => setMaterial(i, { key })} />
             {inUse && <p id={`material-${i}-locked`}>已有節點使用，不能更改識別碼。</p>}
           </details>
           <button disabled={inUse} aria-describedby={inUse ? `material-${i}-in-use` : undefined} onClick={() => onChange({ ...details, materials: details.materials.filter((_, j) => j !== i), rework: details.rework.filter(r => r.material !== m.key) })}>移除物料型別</button>
@@ -90,7 +90,7 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
           return <fieldset key={i}><legend>加工操作 {i + 1}{o.name.trim() ? `：${o.name.trim()}` : ''}</legend>
             <label>名稱<input maxLength={60} value={o.name} onChange={e => setOperation(i, { name: e.target.value })} /></label>
             <details><summary>進階</summary>
-              <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={o.key} readOnly={inUse} aria-describedby={inUse ? `operation-${i}-locked` : undefined} onChange={e => setOperation(i, { key: e.target.value })} /></label>
+              <KeyInput value={o.key} taken={details.operations.filter((_, j) => j !== i).map(x => x.key)} readOnly={inUse} describedBy={inUse ? `operation-${i}-locked` : undefined} onCommit={key => setOperation(i, { key })} />
               {inUse && <p id={`operation-${i}-locked`}>已有節點使用，不能更改識別碼。</p>}
             </details>
             <button disabled={inUse} aria-describedby={inUse ? `operation-${i}-in-use` : undefined} onClick={() => onChange({ ...details, operations: details.operations.filter((_, j) => j !== i), rework: details.rework.filter(r => r.operation !== o.key) })}>移除加工操作</button>
@@ -172,5 +172,28 @@ function FillSettings({ behavior, forms, onChange }: { behavior: FillBehavior; f
       <p>勾選流程之後要引用的欄位；沒勾選的欄位修改時不影響流程。</p>
       {Object.entries(form.fields).map(([key, f]) => <label key={key} className="check-row"><input type="checkbox" checked={key in behavior.requires} onChange={e => toggle(key, e.target.checked)} />{f.label?.trim() || key}</label>)}
     </fieldset>}
+  </>;
+}
+
+// A key typed on the way to another one can equal a key already in the list (deleting one character of operation12 gives operation1).
+// The text is kept here while it is typed and only handed over once it is free, so the field never refuses a keystroke and says nothing.
+// Invariant: what the field shows is what the settings hold, or the person is told why not. The note's space is always reserved
+// (it appears and disappears while the field loses focus, and a line that comes and goes would move the buttons below it so the first click misses).
+function KeyInput({ value, taken, readOnly, describedBy, onCommit }: { value: string; taken: string[]; readOnly: boolean; describedBy?: string; onCommit: (key: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const [seen, setSeen] = useState(value);
+  // Adjusted while rendering, not in an effect: a row that takes over another row's value (an earlier row was removed) must not show one frame of the old text.
+  if (seen !== value) { setSeen(value); setDraft(value); }
+  const clash = taken.includes(draft);
+  const noteId = useId();
+  // The other entries change from outside (one was removed or renamed): a typed key that has become free is the key the field shows, so hand it over.
+  const takenKey = taken.join(' ');
+  useEffect(() => { if (draft !== value && !taken.includes(draft)) onCommit(draft); }, [takenKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = draft === '' ? '（空白）' : `「${draft}」`;
+  return <>
+    <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={draft} readOnly={readOnly} aria-describedby={clash ? noteId : describedBy} aria-invalid={clash || undefined}
+      onChange={e => { setDraft(e.target.value); if (!taken.includes(e.target.value)) onCommit(e.target.value); }}
+      onBlur={() => { if (clash) setDraft(value); }} /></label>
+    <p id={noteId} className="key-note" role={clash ? 'alert' : undefined}>{clash ? `已有另一個識別碼是${shown}，不能相同。離開這個欄位會還原成目前採用的「${value}」。` : ''}</p>
   </>;
 }
