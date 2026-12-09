@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { UNITS } from '../../../libs/aov-core';
 import { reportLogics } from '../../../libs/aov-integration/canvasToProject';
 import { reworkIssues } from '../../../libs/aov-integration/reworkCheck';
@@ -176,18 +176,24 @@ function FillSettings({ behavior, forms, onChange }: { behavior: FillBehavior; f
 }
 
 // A key typed on the way to another one can equal a key already in the list (deleting one character of operation12 gives operation1).
-// The text is kept here while it is typed and only handed over once it is free, so the field never refuses a keystroke and says nothing;
-// while it clashes the person is told why, and leaving the field puts the last good key back.
+// The text is kept here while it is typed and only handed over once it is free, so the field never refuses a keystroke and says nothing.
+// Invariant: what the field shows is what the settings hold, or the person is told why not. The note's space is always reserved
+// (it appears and disappears while the field loses focus, and a line that comes and goes would move the buttons below it so the first click misses).
 function KeyInput({ value, taken, readOnly, describedBy, onCommit }: { value: string; taken: string[]; readOnly: boolean; describedBy?: string; onCommit: (key: string) => void }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [seen, setSeen] = useState(value);
+  // Adjusted while rendering, not in an effect: a row that takes over another row's value (an earlier row was removed) must not show one frame of the old text.
+  if (seen !== value) { setSeen(value); setDraft(value); }
   const clash = taken.includes(draft);
-  const note = `${describedBy ?? 'key'}-clash-${value}`;
+  const noteId = useId();
+  // The other entries change from outside (one was removed or renamed): a typed key that has become free is the key the field shows, so hand it over.
+  const takenKey = taken.join(' ');
+  useEffect(() => { if (draft !== value && !taken.includes(draft)) onCommit(draft); }, [takenKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = draft === '' ? '（空白）' : `「${draft}」`;
   return <>
-    <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={draft} readOnly={readOnly} aria-describedby={clash ? note : describedBy} aria-invalid={clash || undefined}
+    <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={draft} readOnly={readOnly} aria-describedby={clash ? noteId : describedBy} aria-invalid={clash || undefined}
       onChange={e => { setDraft(e.target.value); if (!taken.includes(e.target.value)) onCommit(e.target.value); }}
       onBlur={() => { if (clash) setDraft(value); }} /></label>
-    {clash && <p id={note} role="alert">已有另一個相同的識別碼「{draft}」，請改用別的；離開這個欄位會還原成「{value}」。</p>}
+    <p id={noteId} className="key-note" role={clash ? 'alert' : undefined}>{clash ? `已有另一個識別碼是${shown}，不能相同。離開這個欄位會還原成目前採用的「${value}」。` : ''}</p>
   </>;
 }
-
