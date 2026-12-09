@@ -1,7 +1,8 @@
 import { UNITS } from '../../../libs/aov-core';
 import { reportLogics } from '../../../libs/aov-integration/canvasToProject';
+import { reworkIssues } from '../../../libs/aov-integration/reworkCheck';
 import {
-  checkProjectDetails, MATERIAL_DIMENSIONS, orphanNodeIds, SINK_DIRECTIONS, type MaterialDimension, type MaterialType, type NodeBehavior, type ProjectDetails, type SinkDirection,
+  checkProjectDetails, MATERIAL_DIMENSIONS, orphanNodeIds, SINK_DIRECTIONS, type MaterialDimension, type MaterialType, type NodeBehavior, type Operation, type ProjectDetails, type SinkDirection,
 } from '../../../libs/aov-integration/projectDetails';
 import type { FormLibrary } from '../../../libs/aov-integration/formLibrary';
 import type { FormRequirement } from '../../../libs/aov-integration/formRequirement';
@@ -15,26 +16,51 @@ const unitsOf = (dimension: MaterialDimension) => Object.entries(UNITS).filter((
 type Kind = '' | NodeBehavior['kind'];
 
 // The first message to show while the step cannot be confirmed: a half-filled setting, never a node that simply has none yet.
-export const nodeDetailsError = (details: ProjectDetails, graph: AovGraphDocument) => checkProjectDetails(details, nodeNamesOf(graph))[0]?.message ?? '';
+export const detailsIssuesOf = (details: ProjectDetails, graph: AovGraphDocument): { message: string }[] => {
+  const own = checkProjectDetails(details, nodeNamesOf(graph));
+  return own.length ? own : reworkIssues(graph, details); // the rework check reads the table, which has to be sound first
+};
+export const nodeDetailsError = (details: ProjectDetails, graph: AovGraphDocument) => detailsIssuesOf(details, graph)[0]?.message ?? '';
 
 export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange }: {
   graph: AovGraphDocument; details: ProjectDetails; forms: FormLibrary; onChange: (next: ProjectDetails) => void; onFormsChange: (next: FormLibrary) => void;
 }) {
-  const issues = checkProjectDetails(details, nodeNamesOf(graph));
+  const issues = detailsIssuesOf(details, graph);
   const orphans = orphanNodeIds(details, new Set(graph.graphs.flatMap(g => g.nodes.map(n => n.id))));
   const reports = reportLogics(graph, details, forms);
   const used = new Set(Object.values(details.nodes).map(b => b.material));
   const usedForms = new Set(Object.values(details.nodes).flatMap(b => b.kind === 'fill' && b.form ? [b.form] : []));
-  const setMaterial = (index: number, patch: Partial<MaterialType>) => onChange({ ...details, materials: details.materials.map((m, i) => i === index ? { ...m, ...patch } : m) });
+  const usedOperations = new Set(Object.values(details.nodes).flatMap(b => b.kind === 'process' ? [b.operation] : []));
+  // A key is what the nodes and the rework table point at: changing it carries the table along, so no row is left naming something that is gone.
+  // A key typed on the way to another one can equal a key already in the list (deleting one character of operation12 gives operation1):
+  // that edit is not taken, or the rows of the other entry would be taken over by this one.
+  const setMaterial = (index: number, patch: Partial<MaterialType>) => {
+    if (patch.key !== undefined && details.materials.some((m, i) => i !== index && m.key === patch.key)) return;
+    const old = details.materials[index].key;
+    onChange({ ...details, materials: details.materials.map((m, i) => i === index ? { ...m, ...patch } : m),
+      rework: patch.key === undefined ? details.rework : details.rework.map(r => r.material === old ? { ...r, material: patch.key! } : r) });
+  };
+  const setOperation = (index: number, patch: Partial<Operation>) => {
+    if (patch.key !== undefined && details.operations.some((o, i) => i !== index && o.key === patch.key)) return;
+    const old = details.operations[index].key;
+    onChange({ ...details, operations: details.operations.map((o, i) => i === index ? { ...o, ...patch } : o),
+      rework: patch.key === undefined ? details.rework : details.rework.map(r => r.operation === old ? { ...r, operation: patch.key! } : r) });
+  };
+  const setCell = (material: string, operation: string, value: '' | 'yes' | 'no') => {
+    const rest = details.rework.filter(r => !(r.material === material && r.operation === operation));
+    onChange({ ...details, rework: value === '' ? rest : [...rest, { material, operation, reworkable: value === 'yes' }] });
+  };
+  const nextOperationKey = () => { let n = details.operations.length + 1; while (details.operations.some(o => o.key === `operation${n}`)) n++; return `operation${n}`; };
   const setNode = (id: string, behavior: NodeBehavior | undefined) => {
     const { [id]: _removed, ...rest } = details.nodes;
     onChange({ ...details, nodes: behavior ? { ...rest, [id]: behavior } : rest });
   };
   const changeKind = (id: string, kind: Kind) => {
     const current = details.nodes[id];
-    const keep = { location: current && current.kind !== 'fill' ? current.location : '', material: current?.material ?? '' };
+    const keep = { location: current && (current.kind === 'pick' || current.kind === 'sink') ? current.location : '', material: current?.material ?? '' };
     if (kind === '') setNode(id, undefined);
     else if (kind === 'fill') setNode(id, { kind, material: keep.material, form: '', requires: {} });
+    else if (kind === 'process') setNode(id, { kind, material: keep.material, operation: current?.kind === 'process' ? current.operation : '' });
     else setNode(id, kind === 'pick' ? { kind, ...keep } : { kind, direction: current?.kind === 'sink' ? current.direction : '', ...keep });
   };
   const nextKey = () => { let n = details.materials.length + 1; while (details.materials.some(m => m.key === `material${n}`)) n++; return `material${n}`; };
@@ -52,15 +78,40 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
             <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={m.key} readOnly={inUse} aria-describedby={inUse ? `material-${i}-locked` : undefined} onChange={e => setMaterial(i, { key: e.target.value })} /></label>
             {inUse && <p id={`material-${i}-locked`}>已有節點使用，不能更改識別碼。</p>}
           </details>
-          <button disabled={inUse} aria-describedby={inUse ? `material-${i}-in-use` : undefined} onClick={() => onChange({ ...details, materials: details.materials.filter((_, j) => j !== i) })}>移除物料型別</button>
+          <button disabled={inUse} aria-describedby={inUse ? `material-${i}-in-use` : undefined} onClick={() => onChange({ ...details, materials: details.materials.filter((_, j) => j !== i), rework: details.rework.filter(r => r.material !== m.key) })}>移除物料型別</button>
           {inUse && <p id={`material-${i}-in-use`}>已有節點使用，請先改掉節點的選擇再移除。</p>}
         </fieldset>;
       })}
       <button onClick={() => onChange({ ...details, materials: [...details.materials, { key: nextKey(), name: '', dimension: 'mass', baseUnit: 'kg' }] })}>新增物料型別</button>
+      <fieldset><legend>加工操作</legend>
+        <p>對物料做的加工，例如澆鑄、拉伸。節點設為「加工」時要選一項；是否能重工在下方對照表宣告。</p>
+        {details.operations.map((o, i) => {
+          const inUse = usedOperations.has(o.key);
+          return <fieldset key={i}><legend>加工操作 {i + 1}{o.name.trim() ? `：${o.name.trim()}` : ''}</legend>
+            <label>名稱<input maxLength={60} value={o.name} onChange={e => setOperation(i, { name: e.target.value })} /></label>
+            <details><summary>進階</summary>
+              <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={o.key} readOnly={inUse} aria-describedby={inUse ? `operation-${i}-locked` : undefined} onChange={e => setOperation(i, { key: e.target.value })} /></label>
+              {inUse && <p id={`operation-${i}-locked`}>已有節點使用，不能更改識別碼。</p>}
+            </details>
+            <button disabled={inUse} aria-describedby={inUse ? `operation-${i}-in-use` : undefined} onClick={() => onChange({ ...details, operations: details.operations.filter((_, j) => j !== i), rework: details.rework.filter(r => r.operation !== o.key) })}>移除加工操作</button>
+            {inUse && <p id={`operation-${i}-in-use`}>已有節點使用，請先改掉節點的選擇再移除。</p>}
+          </fieldset>;
+        })}
+        <button onClick={() => onChange({ ...details, operations: [...details.operations, { key: nextOperationKey(), name: '' }] })}>新增加工操作</button>
+      </fieldset>
+      {details.operations.length > 0 && details.materials.length > 0 && <fieldset><legend>可重工對照表</legend>
+        <p>物料做過某項加工後，還能不能回鍋重做。每一格都要明確選擇；沒選的格子，只要連到回鍋入庫的流程上游用到它，就會被擋下。不可重工的物料只能報廢。</p>
+        {details.materials.map(m => details.operations.map(o => {
+          const rule = details.rework.find(r => r.material === m.key && r.operation === o.key);
+          return <label key={`${m.key}/${o.key}`}>{m.name.trim() || m.key}做過「{o.name.trim() || o.key}」
+            <select value={rule ? (rule.reworkable ? 'yes' : 'no') : ''} onChange={e => setCell(m.key, o.key, e.target.value as '' | 'yes' | 'no')}>
+              <option value="">尚未宣告</option><option value="yes">可重工</option><option value="no">不可重工（只能報廢）</option></select></label>;
+        }))}
+      </fieldset>}
       <FormLibraryPanel forms={forms} materials={details.materials} usedFormIds={usedForms} onChange={onFormsChange} />
     </Column>
 
-    <Column id="node-settings" title="節點的物料流" scroll lead="只列出流程最上層的節點。每個節點可設定為領料、填單、入庫或出庫；未完成的設定會在右側「設定檢查」標示。">
+    <Column id="node-settings" title="節點的物料流" scroll lead="只列出流程最上層的節點。每個節點可設定為領料、加工、填單、入庫或出庫（入庫可選回鍋，出庫可選報廢）；未完成的設定會在右側「設定檢查」標示。">
       {!graph.factories.length && <p>請先在「流程畫布」建立工廠與生產邏輯。</p>}
       {graph.factories.map(factory => factory.logicGraphIds.map(graphId => graph.graphs.find(g => g.id === graphId)).map(logic => logic && <section key={logic.id} aria-label={`${factory.name.trim() || '（未命名工廠）'} / ${logic.name.trim() || '（未命名生產邏輯）'}`}>
         <h3>{factory.name.trim() || '（未命名工廠）'} / {logic.name.trim() || '（未命名生產邏輯）'}</h3>
@@ -70,11 +121,14 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
           const name = node.name.trim() || '（未命名節點）';
           return <fieldset key={node.id}><legend>{name}</legend>
             <label>物料流類別<select value={behavior?.kind ?? ''} onChange={e => changeKind(node.id, e.target.value as Kind)}>
-              <option value="">尚未設定</option><option value="pick">領料</option><option value="fill">填單</option><option value="sink">入庫或出庫</option></select></label>
+              <option value="">尚未設定</option><option value="pick">領料</option><option value="fill">填單</option><option value="process">加工</option><option value="sink">入庫或出庫</option></select></label>
+            {behavior?.kind === 'process' && !details.operations.length && <p>還沒有加工操作，請先到左側「加工操作」新增。</p>}
+            {behavior?.kind === 'process' && <label>加工操作<select value={behavior.operation} onChange={e => setNode(node.id, { ...behavior, operation: e.target.value })}>
+              <option value="">請選擇</option>{details.operations.map(o => <option key={o.key} value={o.key}>{o.name.trim() || o.key}</option>)}</select></label>}
             {behavior?.kind === 'sink' && <label>方向<select value={behavior.direction} onChange={e => setNode(node.id, { ...behavior, direction: e.target.value as SinkDirection | '' })}>
               <option value="">請選擇</option>{(Object.keys(SINK_DIRECTIONS) as SinkDirection[]).map(d => <option key={d} value={d}>{SINK_DIRECTIONS[d]}</option>)}</select></label>}
             {behavior && <>
-              {behavior.kind !== 'fill' && <label>倉位代碼<input maxLength={60} value={behavior.location} placeholder="例如 wh.raw" onChange={e => setNode(node.id, { ...behavior, location: e.target.value })} /></label>}
+              {(behavior.kind === 'pick' || behavior.kind === 'sink') && <label>倉位代碼<input maxLength={60} value={behavior.location} placeholder="例如 wh.raw" onChange={e => setNode(node.id, { ...behavior, location: e.target.value })} /></label>}
               <label>物料型別<select value={behavior.material} onChange={e => setNode(node.id, { ...behavior, material: e.target.value })}>
                 <option value="">請選擇</option>{details.materials.map(m => <option key={m.key} value={m.key}>{m.name.trim() || m.key}</option>)}</select></label>
             </>}

@@ -1,4 +1,5 @@
 import { compile, type ProjectFile } from '../../../libs/aov-core';
+import { readNote } from '../../../libs/aov-integration/materialBehaviors';
 import { checkProjectDetails, MATERIAL_DIMENSIONS, type MaterialDimension, type ProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { checkFormLibrary, type FormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { canvasWithLayout } from './kitExamples';
@@ -16,7 +17,7 @@ export function projectToCanvas(project: ProjectFile) {
       fail(node?.name, '缺少名稱或完整的物料輸入與輸出');
     }
   }
-  const details: ProjectDetails = { format: 'composer-project-details', version: 1, materials: [], nodes: {} };
+  const details: ProjectDetails = { format: 'composer-project-details', version: 2, materials: [], operations: [], rework: [], nodes: {} };
   for (const type of project.artifactTypes) {
     const name = project.nodes.find(n => [...(n?.inputs ?? []), ...(n?.outputs ?? [])].some(p => p?.type === type?.id))?.name ?? project.nodes[0]?.name ?? '未命名節點';
     if (!type || !/^lot\.[A-Za-z_][A-Za-z0-9_]*$/.test(type.id)) fail(name, '的物料識別碼無法還原');
@@ -31,9 +32,15 @@ export function projectToCanvas(project: ProjectFile) {
     if (node.category === 'source' && node.boundary?.kind === 'warehouse') {
       details.nodes = { ...details.nodes, [node.id]: { kind: 'pick', material: material!, location: node.boundary.location ?? '' } };
     } else if (node.category === 'sink' && node.boundary) {
-      const direction = node.boundary.kind === 'warehouse' ? 'stock-in' : node.boundary.kind === 'customer' ? 'ship-customer' : node.boundary.kind === 'external' ? 'ship-external' : undefined;
+      const direction = node.boundary.kind === 'warehouse' ? (readNote(node.description)?.kind === 'rework' ? 'rework' : 'stock-in') : node.boundary.kind === 'customer' ? 'ship-customer'
+        : node.boundary.kind === 'external' ? 'ship-external' : node.boundary.kind === 'scrap' ? 'scrap' : undefined;
       if (!direction) fail(node.name, '的出庫方向無法辨識');
       details.nodes = { ...details.nodes, [node.id]: { kind: 'sink', direction: direction!, material: material!, location: node.boundary.location ?? '' } };
+    } else if (node.category === 'transform' && readNote(node.description)?.kind === 'process') {
+      const note = readNote(node.description)!;
+      const operation = note.kind === 'process' ? note.operation : '';
+      if (!details.operations.some(o => o.key === operation)) details.operations.push({ key: operation, name: operation }); // the name is not in a project file: the key stands in for it
+      details.nodes = { ...details.nodes, [node.id]: { kind: 'process', material: material!, operation } };
     } else if (node.category === 'measure' && node.form) {
       details.nodes = { ...details.nodes, [node.id]: { kind: 'fill', material: material!, form: node.form, requires: {} } };
     } else fail(node.name, '的物料流類別或必要設定無法辨識');
@@ -54,5 +61,7 @@ export function projectToCanvas(project: ProjectFile) {
   let value;
   try { value = canvasWithLayout(`project-${project.meta.id}`, project.meta.name, working, project.flows.map(f => ({ id: f.id, from: f.from.node, to: f.to.node }))); }
   catch { throw new Error('專案檔的節點或連線無法還原成畫布。'); }
-  return { value, details, forms, notices: ['專案檔不含觸發時機、負責人、功能與參數，這些已留空'] };
+  const notices = ['專案檔不含觸發時機、負責人、功能與參數，這些已留空'];
+  if (details.operations.length) notices.push('專案檔不含加工操作的名稱與可重工對照表：加工操作以識別碼代替名稱，對照表為空，請重新宣告。');
+  return { value, details, forms, notices };
 }

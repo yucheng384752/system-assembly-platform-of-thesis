@@ -2,7 +2,8 @@ import { compile, type ArtifactType, type Flow, type FormDef, type NodeDef, type
 import { isSequence, type AovGraphDocument, type Graph, type GraphNode } from '../../apps/composer-gui/src/workflowGraph';
 import { checkFormLibrary, type FormLibrary } from './formLibrary';
 import { satisfies } from './formRequirement';
-import { behaviorLabel, PICK_OUT_PORT, shapeOf, SINK_IN_PORT } from './materialBehaviors';
+import { behaviorLabel, noteOf, PICK_OUT_PORT, shapeOf, SINK_IN_PORT } from './materialBehaviors';
+import { reworkIssues } from './reworkCheck';
 import { checkProjectDetails, materialTypeId, type ProjectDetails } from './projectDetails';
 
 // Turns one production logic of the canvas (its top layer) into an aov-core project. The canvas says only who follows whom;
@@ -31,6 +32,11 @@ export function convertCanvas(input: ConvertInput): ConvertResult {
   const issues: ConvertIssue[] = checkProjectDetails(details, names).map(i => ({ message: i.message, nodeId: i.nodeId }));
   if (issues.length) return { ok: false, issues };
 
+  // Material that went through an irreversible process can only be scrapped: a line into a rework stock-in is checked against the rework table.
+  const onThisLogic = new Set(graph.edges.map(e => e.id));
+  const reworkProblems = reworkIssues(doc, details).filter(i => onThisLogic.has(i.edgeId));
+  if (reworkProblems.length) return { ok: false, issues: reworkProblems.map(i => ({ message: i.message, nodeId: i.nodeId, edgeId: i.edgeId })) };
+
   const real = graph.nodes.filter(n => n.kind === 'node'); // start and end are canvas decoration, not material flow
   if (!real.length) return { ok: false, issues: [{ message: '這個生產邏輯還沒有任何節點。' }] };
 
@@ -44,6 +50,8 @@ export function convertCanvas(input: ConvertInput): ConvertResult {
     if (!behavior) { issues.push({ message: `${shown(node)}還沒有設定物料流類別（領料、入庫或出庫）。`, nodeId: node.id }); continue; }
     const shape = shapeOf(behavior);
     const def: NodeDef = { id: node.id, name: node.name.trim() || node.id, category: shape.category, inputs: shape.inputs, outputs: shape.outputs, ...(shape.boundary ? { boundary: shape.boundary } : {}) };
+    const note = noteOf(behavior);
+    if (note) def.description = note;
     if (behavior.kind === 'fill') {
       const form = forms?.forms.find(f => f.id === behavior.form);
       if (!form) { issues.push({ message: `${shown(node)}選擇的表單「${behavior.form}」不在表單庫裡。`, nodeId: node.id }); continue; }

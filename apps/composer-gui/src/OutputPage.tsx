@@ -18,7 +18,8 @@ import type { SiteSession } from './siteSession';
 import { KitWorkflowSummary } from './KitWorkflowSummary';
 import { TabOrder } from './TabOrder';
 import { SettingsTransfer } from './SettingsTransfer';
-import { checkProjectDetails, exportProjectDetails, isEmptyProjectDetails, type ProjectDetails } from '../../../libs/aov-integration/projectDetails';
+import { detailsIssuesOf } from './NodeDetailsStep';
+import { exportProjectDetails, isEmptyProjectDetails, type ProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { exportFormLibrary, type FormLibrary } from '../../../libs/aov-integration/formLibrary';
 
 const included = ['客戶代稱', '已選功能', '可調整的畫面設定', '分頁順序（有調整時）', '流程規格的檔名與校驗碼'];
@@ -57,7 +58,7 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
   const linked: Recipe = { ...recipe, ...(sha256 ? { workflowRef: { path: WORKFLOW_FILE, sha256 } } : {}),
     ...(site && !recipe.siteRef ? { siteRef: { path: 'site.profile.json', sha256: site.sha256 } } : {}) };
   // Node settings and the form library travel with the package only when they hold something; half-filled settings block it.
-  const detailsIssues = details ? checkProjectDetails(details, nodeNamesOf(workflow)) : [];
+  const detailsIssues = details ? detailsIssuesOf(details, workflow) : [];
   const detailsText = details && !isEmptyProjectDetails(details) ? exportProjectDetails(details) : undefined;
   const formsText = forms?.forms.length ? exportFormLibrary(forms) : undefined;
   const [packing, setPacking] = useState(false);

@@ -47,7 +47,7 @@ test('領料只問倉位與物料；入庫或出庫多問方向，切換類別�
   choose('物料流類別', 'sink', card('領料'));
   expect(latest.nodes.n1).toEqual({ kind: 'sink', direction: '', location: 'wh.raw', material: 'ingot' });
   const options = within(within(card('領料')).getByLabelText('方向')).getAllByRole('option').map(o => o.textContent);
-  expect(options).toEqual(['請選擇', '入庫', '出庫（給客戶）', '出庫（到外部）']);
+  expect(options).toEqual(['請選擇', '入庫', '入庫（回鍋）', '出庫（給客戶）', '出庫（到外部）', '出庫（報廢）']);
 });
 
 test('選回「尚未設定」就移除該節點的設定', () => {
@@ -116,3 +116,70 @@ test('載入了別的流程的設定：對應的節點已不在流程中時，�
   expect(screen.getByText(/有 1 個設定對應的節點已不在目前的流程中（gone）/)).toBeTruthy();
 });
 
+
+test('加工：還沒有加工操作時提示先新增；新增後才能選，並出現可重工對照表（D249）', () => {
+  render(<Harness />);
+  choose('物料流類別', 'process', card('加工'));
+  expect(within(card('加工')).getByText(/還沒有加工操作/)).toBeTruthy();
+  expect(screen.queryByText('可重工對照表')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: '新增加工操作' }));
+  expect(latest.operations).toEqual([{ key: 'operation1', name: '' }]);
+  fireEvent.change(within(screen.getByRole('group', { name: /^加工操作 1/ })).getByLabelText('名稱'), { target: { value: '澆鑄' } });
+  choose('加工操作', 'operation1', card('加工'));
+  expect(latest.nodes.n3).toEqual({ kind: 'process', material: '', operation: 'operation1' });
+
+  // the table has a row per material and operation, and an undeclared cell stays undeclared (no default)
+  const cell = screen.getByLabelText(/原料錫錠做過「澆鑄」/);
+  expect((cell as HTMLSelectElement).value).toBe('');
+  fireEvent.change(cell, { target: { value: 'no' } });
+  expect(latest.rework).toEqual([{ material: 'ingot', operation: 'operation1', reworkable: false }]);
+  fireEvent.change(cell, { target: { value: '' } });
+  expect(latest.rework).toEqual([]);
+});
+
+test('改識別碼或移除物料與加工操作時，對照表跟著動，不留下畫面看不到也修不了的格子', () => {
+  const start: ProjectDetails = { ...base, operations: [{ key: 'cast', name: '澆鑄' }, { key: 'draw', name: '拉伸' }],
+    rework: [{ material: 'ingot', operation: 'cast', reworkable: true }, { material: 'ingot', operation: 'draw', reworkable: false }] };
+  render(<Harness initial={start} />);
+  fireEvent.change(within(screen.getByRole('group', { name: /^物料型別 1/ })).getByLabelText('識別碼（英文字母、數字與底線）'), { target: { value: 'tin' } });
+  expect(latest.rework.map(r => r.material)).toEqual(['tin', 'tin']);
+  fireEvent.click(screen.getAllByRole('button', { name: '移除加工操作' })[1]);
+  expect(latest.operations.map(o => o.key)).toEqual(['cast']);
+  expect(latest.rework).toEqual([{ material: 'tin', operation: 'cast', reworkable: true }]);
+  fireEvent.click(screen.getByRole('button', { name: '移除物料型別' }));
+  expect(latest.rework).toEqual([]);
+});
+
+test('已有加工節點使用的加工操作不能移除；上游有不可重工的加工時，設定檢查擋下連到回鍋入庫的連線', () => {
+  const used: ProjectDetails = { ...base, operations: [{ key: 'cast', name: '澆鑄' }], nodes: { n3: { kind: 'process', material: 'ingot', operation: 'cast' } } };
+  render(<Harness initial={used} />);
+  expect((screen.getByRole('button', { name: '移除加工操作' }) as HTMLButtonElement).disabled).toBe(true);
+  cleanup();
+
+  const chained: AovGraphDocument = { ...graph, graphs: [{ ...graph.graphs[0], edges: [{ id: 'e1', from: 'n3', to: 'n2' }] }] };
+  const blocked: ProjectDetails = { ...used, rework: [{ material: 'ingot', operation: 'cast', reworkable: false }],
+    nodes: { n3: used.nodes.n3, n2: { kind: 'sink', direction: 'rework', location: 'wh.rw', material: 'ingot' } } };
+  expect(nodeDetailsError(blocked, chained)).toContain('不可重工');
+  expect(nodeDetailsError({ ...blocked, rework: [{ material: 'ingot', operation: 'cast', reworkable: true }] }, chained)).toBe('');
+});
+
+test('改識別碼途中打成另一個已有的識別碼：這個改動不被採用，兩個加工操作與各自的對照表格子都不動', () => {
+  const start: ProjectDetails = { ...base, operations: [{ key: 'operation1', name: '甲' }, { key: 'operation12', name: '乙' }],
+    rework: [{ material: 'ingot', operation: 'operation1', reworkable: true }, { material: 'ingot', operation: 'operation12', reworkable: false }] };
+  render(<Harness initial={start} />);
+  const second = () => within(screen.getByRole('group', { name: /^加工操作 2/ })).getByLabelText('識別碼（英文字母、數字與底線）');
+  fireEvent.change(second(), { target: { value: 'operation1' } }); // one character deleted: now the same as the first
+  expect(latest.operations.map(o => o.key)).toEqual(['operation1', 'operation12']);
+  expect(latest.rework).toEqual(start.rework);
+  fireEvent.change(second(), { target: { value: 'operation13' } }); // typed straight to a free key
+  expect(latest.rework).toEqual([{ material: 'ingot', operation: 'operation1', reworkable: true }, { material: 'ingot', operation: 'operation13', reworkable: false }]);
+
+  cleanup();
+  const twoMaterials: ProjectDetails = { ...start, materials: [...base.materials, { key: 'ingot2', name: '錫錠二', dimension: 'mass', baseUnit: 'kg' }],
+    rework: [{ material: 'ingot', operation: 'operation1', reworkable: true }, { material: 'ingot2', operation: 'operation1', reworkable: false }] };
+  render(<Harness initial={twoMaterials} />);
+  fireEvent.change(within(screen.getByRole('group', { name: /^物料型別 2/ })).getByLabelText('識別碼（英文字母、數字與底線）'), { target: { value: 'ingot' } });
+  expect(latest.materials.map(m => m.key)).toEqual(['ingot', 'ingot2']);
+  expect(latest.rework).toEqual(twoMaterials.rework);
+});

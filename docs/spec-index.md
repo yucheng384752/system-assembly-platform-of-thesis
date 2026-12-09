@@ -142,7 +142,7 @@ status: draft
 | 兩種文件 | 基線版 AoV 分 Workflow（業務視圖，本專案主體）與 Dataflow（技術視圖，即 §4 四層）；不混用 | D18 |
 | 只做設定期 | 在 Composer 內以 Workflow 組織表單、關聯與功能推導；執行期派工列為未來工作 | D16 |
 | 設定入口 | AoV 必填且排最前，是整個 Composer 流程的入口 | D17 |
-| 不執行 | AoV 定義架構，不執行 API、Function、條件或迴圈；多條出線視為平行 | D18、D70 |
+| 不執行 | AoV 定義架構，不執行 API、Function、條件或迴圈；畫布可宣告條件（D249）但不執行；無條件的多條出線視為平行 | D18、D70 |
 
 ### 3.2 文件格式（`composer-aov-list` version 5）
 

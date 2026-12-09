@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkProjectDetails, emptyProjectDetails, exportProjectDetails, isEmptyProjectDetails, materialTypeId, orphanNodeIds, parseProjectDetails, type ProjectDetails } from './projectDetails';
+import { checkProjectDetails, emptyProjectDetails, exportProjectDetails, isEmptyProjectDetails, materialTypeId, orphanNodeIds, parseProjectDetails, upgradeProjectDetails, type ProjectDetails } from './projectDetails';
 
 const details = (patch: Partial<ProjectDetails> = {}): ProjectDetails => ({
   ...emptyProjectDetails,
@@ -54,7 +54,7 @@ describe('專案細項檔：物料型別與節點的物料流設定', () => {
   it('未知類別、結構不對都回報錯誤而不是丟出例外；錯誤帶節點識別碼', () => {
     const issues = checkProjectDetails(details({ nodes: { n7: { kind: 'transform' } as never } }));
     expect(issues).toEqual([expect.objectContaining({ code: 'behavior-kind', nodeId: 'n7' })]);
-    for (const raw of [null, [], {}, { ...emptyProjectDetails, version: 2 }, { ...emptyProjectDetails, materials: {} }, { ...emptyProjectDetails, nodes: { a: 5 } }]) {
+    for (const raw of [null, [], {}, { ...emptyProjectDetails, version: 3 }, { ...emptyProjectDetails, materials: {} }, { ...emptyProjectDetails, nodes: { a: 5 } }]) {
       expect(checkProjectDetails(raw).length, JSON.stringify(raw)).toBeGreaterThan(0);
     }
   });
@@ -78,5 +78,62 @@ describe('專案細項檔的輸出與載入', () => {
     expect(isEmptyProjectDetails(emptyProjectDetails)).toBe(true);
     expect(isEmptyProjectDetails(details())).toBe(false);
     expect(orphanNodeIds(details(), new Set(['n1']))).toEqual(['n2']);
+  });
+
+  describe('第 2 版：加工操作與可重工對照表（D249）', () => {
+    const v2 = (patch: Partial<ProjectDetails> = {}) => details({
+      operations: [{ key: 'cast', name: '澆鑄' }, { key: 'draw', name: '拉伸' }],
+      rework: [{ material: 'bar', operation: 'cast', reworkable: true }],
+      ...patch,
+    });
+
+    it('第 1 版的檔案載入後是加工操作與對照表都空的第 2 版，其餘內容原樣保留', () => {
+      const v1 = { format: 'composer-project-details', version: 1, materials: details().materials, nodes: details().nodes };
+      expect(checkProjectDetails(v1)).toEqual([]);
+      const parsed = parseProjectDetails(JSON.stringify(v1));
+      expect(parsed.ok && parsed.details).toEqual({ ...v1, version: 2, operations: [], rework: [] });
+      expect(upgradeProjectDetails(v1 as never).version).toBe(2);
+    });
+
+    it('加工節點要選存在的加工操作與物料型別；操作識別碼重複被指出', () => {
+      const node = (operation: string, material = 'bar') => codes(v2({ nodes: { n1: { kind: 'process', material, operation } } }));
+      expect(node('cast')).toEqual([]);
+      expect(node('')).toEqual(['behavior-operation']);
+      expect(node('ghost')).toEqual(['behavior-operation']);
+      expect(node('cast', 'ghost')).toEqual(['behavior-material']);
+      expect(codes(v2({ operations: [{ key: 'cast', name: 'a' }, { key: 'cast', name: 'b' }], rework: [] }))).toContain('operation-duplicate');
+    });
+
+    it('可重工對照表要明確標示可或不可，不採預設；同一格不能宣告兩次，物料與操作要存在', () => {
+      const table = (rework: unknown[]) => codes(v2({ rework: rework as never }));
+      expect(table([{ material: 'bar', operation: 'draw', reworkable: false }])).toEqual([]);
+      expect(table([{ material: 'bar', operation: 'draw' }])).toEqual(['rework-value']);
+      expect(table([{ material: 'bar', operation: 'draw', reworkable: 'no' }])).toEqual(['rework-value']);
+      expect(table([{ material: 'ghost', operation: 'draw', reworkable: true }])).toEqual(['rework-material']);
+      expect(table([{ material: 'bar', operation: 'ghost', reworkable: true }])).toEqual(['rework-operation']);
+      expect(table([{ material: 'bar', operation: 'draw', reworkable: true }, { material: 'bar', operation: 'draw', reworkable: false }])).toEqual(['rework-duplicate']);
+    });
+
+    it('入庫方向多了回鍋與報廢；第 2 版以上的未知版本仍被拒絕', () => {
+      const sink = (direction: string) => codes(v2({ nodes: { n1: { kind: 'sink', direction, location: 'wh.rework', material: 'bar' } as never } }));
+      expect(sink('rework')).toEqual([]);
+      expect(sink('scrap')).toEqual([]);
+      expect(sink('burn')).toEqual(['behavior-direction']);
+      expect(codes({ ...v2(), version: 3 })).toEqual(['details-version']);
+    });
+
+    it('第 1 版的檔案若帶了第 2 版才有的內容，要指出版本不符，不是悄悄覆蓋成空', () => {
+      const base = { format: 'composer-project-details', version: 1, materials: details().materials, nodes: details().nodes };
+      expect(codes({ ...base, operations: [{ key: 'cast', name: '澆鑄' }] })).toEqual(['details-version']);
+      expect(codes({ ...base, rework: [] })).toEqual(['details-version']);
+      expect(codes({ ...base, nodes: { n2: { kind: 'sink', direction: 'rework', location: 'wh.rw', material: 'bar' } } })).toEqual(['details-version']);
+      expect(codes({ ...base, nodes: { n2: { kind: 'process', material: 'bar', operation: 'cast' } } })).toEqual(['details-version']);
+    });
+
+    it('對照表的訊息用物料與加工的名稱', () => {
+      const [message] = checkProjectDetails(v2({ rework: [{ material: 'bar', operation: 'ghost', reworkable: true }] })).map(i => i.message);
+      expect(message).toContain('「錫棒」'); // the material is shown by its name
+      expect(message).not.toContain('（bar');
+    });
   });
 });
