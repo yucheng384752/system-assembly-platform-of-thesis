@@ -56,12 +56,20 @@ def read_delivered(path=FILE):
     was merged into the system package). Rejected says what is wrong: a file that is not this format is never partly
     read."""
     path = Path(path)
-    if not path.is_file():
-        if path.exists():
-            raise Rejected(f"設定交付包的表單關聯檔 {path.name} 不是檔案")
-        return None
     try:
-        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        content = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        # The file is there and cannot be read. Said as a reason a person can act on, with the file name only: the
+        # text of the error itself (paths of the installation, the account the backend runs as) is not passed on,
+        # and without this the installation engine would show nothing but "the command failed" (D232).
+        why = ("後端程式沒有讀取這個檔案的權限" if isinstance(error, PermissionError)
+               else "這個位置是資料夾，不是檔案" if isinstance(error, IsADirectoryError) else "讀取時發生錯誤")
+        raise Rejected(f"設定交付包的表單關聯檔 {path.name} 無法讀取（{why}），這次沒有寫入任何關聯；"
+                       "請確認系統包完整、檔案可由後端程式讀取後再執行一次") from None
+    try:
+        raw = json.loads(content)
     except ValueError:
         raise Rejected(f"設定交付包的表單關聯檔 {path.name} 不是有效的 JSON") from None
     if not isinstance(raw, dict) or set(raw) != {"format", "version", "flowCode", "links"}:

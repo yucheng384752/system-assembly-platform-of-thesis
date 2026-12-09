@@ -41,6 +41,34 @@ def test_no_file_is_no_statement_and_an_empty_list_is_a_delivery_without_relatio
     assert read_delivered(write(tmp_path, {**FILE, "links": []})) == ("default", [])
 
 
+@pytest.mark.parametrize("error, said", [
+    (PermissionError(13, "Permission denied", "/opt/system-1/secret-place/form-links.json"), "沒有讀取這個檔案的權限"),
+    (IsADirectoryError(21, "Is a directory", "/opt/system-1/secret-place/form-links.json"), "是資料夾"),
+    (OSError(5, "Input/output error", "/opt/system-1/secret-place/form-links.json"), "讀取時發生錯誤"),
+])
+def test_a_file_that_is_there_and_cannot_be_read_is_a_reason_a_person_can_act_on(tmp_path, monkeypatch, error, said):
+    # Why: the installation engine shows a reason only for a refusal written for a person (D232). A file the backend
+    # may not read raised the error of the operating system instead, and the site saw "the command failed" and no
+    # more. The reason names the file and what to do; the error's own text, with the paths of the installation, is
+    # not passed on.
+    path = write(tmp_path, FILE)
+
+    def refuse(self, *args, **options):
+        raise error
+    monkeypatch.setattr(type(path), "read_text", refuse)
+    with pytest.raises(Rejected) as raised:
+        read_delivered(path)
+    reason = str(raised.value)
+    assert "form-links.json" in reason and said in reason and "再執行一次" in reason
+    assert "secret-place" not in reason and "Errno" not in reason and error.strerror not in reason
+
+
+def test_a_folder_where_the_file_should_be_is_refused_not_taken_for_no_file(tmp_path):
+    (tmp_path / "form-links.json").mkdir()
+    with pytest.raises(Rejected, match="form-links.json 無法讀取"):
+        read_delivered(tmp_path / "form-links.json")
+
+
 def test_without_a_file_nothing_is_decided_and_no_session_is_opened(tmp_path):
     def never():
         raise AssertionError("a package without a links file must not open a database session")

@@ -328,6 +328,29 @@ class DeliveredLinkTests(DbCase):
         self.assertIn(f"（{self.a}）", said["reason"])
         self.assertIn("現場已為這兩張表單建立了欄位不同的關聯", said["reason"])
 
+    async def test_a_links_file_the_backend_may_not_read_fails_the_installation_with_a_reason_on_the_one_line(self):
+        # Why (review of 2026-12-09): the file was there and the account of the backend could not read it. The error
+        # of the operating system is not a refusal written for a person, so the engine showed "the command failed"
+        # and nothing else. Now the one line carries a reason: which file, and what to do, without the error's text.
+        self.deliver(self.link(self.a, self.b))
+        real = Path.read_text
+
+        def refuse(path, *args, **options):
+            if path == self.file:
+                raise PermissionError(13, "Permission denied", "/opt/system-1/secret-place/form-links.json")
+            return real(path, *args, **options)
+        with mock.patch.object(Path, "read_text", refuse):
+            error, printed = await self.initialize()
+        self.assertIsInstance(error, Rejected, "the installation still fails")
+        marked = [line for line in printed.splitlines() if line.startswith("SYSTEM_INIT_REASON ")]
+        self.assertEqual(len(marked), 1, printed)
+        said = json.loads(marked[0][len("SYSTEM_INIT_REASON "):])
+        self.assertEqual((said["kind"], said["reason"]), ("forms", str(error)))
+        self.assertIn("form-links.json 無法讀取", said["reason"])
+        self.assertNotIn("secret-place", printed)
+        self.assertNotIn("Permission denied", printed)
+        self.assertEqual(await self.links(), {})
+
     async def test_a_system_without_the_kit_does_nothing_and_a_links_file_without_the_kit_fails(self):
         # Why: a system assembled without station-data-link-kit keeps no links and carries no file, and its
         # installation must go through as before. A file with no module to write it is a package put together wrongly:
