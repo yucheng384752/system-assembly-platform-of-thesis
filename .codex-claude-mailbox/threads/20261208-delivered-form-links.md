@@ -317,11 +317,11 @@
 
 ### Critical Files for Implementation
 
-- C:\Users\gslab\Desktop\composer-refactor\services\package\merge-delivery.mjs
-- C:\Users\gslab\Desktop\composer-refactor\services\package\delivered-forms.mjs
-- C:\Users\gslab\Desktop\composer-refactor\services\package\templates\system_init.py
-- C:\Users\gslab\Desktop\composer-refactor\kits\station-data-link-kit\src\backend\app\services\form_links.py
-- C:\Users\gslab\Desktop\composer-refactor\kits\query-traceability-kit\src\backend\app\api\routes_query_v2.py
+- services/package/merge-delivery.mjs
+- services/package/delivered-forms.mjs
+- services/package/templates/system_init.py
+- kits/station-data-link-kit/src/backend/app/services/form_links.py
+- kits/query-traceability-kit/src/backend/app/api/routes_query_v2.py
 
 ---
 
@@ -379,7 +379,7 @@ kits/（都在核定的 K1 至 K6 內）：
 - 升級 e2e（`services/package/e2e/upgrade`，需要測試機）。只確認 `next_version.py good` 對改過的 Kit 仍套得上（它在 `form_link.py` 的 `sort_order` 那一行之後加 `note` 欄位）。
 - 設計第 7 節的「組裝與部署後實測」整段：沒有在測試機安裝帶關聯的系統包，沒有以安裝引擎製造關聯衝突看顯示，沒有走升級（新增、更新、刪除關聯），沒有在追溯頁上看邊。
 - Composer 輸出步驟沒有在瀏覽器看過。
-- `docs/verification/aov-ablation/results/` 沒有重新產生。
+- `docs/verification/aov-ablation/results/` 已於 2026-12-09 併入 main 的變體修正後重跑（a239c8d）：29 個變體 28 個相符，不符的是 v09（既有記載）。
 
 ## 與設計不同之處
 
@@ -466,4 +466,17 @@ Codex 與另一份獨立審查（唯讀）都判「需修正」。以下逐項�
 - 升級 e2e（`services/package/e2e/upgrade`）沒有重跑。
 - Composer 輸出步驟沒有在瀏覽器看過。
 - 大量資料下追溯的實際耗時沒有量；只以讀取次數驗證不隨紀錄數相乘。
-- `docs/verification/aov-ablation/results/` 沒有重新產生。
+- `docs/verification/aov-ablation/results/` 已於 2026-12-09 併入 main 的變體修正後重跑（a239c8d）：29 個變體 28 個相符，不符的是 v09（既有記載）。
+
+## 複審（2026-12-09）
+
+獨立審查代理複審 212bbbd 到 50e47c5，結論可併入，沒有 P1 或 P2。以下 P3 沒有在這個分支處理，留待後續：
+
+1. 關聯檔不是 UTF-8 或巢狀極深時，讀檔的錯誤（`UnicodeDecodeError`、`RecursionError`）不會轉成原因行；安裝失敗但不寫不刪。
+2. 關聯檔有重複的 `links` 鍵時取最後一個；只有手改或損毀的檔會發生。
+3. 追溯讀取表單關聯規則時的租戶條件沒有測試保護（拿掉後既有測試仍通過）；站點 id 各租戶獨有，目前沒有實際外洩。
+4. 「有併入交付包且選了 Kit 時一定寫關聯檔」的前提是交付包含流程規格；缺它時不寫檔也不報錯（未實際驗證）。
+5. 關聯欄位在整批紀錄都是同一個值時，連線數仍是兩端紀錄數相乘（3 站各 1000 筆同值為 200 萬條、同步 2.7 秒）。以批號當關聯鍵就是這種情形；量級與 main 的 `StationLink` 相同，不是退步，但「不隨紀錄數相乘」的說法要加上這個條件。
+6. `StationLink` 與方向相反的表單關聯並存時，回應的連線成環；前端只依深度排序，不會出錯。
+
+複審實際執行：兩個 Kit 的單元測試（43、95）、資料庫測試四個檔（89，另 43 個子測試）、併入交付包測試 30、輸出步驟測試 12、main 與分支追溯的 8000 組隨機比對（0 不符）、12 種改壞程式（11 種被測試擋下，第 3 點是沒擋下的那一種）。沒有執行：完整 typecheck 與 `npm test`、其餘資料庫與 Kit 測試、升級 e2e、瀏覽器與實機。
