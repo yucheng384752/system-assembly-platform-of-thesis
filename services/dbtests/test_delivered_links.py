@@ -212,6 +212,18 @@ class DeliveredLinkTests(DbCase):
             (self.a, self.b, "qc", 0): "composer-delivery", (self.b, self.c, "default", 0): None, (self.a, self.c, "qc", 0): None})
         self.assertEqual((found[(self.b, self.c, "default", 0)][2], found[(self.a, self.c, "qc", 0)][2]), (site_default, site_qc))
 
+    async def test_a_relation_turned_round_in_the_composer_replaces_the_link_of_the_other_direction(self):
+        # A link has a direction (which form comes first in the trace). Turned round, it is another link: the old one
+        # goes and the new one is added, in one installation, and the two never stand together as a loop.
+        self.deliver(self.link(self.a, self.b))
+        await self.install()
+        first = (await self.links())[(self.a, self.b, "default", 0)][2]
+        self.deliver(self.link(self.b, self.a))
+        self.assertEqual(await self.install(), {"created": 1, "updated": 0, "deleted": 1})
+        found = await self.links()
+        self.assertEqual(list(found), [(self.b, self.a, "default", 0)])
+        self.assertNotEqual(found[(self.b, self.a, "default", 0)][2], first)
+
     async def test_the_same_pairs_of_fields_in_another_order_are_the_same_link(self):
         # Why: every pair must hold, so their order says nothing. Taking another order for another link would rewrite
         # the delivered link at every upgrade, and report a conflict with a link the site set up with the same fields.
@@ -224,6 +236,24 @@ class DeliveredLinkTests(DbCase):
         self.deliver(self.link(self.a, self.b, other), flow="qc")
         # The site's link with the same fields: no conflict, left alone; the delivered link of the other flow goes.
         self.assertEqual(await self.install(), {"created": 0, "updated": 0, "deleted": 1})
+
+    async def test_links_over_numbers_and_dates_are_written_and_join_by_value(self):
+        tag = secrets.token_hex(4)
+        first = await self.form([F("lot"), F("width", "decimal"), F("made", "date")], unique=["lot"], code="n-" + tag)
+        second = await self.form([F("lot"), F("width", "decimal"), F("made", "date")], unique=["lot"], code="m-" + tag)
+        self.id.update({"n-" + tag: first, "m-" + tag: second})
+        self.deliver(self.link("n-" + tag, "m-" + tag, (("width", "width"), ("made", "made"))))
+        self.assertEqual(await self.install(), {"created": 1, "updated": 0, "deleted": 0})
+        mine = await self.do(entry.insert_record, self.access("line"), first, {"lot": "L1", "width": "1.50", "made": "2026-12-01"})
+        for lot, width, made in (("same", "1.5", "2026-12-01"), ("day", "1.5", "2026-12-02"), ("width", "1.51", "2026-12-01")):
+            await self.do(entry.insert_record, self.access("line"), second, {"lot": lot, "width": width, "made": made})
+        async with self.Session() as db:
+            link = await db.get(FormLink, (await self.links())[("n-" + tag, "m-" + tag, "default", 0)][2])
+            total, rows = await linked_records(db, self.access("line"), link, mine["id"], cache=self.cache)
+        self.assertEqual((total, [row["values"]["lot"] for row in rows]), (1, ["same"]))
+        # A text field cannot be compared with a number or a date: refused when the link is written, by name.
+        self.deliver(self.link("n-" + tag, "m-" + tag, (("lot", "made"),)))
+        self.assertIn("型別不同", await self.refused())
 
     async def test_a_link_made_on_the_site_while_the_installation_writes_fails_it_with_a_reason(self):
         # Why: the lock of the installation keeps two installations apart, not a person who sets up the same link on
