@@ -1,10 +1,10 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { readdir } from 'node:fs/promises';
-import { DELIVERED_DIR, deliveredForms } from './delivered-forms.mjs';
+import { DELIVERED_DIR, DELIVERED_LINKS_FILE, deliveredForms, deliveredLinks } from './delivered-forms.mjs';
 
 /** code -> name of the forms the selected Kits ship with, as the assembled system carries them (D209 app/form_definitions). */
 async function kitForms(dir) {
@@ -22,6 +22,19 @@ async function kitForms(dir) {
   }
   return found;
 }
+
+/** Whether the assembled system can keep links between forms: the model of station-data-link-kit is among its files
+ * (read from the assembled directory, as the Kits' forms are). Only "no such file" means no; anything else that keeps
+ * the file from being looked at stops the merge. @param {string} dir */
+async function keepsFormLinks(dir) {
+  const model = path.join(dir, 'backend/app/models/form_link.py');
+  return stat(model).then(found => found.isFile(), error => {
+    if (error?.code === 'ENOENT') return false;
+    throw new Error(`無法確認系統是否含站點資料串聯功能（${model}）：${error?.code ?? ''} ${error?.message ?? error}`);
+  });
+}
+/** Why the relations of a flow document stay out of a system assembled without station-data-link-kit (D256). */
+const NO_LINK_KIT = '系統沒有選用「站點資料串聯」功能（station-data-link-kit），沒有存放表單關聯的地方';
 
 /** @param {Buffer | string} data */
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -60,6 +73,10 @@ export async function mergeDelivery(dir, delivery) {
   const existing = new Set(manifest.files.map(/** @param {{path: string}} f */ f => f.path));
   /** @type {ReturnType<typeof deliveredForms> | undefined} */
   let delivered;
+  /** @type {ReturnType<typeof deliveredLinks> | undefined} */
+  let links;
+  /** @type {{count: number, reason: string} | undefined} */
+  let linksNotCarried;
   for (const artifact of source.artifacts) {
     const data = await readFile(path.join(delivery, artifact.path));
     if (sha256(data) !== artifact.sha256 || data.length !== artifact.bytes) throw new Error(`設定交付包檔案與 manifest 不符：${artifact.path}`);
@@ -92,6 +109,22 @@ export async function mergeDelivery(dir, delivery) {
         incoming.set(name, bytes);
         added.push({ path: name, sha256: sha256(bytes), bytes: bytes.length, role: 'delivered-form' });
       }
+      // The confirmed relations of the flow document become links between those forms (D256), checked as a whole set
+      // before anything is written. The file is written even when the flow document has no relation, with an empty
+      // list: the installation removes the links of an earlier delivery only when a delivery says so, never because a
+      // package carries no file (one no delivery was merged into). A system without station-data-link-kit has
+      // nowhere to keep them: the package is still built, and the manifest says how many stayed behind and why, so no
+      // one takes them to be installed.
+      if (await keepsFormLinks(dir)) {
+        links = deliveredLinks(data);
+        const key = path.posix.normalize(DELIVERED_LINKS_FILE).toLowerCase();
+        if (taken.has(key)) throw new Error(`系統包已有同名檔案：${DELIVERED_LINKS_FILE}`);
+        incoming.set(DELIVERED_LINKS_FILE, links.bytes);
+        added.push({ path: DELIVERED_LINKS_FILE, sha256: links.sha256, bytes: links.bytes.length, role: 'delivered-form-link' });
+      } else {
+        const relations = JSON.parse(data.toString('utf8').replace(/^\uFEFF/, ''))?.relations;
+        if (Array.isArray(relations) && relations.length) linksNotCarried = { count: relations.length, reason: NO_LINK_KIT };
+      }
     }
   }
   for (const [name, data] of incoming) {
@@ -102,7 +135,10 @@ export async function mergeDelivery(dir, delivery) {
     delivery: { source: 'composer-delivery-package', manifestSha256: sha256(await readFile(path.join(delivery, 'package-manifest.json'))), clientName: source.clientName,
       // Only when the flow document has forms, so a package without any is the same as before D229.
       ...(delivered?.forms.length ? { forms: delivered.forms } : {}),
-      ...(delivered?.notCarried.length ? { notCarried: delivered.notCarried } : {}) },
+      ...(delivered?.notCarried.length ? { notCarried: delivered.notCarried } : {}),
+      // Whenever the links file is written: a count of 0 says the delivery has no relation (see above).
+      ...(links ? { formLinks: { count: links.count, sha256: links.sha256 } } : {}),
+      ...(linksNotCarried ? { formLinksNotCarried: linksNotCarried } : {}) },
     files: [...manifest.files, ...added].sort((a, b) => compare(a.path, b.path)) };
   await writeFile(manifestFile, Buffer.from(JSON.stringify(updated, null, 2) + '\n'));
   return updated;

@@ -6,6 +6,7 @@ until a request fails there. And an upgrade that runs something it cannot undo b
 
 Each test works in a PostgreSQL schema of its own, so the tables the other tests created are not in its way.
 """
+import importlib.util
 import os
 import secrets
 import shutil
@@ -188,6 +189,50 @@ class UpgradeTests(SchemaVersionCase):
             "select column_name from information_schema.columns where table_schema = current_schema() and table_name = 'demo_things' order by 1"))])
         self.assertEqual(columns, ["id", "name"])
         self.assertEqual(await self.in_schema(lambda connection: runner.current(connection, root)), {"demo-kit": "demo_kit_0001"})
+
+
+@unittest.skipIf(importlib.util.find_spec("app.models.form_link") is None, "the assembled system has no station-data-link-kit")
+class FormLinkCreatedByUpgradeTests(SchemaVersionCase):
+    """The real revision that adds form_links.created_by (D256), run over a database that stopped one revision before."""
+
+    async def test_a_site_at_the_revision_before_keeps_its_links_and_they_count_as_the_sites_own(self):
+        # Why: sites installed before D256 have links and no column that says who made them. The upgrade must add the
+        # column without touching a row, and leave it empty there: an empty mark is "made at the site", which is what
+        # every link of such a site is, so no later delivery removes one of them.
+        import uuid
+        from app.models.core.tenant import Tenant
+        from app.models.station import Station
+
+        older = Path(tempfile.mkdtemp(prefix="schema-versions-"))
+        self.addCleanup(shutil.rmtree, older, True)
+        shutil.copytree(runner.ROOT, older, dirs_exist_ok=True)
+        added = list((older / "station_data_link_kit").glob("0004_*.py"))
+        self.assertEqual(len(added), 1, "the revision that adds form_links.created_by")
+        added[0].unlink()
+        tenant, first, second, link = (uuid.uuid4() for _ in range(4))
+
+        def install_older(connection):
+            runner.run_all(connection, older)
+            connection.execute(Tenant.__table__.insert().values(id=tenant, name="older", code="older-" + self.schema, is_active=True, is_default=False))
+            for station, code in ((first, "a"), (second, "b")):
+                connection.execute(Station.__table__.insert().values(id=station, tenant_id=tenant, code=code, name=code, has_items=False))
+            connection.execute(text("insert into form_links (id, tenant_id, from_station_id, to_station_id, flow_code, rules, sort_order) "
+                                    "values (:id, :t, :a, :b, 'default', cast(:r as jsonb), 0)"),
+                               {"id": link, "t": tenant, "a": first, "b": second, "r": '[{"from": "lot", "to": "lot"}]'})
+            return [row[0] for row in connection.execute(text(
+                "select column_name from information_schema.columns where table_schema = current_schema() and table_name = 'form_links'"))]
+
+        self.assertNotIn("created_by", await self.in_schema(install_older))
+        before = await self.in_schema(lambda connection: runner.upgrade(connection))
+        self.assertEqual(before["station-data-link-kit"], "station_data_link_kit_0003")
+        self.assertEqual((await self.in_schema(lambda connection: runner.current(connection)))["station-data-link-kit"], runner.heads()["station-data-link-kit"])
+        rows = await self.in_schema(lambda connection: connection.execute(text("select id, flow_code, rules, sort_order, created_by from form_links")).all())
+        self.assertEqual([tuple(row) for row in rows], [(link, "default", [{"from": "lot", "to": "lot"}], 0, None)])
+
+        def differences(connection):
+            context = MigrationContext.configure(connection, opts={"compare_type": True, "version_table": runner.VERSION_TABLE})
+            return compare_metadata(context, Base.metadata)
+        self.assertEqual(await self.in_schema(differences), [], "the upgraded database is what the models declare")
 
 
 class SelfCheckSchemaTests(SchemaVersionCase):

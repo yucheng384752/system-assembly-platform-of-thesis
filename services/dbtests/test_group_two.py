@@ -684,6 +684,18 @@ class FormLinkTests(GroupTwoCase):
         gone = await self.client.delete(f"/api/form-links/{second.json()['id']}", headers=self.admin)
         self.assertEqual((gone.status_code, (await self.client.delete(f"/api/form-links/{second.json()['id']}", headers=self.admin)).status_code), (204, 404))
 
+    async def test_the_list_says_which_links_the_delivery_brought_and_which_the_site_made(self):
+        # Why (D256): an upgrade changes and removes the links the delivery brought and never the site's own. A person
+        # deciding whether to remove a link here or in the Composer must be able to tell the two apart.
+        made = await self.link()
+        self.assertEqual((made.status_code, made.json()["created_by"]), (201, None))
+        async with self.Session() as db:
+            db.add(FormLink(id=uuid.uuid4(), tenant_id=self.tenant_id, from_station_id=uuid.UUID(self.q), to_station_id=self.p2,
+                            flow_code="delivered", rules=self.rules, sort_order=0, created_by="composer-delivery"))
+            await db.commit()
+        listed = await self.client.get("/api/form-links", headers=self.alice)
+        self.assertEqual({row["flow_code"]: row["created_by"] for row in listed.json()}, {"default": None, "delivered": "composer-delivery"})
+
     async def test_the_older_link_route_refuses_a_published_form_at_either_end(self):
         # Contract section 11, point 3: while station_links still exists, a form published into its own table is
         # linked through form_links only. Forms that are not published keep the older route as it was.

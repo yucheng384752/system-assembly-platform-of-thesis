@@ -24,6 +24,8 @@ import { exportFormLibrary, type FormLibrary } from '../../../libs/aov-integrati
 const included = ['客戶代稱', '已選功能', '可調整的畫面設定', '分頁順序（有調整時）', '流程規格的檔名與校驗碼'];
 const workflowIncluded = ['流程節點、先後順序、子流程與位置', '時機、負責職務與動作設定', '各節點的標準表單、欄位及驗證規則', '已確認的表單關聯'];
 const packageIncluded = ['流程規格與系統設定檔', '節點細項與表單庫（有設定時）：物料型別、各節點的物料流設定、客戶表單的欄位、型別與單位', '所選功能流程總表：步驟、連線與缺漏狀態', '檔案清單：各檔案的校驗碼與所選功能的版本', '檢查報告：靜態檢查結果，測試環境演練與現場驗證標為未執行', '所選功能的使用手冊：齊全時才附上'];
+// The feature that keeps links between forms in the delivered system: confirmed relations reach the system only with it (D256).
+const LINK_KIT = 'station-data-link-kit';
 const excluded = ['原始資料列與樣本內容', '連線資訊與密碼', '未確認的推測關聯', '程式碼、資料庫變更與安裝腳本：設定交付包不是安裝包'];
 export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport, site, siteConflict = '', onSiteChange, onLocate, details, forms, onDetailsImport, onFormsImport }: { details?: ProjectDetails; forms?: FormLibrary; onDetailsImport?: (next: ProjectDetails) => void; onFormsImport?: (next: FormLibrary) => void; onLocate?: (issue: WorkflowIssue) => void; recipe: Recipe; workflow: AovGraphDocument; selectedFlows: string[]; onChange: (recipe: Recipe) => void; onImport: (recipe: Recipe) => void; site?: SiteSession; siteConflict?: string; onSiteChange?: (site?: SiteSession) => void }) {
   const settingsErrors = [...productionErrors(recipe.productionSettings ?? emptyProduction), ...productionBindings(recipe.productionSettings ?? emptyProduction, workflow)];
@@ -63,6 +65,12 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
   const [packageNotice, setPackageNotice] = useState('');
   const fragments = useMemo(() => loadFragments(), []);
   const manualStatus = deliveryManualStatus(recipe, catalog, fragments);
+  // Said here, where the package is made, so no one learns at the site that the relations stayed behind (D256).
+  const relationCount = workflow.relations.length;
+  const relationsDelivered = recipe.enabledKits.includes(LINK_KIT);
+  const relationNote = !relationCount ? '' : relationsDelivered
+    ? `${relationCount} 條已確認的表單關聯會隨系統包帶入，安裝後即生效。`
+    : `注意：流程規格有 ${relationCount} 條已確認的表單關聯，但尚未選用「${name(LINK_KIT)}」功能，這些關聯不會帶進系統。要帶入請加選「${name(LINK_KIT)}」功能後重新下載設定交付包。`;
   // Packs the same bytes as the separate downloads, so the package and the loose files never disagree (D36).
   async function downloadPackage() {
     if (settingsErrors.length) { setPackageError(settingsErrors.join(" ")); return; }
@@ -98,9 +106,12 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
       {settingsErrors.length > 0 && <p role="alert">{settingsErrors.join(' ')} 請至「參數設定」修正。</p>}
       {issues.length > 0 && <section aria-label="待修正流程"><h3>流程待修正</h3><ul>{issues.map((issue, i) => <li key={i}>{issue.message}{onLocate && <button onClick={() => onLocate(issue)}>前往修改{issue.nodeId ? '節點' : '流程'}</button>}</li>)}</ul></section>}
       <p id="workflow-error" role={exported.error ? 'alert' : undefined}>{exported.error}</p>
-      <button className="primary" disabled={packing || settingsErrors.length > 0 || !sha256 || !recipe.clientName?.trim() || Boolean(siteConflict)} aria-describedby="package-error manual-status site-conflict workflow-error" onClick={downloadPackage}><Icon name="download" />下載設定交付包</button>
+      <button className="primary" disabled={packing || settingsErrors.length > 0 || !sha256 || !recipe.clientName?.trim() || Boolean(siteConflict)} aria-describedby={`package-error manual-status site-conflict workflow-error${relationNote ? ' relation-delivery' : ''}`} onClick={downloadPackage}><Icon name="download" />下載設定交付包</button>
       <p id="package-error" role={packageError ? 'alert' : undefined}>{packageError}</p>
       <p role="status">{packageNotice}</p>
+      {relationNote && (relationsDelivered
+        ? <p id="relation-delivery" role="status">{relationNote}</p>
+        : <p id="relation-delivery" role="status" className="note note-warning"><Icon name="warning" /><span>{relationNote}</span></p>)}
       <section className="advanced-files" aria-label="個別檔案與載入設定">
         <button aria-expanded={advancedOpen} aria-controls="advanced-files" onClick={() => setAdvancedOpen(!advancedOpen)}>進階：個別檔案與載入設定</button>
         <div id="advanced-files" hidden={!advancedOpen}>

@@ -35,7 +35,9 @@ class LinkIn(BaseModel):
 
 def _link(link):
     return {"id": str(link.id), "from_station_id": str(link.from_station_id), "to_station_id": str(link.to_station_id),
-            "flow_code": link.flow_code, "rules": link.rules, "sort_order": link.sort_order}
+            "flow_code": link.flow_code, "rules": link.rules, "sort_order": link.sort_order,
+            # "composer-delivery" for a link the installation wrote from the delivered flow document (D256), else null.
+            "created_by": link.created_by}
 
 
 def _record(row):

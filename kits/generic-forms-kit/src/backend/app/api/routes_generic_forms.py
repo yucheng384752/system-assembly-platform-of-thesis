@@ -28,7 +28,7 @@ from app.form_data import entry
 from app.form_data.access import NoAccess, request_access
 from app.form_data.definition import Conflict, NotFound, Rejected, read_definition
 from app.form_data.publish import Busy, Held, check as publish_check, lock_key, publish
-from app.form_data.rows import active, former_names, plan, renamed, stored_only
+from app.form_data.rows import active, file_columns, former_names, plan, renamed, stored_only
 
 router = APIRouter(tags=["Generic Forms"])
 logger = logging.getLogger(__name__)
@@ -1151,6 +1151,8 @@ async def _upload_published(station: Station, request: Request, file: UploadFile
     # A field switched off is not read (contract 13.3); its column, and the former name of a renamed field's column,
     # are kept in extras and listed in the answer, never dropped without a word (13.4).
     fields = active(schema.record_fields)
+    # A header that differs from a field's column name only by spaces around it is that column (see file_columns).
+    df.columns = file_columns(df.columns, schema.record_fields, schema.item_fields)
     former = former_names(schema.record_fields, await _earlier_fields(station.id, schema, db))
     columns = {field["sourceName"]: field["fieldKey"] for field in fields}
     absent = [f for f in fields if f.get("required") and f["sourceName"] not in df.columns]

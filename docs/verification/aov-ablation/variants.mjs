@@ -31,7 +31,7 @@ const formOf = (doc, id) => doc.forms.find(/** @param {any} f */ f => f.id === i
 /** @param {any} doc @param {string} formId @param {string} fieldId */
 const fieldOf = (doc, formId, fieldId) => formOf(doc, formId).fields.find(/** @param {any} f */ f => f.id === fieldId);
 /** @param {string} id @param {string} name @param {string | null} actionId @param {Record<string, unknown>} [params] */
-const newNode = (id, name, actionId, params = {}) => ({ id, kind: 'node', name, when: '', owner: '', actionId, params, formId: null, childGraphId: null });
+const newNode = (id, name, actionId, params = {}) => ({ id, kind: 'node', name, when: '', owner: '', actionId, params, formIds: [], childGraphId: null });
 /** 系統包裡某張表單某個欄位的定義。@param {any} facts @param {string} form @param {string} key */
 const delivered = (facts, form, key) => facts.forms[form]?.recordFields.find(/** @param {any} f */ f => f.fieldKey === key);
 /** @param {string} claim @param {boolean} ok */
@@ -94,7 +94,7 @@ export const variants = [
     change: '上傳的 u7「在表格中修正內容」加一層子流程，裡面一個沒有動作的節點',
     apply: doc => {
       nodeOf(doc, 'u7').childGraphId = 'u7-detail';
-      const bare = { when: '', owner: '', actionId: null, params: {}, formId: null, childGraphId: null };
+      const bare = { when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null };
       doc.graphs.push({ id: 'u7-detail', name: '修正內容的步驟', nodes: [
         { ...bare, id: 'u7-detail-start', kind: 'start', name: '開始' }, newNode('u7-a', '逐列修正後存檔', null), { ...bare, id: 'u7-detail-end', kind: 'end', name: '結束' },
       ], edges: [{ id: 'u7-detail-edge-start', from: 'u7-detail-start', to: 'u7-a' }, { id: 'u7-detail-edge-end', from: 'u7-a', to: 'u7-detail-end' }] });
@@ -228,7 +228,7 @@ export const variants = [
     apply: doc => {
       doc.forms.push({ id: 'form-16', name: '批號查詢紀錄', fields: [
         { id: 'field-1', name: 'lot no', type: 'text', required: false, isKey: true }, { id: 'field-2', name: '查詢時間', type: 'text', required: false, isKey: false }] });
-      nodeOf(doc, 'q3').formId = 'form-16';
+      nodeOf(doc, 'q3').formIds = ['form-16'];
     },
     expect: { outcome: 'ok', ...DOC, system: [...DOC.system, 'delivered-forms'], kits: SAME.kits, forms: { added: ['form-16'], removed: [], changed: [] } },
     basis: 'D229：每張表單一個定義檔。節點的動作不需要表單時仍可擁有表單（workflowGraph.ts 的 nodeErrors 只檢查「需要而沒有」）。',
@@ -236,7 +236,7 @@ export const variants = [
   {
     id: 'v21-form-delete-only', group: '表單', level: 'L3（刪除整張表單；分級表沒有明列）', title: '刪除表單（節點留著）',
     change: '刪除 form-13，上傳的 u17「取消匯入工作」不再有表單',
-    apply: doc => { doc.forms = doc.forms.filter(/** @param {any} f */ f => f.id !== 'form-13'); nodeOf(doc, 'u17').formId = null; },
+    apply: doc => { doc.forms = doc.forms.filter(/** @param {any} f */ f => f.id !== 'form-13'); nodeOf(doc, 'u17').formIds = []; },
     expect: { outcome: 'composer-blocked', message: '需要一張已建立欄位的標準表單' },
     basis: 'u17 的動作「取消匯入」需要表單（config/actions.json 的 needs: form）；workflowGraph.ts 的 nodeErrors 會擋下，交付包不產生。',
   },
@@ -254,11 +254,11 @@ export const variants = [
     basis: '「取消匯入」是 u17 獨有的動作，但它要的能力由 import-pipeline-kit 提供，該 Kit 仍被「匯入工作追蹤」需要，所以 Kit 不變；系統包少一個定義檔。已安裝系統上那張表單會怎樣是第二階段的事。',
   },
   {
-    id: 'v23-relation-add', group: '表單關聯', level: '分級表沒有明列（暫歸 L5：只當文件）', title: '改表單關聯：新增一條已確認的關聯',
+    id: 'v23-relation-add', group: '表單關聯', level: '分級表沒有明列（D256 起會進系統）', title: '改表單關聯：新增一條已確認的關聯',
     change: 'form-1 的「LOT NO.」連到 form-3 的「Semi-finished productsLOT NO」（都是文字）',
     apply: doc => { doc.relations.push({ id: 'relation-1', kind: 'shared-key', from: { formId: 'form-1', fieldId: 'field-1' }, to: { formId: 'form-3', fieldId: 'field-3' }, origin: 'user', confirmed: true }); },
-    expect: { outcome: 'ok', ...DOC, ...SAME },
-    basis: 'delivered-forms.mjs 只讀 forms，不讀 relations；系統裡的表單關聯要在產出系統的畫面上另外設定（generic-forms-kit 的 form-links）。所以預期關聯只留在流程規格裡。',
+    expect: { outcome: 'ok', ...DOC, system: [...DOC.system, 'delivered-form-links'], ...SAME },
+    basis: 'D256：已確認的關聯隨系統包帶出，整組一個檔（delivered-forms.mjs 的 deliveredLinks，backend/app/form_links_delivered/form-links.json），安裝時寫成系統的表單關聯。基準已選 station-data-link-kit、沒有關聯，系統包的關聯檔是空清單；所以預期這一個檔的內容改變（多一條關聯），其餘與基準相同。D256 之前的預期是「只留在流程規格裡，系統包與基準相同」（2026-12-02 的結果檔記的是那時的行為）。',
   },
   // ---- 參數與設定 ----
   {
