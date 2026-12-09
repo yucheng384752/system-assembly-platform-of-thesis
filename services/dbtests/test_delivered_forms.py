@@ -468,3 +468,106 @@ class DeliveredFormScreenTests(HttpCase):
                               "where s.tenant_id = :t and s.code = :c order by v.version", t=self.tenant_id, c=self.shipped["code"])
         self.assertEqual([(r.version, r.status) for r in rows], [(1, "retired"), (2, "published"), (3, "draft")])
         self.assertEqual([r.created_by for r in rows][:2], ["composer-delivery", "composer-delivery"])
+
+
+ITEM_FORM = {"code": "f3", "name": "P2 分條檢驗（含明細）", "uniqueKeyFields": ["field_1"],
+             "recordFields": [field("field_1", "批號", required=True), field("field_2", "材料")],
+             "itemFields": [field("field_3", "收卷機號", "integer", required=True), field("field_4", "板寬", "decimal")]}
+
+
+def csv(*rows):
+    return ("\n".join(["批號,材料,收卷機號,板寬", *rows]) + "\n").encode("utf-8")
+
+
+class DeliveredItemFormTests(HttpCase):
+    """D255: a form the Composer delivered with item fields, installed and filled through the upload page.
+
+    Why it matters: a lot whose rows (rolls, machines, moulds) are items is one record with many item rows. A delivered
+    form that could only be one-row-one-record made item judgments and the lot trace impossible to deliver. The cases are
+    what the installation and the upload page do with such a definition, written in the shape the assembler writes
+    (services/package/delivered-forms.mjs)."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.app.include_router(routes_generic_forms.router, prefix="/api")
+        tenant_id = self.tenant_id
+
+        async def this_tenant():
+            async with self.Session() as db:
+                return await db.get(Tenant, tenant_id)
+        self.app.dependency_overrides[deps.get_current_tenant] = this_tenant
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.item_form = {**ITEM_FORM, "code": "f3-" + secrets.token_hex(4)}
+        self.code = self.item_form["code"]
+        self.alice = await self.headers(await self.role(self.line_a, grants=("forms.read", "forms.import")))
+
+    def deliver(self, form):
+        for old in self.folder.glob("*.json"):
+            old.unlink()
+        (self.folder / f"{form['code']}.json").write_text(json.dumps(form, ensure_ascii=False), encoding="utf-8")
+
+    async def install(self):
+        return await delivered.publish_delivered(self.Session, self.tenant_id, self.folder)
+
+    async def upload(self, content):
+        return await self.client.post(f"/api/forms/{self.code}/upload", headers=self.alice, files={"file": ("p2.csv", content, "text/csv")})
+
+    async def tables(self):
+        rows = await self.sql("select f.record_table, f.item_table from form_tables f join stations s on s.id = f.station_id "
+                              "where s.tenant_id = :t and s.code = :c", t=self.tenant_id, c=self.code)
+        return rows[0].record_table, rows[0].item_table
+
+    async def count(self, table):
+        return (await self.sql(f'select count(*) as n from "{table}"'))[0].n
+
+    async def test_a_delivered_form_with_items_is_published_with_items(self):
+        self.deliver(self.item_form)
+        self.assertEqual(await self.install(), [self.code])
+        station = (await self.sql("select has_items from stations where tenant_id = :t and code = :c", t=self.tenant_id, c=self.code))[0]
+        self.assertTrue(station.has_items)
+        version = (await self.sql("select v.status, v.record_fields, v.item_fields, v.unique_key_fields from station_schemas v "
+                                  "join stations s on s.id = v.station_id where s.tenant_id = :t and s.code = :c", t=self.tenant_id, c=self.code))[0]
+        self.assertEqual((version.status, version.record_fields, version.item_fields, version.unique_key_fields),
+                         ("published", self.item_form["recordFields"], self.item_form["itemFields"], ["field_1"]))
+        self.assertTrue((await self.tables())[1])
+        self.assertEqual(await self.install(), [])           # and installing again changes nothing
+
+    async def test_rows_with_one_key_become_one_record_with_many_items(self):
+        self.deliver(self.item_form)
+        await self.install()
+        done = await self.upload(csv("L1,PET,1,10.5", "L1,PET,2,10.6", "L1,PET,3,10.4", "L2,PP,1,9.9"))
+        self.assertEqual(done.status_code, 200, done.text)
+        body = done.json()
+        self.assertEqual((body["imported_records"], body["imported_items"], body["errors"]), (2, 4, []))
+        record_table, item_table = await self.tables()
+        self.assertEqual((await self.count(record_table), await self.count(item_table)), (2, 4))
+
+    async def test_rows_of_one_key_that_disagree_on_a_record_field_refuse_the_whole_file_and_name_the_rows(self):
+        # Why: the record fields of a group are taken from one row; if the rows disagree, taking the first would
+        # silently drop what the others said.
+        self.deliver(self.item_form)
+        await self.install()
+        done = await self.upload(csv("L1,PET,1,10.5", "L9,PP,1,9.9", "L1,PP,2,10.6"))
+        self.assertEqual(done.status_code, 422, done.text)
+        detail = done.json()["detail"]
+        self.assertEqual(sorted(error["row"] for error in detail["errors"]), [1, 3])
+        self.assertIn("不一致", str(detail["errors"]))
+        self.assertIn("整個檔案都沒有寫入", detail["message"])
+        record_table, item_table = await self.tables()
+        self.assertEqual((await self.count(record_table), await self.count(item_table)), (0, 0))
+
+    async def test_an_installed_form_without_items_is_not_given_items_by_a_later_delivery_and_nothing_is_written(self):
+        # Why: items live in a table of their own; adding them to a published form would need its rows moved. The
+        # installation names what it cannot do and writes nothing (D255 design 4.4: only the refusal is built).
+        plain = {**self.item_form, "itemFields": None, "recordFields": [*self.item_form["recordFields"], field("field_3", "收卷機號", "integer")]}
+        self.deliver(plain)
+        await self.install()
+        self.deliver(self.item_form)
+        with self.assertRaises(Rejected) as raised:
+            await self.install()
+        self.assertIn(f"（{self.code}）", str(raised.exception))
+        self.assertIn("增加或移除明細", str(raised.exception))
+        rows = await self.sql("select v.version, v.status, v.item_fields from station_schemas v join stations s on s.id = v.station_id "
+                              "where s.tenant_id = :t and s.code = :c order by v.version", t=self.tenant_id, c=self.code)
+        self.assertEqual([(r.version, r.status, r.item_fields) for r in rows], [(1, "published", None)])
+        self.assertIsNone((await self.tables())[1])
