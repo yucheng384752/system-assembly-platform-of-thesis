@@ -180,7 +180,7 @@ function FillSettings({ behavior, forms, onChange }: { behavior: FillBehavior; f
 // Invariant: the field shows what the settings hold, or the person is told why not. A draft is only ever dropped, never written by an
 // outside change: when the other entries or this entry's own key change from outside (a row was removed, another file was loaded), the draft goes
 // and the field shows the setting again, so a half-typed key cannot be carried into a different file's table.
-// The note's space is always reserved and its element always carries role="alert" (only the text changes): a line that comes and goes would
+// The note's space is always reserved and its element is a standing assertive live region (only the text changes; a standing role="alert" would put an empty alert in every table row): a line that comes and goes would
 // move the buttons below it while the field loses focus so the first click misses, and an alert that appears together with its text may not be read out.
 function KeyInput({ value, taken, readOnly, describedBy, onCommit }: { value: string; taken: string[]; readOnly: boolean; describedBy?: string; onCommit: (key: string) => void }) {
   const takenKey = taken.join(' ');
@@ -199,6 +199,6 @@ function KeyInput({ value, taken, readOnly, describedBy, onCommit }: { value: st
     <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={draft} readOnly={readOnly} aria-describedby={clash ? noteId : describedBy} aria-invalid={clash || undefined}
       onChange={e => { setDraft(e.target.value); if (!taken.includes(e.target.value)) onCommit(e.target.value); }}
       onBlur={() => { if (clash) setDraft(value); }} /></label>
-    <p id={noteId} className="key-note" role="alert">{note}</p>
+    <p id={noteId} className="key-note" aria-live="assertive" aria-atomic="true">{note}</p>
   </>;
 }

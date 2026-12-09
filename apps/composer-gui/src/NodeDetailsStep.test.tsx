@@ -22,7 +22,7 @@ const base: ProjectDetails = { ...emptyProjectDetails, materials: [{ key: 'ingot
 let latest: ProjectDetails = base;
 let latestForms: FormLibrary = emptyFormLibrary;
 let replaceAll: (details: ProjectDetails) => void = () => {}; // what loading another details file does: the whole table is swapped
-const note = () => screen.getAllByRole('alert').map(a => a.textContent).join('');
+const note = () => [...document.querySelectorAll('.key-note')].map(a => a.textContent).join('');
 import { readFileSync } from 'node:fs';
 function Harness({ initial = base, library = emptyFormLibrary }: { initial?: ProjectDetails; library?: FormLibrary }) {
   const [details, setDetails] = useState(initial);
@@ -234,13 +234,13 @@ test('載入的檔案本身就有重複識別碼：說明講的是重複，不�
   expect(note()).not.toContain('還原成');
 });
 
-test('撞名說明的元素一直在、role 一直是 alert，只換文字（報讀器才念得出來）；位置預留固定高度的樣式存在', () => {
+test('撞名說明的元素一直在、是常駐的即時區域，只換文字（報讀器才念得出來）；位置預留固定高度的樣式存在', () => {
   const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }] };
   render(<Harness initial={start} />);
   const group = within(screen.getByRole('group', { name: /^加工操作 1/ }));
   const input = group.getByLabelText('識別碼（英文字母、數字與底線）');
   const el = input.closest('details')!.querySelector('.key-note')!;
-  expect(el.getAttribute('role')).toBe('alert');
+  expect(el.getAttribute('aria-live'), '常駐的即時區域：內容換字就會被念出來').toBe('assertive');
   expect(el.textContent).toBe('');
   fireEvent.change(input, { target: { value: 'b' } });
   expect(input.closest('details')!.querySelector('.key-note'), '同一個元素，不是新插入的一行').toBe(el);
