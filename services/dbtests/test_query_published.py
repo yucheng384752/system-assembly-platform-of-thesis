@@ -180,6 +180,47 @@ class QueryPublishedTests(HttpCase):
         nodes, edges = await self.graph(self.admin, lot)
         self.assertEqual((len(nodes), edges), (2, [((first, "R1"), (second, "R1"))]))
 
+    async def test_seven_forms_linked_one_after_the_other_still_answer_all_seven_records(self):
+        # Why (review of 2026-12-09): with the forms linked in a chain the walk stopped at its depth limit and the
+        # record of the seventh form was gone from the answer, although the same data without any link answers seven
+        # nodes. A link adds lines between the records found; it must never hide one.
+        from app.models.form_link import FormLink
+        from app.models.station import Station
+
+        fields = [{"name": "lot", "type": "string", "is_key": True, "required": True, "sourceName": "批號"},
+                  {"name": "roll", "type": "string", "sourceName": "捲號"}]
+        codes = [await self.screen_form(fields) for _ in range(7)]
+        lot = "C" + self.tag
+        for code in codes:
+            await self.upload(code, self.alice, csv("批號,捲號", f"{lot},R1"))
+        before = (await self.client.get(f"/api/v2/query/trace/{lot}", headers=self.alice)).json()
+        self.assertEqual((len(before["nodes"]), before["edges"], {n["depth"] for n in before["nodes"]}), (7, [], {0}))
+        async with self.Session() as db:
+            ids = {}
+            for code in codes:
+                ids[code] = (await db.execute(text("select id from stations where tenant_id = :t and code = :c"),
+                                              {"t": self.tenant_id, "c": code})).scalar_one()
+            key = (await db.execute(text("select record_fields from station_schemas where station_id = :s and status = 'published'"),
+                                    {"s": ids[codes[0]]})).scalar_one()
+            roll = next(field["fieldKey"] for field in key if field["sourceName"] == "捲號")
+            lot_key = next(field["fieldKey"] for field in key if field["sourceName"] == "批號")
+            for source, target in zip(codes, codes[1:]):
+                db.add(FormLink(id=uuid.uuid4(), tenant_id=self.tenant_id, from_station_id=ids[source], to_station_id=ids[target],
+                                flow_code="default", rules=[{"from": roll, "to": roll}], sort_order=0))
+            await db.commit()
+        after = (await self.client.get(f"/api/v2/query/trace/{lot}", headers=self.alice)).json()
+        # The same nodes in the same order, six lines between them, each form one step after the one before.
+        self.assertEqual([n["key"] for n in after["nodes"]], [n["key"] for n in before["nodes"]])
+        self.assertEqual(len(after["edges"]), 6)
+        self.assertEqual(sorted((n["station_code"], n["depth"]) for n in after["nodes"]), sorted(zip(codes, range(7))))
+        # No value in common: still seven records, and no line.
+        async with self.Session() as db:
+            await db.execute(text("update form_links set rules = cast(:r as jsonb) where tenant_id = :t"),
+                             {"t": self.tenant_id, "r": '[{"from": "%s", "to": "%s"}]' % (roll, lot_key)})
+            await db.commit()
+        apart = (await self.client.get(f"/api/v2/query/trace/{lot}", headers=self.alice)).json()
+        self.assertEqual((len(apart["nodes"]), apart["edges"]), (7, []))
+
     async def test_a_link_of_another_flow_is_followed_only_when_that_flow_is_traced(self):
         # Why: one pair of forms may be linked differently in different flows (contract 3.6). A trace of one flow that
         # followed the links of another would join records by a rule that does not belong to it.
