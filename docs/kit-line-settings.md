@@ -97,6 +97,33 @@ interface GraphNode { /* 既有，childGraphId 維持 */ childGraphByLine?: Reco
 
 與現有優先序的關係（U6）：產線設定組不參與「Function 預設、Kit 預設、System、Site、Runtime」的合併。Site 的硬性限制仍是最後的驗證條件，設定組的值不能超出；Runtime 覆寫不能改設定組。
 
+#### 3.3.1 「適用節點清單」欄位（user 2026-12-09 決定允許；本小節是設計，尚未實作，待協調者與 user 看過）
+
+背景：規則 4 目前把「列出流程中兩個以上節點的陣列」一律當順序擋下。user 決定允許設定樣板有「適用節點清單」這種欄位（例如一條規則套用在哪幾個節點），但只有樣板明講的欄位可以，其餘照舊擋；順序仍只有 AoV 一份來源，被標記的欄位語意是一組，不是順序。
+
+**標記寫在哪裡（建議：值格式檔的欄位註記）。** 在值格式的該欄位寫自訂關鍵字 `"x-nodeList": true`，欄位本身必須是不重複的字串陣列（`type: array`、`items: {type: string}`、`uniqueItems: true`）：
+
+```json
+{ "type": "object", "properties": { "appliesTo": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "x-nodeList": true } } }
+```
+
+理由：標記與欄位在同一處，欄位嵌在陣列或物件裡也不需要另外寫路徑語法；契約 `settingTemplates` 不用多一個要與值格式同步的清單。另一種做法是在契約的樣板宣告裡寫 `nodeListFields: ["appliesTo", "rules[].nodes"]`，好處是不碰 JSON Schema 關鍵字，壞處是要自訂路徑語法並與值格式兩邊對齊；不建議。
+
+Ajv 是預設嚴格，未註冊的關鍵字會在編譯時被拒絕（B11）。`libs/line-profile/rules.mjs` 提供 `registerNodeListKeyword(ajv)`（`ajv.addKeyword({ keyword: 'x-nodeList', schemaType: 'boolean' })`，不改驗證結果），`declarationsOf` 與 `kit-check.mjs` 建每個 Ajv 時都呼叫，所以宣告時與使用時對同一個值格式判斷一致。
+
+**怎麼辨識。**
+- `kit-check`：讀值格式，找出所有帶 `x-nodeList` 的欄位。要求該欄位是不重複的字串陣列，否則報「適用節點清單欄位必須是不重複的字串陣列」；欄位名稱本身不可是順序用名（`stations` 標了 `x-nodeList` 也不行，否則名稱檢查被繞過）；關鍵字只有 `true` 有意義。
+- `declarationsOf`：編譯時同時算出每個樣板被標記欄位的位置（屬性路徑，陣列以 `[]` 表示），放進 `TemplateDeclaration.nodeListPaths`。
+- `checkLineProfile`：對每筆設定的值，被標記位置上的陣列做兩件事：（一）每個元素都必須是這條產線流程裡存在的節點識別碼（`node-list-missing`，訊息用節點名稱與未找到的識別碼）；（二）不得重複（`node-list-duplicate`，schema 已擋 `uniqueItems`，這裡再報一次是因為使用者讀的是業務語言訊息）。元素的先後沒有意義，檢查不讀先後。被標記的位置不再套用「列出兩個以上節點就是順序」的規則；元素若屬於另一個節點樣板的 `nodeId` 範圍（例如 `scope: node` 的樣板，清單含自己的節點）不特別處理。
+
+**「看起來像節點清單」的規則保留到什麼程度（建議：保留，但縮小）。** 未標記的欄位仍擋「列出兩個以上流程節點」，因為 Kit 作者忘記標記時這是唯一的護欄；訊息改成同時說出路：「若這是適用的節點清單，請 Kit 在值格式的欄位加上 x-nodeList；若不是，請改欄位名稱或內容」。為了降低誤擋，值格式在該欄位有 `enum`（選項清單，剛好與節點識別碼同字）時略過這條規則：`declarationsOf` 一併算出 `enum` 欄位的位置（`closedChoicePaths`），這些位置不套用。其餘仍可能誤擋（例如自由字串陣列剛好是兩個節點識別碼），出路是標記或改名；這是已知取捨，寫進 `config/lines/README.md`。
+
+**不做的事。** 不檢查被標記清單是否「合理」（例如列了不相關的節點）；不把清單解釋成先後；不讓設定組以清單改變站別順序，順序仍只由 AoV 決定，`kit-check` 與 `checkLineProfile` 對順序用名的檢查不變。
+
+**文件與測試。** `docs/kit-authoring.md` 設定樣板小節新增一條：怎麼標記、必須是不重複字串陣列、元素必須是這條產線的節點、清單沒有順序意義、未標記的節點列表會被擋。測試：標記後兩個節點通過；元素不是這條產線的節點被擋並說出名稱；重複被擋；未標記被擋且訊息指向標記；有 `enum` 的欄位同字不誤擋；標記在非陣列或名稱是順序用名時 `kit-check` 報錯；帶標記的值格式在 `declarationsOf` 與 `kit-check` 都能編譯（拿掉 `registerNodeListKeyword` 兩邊都會失敗）。
+
+需要看過的決定：（一）標記用值格式註記而不是契約清單；（二）未標記的節點列表規則保留並加出路訊息；（三）有 `enum` 的欄位不套用這條規則。
+
 ### 3.4 站別順序的來源（U8，S5）
 
 daihui-kit 指出關鍵是「開單時凍結順序」的來源。建議：
