@@ -1,6 +1,6 @@
 # Kit 的產線細部設定設計（D259）
 
-狀態：設計草案，2026-12-09。只出設計，沒有改程式、schema 或契約；設計完成後要交 user 核定才寫程式。範例一律是虛構的（M01）。
+狀態：已核定，2026-12-09（user 原話「#21 至 #32 全部照建議」，經協調者轉述；#21 至 #28 即第 10 節的 1 至 8，全部照建議）。尚未實作；沒有改程式、schema 或契約。schema 部分是 version 9，須待 D255 階段 2 併入 main。D254 併入本決議，不再單獨使用。範例一律是虛構的（M01）。
 
 來源：composer-refactor-a6 的草案 `Claude outputs/kit-line-settings-design-draft.md`（未提交，未修改）、user 2026-12-09 的說明與回覆、協調者 2026-12-09 轉述 user 對各題「其餘按照建議」的回覆、daihui-kit session（feature/daihui-kit，`docs/thesis-case/daihui/`）提供的事實。沒有讀 `daihui_project` 原始資料夾。
 
@@ -19,7 +19,7 @@
 | U7 | 子 AOV 可成為 Kit 的內容或可替換實作，併入本設計 | user 已決定（「其餘按照建議」） |
 | U8 | 設定不帶站別順序，順序只讀 AoV；lot-flow-kit 的修改由 daihui-kit 做，時點在本設計核定後 | user 已決定（「其餘按照建議」） |
 | U9 | 領料與入庫等 D249 倉儲邊界定案後再處理 | user 已決定（原話：「等倉儲邊界」）；D249 已定稿，可以處理 |
-| S1 至 S9 | 見後文各節的「建議」 | 設計者建議，待核定 |
+| S1 至 S7 | 見後文各節的「建議」（第 10 節 1 至 8 題） | user 已核定（2026-12-09，全部照建議） |
 
 ## 1. 問題
 
@@ -170,7 +170,7 @@ daihui-kit 指出關鍵是「開單時凍結順序」的來源。建議：
 - 限制：樣板是固定格式，表達力低於運算式；Composer 沒有身分機制；有條件分支的流程第一版不產生站別順序檔；本設計所有「可以做到」都是推論，沒有實測。
 - 沒有查證的部分：現有 `kit.contract.json` 的確切格式、`config/actions.json` 中各動作與五個動作的對應、圓棒的需求（派工單規定不讀）、Composer 設定畫面現況。
 
-## 10. 待 user 核定的問題
+## 10. user 核定的問題（2026-12-09，全部照建議）
 
 1. S2：`childGraphByLine`（預設加依產線覆寫）與 `lines` 的形狀是否採用？建議：採用，舊文件與單線文件行為不變。
 2. S3 與 S4：設定樣板宣告在 Kit 契約、設定值在獨立的 `config/lines/` 文件，是否採用？建議：採用。
@@ -180,3 +180,24 @@ daihui-kit 指出關鍵是「開單時凍結順序」的來源。建議：
 6. S5：站別順序由交付包帶入、開單時凍結進批，進行中的批不改走新順序？建議：採用。
 7. U4 的角色鍵：設定組修改權限寫成可設定的角色鍵（目前對應 admin），是否採用？建議：採用。
 8. 有條件分支的流程第一版不產生站別順序檔，是否接受？建議：接受，與 D249 一致。
+
+## 11. 實作分段與檔案清單（核定後的計畫，實作前交協調者）
+
+原則：先 AoV 契約，再讀取端，再 Kit 契約與設定組，再畫面與交付，最後 lot-flow-kit。每段各自可驗證、各自一個提交；schema 是 version 9，與 D249 的 `condition` 同一次升版，等 D255 階段 2 併入 main。D259 實作開新分支，待 D249 併入 main 後從最新 main 開。
+
+**kits/ 既有產品程式：段 1 至 6 不改任何一個。** main 上沒有 lot-flow-kit（它在 feature/daihui-kit）；段 1 至 6 只動 schemas、libs、apps、services/package、config 與文件。需要核准的 kits/ 改動只在段 7（lot-flow-kit）與日後各 Kit 宣告 `settingTemplates` 時（各自的 `kit.contract.json`，屬 kits/ 檔案），逐項另案請 user 核准。
+
+| 段 | 內容 | 誰做 | 會動的檔案 | 前置 |
+|---|---|---|---|---|
+| 1 | AoV version 9 的產線部分：`lines`、`childGraphByLine`、`resolveLine`、檢查、8 到 9 無損載入 | composer-refactor-66 | `schemas/aov.schema.json`、`schemas/aov-bundle.schema.json`（內嵌流程接受第 5 至 9 版）、`apps/composer-gui/src/workflowGraph.ts`、`canvasBundle.ts`、`canvasEditing.ts`、新檔 `apps/composer-gui/src/lines.ts`、各自的測試 | D255 階段 2 併入 main；與 D249 的 `condition` 同次升版 |
+| 2 | 各處吃展開後的文件，編輯器的產線切換與子流程替換 | composer-refactor-66 | `workflowGraph.ts`（排序）、`graphGantt.ts`、`simulation.ts`、`libs/ui-runtime/actions.ts`（`deriveKits` 的呼叫端）、`libs/aov-integration/canvasToProject.ts`、`canvasView.ts`、`FlowPage`、`AovCanvasApp.tsx` 與測試 | 段 1 |
+| 3 | Kit 契約的 `settingTemplates` 宣告與檢查 | composer-refactor-66 | `schemas/kit-contract.schema.json`（僅新增選填欄位）、`libs/ui-runtime/`（契約型別與檢查）、`services/package/kit-check.mjs` 與測試。先查 `kit.contract.json` 現行格式再定欄位名 | 段 1 不必須，可並行 |
+| 4 | 產線設定組格式、載入、檢查（缺口、節點存在、樣板合法、不含順序、角色鍵） | composer-refactor-66 | 新檔 `schemas/line-profile.schema.json`、新檔 `libs/line-profile/`、`config/lines/README.md` 與範例（虛構）、測試 | 段 1、3 |
+| 5 | 設定畫面與 Kit 預覽三個確認點（開單、表單填寫、檢驗）；吸收 daihui-kit 的規則文件格式（原 D254） | composer-refactor-66 做 Composer 端；規則文件格式與 T1 至 T14 的值格式由 daihui-kit 提供 | `apps/composer-gui/src/KitPreview.tsx`、`previewCatalog.ts`、新檔 `LineProfilePage.tsx`、`services/preview/`（若預覽後端要吃設定組）與測試 | 段 3、4；daihui-kit 的格式文件 |
+| 6 | 交付包帶出產線設定組與站別順序檔（有條件分支時不產生） | composer-refactor-66 | `apps/composer-gui/src/deliveryPackage.ts`、`services/package/assemble-system.mjs`、`services/package/templates/`、`libs/aov-integration/`（順序檔產生）與測試 | 段 2、4 |
+| 7 | lot-flow-kit：順序只讀交付包、開單時凍結進批（`lf_lots.station_order`）、`disposition`（passed、concession、scrapped、null）、`source_lot_id`、報廢量與單位、材料欄位 | daihui-kit | `lf_definition.py`、`routes_lf_flow.py`、`lf_flow.py`、`lf_gate.py`、`kit.contract.json`、資料庫遷移、`test_lf_rules.py`、`test_lot_flow.py`（約 42 處加新欄位） | 段 6 的順序檔格式；本設計核定後；kits/ 改動逐項請 user 核准 |
+
+領料與入庫（五個動作中 lot-flow-kit 沒做的兩個）：D249 倉儲邊界完成後另立項，不在上表。
+
+驗證：每段 typecheck 與全部測試；段 2 與 5 加瀏覽器實測並量主要操作區位置（D239）；段 7 由 daihui-kit 依自己的資料庫測試。
+
