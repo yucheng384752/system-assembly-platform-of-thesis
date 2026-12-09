@@ -108,7 +108,7 @@ Kit 可單獨執行表示具有明確入口、可驗證的相依條件與最小�
 | Workflow | 業務 | 工作步驟、時機、負責職務 | 是（本節主體） |
 | Dataflow | 技術 | System／Kit／mService／Function 四層（§4、§4.1） | 否；維持 §4 定義 |
 
-基線版規範：Workflow 步驟與 Kit／mService 不必一對一；AoV 定義架構，不執行 API、Function、條件或迴圈。本節沿用此界線（D02、D18）。
+基線版規範：Workflow 步驟與 Kit／mService 不必一對一；AoV 定義架構，不執行 API、Function、條件或迴圈；畫布可以宣告條件（D249），但 Composer 不執行，由產出的系統執行。本節沿用此界線（D02、D18）。
 
 **需求（D16）：驅動範圍只到「設定期」。**
 
