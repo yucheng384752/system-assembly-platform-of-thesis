@@ -170,9 +170,12 @@ test('改識別碼途中打成另一個已有的識別碼：這個改動不被�
   render(<Harness initial={start} />);
   const second = () => within(screen.getByRole('group', { name: /^加工操作 2/ })).getByLabelText('識別碼（英文字母、數字與底線）');
   fireEvent.change(second(), { target: { value: 'operation1' } }); // one character deleted: now the same as the first
-  expect(latest.operations.map(o => o.key)).toEqual(['operation1', 'operation12']);
+  expect(latest.operations.map(o => o.key), '撞名的文字不交給畫面外的設定').toEqual(['operation1', 'operation12']);
   expect(latest.rework).toEqual(start.rework);
-  fireEvent.change(second(), { target: { value: 'operation13' } }); // typed straight to a free key
+  expect(screen.getByRole('alert').textContent, '撞名時要說明原因，不能無聲卡住').toContain('已有另一個相同的識別碼');
+  expect((second() as HTMLInputElement).value, '輸入框顯示正在打的字').toBe('operation1');
+  fireEvent.change(second(), { target: { value: 'operation13' } }); // keeps typing to a free key
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(latest.rework).toEqual([{ material: 'ingot', operation: 'operation1', reworkable: true }, { material: 'ingot', operation: 'operation13', reworkable: false }]);
 
   cleanup();
@@ -182,4 +185,18 @@ test('改識別碼途中打成另一個已有的識別碼：這個改動不被�
   fireEvent.change(within(screen.getByRole('group', { name: /^物料型別 2/ })).getByLabelText('識別碼（英文字母、數字與底線）'), { target: { value: 'ingot' } });
   expect(latest.materials.map(m => m.key)).toEqual(['ingot', 'ingot2']);
   expect(latest.rework).toEqual(twoMaterials.rework);
+});
+
+test('撞名時離開欄位會還原；想把 a 改成既有的 b 再刪 b 也走得通', () => {
+  const start: ProjectDetails = { ...base, operations: [{ key: 'a', name: '甲' }, { key: 'b', name: '乙' }] };
+  render(<Harness initial={start} />);
+  const first = () => within(screen.getByRole('group', { name: /^加工操作 1/ })).getByLabelText('識別碼（英文字母、數字與底線）') as HTMLInputElement;
+  fireEvent.change(first(), { target: { value: 'b' } });
+  expect(screen.getByRole('alert')).toBeTruthy();
+  fireEvent.change(first(), { target: { value: '' } }); // delete it: free again (an empty key is for the check to report, not for this field)
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.change(first(), { target: { value: 'b' } });
+  fireEvent.blur(first());
+  expect(first().value).toBe('');
+  expect(latest.operations.map(o => o.key)).toEqual(['', 'b']);
 });

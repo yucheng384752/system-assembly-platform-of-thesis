@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { UNITS } from '../../../libs/aov-core';
 import { reportLogics } from '../../../libs/aov-integration/canvasToProject';
 import { reworkIssues } from '../../../libs/aov-integration/reworkCheck';
@@ -32,8 +33,7 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
   const usedForms = new Set(Object.values(details.nodes).flatMap(b => b.kind === 'fill' && b.form ? [b.form] : []));
   const usedOperations = new Set(Object.values(details.nodes).flatMap(b => b.kind === 'process' ? [b.operation] : []));
   // A key is what the nodes and the rework table point at: changing it carries the table along, so no row is left naming something that is gone.
-  // A key typed on the way to another one can equal a key already in the list (deleting one character of operation12 gives operation1):
-  // that edit is not taken, or the rows of the other entry would be taken over by this one.
+  // A key that equals another entry's is never committed (KeyInput keeps it as text being typed), or the other entry's rows would be taken over.
   const setMaterial = (index: number, patch: Partial<MaterialType>) => {
     if (patch.key !== undefined && details.materials.some((m, i) => i !== index && m.key === patch.key)) return;
     const old = details.materials[index].key;
@@ -75,7 +75,7 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
             {MATERIAL_DIMENSIONS.map(d => <option key={d} value={d}>{DIMENSION_LABEL[d]}</option>)}</select></label>
           <label>計量單位<select value={m.baseUnit} onChange={e => setMaterial(i, { baseUnit: e.target.value })}>{unitsOf(m.dimension).map(u => <option key={u} value={u}>{u}</option>)}</select></label>
           <details><summary>進階</summary>
-            <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={m.key} readOnly={inUse} aria-describedby={inUse ? `material-${i}-locked` : undefined} onChange={e => setMaterial(i, { key: e.target.value })} /></label>
+            <KeyInput value={m.key} taken={details.materials.filter((_, j) => j !== i).map(x => x.key)} readOnly={inUse} describedBy={inUse ? `material-${i}-locked` : undefined} onCommit={key => setMaterial(i, { key })} />
             {inUse && <p id={`material-${i}-locked`}>已有節點使用，不能更改識別碼。</p>}
           </details>
           <button disabled={inUse} aria-describedby={inUse ? `material-${i}-in-use` : undefined} onClick={() => onChange({ ...details, materials: details.materials.filter((_, j) => j !== i), rework: details.rework.filter(r => r.material !== m.key) })}>移除物料型別</button>
@@ -90,7 +90,7 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
           return <fieldset key={i}><legend>加工操作 {i + 1}{o.name.trim() ? `：${o.name.trim()}` : ''}</legend>
             <label>名稱<input maxLength={60} value={o.name} onChange={e => setOperation(i, { name: e.target.value })} /></label>
             <details><summary>進階</summary>
-              <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={o.key} readOnly={inUse} aria-describedby={inUse ? `operation-${i}-locked` : undefined} onChange={e => setOperation(i, { key: e.target.value })} /></label>
+              <KeyInput value={o.key} taken={details.operations.filter((_, j) => j !== i).map(x => x.key)} readOnly={inUse} describedBy={inUse ? `operation-${i}-locked` : undefined} onCommit={key => setOperation(i, { key })} />
               {inUse && <p id={`operation-${i}-locked`}>已有節點使用，不能更改識別碼。</p>}
             </details>
             <button disabled={inUse} aria-describedby={inUse ? `operation-${i}-in-use` : undefined} onClick={() => onChange({ ...details, operations: details.operations.filter((_, j) => j !== i), rework: details.rework.filter(r => r.operation !== o.key) })}>移除加工操作</button>
@@ -174,3 +174,20 @@ function FillSettings({ behavior, forms, onChange }: { behavior: FillBehavior; f
     </fieldset>}
   </>;
 }
+
+// A key typed on the way to another one can equal a key already in the list (deleting one character of operation12 gives operation1).
+// The text is kept here while it is typed and only handed over once it is free, so the field never refuses a keystroke and says nothing;
+// while it clashes the person is told why, and leaving the field puts the last good key back.
+function KeyInput({ value, taken, readOnly, describedBy, onCommit }: { value: string; taken: string[]; readOnly: boolean; describedBy?: string; onCommit: (key: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const clash = taken.includes(draft);
+  const note = `${describedBy ?? 'key'}-clash-${value}`;
+  return <>
+    <label>識別碼（英文字母、數字與底線）<input maxLength={40} value={draft} readOnly={readOnly} aria-describedby={clash ? note : describedBy} aria-invalid={clash || undefined}
+      onChange={e => { setDraft(e.target.value); if (!taken.includes(e.target.value)) onCommit(e.target.value); }}
+      onBlur={() => { if (clash) setDraft(value); }} /></label>
+    {clash && <p id={note} role="alert">已有另一個相同的識別碼「{draft}」，請改用別的；離開這個欄位會還原成「{value}」。</p>}
+  </>;
+}
+
