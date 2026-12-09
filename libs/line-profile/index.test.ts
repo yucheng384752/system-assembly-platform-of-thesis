@@ -122,13 +122,23 @@ describe('產線設定組（D259）', () => {
     expect(withValue({ max: 5 })).toEqual([]);
   });
 
-  it('秘密值檢查不誤擋平常的欄位與內容，擋下時說明出路', () => {
+  it('秘密值檢查：欄位名表（擋與不擋）、值表（擋與不擋），擋下時說明出路', () => {
     const wide = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'gate-rule', scope: 'node', schemaRef: 'x.json' }] }, () => ({ type: 'object' }));
-    const withValue = (value: Record<string, unknown>) => codes(profile([gate('inspect', value)]), context({ templates: wide }));
-    for (const key of ['tokenCount', 'connectionType', 'pipeConnection', 'secretary', 'credentialLevel', 'keyboard']) expect(withValue({ [key]: 1 }), key).toEqual([]);
-    expect(withValue({ spec: 'https://example.test/docs?a=b@c' }), '含 @ 的規格網址').toEqual([]);
-    expect(withValue({ note: 'Bearer ring size 5' }), '一般文字').toEqual([]);
-    for (const key of ['accessToken', 'db_password', 'connectionString', 'api-key', 'apiKey', 'clientSecret']) expect(withValue({ [key]: 'x' }), key).toEqual(['secret-value']);
+    const verdict = (value: Record<string, unknown>) => codes(profile([gate('inspect', value)]), context({ templates: wide }));
+    const blockedKeys = ['DBPassword', 'AWSSecret', 'XApiKey', 'dbpassword', 'adminpwd', 'authtoken', 'sharedsecret', 'privatekey', 'connectionstring',
+      'password1', 'password_1', 'token1', 'passwords', 'apiKeys', 'api_keys', 'passwordValue', 'password_value', 'passwordHash', 'tokenValue', 'secretValue',
+      'apiKeyValue', 'privateKeyPem', 'dsnString', 'dsn_url', 'credentialsJson', 'credential_file', 'connection', 'connections', 'dbConnection', 'db_connection',
+      'connectionUrl', 'connectionInfo', 'pipeConnection', 'accessToken', 'db_password', 'connectionString', 'api-key', 'apiKey', 'clientSecret', 'password', 'dsn', 'pwd'];
+    for (const key of blockedKeys) expect(verdict({ [key]: 'x' }), `欄位 ${key} 應被擋`).toEqual(['secret-value']);
+    for (const key of ['tokenCount', 'connectionType', 'secretary', 'credentialLevel', 'keyboard', 'tokencount', 'passwordLength', 'max', 'unit', 'orderNo']) {
+      expect(verdict({ [key]: 1 }), `欄位 ${key} 不應被擋`).toEqual([]);
+    }
+    const blockedText = ['PGPASSWORD=x', 'db_password=x', 'access_token=abcdef', 'x_api_key=abc', 'password=abc', 'Bearer abc.def', 'Bearer abcdef0123456789.xyz',
+      'redis://:pw@cache:6379', 'postgres://user:pw@host/x', 'postgres://user:p/w@host/x', '-----BEGIN RSA PRIVATE KEY-----'];
+    for (const text of blockedText) expect(verdict({ note: text }), `值 ${text} 應被擋`).toEqual(['secret-value']);
+    for (const text of ['https://example.test/docs?a=b@c', 'https://host:8080/p@x', 'Bearer ring size 5', 'max_tokens=100', 'token_count=5', '一般說明文字']) {
+      expect(verdict({ note: text }), `值 ${text} 不應被擋`).toEqual([]);
+    }
     const [issue] = checkLineProfile(profile([gate('inspect', { password: 'x' })]), context({ templates: wide }));
     expect(issue.message).toContain('Kit 把欄位改成別的名稱');
     expect(issue.message).toContain('secret_ref');

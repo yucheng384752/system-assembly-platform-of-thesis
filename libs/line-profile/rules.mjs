@@ -7,21 +7,39 @@
 export const ORDER_NAMES = ['stations', 'stationorder', 'stationsequence', 'sequence', 'seq', 'order', 'steps', 'next', 'nextstation', 'nextstations', 'route', 'routing', 'processorder'];
 export const isOrderKey = key => ORDER_NAMES.includes(String(key).toLowerCase().replace(/[^a-z0-9]/g, ''));
 
-/** A property name that says its value is a secret: judged by its last word (or last two), not by a substring, so tokenCount, connectionType,
- * pipeConnection, secretary and credentialLevel are not secrets while accessToken, db_password and connectionString are.
- * `secret_ref` is the one name that is allowed, and its value has to be a plain reference. */
-const LAST_WORD = new Set(['password', 'passwd', 'pwd', 'secret', 'secrets', 'token', 'tokens', 'credential', 'credentials', 'dsn']);
-const LAST_TWO = new Set(['api key', 'apikey', 'private key', 'access key', 'secret key', 'connection string', 'auth header']);
+/** A property name that says its value is a secret. The name is cut into words (camelCase, acronyms such as DBPassword, `_`, `-`, digits), each
+ * word loses a trailing number and a plural s, and the name is a secret when a secret word is in it, unless the word after it says the value is
+ * only about the secret (tokenCount, passwordLength, connectionType). A name written as one lower-case word (dbpassword, sharedsecret,
+ * connectionstring) is a secret when it ends in a secret word; secretary and tokencount do not. A name that ends in "connection" is refused
+ * too (dbConnection, connectionUrl, and so pipeConnection as well: they cannot be told apart reliably), so a Kit that means a pipe uses
+ * another word. `secret_ref` is the one name allowed, and its value has to be a plain reference. */
+const SECRET_WORDS = new Set(['password', 'passwd', 'pwd', 'secret', 'token', 'credential', 'dsn']);
+const SECRET_PAIRS = new Set(['api key', 'private key', 'access key', 'secret key', 'connection string', 'auth header']);
+const ABOUT_ONLY = new Set(['count', 'type', 'level', 'length', 'limit', 'size', 'max', 'min', 'ttl', 'expiry', 'expires', 'name', 'kind', 'mode', 'label', 'enabled', 'required', 'policy', 'rotation', 'age']);
+const CONNECTION_FOLLOWERS = new Set(['string', 'url', 'uri', 'info', 'params', 'config', 'details']);
+const JOINED_ENDINGS = ['password', 'passwd', 'pwd', 'secret', 'token', 'credential', 'dsn', 'apikey', 'privatekey', 'accesskey', 'secretkey', 'connectionstring', 'connection'];
+const JOINED_WITH_SUFFIX = /^(?:password|passwd|pwd|secret|token|credential|dsn|apikey|privatekey)(?:value|plain|hash|pem|string|url|json|file)$/;
+const stem = word => { const w = word.replace(/\d+$/, ''); return w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w; };
 export const secretKeyName = key => {
-  const words = String(key).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const words = String(key).replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
+    .split(/[^a-z0-9]+/).map(stem).filter(Boolean);
   if (!words.length) return false;
-  const last = words[words.length - 1];
-  return LAST_WORD.has(last) || (words.length > 1 && LAST_TWO.has(`${words[words.length - 2]} ${last}`)) || LAST_TWO.has(last);
+  if (words.length === 1) {
+    const w = words[0];
+    return JOINED_WITH_SUFFIX.test(w) || JOINED_ENDINGS.some(ending => w.endsWith(ending));
+  }
+  return words.some((word, i) => {
+    const next = words[i + 1];
+    if (SECRET_WORDS.has(word)) return !(next && ABOUT_ONLY.has(next));
+    if (word === 'connection') return next === undefined || CONNECTION_FOLLOWERS.has(next);
+    return next !== undefined && SECRET_PAIRS.has(`${word} ${next}`) && !ABOUT_ONLY.has(words[i + 2]);
+  }) || JOINED_ENDINGS.some(ending => words.join('').endsWith(ending) && ending.length > 8);
 };
 
-/** A text value that looks like a credential: a URL with user:password@ in it, a private key or certificate block, a Bearer token of
- * token length, or name=value for a password-like name. A URL that merely contains an @ is not one. */
-export const SECRET_TEXT = /\w+:\/\/[^\s/@:]+:[^\s/@]*@|BEGIN (?:[A-Z]+ )*PRIVATE KEY|BEGIN CERTIFICATE|Bearer\s+[A-Za-z0-9._~+/=-]{16,}|\b(?:password|pwd|token|api[_-]?key)\s*=\s*\S/i;
+/** A text value that looks like a credential: a URL with a password in it (the user may be empty: redis://:pw@host), a private key or
+ * certificate block, a Bearer token (a word with a digit or a symbol, or a long one), or name=value for a password-like name, whatever is in
+ * front of the name (PGPASSWORD=x, db_password=x). A URL that merely contains an @, or a port followed by a path with an @, is not one. */
+export const SECRET_TEXT = /\w+:\/\/[^\s/@:]*:(?!\d+(?:[/?#]|$))[^\s@]*@|BEGIN (?:[A-Z]+ )*PRIVATE KEY|BEGIN CERTIFICATE|Bearer\s+(?:(?=\S*[\d._~+/=-])[A-Za-z0-9._~+/=-]{6,}|[A-Za-z0-9]{12,})|(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)\s*=\s*\S/i;
 
 /** The way out, said wherever a secret is refused. */
-export const SECRET_ADVICE = '若這不是秘密值，請 Kit 把欄位改成別的名稱；若是，請改用 secret_ref 外部引用。';
+export const SECRET_ADVICE = '若這不是秘密值，請 Kit 把欄位改成別的名稱（以 connection 結尾的名稱也會被擋，可改用 connector、joint 之類）；若是，請改用 secret_ref 外部引用。';

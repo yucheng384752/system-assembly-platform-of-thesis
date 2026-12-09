@@ -220,7 +220,7 @@ test('the value form path: absolute and ../ both stay out; a name in the wrong c
 
 test('a value form may not declare a secret-looking property; ordinary names pass; the message says the way out; data that looks like a schema is not read', () => {
   const { dir } = withTemplates([], {
-    'templates/ok.json': { type: 'object', properties: { tokenCount: { type: 'number' }, connectionType: { type: 'string' }, pipeConnection: { type: 'string' }, secretary: { type: 'string' }, credentialLevel: { type: 'number' }, secret_ref: { type: 'string' } } },
+    'templates/ok.json': { type: 'object', properties: { tokenCount: { type: 'number' }, connectionType: { type: 'string' }, pipeType: { type: 'string' }, secretary: { type: 'string' }, credentialLevel: { type: 'number' }, secret_ref: { type: 'string' } } },
     'templates/bad.json': { type: 'object', properties: { db: { type: 'object', properties: { password: { type: 'string' }, apiKey: { type: 'string' } } } } },
     'templates/data.json': { type: 'object', properties: { mode: { enum: [{ properties: { stations: 1, password: 2 } }], default: { properties: { next: 1 } } } } },
     'templates/format.json': { type: 'object', properties: { at: { type: 'string', format: 'no-such-format' } } },
