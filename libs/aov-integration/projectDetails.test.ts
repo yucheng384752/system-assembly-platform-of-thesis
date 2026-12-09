@@ -132,7 +132,7 @@ describe('專案細項檔的輸出與載入', () => {
 
     it('對照表的訊息用物料與加工的名稱', () => {
       const [message] = checkProjectDetails(v2({ rework: [{ material: 'bar', operation: 'ghost', reworkable: true }] })).map(i => i.message);
-      expect(message).toContain('「錫棒」'.replace('錫棒', '錫棒')); // the material is shown by its name
+      expect(message).toContain('「錫棒」'); // the material is shown by its name
       expect(message).not.toContain('（bar');
     });
   });

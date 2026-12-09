@@ -163,3 +163,23 @@ test('已有加工節點使用的加工操作不能移除；上游有不可重�
   expect(nodeDetailsError(blocked, chained)).toContain('不可重工');
   expect(nodeDetailsError({ ...blocked, rework: [{ material: 'ingot', operation: 'cast', reworkable: true }] }, chained)).toBe('');
 });
+
+test('改識別碼途中打成另一個已有的識別碼：這個改動不被採用，兩個加工操作與各自的對照表格子都不動', () => {
+  const start: ProjectDetails = { ...base, operations: [{ key: 'operation1', name: '甲' }, { key: 'operation12', name: '乙' }],
+    rework: [{ material: 'ingot', operation: 'operation1', reworkable: true }, { material: 'ingot', operation: 'operation12', reworkable: false }] };
+  render(<Harness initial={start} />);
+  const second = () => within(screen.getByRole('group', { name: /^加工操作 2/ })).getByLabelText('識別碼（英文字母、數字與底線）');
+  fireEvent.change(second(), { target: { value: 'operation1' } }); // one character deleted: now the same as the first
+  expect(latest.operations.map(o => o.key)).toEqual(['operation1', 'operation12']);
+  expect(latest.rework).toEqual(start.rework);
+  fireEvent.change(second(), { target: { value: 'operation13' } }); // typed straight to a free key
+  expect(latest.rework).toEqual([{ material: 'ingot', operation: 'operation1', reworkable: true }, { material: 'ingot', operation: 'operation13', reworkable: false }]);
+
+  cleanup();
+  const twoMaterials: ProjectDetails = { ...start, materials: [...base.materials, { key: 'ingot2', name: '錫錠二', dimension: 'mass', baseUnit: 'kg' }],
+    rework: [{ material: 'ingot', operation: 'operation1', reworkable: true }, { material: 'ingot2', operation: 'operation1', reworkable: false }] };
+  render(<Harness initial={twoMaterials} />);
+  fireEvent.change(within(screen.getByRole('group', { name: /^物料型別 2/ })).getByLabelText('識別碼（英文字母、數字與底線）'), { target: { value: 'ingot' } });
+  expect(latest.materials.map(m => m.key)).toEqual(['ingot', 'ingot2']);
+  expect(latest.rework).toEqual(twoMaterials.rework);
+});

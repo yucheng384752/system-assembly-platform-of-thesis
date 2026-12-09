@@ -113,4 +113,19 @@ describe('不可逆加工之後只能報廢：連到回鍋入庫的連線檢查'
     expect(issue.message).toContain('「錫棒」');
     expect(issue.message).not.toContain('draw');
   });
+
+  it('資料流連線不把節點算成上游：只有資料流從加工節點連到上游節點，不連累回鍋入庫', () => {
+    const flow = doc({ graphs: [{ id: 'g', name: '生產', nodes: [node('cast', '澆鑄'), node('a', 'A'), node('back', '回鍋入庫')],
+      edges: [{ id: 'd', from: 'cast', to: 'a', kind: 'dataflow', formIds: [] }, seq('a', 'back')] }] });
+    expect(reworkIssues(flow, details([{ material: 'bar', operation: 'cast', reworkable: false }]))).toEqual([]);
+  });
+
+  it('子流程可以有好幾層：最深一層的不可重工加工也要查到', () => {
+    const deep = doc({ graphs: [
+      { id: 'g', name: '生產', nodes: [node('pick', '領料'), node('l1', '第一層', 'sub1'), node('back', '回鍋入庫')], edges: [seq('pick', 'l1'), seq('l1', 'back')] },
+      { id: 'sub1', name: '第一層', nodes: [node('l2', '第二層', 'sub2')], edges: [] },
+      { id: 'sub2', name: '第二層', nodes: [node('cast', '澆鑄')], edges: [] },
+    ] });
+    expect(reworkIssues(deep, details([{ material: 'bar', operation: 'cast', reworkable: false }])).map(i => i.nodeId)).toEqual(['cast']);
+  });
 });

@@ -32,12 +32,16 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
   const usedForms = new Set(Object.values(details.nodes).flatMap(b => b.kind === 'fill' && b.form ? [b.form] : []));
   const usedOperations = new Set(Object.values(details.nodes).flatMap(b => b.kind === 'process' ? [b.operation] : []));
   // A key is what the nodes and the rework table point at: changing it carries the table along, so no row is left naming something that is gone.
+  // A key typed on the way to another one can equal a key already in the list (deleting one character of operation12 gives operation1):
+  // that edit is not taken, or the rows of the other entry would be taken over by this one.
   const setMaterial = (index: number, patch: Partial<MaterialType>) => {
+    if (patch.key !== undefined && details.materials.some((m, i) => i !== index && m.key === patch.key)) return;
     const old = details.materials[index].key;
     onChange({ ...details, materials: details.materials.map((m, i) => i === index ? { ...m, ...patch } : m),
       rework: patch.key === undefined ? details.rework : details.rework.map(r => r.material === old ? { ...r, material: patch.key! } : r) });
   };
   const setOperation = (index: number, patch: Partial<Operation>) => {
+    if (patch.key !== undefined && details.operations.some((o, i) => i !== index && o.key === patch.key)) return;
     const old = details.operations[index].key;
     onChange({ ...details, operations: details.operations.map((o, i) => i === index ? { ...o, ...patch } : o),
       rework: patch.key === undefined ? details.rework : details.rework.map(r => r.operation === old ? { ...r, operation: patch.key! } : r) });

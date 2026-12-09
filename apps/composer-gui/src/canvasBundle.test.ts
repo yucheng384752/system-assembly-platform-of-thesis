@@ -227,3 +227,15 @@ test('宣告保存的整合包匯回畫布：流程相同，說明這個版本�
   expect(loaded.notices.some(n => n.includes('沒有對應到畫布上的節點'))).toBe(false);
   expect(loaded.notices.some(n => n.startsWith('保存時的紀錄：保存時宣告這份流程沒有物料流'))).toBe(true);
 });
+
+// Why (D249): the project file keeps a process node's operation key but not the operations' names or the rework table. Someone who
+// saves and loads a version back must be told at save time that the table has to be declared again, not find it empty.
+test('加工操作的名稱與可重工對照表不在整合包裡：保存時逐項寫進紀錄；沒有就不寫', async () => {
+  const canvas = bundleCanvas();
+  const material = canvas.details.materials[0].key;
+  const withTables = { ...canvas, details: { ...canvas.details, operations: [{ key: 'cast', name: '澆鑄' }], rework: [{ material, operation: 'cast', reworkable: true }] } };
+  const { bundle } = await made(bundleInput(withTables));
+  expect(bundle.migrationReport.map(r => r.summary)).toContain('加工操作的名稱與可重工對照表（1 項操作、1 格）沒有保存；加工節點只留操作識別碼。');
+  const plain = await made(bundleInput(canvas));
+  expect(plain.bundle.migrationReport.some(r => r.sourcePath === '/details/operations')).toBe(false);
+});

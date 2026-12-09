@@ -245,3 +245,23 @@ describe('資料流連線不產生物料流', () => {
     expect(result.ok ? result.project.flows : []).toEqual([]);
   });
 });
+
+describe('不可逆加工之後只能報廢：轉換時擋下回鍋入庫（D249）', () => {
+  const doc = canvas([node('p', '領料'), node('c', '澆鑄'), node('r', '回鍋入庫')], [edge('start', 'p'), edge('p', 'c'), edge('c', 'r'), edge('r', 'end')]);
+  const nodes: Record<string, NodeBehavior> = {
+    p: { kind: 'pick', location: 'wh.raw', material: 'bar' }, c: { kind: 'process', material: 'bar', operation: 'cast' },
+    r: { kind: 'sink', direction: 'rework', location: 'wh.rw', material: 'bar' },
+  };
+  const withTable = (reworkable: boolean | undefined): ConvertResult => convertCanvas({ doc, factoryId: 'f1', graphId: 'g1', meta,
+    details: { ...details(nodes), operations: [{ key: 'cast', name: '澆鑄' }], rework: reworkable === undefined ? [] : [{ material: 'bar', operation: 'cast', reworkable }] } });
+
+  it('不可重工或沒宣告：轉換失敗並指出節點與連線；可重工：轉成專案', () => {
+    for (const declared of [false, undefined]) {
+      const result = withTable(declared);
+      expect(result.ok).toBe(false);
+      expect(messages(result).join('')).toContain('回鍋入庫');
+      if (!result.ok) expect(result.issues[0]).toMatchObject({ nodeId: 'c', edgeId: 'c-r' });
+    }
+    expect(withTable(true).ok).toBe(true);
+  });
+});
