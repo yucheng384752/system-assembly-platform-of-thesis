@@ -210,7 +210,28 @@ test('the value form path: absolute and ../ both stay out; a name in the wrong c
     const linked = at('link/secret.json').join();
     assert.match(linked, /實際指向這個 Kit 的資料夾之外/);
     assert.doesNotMatch(linked, /do-not-print-this/);
-    writeFileSync(path.join(dir, 'demo-flow-kit', 'broken.json'), '{"type": "do-not-print-this", ');
-    assert.doesNotMatch(at('broken.json').join(), /do-not-print-this/, 'a parse error must not echo the file');
+    // Node's own parse error quotes the start of a text that is not JSON, so this text is the one that would show up if the message were passed on
+    writeFileSync(path.join(dir, 'demo-flow-kit', 'broken.json'), 'do-not-print-this-text');
+    const broken = at('broken.json').join();
+    assert.match(broken, /不是可解析的 JSON/);
+    assert.doesNotMatch(broken, /do-not/, 'a parse error must not echo the file');
   } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
+});
+
+test('a value form may not declare a secret-looking property; ordinary names pass; the message says the way out; data that looks like a schema is not read', () => {
+  const { dir } = withTemplates([], {
+    'templates/ok.json': { type: 'object', properties: { tokenCount: { type: 'number' }, connectionType: { type: 'string' }, pipeType: { type: 'string' }, secretary: { type: 'string' }, credentialLevel: { type: 'number' }, secret_ref: { type: 'string' } } },
+    'templates/bad.json': { type: 'object', properties: { db: { type: 'object', properties: { password: { type: 'string' }, apiKey: { type: 'string' } } } } },
+    'templates/data.json': { type: 'object', properties: { mode: { enum: [{ properties: { stations: 1, password: 2 } }], default: { properties: { next: 1 } } } } },
+    'templates/format.json': { type: 'object', properties: { at: { type: 'string', format: 'no-such-format' } } },
+  });
+  try {
+    const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'node', schemaRef: file }] }, dir);
+    assert.deepEqual(at('templates/ok.json'), []);
+    const bad = at('templates/bad.json').join();
+    assert.match(bad, /像秘密值的欄位（password、apiKey）/);
+    assert.match(bad, /請 Kit 把欄位改成別的名稱/);
+    assert.deepEqual(at('templates/data.json'), [], 'an enum or a default is data');
+    assert.equal(at('templates/format.json').length, 1, 'the same strictness as when the form is used');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
