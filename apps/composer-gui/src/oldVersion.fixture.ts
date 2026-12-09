@@ -3,6 +3,14 @@
 // the tests that use this build their documents with at most one form per node.
 type Loose = { graphs: { nodes: Record<string, unknown>[]; edges: Record<string, unknown>[] }[]; version: number };
 
+// A document as version 7 wrote it: the same, with no field layer (D255). Fields are on the record when they say nothing.
+export function asVersion7<T>(document: T): T {
+  const old = structuredClone(document) as unknown as { version: number; forms: { fields: Record<string, unknown>[] }[] };
+  for (const form of old.forms) for (const field of form.fields) delete field.layer;
+  old.version = 7;
+  return old as unknown as T;
+}
+
 export function asOldVersion<T>(document: T, version: 5 | 6): T {
   const old = structuredClone(document) as unknown as Loose;
   for (const graph of old.graphs) {

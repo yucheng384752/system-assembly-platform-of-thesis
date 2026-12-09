@@ -207,6 +207,8 @@ Kit 可單獨執行表示具有明確入口、可驗證的相依條件與最小�
 
 **節點與資料流連線可有多張表單（2026-12-06，D248）：**文件升為 `composer-aov-list` version 7。節點的 `formIds` 是有序陣列（填寫順序），資料流連線的 `formIds` 是集合；一張表單仍只屬於一個節點；第 5、6 版匯入時單值轉為陣列，不遺失資料。可執行計畫節點的 `form` 來自節點細項的表單庫，不受影響。細節見 `docs/decision-log.md` D248。
 
+**表單欄位的層（2026-12-09，D255）：**文件升為 `composer-aov-list` version 8。表單欄位可選填 `layer`（`record` 紀錄層為預設、`item` 明細層），讓「一個批號多列」的表單由 Composer 交付；唯一鍵必須是紀錄層欄位，有明細欄位的表單須至少有一個唯一鍵的紀錄欄位，由文件層檢查，schema 只保證 `layer` 的值合法。第 7 版（以及更早的 5、6 版）匯入時無損載入，欄位都在紀錄層。沒有任何明細欄位的表單，交付結果與升版前逐位元相同。設計見 `docs/thesis-case/daihui/delivered-item-forms-design.md`。
+
 ### 4.5 工廠層、開始與結束（2026-10-05 決議：D78–D83）
 
 > 實作於分支 `feature/factory-layer`。文件升為 `composer-aov-list` version 5；§4.4 的 version 4 規範仍適用於每一張圖。

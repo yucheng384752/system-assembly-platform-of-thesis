@@ -68,3 +68,22 @@ test('the existing problems still apply to item fields', () => {
   assert.match(problems(form([field('lot', { isKey: true }), field('t', { layer: 'item', validation: { maxLength: 3 } })])), /最大長度/);
   assert.match(problems(form([field('lot', { isKey: true }), field('Bad Key', { layer: 'item' })])), /不合規則/);
 });
+
+// D255 stage 2: the schema now allows `layer` (document version 8), so the whole path from the document is tested.
+test('a version 8 flow document with layers is delivered with item fields; the same layer in a version 7 document is refused by the schema', () => {
+  const doc = JSON.parse(readFileSync(new URL('../../../docs/thesis-case/form-analysis-compare/form-analysis-after.aov.json', import.meta.url), 'utf8'));
+  const form = doc.forms.find(f => f.id === 'form-3');
+  assert.ok(form.fields.length > 3);
+  for (const f of form.fields) f.isKey = false;
+  form.fields[0].isKey = true;
+  for (const f of form.fields.slice(-2)) f.layer = 'item';
+  const delivered = deliveredForms(JSON.stringify(doc));
+  const d = JSON.parse(String(delivered.entries.get('backend/app/form_definitions_delivered/form-3.json')));
+  assert.equal(d.itemFields.length, 2);
+  assert.equal(d.recordFields.length, form.fields.length - 2);
+  assert.equal(d.uniqueKeyFields.length, 1);
+  const others = [...delivered.entries.keys()].filter(k => !k.endsWith('/form-3.json'));
+  assert.ok(others.every(k => JSON.parse(String(delivered.entries.get(k))).itemFields === null), 'forms with no layer stay without items');
+  doc.version = 7;
+  assert.throws(() => deliveredForms(JSON.stringify(doc)), /不符合格式/);
+});

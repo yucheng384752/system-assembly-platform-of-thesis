@@ -79,3 +79,17 @@ test('D228: two fields may not be matched by one column of a file, and a title m
   expect(formError(form(field('a', '批號', '\u{20000}'.repeat(201))))).toContain('最多 200 字');
   expect(formError(form(field('a', '批號', 'x'.repeat(201))))).toContain('最多 200 字');
 });
+
+// D255. Why it matters: the schema only says a field's layer is record or item; a form whose key sits under the record, or whose
+// fields are all item rows, cannot be delivered (the installed form needs a record key to gather rows into one record), so the
+// Composer must say so while the form is being made, not when the package is built.
+test('D255: the layer rules of a form with item fields are checked in the document', () => {
+  const field = (id: string, name: string, extra: { isKey?: boolean; layer?: 'record' | 'item' } = {}) => ({ id, name, type: 'text' as const, required: false, isKey: false, ...extra });
+  const form = (...fields: ReturnType<typeof field>[]) => ({ id: 'form-1', name: '分條', fields });
+  expect(formError(form(field('a', '批號', { isKey: true }), field('b', '收卷機號', { layer: 'item' })))).toBe('');
+  expect(formError(form(field('a', '批號'), field('b', '收卷機號'))), 'no item field: no key needed, as before').toBe('');
+  expect(formError(form(field('a', '批號', { isKey: true, layer: 'record' }), field('b', '收卷機號', { layer: 'record' })))).toBe('');
+  expect(formError(form(field('a', '批號', { isKey: true }), field('b', '收卷機號', { isKey: true, layer: 'item' })))).toMatch(/唯一鍵必須是紀錄欄位/);
+  expect(formError(form(field('a', '批號'), field('b', '收卷機號', { layer: 'item' })))).toMatch(/至少有一個唯一鍵的紀錄欄位/);
+  expect(formError(form(field('b', '收卷機號', { layer: 'item' })))).toMatch(/全部是明細欄位/);
+});

@@ -3,9 +3,9 @@ import type { ActionParameter, ParamValue } from '../../../libs/ui-runtime/regis
 import { formError, type FieldValidation, type FormDraft, type FormField } from './localData';
 import { actionCatalog, importAov, relationErrors, type AovDocument, type FormRelation } from './workflow';
 
-// Graph workflow document, composer-aov-list version 7 (D70-D82, D208, D248): factories hold production-logic graphs, every graph has
+// Graph workflow document, composer-aov-list version 8 (D70-D82, D208, D248, D255): factories hold production-logic graphs, every graph has
 // a start and an end node, nodes own forms (an ordered list, the order they are filled in) and have sub-graphs, fields carry rules.
-// Version 6 added dataflow lines in sub-flows; version 7 lets a node and a dataflow line carry several forms.
+// Version 6 added dataflow lines in sub-flows; version 7 lets a node and a dataflow line carry several forms; version 8 lets a form field say which layer it is on (record or item, D255).
 export const MAX_DEPTH = 3;
 export const MAX_NODES = 100;
 export const MAX_FACTORIES = 20;
@@ -27,8 +27,10 @@ export interface Graph { id: string; name: string; nodes: GraphNode[]; edges: Gr
 export interface Factory { id: string; name: string; logicGraphIds: string[] }
 type Layout = Record<string, Record<string, Position>>;
 export interface AovGraphDocument {
-  format: 'composer-aov-list'; version: 7; factories: Factory[]; graphs: Graph[]; layout: Layout; forms: FormDraft[]; relations: FormRelation[];
+  format: 'composer-aov-list'; version: 8; factories: Factory[]; graphs: Graph[]; layout: Layout; forms: FormDraft[]; relations: FormRelation[];
 }
+// Version 7 is version 8 with every field on the record (no layer): it is only read, never written (D255).
+export type AovGraphDocumentV7 = Omit<AovGraphDocument, 'version'> & { version: 7 };
 // Versions 4 to 6 held one form per node and per dataflow line (formId); they are only read, never written.
 type OneFormNode = Omit<GraphNode, 'formIds'> & { formId: string | null };
 interface OneFormEdge { id: string; from: string; to: string; transferMin?: number; kind?: 'dataflow'; formId?: string | null }
@@ -42,7 +44,7 @@ interface AovGraphDocumentV4 {
   graphs: { id: string; name: string; nodes: Omit<OneFormNode, 'kind'>[]; edges: GraphEdge[] }[];
 }
 const formList = (formId: string | null | undefined): string[] => formId ? [formId] : [];
-export const emptyGraph: AovGraphDocument = { format: 'composer-aov-list', version: 7, factories: [], graphs: [], layout: {}, forms: [], relations: [] };
+export const emptyGraph: AovGraphDocument = { format: 'composer-aov-list', version: 8, factories: [], graphs: [], layout: {}, forms: [], relations: [] };
 
 const nodeName = (node: GraphNode) => node.name.trim() || '（未命名節點）';
 const graphLabel = (graph: Graph) => graph.name.trim() || '（未命名流程）';
@@ -361,11 +363,12 @@ export function graphPath(doc: AovGraphDocument, graphId: string): string[] {
 // Imports into a detached candidate; callers replace the session only after this returns.
 export function importAovGraph(text: string): { value: AovGraphDocument; notices: string[] } {
   if (text.length > 2 * 1024 * 1024) throw new Error('流程規格不可超過 2 MB。');
-  let input: AovGraphDocument | AovGraphDocumentV6;
+  let input: AovGraphDocument | AovGraphDocumentV7 | AovGraphDocumentV6;
   try { input = JSON.parse(text.replace(/^﻿/, '')); validateSchema('aov', input); }
   catch { throw new Error('流程規格格式不正確。請使用本系統下載的流程規格檔。原流程已保留。'); }
-  if (input.version !== 5 && input.version !== 6 && input.version !== 7) throw new Error('這不是畫布版本（version 5、6 或 7）的流程規格。原流程已保留。');
-  // Versions 5 and 6 differ from 7 only in how a form is named (one formId, now a list of one or none), so nothing is lost (D248).
+  if (input.version !== 5 && input.version !== 6 && input.version !== 7 && input.version !== 8) throw new Error('這不是畫布版本（version 5、6、7 或 8）的流程規格。原流程已保留。');
+  // Versions 5 and 6 differ from 7 only in how a form is named (one formId, now a list of one or none), and version 7 from 8 only in
+// having no field layer (every field is on the record), so nothing is lost (D248, D255).
   const value = toCurrentCanvas(input);
   const [error] = integrityErrors(value);
   if (error) throw new Error(`${error}原流程已保留。`);
@@ -375,7 +378,7 @@ export function importAovGraph(text: string): { value: AovGraphDocument; notices
 export function importWorkflow(text: string): { value: AovGraphDocument; notices: string[] } {
   let version: unknown;
   try { version = JSON.parse(text.replace(/^﻿/, '')).version; } catch { /* importAov reports the bad format */ }
-  if (version === 5 || version === 6 || version === 7) return importAovGraph(text);
+  if (version === 5 || version === 6 || version === 7 || version === 8) return importAovGraph(text);
   if (version === 4) {
     if (text.length > 2 * 1024 * 1024) throw new Error('流程規格不可超過 2 MB。');
     let input: AovGraphDocumentV4;
@@ -406,7 +409,7 @@ export function exportAovGraphDraft(doc: AovGraphDocument): string {
 
 function projectAovGraph(doc: AovGraphDocument): string {
   const value: AovGraphDocument = {
-    format: 'composer-aov-list', version: 7,
+    format: 'composer-aov-list', version: 8,
     factories: doc.factories.map(({ id, name, logicGraphIds }) => ({ id, name, logicGraphIds: [...logicGraphIds] })),
     graphs: doc.graphs.map(g => ({
       id: g.id, name: g.name,
@@ -414,19 +417,21 @@ function projectAovGraph(doc: AovGraphDocument): string {
       edges: g.edges.map(({ id, from, to, transferMin, kind, formIds }) => ({ id, from, to, ...(transferMin !== undefined ? { transferMin } : {}), ...(kind ? { kind } : {}), ...(formIds !== undefined ? { formIds: [...formIds] } : {}) })),
     })),
     layout: Object.fromEntries(Object.entries(doc.layout).map(([graphId, nodes]) => [graphId, Object.fromEntries(Object.entries(nodes).map(([id, { x, y }]) => [id, { x, y }]))])),
-    forms: doc.forms.map(({ id, name, fields }) => ({ id, name, fields: fields.map(({ id, name, type, required, isKey, sourceName, validation }) => ({ id, name, type, required, isKey, ...(sourceName !== undefined ? { sourceName } : {}), ...(validation ? { validation: { ...validation } } : {}) })) })),
+    forms: doc.forms.map(({ id, name, fields }) => ({ id, name, fields: fields.map(({ id, name, type, required, isKey, layer, sourceName, validation }) => ({ id, name, type, required, isKey, ...(layer !== undefined ? { layer } : {}), ...(sourceName !== undefined ? { sourceName } : {}), ...(validation ? { validation: { ...validation } } : {}) })) })),
     relations: doc.relations.map(({ id, from, to, origin }) => ({ id, kind: 'shared-key', from: { ...from }, to: { ...to }, origin, confirmed: true })),
   };
   validateSchema('aov', value);
   return JSON.stringify(value, null, 2);
 }
 
-// A canvas document of any version (5 to 7) as the current version. Versions 5 and 6 name a single formId (D248): it becomes a list of
-// one, or an empty list when none was chosen. Nothing is lost, so no notice is given.
-export function toCurrentCanvas(old: AovGraphDocument | AovGraphDocumentV6): AovGraphDocument {
-  if (old.version === 7) return old;
+// A canvas document of any version (5 to 8) as the current version. Versions 5 and 6 name a single formId (D248): it becomes a list of
+// one, or an empty list when none was chosen. Version 7 has no field layer: every field stays on the record (D255). Nothing is lost,
+// so no notice is given.
+export function toCurrentCanvas(old: AovGraphDocument | AovGraphDocumentV7 | AovGraphDocumentV6): AovGraphDocument {
+  if (old.version === 8) return old;
+  if (old.version === 7) return { ...old, version: 8 };
   return {
-    format: 'composer-aov-list', version: 7, factories: old.factories, layout: old.layout, forms: old.forms, relations: old.relations,
+    format: 'composer-aov-list', version: 8, factories: old.factories, layout: old.layout, forms: old.forms, relations: old.relations,
     graphs: old.graphs.map(g => ({
       id: g.id, name: g.name,
       nodes: g.nodes.map(({ formId, ...n }) => ({ ...n, formIds: formList(formId) })),
@@ -452,7 +457,7 @@ export function upgradeV4(old: AovGraphDocumentV4): { value: AovGraphDocument; n
     return { id: g.id, name: g.name, nodes: [start, ...nodes, end], edges };
   });
   const value: AovGraphDocument = {
-    format: 'composer-aov-list', version: 7, factories: [{ id: 'factory-1', name: '預設工廠', logicGraphIds: [old.rootGraphId] }],
+    format: 'composer-aov-list', version: 8, factories: [{ id: 'factory-1', name: '預設工廠', logicGraphIds: [old.rootGraphId] }],
     graphs, layout, forms: structuredClone(old.forms), relations: structuredClone(old.relations),
   };
   return { value, notices: ['舊版流程已放入「預設工廠」，並為每個流程補上開始與結束節點，請確認連線。'] };
@@ -486,7 +491,7 @@ export function listToGraph(doc: AovDocument): { value: AovGraphDocument; notice
   const [start, end] = parts.graph.nodes;
   const chain = working.length ? [start, ...working, end] : [];
   const value: AovGraphDocument = {
-    format: 'composer-aov-list', version: 7, factories: [{ id: 'factory-1', name: '預設工廠', logicGraphIds: ['graph-root'] }],
+    format: 'composer-aov-list', version: 8, factories: [{ id: 'factory-1', name: '預設工廠', logicGraphIds: ['graph-root'] }],
     graphs: [{ id: 'graph-root', name: '主流程', nodes: [start, ...working, end], edges: chain.slice(1).map((node, i) => ({ id: `edge-${i + 1}`, from: chain[i].id, to: node.id })) }],
     layout: { 'graph-root': Object.fromEntries([start, ...working, end].map((node, i) => [node.id, { x: i * 160, y: 0 }])) },
     forms: structuredClone(doc.forms), relations: structuredClone(doc.relations),
