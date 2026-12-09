@@ -106,7 +106,7 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
       {settingsErrors.length > 0 && <p role="alert">{settingsErrors.join(' ')} 請至「參數設定」修正。</p>}
       {issues.length > 0 && <section aria-label="待修正流程"><h3>流程待修正</h3><ul>{issues.map((issue, i) => <li key={i}>{issue.message}{onLocate && <button onClick={() => onLocate(issue)}>前往修改{issue.nodeId ? '節點' : '流程'}</button>}</li>)}</ul></section>}
       <p id="workflow-error" role={exported.error ? 'alert' : undefined}>{exported.error}</p>
-      <button className="primary" disabled={packing || settingsErrors.length > 0 || !sha256 || !recipe.clientName?.trim() || Boolean(siteConflict)} aria-describedby="package-error manual-status site-conflict workflow-error" onClick={downloadPackage}><Icon name="download" />下載設定交付包</button>
+      <button className="primary" disabled={packing || settingsErrors.length > 0 || !sha256 || !recipe.clientName?.trim() || Boolean(siteConflict)} aria-describedby={`package-error manual-status site-conflict workflow-error${relationNote ? ' relation-delivery' : ''}`} onClick={downloadPackage}><Icon name="download" />下載設定交付包</button>
       <p id="package-error" role={packageError ? 'alert' : undefined}>{packageError}</p>
       <p role="status">{packageNotice}</p>
       {relationNote && (relationsDelivered

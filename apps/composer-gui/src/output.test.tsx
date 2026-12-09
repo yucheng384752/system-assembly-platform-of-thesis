@@ -284,6 +284,8 @@ test('the output step says the confirmed relations travel with the system packag
   const note = document.getElementById('relation-delivery')!;
   expect(note.textContent).toBe('1 條已確認的表單關聯會隨系統包帶入，安裝後即生效。');
   expect(note.className).not.toContain('note-warning');
+  // Read out with the button it is about: a person using a screen reader hears it before downloading.
+  expect(screen.getByRole('button', { name: /下載設定交付包/ }).getAttribute('aria-describedby')!.split(' ')).toContain('relation-delivery');
 });
 
 test('the output step warns that the confirmed relations stay behind when the linking feature is not selected, and names it (D256)', () => {
@@ -296,10 +298,13 @@ test('the output step warns that the confirmed relations stay behind when the li
   expect(note.textContent).not.toContain('station-data-link-kit');
   expect(note.className).toContain('note-warning');
   // It informs; the package can still be made (decided 2026-12-08: such flows were delivered before).
-  expect(screen.getByRole('button', { name: /下載設定交付包/ })).toBeTruthy();
+  // The warning belongs to the button: without it in the description a screen reader user downloads unwarned.
+  expect(screen.getByRole('button', { name: /下載設定交付包/ }).getAttribute('aria-describedby')!.split(' ')).toContain('relation-delivery');
 });
 
 test('a flow without relations says nothing about them on the output step (D256)', () => {
   outputWith(emptyGraph, initialRecipe.enabledKits);
   expect(document.getElementById('relation-delivery')).toBeNull();
+  // Nothing is described by an element that is not there.
+  expect(screen.getByRole('button', { name: /下載設定交付包/ }).getAttribute('aria-describedby')!.split(' ')).not.toContain('relation-delivery');
 });
