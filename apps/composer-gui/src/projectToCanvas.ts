@@ -16,7 +16,7 @@ export function projectToCanvas(project: ProjectFile) {
       fail(node?.name, '缺少名稱或完整的物料輸入與輸出');
     }
   }
-  const details: ProjectDetails = { format: 'composer-project-details', version: 1, materials: [], nodes: {} };
+  const details: ProjectDetails = { format: 'composer-project-details', version: 2, materials: [], operations: [], rework: [], nodes: {} };
   for (const type of project.artifactTypes) {
     const name = project.nodes.find(n => [...(n?.inputs ?? []), ...(n?.outputs ?? [])].some(p => p?.type === type?.id))?.name ?? project.nodes[0]?.name ?? '未命名節點';
     if (!type || !/^lot\.[A-Za-z_][A-Za-z0-9_]*$/.test(type.id)) fail(name, '的物料識別碼無法還原');

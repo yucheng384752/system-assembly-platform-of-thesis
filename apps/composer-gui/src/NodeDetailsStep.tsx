@@ -32,9 +32,10 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
   };
   const changeKind = (id: string, kind: Kind) => {
     const current = details.nodes[id];
-    const keep = { location: current && current.kind !== 'fill' ? current.location : '', material: current?.material ?? '' };
+    const keep = { location: current && (current.kind === 'pick' || current.kind === 'sink') ? current.location : '', material: current?.material ?? '' };
     if (kind === '') setNode(id, undefined);
     else if (kind === 'fill') setNode(id, { kind, material: keep.material, form: '', requires: {} });
+    else if (kind === 'process') setNode(id, { kind, material: keep.material, operation: current?.kind === 'process' ? current.operation : '' });
     else setNode(id, kind === 'pick' ? { kind, ...keep } : { kind, direction: current?.kind === 'sink' ? current.direction : '', ...keep });
   };
   const nextKey = () => { let n = details.materials.length + 1; while (details.materials.some(m => m.key === `material${n}`)) n++; return `material${n}`; };
@@ -70,11 +71,13 @@ export function NodeDetailsStep({ graph, details, forms, onChange, onFormsChange
           const name = node.name.trim() || '（未命名節點）';
           return <fieldset key={node.id}><legend>{name}</legend>
             <label>物料流類別<select value={behavior?.kind ?? ''} onChange={e => changeKind(node.id, e.target.value as Kind)}>
-              <option value="">尚未設定</option><option value="pick">領料</option><option value="fill">填單</option><option value="sink">入庫或出庫</option></select></label>
+              <option value="">尚未設定</option><option value="pick">領料</option><option value="fill">填單</option><option value="process">加工</option><option value="sink">入庫或出庫</option></select></label>
+            {behavior?.kind === 'process' && <label>加工操作<select value={behavior.operation} onChange={e => setNode(node.id, { ...behavior, operation: e.target.value })}>
+              <option value="">請選擇</option>{details.operations.map(o => <option key={o.key} value={o.key}>{o.name.trim() || o.key}</option>)}</select></label>}
             {behavior?.kind === 'sink' && <label>方向<select value={behavior.direction} onChange={e => setNode(node.id, { ...behavior, direction: e.target.value as SinkDirection | '' })}>
               <option value="">請選擇</option>{(Object.keys(SINK_DIRECTIONS) as SinkDirection[]).map(d => <option key={d} value={d}>{SINK_DIRECTIONS[d]}</option>)}</select></label>}
             {behavior && <>
-              {behavior.kind !== 'fill' && <label>倉位代碼<input maxLength={60} value={behavior.location} placeholder="例如 wh.raw" onChange={e => setNode(node.id, { ...behavior, location: e.target.value })} /></label>}
+              {(behavior.kind === 'pick' || behavior.kind === 'sink') && <label>倉位代碼<input maxLength={60} value={behavior.location} placeholder="例如 wh.raw" onChange={e => setNode(node.id, { ...behavior, location: e.target.value })} /></label>}
               <label>物料型別<select value={behavior.material} onChange={e => setNode(node.id, { ...behavior, material: e.target.value })}>
                 <option value="">請選擇</option>{details.materials.map(m => <option key={m.key} value={m.key}>{m.name.trim() || m.key}</option>)}</select></label>
             </>}

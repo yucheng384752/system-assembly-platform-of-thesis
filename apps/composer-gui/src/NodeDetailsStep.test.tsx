@@ -47,7 +47,7 @@ test('領料只問倉位與物料；入庫或出庫多問方向，切換類別�
   choose('物料流類別', 'sink', card('領料'));
   expect(latest.nodes.n1).toEqual({ kind: 'sink', direction: '', location: 'wh.raw', material: 'ingot' });
   const options = within(within(card('領料')).getByLabelText('方向')).getAllByRole('option').map(o => o.textContent);
-  expect(options).toEqual(['請選擇', '入庫', '出庫（給客戶）', '出庫（到外部）']);
+  expect(options).toEqual(['請選擇', '入庫', '入庫（回鍋）', '出庫（給客戶）', '出庫（到外部）', '出庫（報廢）']);
 });
 
 test('選回「尚未設定」就移除該節點的設定', () => {
