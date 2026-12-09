@@ -14,7 +14,7 @@ const node = (id: string, name: string, kind: GraphNode['kind'] = 'node'): Graph
   ({ id, kind, name, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null });
 const graph: AovGraphDocument = {
   ...emptyGraph,
-  factories: [{ id: 'f1', name: '岱暉', logicGraphIds: ['g1'] }],
+  factories: [{ id: 'f1', name: 'DF', logicGraphIds: ['g1'] }],
   graphs: [{ id: 'g1', name: '錫棒生產', nodes: [node('s', '開始', 'start'), node('n1', '領料'), node('n2', '入庫'), node('n3', '加工'), node('e', '結束', 'end')], edges: [] }],
 };
 const base: ProjectDetails = { ...emptyProjectDetails, materials: [{ key: 'ingot', name: '原料錫錠', dimension: 'mass', baseUnit: 'kg' }] };
@@ -76,7 +76,7 @@ test('還沒設定的節點不擋步驟（目前只支援三種），但轉成�
   const status = screen.getByRole('status');
   expect(within(status).getByText('尚不能轉成專案：')).toBeTruthy();
   expect(within(status).getByText('節點「入庫」還沒有設定物料流類別（領料、入庫或出庫）。')).toBeTruthy();
-  expect(within(status).getByText('岱暉 / 錫棒生產')).toBeTruthy();
+  expect(within(status).getByText('DF / 錫棒生產')).toBeTruthy();
 });
 
 test('被節點使用的物料型別不能移除、識別碼不能改；沒被使用的可以', () => {
