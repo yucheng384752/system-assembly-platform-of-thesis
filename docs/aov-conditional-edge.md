@@ -29,8 +29,9 @@
 
 ## 3. 資料模型（Data-First，先定這個再談其他）
 
-### 3.1 畫布文件：`composer-aov-list` 升為 version 8
+### 3.1 畫布文件：`composer-aov-list` 升為 version 9
 
+版本號依併入 main 的先後配發（協調者 2026-12-09 裁示）：D255 的表單欄位 `layer` 先用 version 8，version 8 併入 main 後封版；D249 與 D259 的欄位一律升 version 9，可合併成同一次升版，並負責第 8 版到第 9 版的無損載入與測試。若 D255 實作時判斷 `layer` 不需升版，version 8 改留給本設計。
 `GraphEdge` 新增一個選填欄位，只能出現在先後連線（沒有 `kind` 的連線）：
 
 ```ts
@@ -117,13 +118,13 @@ interface ProjectDetails { /* 既有 */ operations: Operation[]; rework: ReworkR
 | 逐站模擬（`simulation.ts`） | 走到分支節點時需要本站的處置結果。Composer 目前沒有觸發設定可算判定，模擬由使用者直接選「通過」「特採放行」或「不通過」；表單未填完不能選。走到回鍋入庫就結束這一張工單，模擬不自動開下一張。 |
 | 專案轉換（`convertCanvas`） | 互斥分支的正向邊若直接轉成連線會被當成並行，語意錯誤，所以第一階段遇到有條件的節點，轉換回報「尚未支援」並擋下，不得悄悄略過（Rule 12）。第二階段把互斥分支對映到核心的「判定」節點（`judge`）；對映方式是另一個設計題，待 user 確認時機（待決問題 9）。 |
 | 案例庫規則編譯 | 規則編譯對象是專案檔，核心仍無環，不受影響。有條件的流程在第一階段無法轉換，只能用 D242 的「沒有物料流」宣告保存，或先不存；這點要在畫面說清楚。 |
-| 整合包與 schema | `schemas/aov.schema.json` 邊物件目前 `additionalProperties: false`，必須升版（version 8，邊物件加一個選填欄位 `condition`）。第 5 至 7 版匯入無損、不升級；整合包內嵌流程文件接受第 5 至 8 版。出庫方向新增 `scrap`、入庫方向新增 `rework` 要先與 daihui-kit 會合，再改 schema。細項檔升 version 2（`operations`、`rework`、`process`）。 |
+| 整合包與 schema | `schemas/aov.schema.json` 邊物件目前 `additionalProperties: false`，必須升版（version 9，邊物件加一個選填欄位 `condition`）。第 5 至 8 版匯入無損、不升級；整合包內嵌流程文件接受第 5 至 9 版。出庫方向新增 `scrap`、入庫方向新增 `rework` 要先與 daihui-kit 會合，再改 schema。細項檔升 version 2（`operations`、`rework`、`process`）。 |
 | 畫布與編輯器 | 起點節點的細項欄新增「分支條件」區，列出兩條出線與條件。連線端點改接（`canvasEditing`）與刪除節點要清理條件。 |
 | 論文案例檔 | 既有案例沒有條件邊，重新產生後差異只有版本號。 |
 
 ## 6. 實作切分（建議，核定後才動工）
 
-1. 畫布文件 version 8：型別、schema、匯入匯出、結構檢查、測試。
+1. 畫布文件 version 9：型別、schema、匯入匯出、結構檢查、測試。
 2. 編輯器與畫布畫面：條件設定。
 3. 逐站模擬與甘特圖的分支。
 4. 專案轉換的判定節點對映（第二階段）。
