@@ -8,7 +8,9 @@ one file, app/form_links_delivered/form-links.json:
      "links": [{"relationId", "fromCode", "toCode", "rules": [{"from", "to"}], "sortOrder"}]}
 
 Codes are form codes and the rules name field keys, as the forms were delivered (D229). relationId only names the
-relation in messages. A system delivered without relations has no such file.
+relation in messages. A delivery without relations writes the file with an empty list. Only a system package no
+delivery was merged into (or a system without this Kit) has no file, and then nothing here is read or written:
+"no delivery" is not "a delivery that wants no link", so the links an earlier delivery brought stay as they are.
 
 Every link this module writes is marked (created_by DELIVERED). Running the installation again decides by that mark,
 one pair of forms (from, to) at a time, within the flow the file names:
@@ -17,8 +19,8 @@ one pair of forms (from, to) at a time, within the flow the file names:
 - the file has the pair and nothing is there: the link is added;
 - the file has the pair and the site made a link for it itself: the same rules leave it alone, and it stays the
   site's; other rules are a conflict;
-- a delivered link whose pair the file no longer has (or no file at all): removed. The Composer is where a delivered
-  relation is kept or dropped; removing a link removes no record;
+- a delivered link whose pair the file no longer has (an empty list removes them all): removed. The Composer is where
+  a delivered relation is kept or dropped; removing a link removes no record;
 - a link made at the site (no mark) is never changed or removed.
 
 Before anything is written every link of the file is checked as the route that sets a link up checks it (both forms
@@ -50,8 +52,9 @@ def _text(value, longest):
 
 
 def read_delivered(path=FILE):
-    """The file as (flow code, links), checked to be exactly the format above; None when the system was delivered
-    without relations (no file). Rejected says what is wrong: a file that is not this format is never partly read."""
+    """The file as (flow code, links), checked to be exactly the format above; None when there is no file (no delivery
+    was merged into the system package). Rejected says what is wrong: a file that is not this format is never partly
+    read."""
     path = Path(path)
     if not path.is_file():
         if path.exists():
@@ -162,11 +165,14 @@ async def _resolve(db, tenant_id, link):
 async def apply_delivered_links(sessions, tenant_id, path=FILE):
     """Make the delivered links of this tenant those of the file, under the rules above. sessions() gives a database
     session as an async context manager. Returns {"created", "updated", "deleted"} (numbers); raises Rejected naming
-    every link that cannot be used and why, having written nothing."""
+    every link that cannot be used and why, having written nothing. Without a file it returns None and opens no
+    session: the package says nothing about links, so none is touched."""
     from app.models.form_link import FormLink
 
     read = read_delivered(path)
-    flow_code, links = read if read is not None else (None, [])
+    if read is None:
+        return None
+    flow_code, links = read
     async with sessions() as db:
         try:
             await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": tenant_lock(tenant_id)})

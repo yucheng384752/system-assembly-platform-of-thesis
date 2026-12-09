@@ -154,9 +154,11 @@ export function deliveredForms(workflowBytes, kitForms = new Map()) {
  *
  * The Composer has checked the relations already (D19, D22, D81); they are checked again here because a delivery
  * package need not come from the Composer. Every problem of every relation is listed before anything is returned.
- * A flow document without relations gives no file.
+ * A flow document without relations gives the file with an empty list: "this delivery has no relation" is a statement
+ * the installation acts on (it removes the links an earlier delivery brought), and is not the same as a system
+ * package no delivery was merged into, which carries no file and leaves the links alone.
  * @param {Buffer | string} workflowBytes the flow document as the delivery package carries it
- * @returns {{count: number, bytes?: Buffer, sha256?: string}}
+ * @returns {{count: number, bytes: Buffer, sha256: string}}
  */
 export function deliveredLinks(workflowBytes) {
   /** @type {any} */
@@ -164,12 +166,11 @@ export function deliveredLinks(workflowBytes) {
   try { workflow = JSON.parse(String(workflowBytes).replace(/^\uFEFF/, '')); }
   catch (error) { throw new Error(`流程規格無法讀取：${error instanceof Error ? error.message : error}`); }
   const relations = Array.isArray(workflow?.relations) ? workflow.relations : [];
-  if (!relations.length) return { count: 0 };
-  if (!flowSchema()(workflow)) {
+  if (relations.length && !flowSchema()(workflow)) {
     throw new Error(`流程規格不符合格式，表單關聯無法帶進系統：${(flowSchema().errors ?? []).slice(0, 5).map(e => `${e.instancePath || '/'} ${e.message}`).join('；')}`);
   }
   /** @type {Map<string, any>} */
-  const forms = new Map(workflow.forms.map(/** @param {any} form */ form => [form.id, form]));
+  const forms = new Map((relations.length ? workflow.forms : []).map(/** @param {any} form */ form => [form.id, form]));
   /** @type {string[]} */
   const problems = [];
   /** @type {{relationId: string, fromCode: string, toCode: string, rules: {from: string, to: string}[], sortOrder: number}[]} */

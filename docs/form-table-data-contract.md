@@ -434,8 +434,9 @@ user 於 2026-11-18 確認（「四項都照建議」）。
 
 - `fromCode`、`toCode` 是表單代碼，`rules` 的 `from`、`to` 是欄位鍵，與交付表單的定義檔相同（D229 的對應）。`relationId` 只用在訊息裡，不寫進資料庫。`links` 依 `(fromCode, toCode)` 排序。
 - `flowCode` 固定 `default`：追溯與查詢頁不指定流程時就是它。
-- 沒有關聯時不產生檔案。沒有 JSON Schema 檔；組裝端（`delivered-forms.mjs` 的 `deliveredLinks`）與安裝端（`delivered_links.py` 的 `read_delivered`）各自嚴格檢查，鍵的集合必須完全相符，多一個或少一個都整檔拒絕。
-- 系統包的 `system-manifest.json`：`files` 多一筆（角色 `delivered-form-link`），`delivery.formLinks = { count, sha256 }`。系統沒有 `station-data-link-kit` 時不寫檔，改記 `delivery.formLinksNotCarried = { count, reason }`。
+- 有併入設定交付包、系統有 `station-data-link-kit` 時一定產生這個檔；流程文件沒有關聯時 `links` 是空清單。沒有併入設定交付包的系統包，以及沒有這個 Kit 的系統，沒有這個檔。
+- 沒有 JSON Schema 檔；組裝端（`delivered-forms.mjs` 的 `deliveredLinks`）與安裝端（`delivered_links.py` 的 `read_delivered`）各自嚴格檢查，鍵的集合必須完全相符，多一個或少一個都整檔拒絕。
+- 系統包的 `system-manifest.json`：`files` 多一筆（角色 `delivered-form-link`），`delivery.formLinks = { count, sha256 }`（空清單時 `count` 為 0）。系統沒有 `station-data-link-kit` 時不寫檔，改記 `delivery.formLinksNotCarried = { count, reason }`。
 
 **安裝時（`station-data-link-kit` 的 `app/services/delivered_links.py`，由 `system_init.py` 在交付表單發布之後呼叫）。** 以「來源表單、目的表單」這一對為單位，在檔案指定的流程內比對：
 
@@ -446,7 +447,8 @@ user 於 2026-11-18 確認（「四項都照建議」）。
 | 交付有，系統沒有這一對的關聯 | 新增，`created_by` 記 `composer-delivery` |
 | 交付有，現場已建這一對的關聯，其中一筆規則相同 | 不動、不接管，仍算現場的 |
 | 交付有，現場已建這一對的關聯，規則都不同 | 衝突 |
-| 系統有交付關聯，交付沒有這一對（含交付完全沒有關聯、沒有檔案） | 刪除；只刪關聯，不刪紀錄 |
+| 系統有交付關聯，交付沒有這一對（含 `links` 是空清單） | 刪除；只刪關聯，不刪紀錄 |
+| 沒有關聯檔（系統包沒有併入設定交付包） | 什麼都不讀不寫，交付關聯與現場關聯都原樣保留；不開資料庫交易 |
 | 現場建立的關聯（`created_by` 為空） | 永不更動 |
 
 - 寫入前的檢查：兩端表單都已發布且屬本租戶；規則照建立關聯的路由檢查（紀錄欄位、型別相同、1 至 10 組）；欄位未停用；交付關聯與現場在同一流程的關聯合起來不成環。

@@ -231,6 +231,7 @@ sh install.sh upgrade --system-id <系統名稱> --license <新授權> --plan <�
 
 - 這時表單已經發布（關聯與表單不在同一筆交易）；首次安裝修正後再執行一次初始化即可，已發布的表單不會重複發布。升級則由引擎還原到升級前。
 - 交付帶入的關聯以設定交付包為準：新的交付包拿掉的關聯，升級時會從系統刪除（只刪關聯，不刪紀錄）；現場刪掉的交付關聯，下次升級會再帶回。現場自己建立的關聯不會被更動。
+- 升級用的系統包若沒有併入設定交付包（例如只更新功能的程式），裡面沒有關聯檔（`backend/app/form_links_delivered/form-links.json`），初始化不讀也不改任何關聯，先前帶入的關聯原樣保留。只有併入了設定交付包、而且交付明確沒有任何關聯（關聯檔的 `links` 是空清單，`system-manifest.json` 的 `delivery.formLinks.count` 為 0）時，才會刪除先前帶入的全部關聯。升級前可先看系統包的 `system-manifest.json` 有沒有 `delivery.formLinks` 來確認是哪一種。
 - 初始化成功時不會顯示新增、更新或刪除了哪些關聯；以 `GET /api/form-links` 核對，`created_by` 為 `composer-delivery` 的是交付帶入的。
 - **未實際驗證**：這段顯示只在測試中驗證（PostgreSQL 上的初始化步驟），沒有在實機以安裝引擎安裝帶關聯的系統包，也沒有製造一次關聯衝突來看。
 

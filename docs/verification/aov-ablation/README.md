@@ -209,10 +209,10 @@ PREVIEW_PYTHON=<...> node docs/verification/aov-ablation/run.mjs <工作目錄> 
 
 **2026-12-08 更新（D256，分支 `feature/delivered-form-links`）。** 已確認的表單關聯現在隨系統包帶入：併入交付包時把流程規格的關聯整組寫成 `backend/app/form_links_delivered/form-links.json`（檔案分類「表單關聯」），安裝時寫成系統的表單關聯。
 
-- v23 的預期已改為「系統包比基準多這一個檔，其餘相同」（`variants.mjs`）。只重跑 v23（`run.mjs <工作目錄> --only v23-relation-add`，不改寫 `results/`）：與新的預期相符，系統包多 1 個檔，檔內是 form-1 的 `field_1` 連到 form-3 的 `field_3`，`system-manifest.json` 的 `delivery.formLinks.count` 為 1。
+- 基準沒有關聯，但有併入設定交付包，所以基準的系統包也帶這個檔，`links` 是空清單（2026-12-09 修正：空清單表示「這次交付沒有關聯」，與沒有併入交付包、沒有檔的系統包區分開）。v23 的預期是「這一個檔的內容改變，其餘相同」（`variants.mjs`）。只重跑 v23（`run.mjs <工作目錄> --only v23-relation-add`，不改寫 `results/`）：與預期相符，檔內由空清單變為 form-1 的 `field_1` 連到 form-3 的 `field_3`，`system-manifest.json` 的 `delivery.formLinks.count` 由 0 變 1。基準的系統包因此比 2026-12-02 多這一個檔（另多兩個 D256 的 Kit 程式檔）。
 - 所以第 1 項「系統與基準逐檔相同」的變體少一個（v23 移出），第 2 項「真正會讓系統不同的修改」多一種（表單關聯，只動一個關聯檔）。第 1 項其餘的設定（動作參數、子功能選項、批號格式與產品規格）仍不進系統。
 - `results/` 底下仍是 2026-12-02 的結果（v23 記的是當時的行為），沒有整批重跑改寫；第 4 節與第 8 節提到 v23 的列也是當時的量測與規劃。
-- 這次量到的只有「組裝出的系統包多一個檔」。安裝後關聯是否存在、追溯是否連線，由 `services/dbtests/test_delivered_links.py`、`test_query_published.py` 在 PostgreSQL 上驗證，沒有在測試機安裝。
+- 這次量到的只有「組裝出的系統包裡關聯檔的內容」。安裝後關聯是否存在、追溯是否連線，由 `services/dbtests/test_delivered_links.py`、`test_query_published.py` 在 PostgreSQL 上驗證，沒有在測試機安裝。
 - 逐一以 `--only` 重跑全部 29 個變體時，v05、v06、v10 在 Composer 檢查階段丟出 `TypeError`（`workflowGraph.ts` 讀節點的 `formIds`），v20、v21 的結果與預期不符（被 Composer 擋下）；這五個在 `main`（e75ac65）上相同，是 D248 把節點的 `formId` 改成 `formIds` 之後 `variants.mjs` 沒有跟著改，與 D256 無關，這次沒有處理。v09 的不符是第 6 節已記的那一項。其餘變體與預期相符。
 
 ## 8. 第二階段：要在測試機上做的事

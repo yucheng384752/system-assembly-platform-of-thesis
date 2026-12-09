@@ -50,11 +50,14 @@ class DeliveredLinkTests(DbCase):
                 "rules": [{"from": left, "to": right} for left, right in rules], "sortOrder": 0}
 
     def deliver(self, *links, flow="default"):
-        """The file of a system package, as the assembler writes it. No link: the package carries no file."""
+        """The file of a system package a delivery was merged into, as the assembler writes it. A delivery without
+        relations carries the file all the same, with an empty list."""
+        self.file.write_text(json.dumps({"format": "composer-delivered-form-links", "version": 1, "flowCode": flow,
+                                         "links": list(links)}, ensure_ascii=False), encoding="utf-8")
+
+    def no_delivery(self):
+        """A system package no delivery was merged into (a Kit update only): it carries no links file."""
         self.file.unlink(missing_ok=True)
-        if links:
-            self.file.write_text(json.dumps({"format": "composer-delivered-form-links", "version": 1, "flowCode": flow,
-                                             "links": list(links)}, ensure_ascii=False), encoding="utf-8")
 
     async def install(self):
         return await delivered_links.apply_delivered_links(self.Session, self.tenant_id, self.file)
@@ -110,11 +113,36 @@ class DeliveredLinkTests(DbCase):
         self.assertEqual(await self.install(), {"created": 0, "updated": 0, "deleted": 0})
         self.assertEqual(await self.links(), before)
 
-    async def test_a_system_delivered_without_relations_writes_nothing_and_is_not_an_error(self):
-        site = await self.site_link(self.a, self.b)
+    async def test_an_upgrade_with_a_package_no_delivery_was_merged_into_keeps_every_link(self):
+        # Why: an operator who only updates the Kits upgrades with a package that never went through the merge of a
+        # delivery. It carries no links file. Reading that as "the delivery has no relation" would remove every link
+        # the earlier delivery brought, in every flow, with the upgrade reported as a success and nothing shown.
+        # "No setting was given" is not "clear the setting".
+        self.deliver(self.link(self.a, self.b))
+        await self.install()
+        site = await self.site_link(self.a, self.c, flow="qc")
+        before = await self.links()
+        self.assertEqual(sorted(value[1] or "site" for value in before.values()), ["composer-delivery", "site"])
+        self.no_delivery()
+        self.assertIsNone(await self.install())
+        self.assertEqual(await self.links(), before)
+        self.assertEqual(before[(self.a, self.c, "qc", 0)][2], site)
+        # The installation step itself, not only the function it calls.
+        error, printed = await self.initialize()
+        self.assertIsNone(error, printed)
+        self.assertEqual(await self.links(), before)
+
+    async def test_a_delivery_that_says_it_has_no_relation_removes_the_last_delivered_link_and_only_that(self):
+        # The other half: the last relation dropped in the Composer must go, or it keeps joining records in the trace
+        # with no screen that shows it. The delivery says so with an empty list.
+        self.deliver(self.link(self.a, self.b))
+        await self.install()
+        site = await self.site_link(self.a, self.c, flow="qc")
         self.deliver()
+        self.assertEqual(await self.install(), {"created": 0, "updated": 0, "deleted": 1})
+        self.assertEqual({key: value[2] for key, value in (await self.links()).items()}, {(self.a, self.c, "qc", 0): site})
+        # On a system that never had a delivered link, the same delivery changes nothing.
         self.assertEqual(await self.install(), {"created": 0, "updated": 0, "deleted": 0})
-        self.assertEqual([value[2] for value in (await self.links()).values()], [site])
 
     # ── an upgrade: the delivery's links follow the delivery, the site's own are never touched ───────────────────────
 
@@ -135,7 +163,7 @@ class DeliveredLinkTests(DbCase):
         found = await self.links()
         self.assertEqual(sorted(found), sorted([(self.a, self.b, "default", 0), (self.a, self.c, "qc", 0)]))
         self.assertEqual(found[(self.a, self.c, "qc", 0)], ([("lot", "lot")], None, site))
-        # A delivery with no relation at all carries no file: the last delivered link goes, the site's still stays.
+        # A delivery with no relation at all (an empty list): the last delivered link goes, the site's still stays.
         self.deliver()
         self.assertEqual(await self.install(), {"created": 0, "updated": 0, "deleted": 1})
         self.assertEqual(list(await self.links()), [(self.a, self.c, "qc", 0)])
@@ -310,7 +338,7 @@ class DeliveredLinkTests(DbCase):
             self.fail("no session may be opened without the Kit")
         with mock.patch.dict(sys.modules, {"app.services.delivered_links": None}):
             with mock.patch.object(system_init, "DELIVERED_LINKS_FILE", self.file):
-                self.deliver()
+                self.no_delivery()
                 self.assertIsNone(await system_init.deliver_form_links(never, self.tenant_id))
                 self.deliver(self.link(self.a, self.b))
                 with self.assertRaisesRegex(Rejected, "站點資料串聯"):

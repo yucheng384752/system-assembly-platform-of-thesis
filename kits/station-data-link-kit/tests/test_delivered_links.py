@@ -7,13 +7,14 @@ an upgrade must tell the links the delivery brought from the links the site made
 with the new delivery (add, change, remove) and never touches the latter; where the two disagree it stops and says
 so, because a link quietly skipped leaves the site believing its trace is complete. No database is used.
 """
+import asyncio
 import json
 import uuid
 
 import pytest
 
 from app.form_data.definition import Rejected
-from app.services.delivered_links import DELIVERED, plan, read_delivered, tenant_lock
+from app.services.delivered_links import DELIVERED, apply_delivered_links, plan, read_delivered, tenant_lock
 
 LINK = {"relationId": "rel-1", "fromCode": "form-1", "toCode": "form-3", "rules": [{"from": "field_1", "to": "field_9"}], "sortOrder": 0}
 FILE = {"format": "composer-delivered-form-links", "version": 1, "flowCode": "default", "links": [LINK]}
@@ -33,8 +34,17 @@ def test_the_file_the_assembler_writes_is_read_as_it_is(tmp_path):
     assert read_delivered(path) == ("default", [LINK])
 
 
-def test_a_system_delivered_without_relations_has_no_file_and_that_is_not_an_error(tmp_path):
+def test_no_file_is_no_statement_and_an_empty_list_is_a_delivery_without_relations(tmp_path):
+    # Why: a package no delivery was merged into (a Kit update only) carries no file, and must not read as "remove
+    # every delivered link". Only a delivery that says it has none (an empty list) does.
     assert read_delivered(tmp_path / "form-links.json") is None
+    assert read_delivered(write(tmp_path, {**FILE, "links": []})) == ("default", [])
+
+
+def test_without_a_file_nothing_is_decided_and_no_session_is_opened(tmp_path):
+    def never():
+        raise AssertionError("a package without a links file must not open a database session")
+    assert asyncio.run(apply_delivered_links(never, uuid.uuid4(), tmp_path / "form-links.json")) is None
 
 
 @pytest.mark.parametrize("content", [

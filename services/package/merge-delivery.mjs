@@ -110,16 +110,17 @@ export async function mergeDelivery(dir, delivery) {
         added.push({ path: name, sha256: sha256(bytes), bytes: bytes.length, role: 'delivered-form' });
       }
       // The confirmed relations of the flow document become links between those forms (D256), checked as a whole set
-      // before anything is written. A system without station-data-link-kit has nowhere to keep them: the package is
-      // still built, and the manifest says how many stayed behind and why, so no one takes them to be installed.
+      // before anything is written. The file is written even when the flow document has no relation, with an empty
+      // list: the installation removes the links of an earlier delivery only when a delivery says so, never because a
+      // package carries no file (one no delivery was merged into). A system without station-data-link-kit has
+      // nowhere to keep them: the package is still built, and the manifest says how many stayed behind and why, so no
+      // one takes them to be installed.
       if (await keepsFormLinks(dir)) {
         links = deliveredLinks(data);
-        if (links.bytes) {
-          const key = path.posix.normalize(DELIVERED_LINKS_FILE).toLowerCase();
-          if (taken.has(key)) throw new Error(`系統包已有同名檔案：${DELIVERED_LINKS_FILE}`);
-          incoming.set(DELIVERED_LINKS_FILE, links.bytes);
-          added.push({ path: DELIVERED_LINKS_FILE, sha256: links.sha256 ?? '', bytes: links.bytes.length, role: 'delivered-form-link' });
-        }
+        const key = path.posix.normalize(DELIVERED_LINKS_FILE).toLowerCase();
+        if (taken.has(key)) throw new Error(`系統包已有同名檔案：${DELIVERED_LINKS_FILE}`);
+        incoming.set(DELIVERED_LINKS_FILE, links.bytes);
+        added.push({ path: DELIVERED_LINKS_FILE, sha256: links.sha256, bytes: links.bytes.length, role: 'delivered-form-link' });
       } else {
         const relations = JSON.parse(data.toString('utf8').replace(/^\uFEFF/, ''))?.relations;
         if (Array.isArray(relations) && relations.length) linksNotCarried = { count: relations.length, reason: NO_LINK_KIT };
@@ -135,8 +136,8 @@ export async function mergeDelivery(dir, delivery) {
       // Only when the flow document has forms, so a package without any is the same as before D229.
       ...(delivered?.forms.length ? { forms: delivered.forms } : {}),
       ...(delivered?.notCarried.length ? { notCarried: delivered.notCarried } : {}),
-      // Only when the flow document has relations, so a package without any is the same as before D256.
-      ...(links?.bytes ? { formLinks: { count: links.count, sha256: links.sha256 } } : {}),
+      // Whenever the links file is written: a count of 0 says the delivery has no relation (see above).
+      ...(links ? { formLinks: { count: links.count, sha256: links.sha256 } } : {}),
       ...(linksNotCarried ? { formLinksNotCarried: linksNotCarried } : {}) },
     files: [...manifest.files, ...added].sort((a, b) => compare(a.path, b.path)) };
   await writeFile(manifestFile, Buffer.from(JSON.stringify(updated, null, 2) + '\n'));

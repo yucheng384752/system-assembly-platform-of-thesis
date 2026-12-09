@@ -89,7 +89,9 @@ Not covered here: editing items and the screens. A deployed system is checked by
   changes or removes its own links and never the site's; a conflict with a link made at the site, a loop, a form not
   published and a field switched off each fail the installation naming the link, with nothing written; the
   installation step says why in the one line the engine reads; two installations at once write each link once; a
-  system without station-data-link-kit does nothing, and a links file without it fails.
+  system without station-data-link-kit does nothing, and a links file without it fails; a package no delivery was
+  merged into (no links file) leaves every link as it is, and only a delivery that says it has no relation (an empty
+  list) removes the last delivered link.
 
 - `test_legacy_record_search.py`: the specification search over the P1/P2/P3 record tables (D247). The `extras`
   column of the three tables is `jsonb`, and a search that asks for DISTINCT records answers instead of failing on a

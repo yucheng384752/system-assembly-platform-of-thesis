@@ -51,6 +51,9 @@ async def deliver_form_links(sessions, tenant_id):
     (the system package lists what stayed behind), so there is nothing to do; its module is imported here, not at the
     top, so the installation never depends on that Kit. The file without the module is a package put together wrongly:
     it fails, naming the reason, rather than leaving the site to believe the links are in.
+
+    With the Kit, a package no delivery was merged into has no file and no link is touched; a delivery without
+    relations carries the file with an empty list, and only that removes the links an earlier delivery brought.
     """
     from app.form_data.definition import Rejected
     try:

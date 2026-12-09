@@ -450,8 +450,8 @@ Input Adapter → Data Profiler → Task + Site constraints → Eligibility Filt
 **流程文件已確認的表單關聯隨系統包安裝（2026-12-08，D256）：**`merge-delivery.mjs` 併入設定交付包時，把 `aov/workflow.aov.json` 的 `relations` 整組轉成一個檔 `backend/app/form_links_delivered/form-links.json`，記入系統包的檔案清單（角色 `delivered-form-link`）與 `delivery.formLinks`；安裝時在交付表單發布之後，由 `station-data-link-kit` 寫成系統的表單關聯（`form_links`，流程代碼 `default`），不需要任何人或腳本另外設定。
 - 對應沿用 D229：表單 id 是表單代碼，欄位 id 把連字號換成底線是欄位鍵；一條 `shared-key` 關聯是一組「來源欄位等於目的欄位」，方向不變。
 - 組裝時整組檢查，全部列完才拒絕、什麼都不寫：端點的表單與欄位存在、不自連、兩端型別相同、同一對表單只有一條、不成環。這些 Composer 已檢查過（D19、D22、D81），這裡是第二道，因為交付包不一定由 Composer 產生。
-- 沒有關聯的流程文件，系統包與以前相同。
-- 沒有選用 `station-data-link-kit` 時照樣組裝，不寫關聯檔，在 `delivery.formLinksNotCarried` 列出未帶入的數量與原因；Composer 輸出步驟在有關聯時說明會不會帶入，沒選這個功能時警告並指出要加選哪個功能。
+- 有併入設定交付包而流程文件沒有關聯時，關聯檔照寫，`links` 是空清單，`delivery.formLinks.count` 為 0：這是「這次交付沒有關聯」的明確表示，安裝時據此刪除先前交付帶入的關聯。沒有併入設定交付包的系統包（例如只更新 Kit 程式）沒有關聯檔，安裝時什麼都不讀不寫，既有的關聯原樣保留；「沒有提供設定」不等於「要求清空」（2026-12-09 審查後修正）。
+- 沒有選用 `station-data-link-kit` 時照樣組裝，不寫關聯檔（沒有關聯時系統包與 D256 之前相同），在 `delivery.formLinksNotCarried` 列出未帶入的數量與原因；Composer 輸出步驟在有關聯時說明會不會帶入，沒選這個功能時警告並指出要加選哪個功能。
 - 交付帶入的關聯以 `form_links.created_by = composer-delivery` 標記，並以 Composer 為準。再次安裝（升級）時：
   - 交付有、系統沒有：新增。相連的欄位改了：更新。新交付已拿掉：刪除（只刪關聯，不刪紀錄）；現場刪掉的，下次升級會再帶回。
   - 現場自己建立的關聯（沒有標記）永不更動。現場已為同一對表單、同一條流程建了欄位相同的關聯時不動也不接管；欄位不同時是衝突。

@@ -270,14 +270,33 @@ test('every confirmed relation arrives in the system package as a link between t
   assert.equal(manifest.delivery.formLinksNotCarried, undefined);
 }, { workflow: flowWith([relation('rel-1', ['form-3', 'field-9'], ['form-7', 'field-1']), relation('rel-2', ['form-1', 'field-1'], ['form-3', 'field-9'])]) }));
 
-test('a flow document without relations gives the same system package as before, with or without the Kit', () => Promise.all([true, false].map(kit => fixture(async (system, delivery) => {
-  // Why: delivering relations must change nothing for the systems delivered without any.
-  if (kit) await withLinkKit(system);
+test('a delivery without relations says so with an empty list, so the installation can tell it from a package no delivery was merged into', () => fixture(async (system, delivery) => {
+  // Why: at the site, "the Composer dropped the last relation" must remove the link an earlier delivery brought,
+  // while a package built without any delivery (a Kit update only) must leave the links alone. Both would carry no
+  // file if an empty set wrote none, and the installation could not tell a request to clear from no request at all.
+  await withLinkKit(system);
+  const manifest = await mergeDelivery(system, delivery);
+  const bytes = await readFile(path.join(system, LINKS));
+  assert.deepEqual(JSON.parse(bytes.toString('utf8')), { format: 'composer-delivered-form-links', version: 1, flowCode: 'default', links: [] });
+  assert.deepEqual(manifest.files.find(f => f.path === LINKS), { path: LINKS, sha256: hash(bytes), bytes: bytes.length, role: 'delivered-form-link' });
+  assert.deepEqual(manifest.delivery.formLinks, { count: 0, sha256: hash(bytes) });
+}, { workflow: flowWith([]) }));
+
+test('without station-data-link-kit a delivery without relations gives the same system package as before', () => fixture(async (system, delivery) => {
+  // Why: a system that cannot keep links carries nothing about them, as before D256.
   const manifest = await mergeDelivery(system, delivery);
   assert.equal(await stat(path.join(system, path.dirname(LINKS))).catch(() => null), null);
   assert.equal(manifest.files.some(f => f.role === 'delivered-form-link'), false);
   assert.deepEqual(Object.keys(manifest.delivery).sort(), ['clientName', 'forms', 'manifestSha256', 'source']);
-}, { workflow: flowWith([]) }))));
+}, { workflow: flowWith([]) }));
+
+test('a delivery whose flow document is not a flow document yet still says it has no relation', () => fixture(async (system, delivery) => {
+  // The empty "{}" older packages carry: no forms, no relations, and with the Kit an empty list all the same.
+  await withLinkKit(system);
+  const manifest = await mergeDelivery(system, delivery);
+  assert.equal(manifest.delivery.formLinks.count, 0);
+  assert.equal(manifest.delivery.forms, undefined);
+}, { workflow: '{}' }));
 
 test('without station-data-link-kit the package is still built, and says how many relations stayed behind and why', () => fixture(async (system, delivery) => {
   // Why: flows made before D256 may hold relations without this Kit selected; refusing them would stop packages that
