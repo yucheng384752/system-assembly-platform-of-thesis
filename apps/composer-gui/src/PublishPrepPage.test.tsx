@@ -14,7 +14,7 @@ afterEach(cleanup);
 const node = (id: string, name: string): GraphNode => ({ id, kind: 'node', name, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null });
 const graph: AovGraphDocument = {
   ...emptyGraph,
-  factories: [{ id: 'f1', name: '岱暉', logicGraphIds: ['g1'] }],
+  factories: [{ id: 'f1', name: 'DF', logicGraphIds: ['g1'] }],
   graphs: [{ id: 'g1', name: '錫棒入庫', nodes: [node('n1', '領料'), node('n2', '入庫')], edges: [{ id: 'e1', from: 'n1', to: 'n2' }] }],
 };
 const details: ProjectDetails = {

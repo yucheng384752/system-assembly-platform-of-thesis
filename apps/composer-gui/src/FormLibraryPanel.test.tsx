@@ -13,7 +13,7 @@ afterEach(cleanup);
 const node = (id: string, name: string): GraphNode => ({ id, kind: 'node', name, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId: null });
 const graph: AovGraphDocument = {
   ...emptyGraph,
-  factories: [{ id: 'f1', name: '岱暉', logicGraphIds: ['g1'] }],
+  factories: [{ id: 'f1', name: 'DF', logicGraphIds: ['g1'] }],
   graphs: [{ id: 'g1', name: '錫棒生產', nodes: [node('n1', '領料'), node('n2', '填單'), node('n3', '入庫')], edges: [{ id: 'a', from: 'n1', to: 'n2' }, { id: 'b', from: 'n2', to: 'n3' }] }],
 };
 const base: ProjectDetails = { ...emptyProjectDetails, materials: [{ key: 'ingot', name: '原料錫錠', dimension: 'mass', baseUnit: 'kg' }] };
