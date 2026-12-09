@@ -14,7 +14,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { inventory, pythonCheck, directory as preview, repository } from '../preview/assemble.mjs';
 import { backendTree, missingKits, systemExcluded } from './assemble-system.mjs';
 import { KIT_PAGES } from './frontend.mjs';
-import { isOrderKey, secretKeyName, SECRET_ADVICE } from '../../libs/line-profile/rules.mjs';
+import { collectFields, isOrderKey, registerNodeListKeyword, secretKeyName, SECRET_ADVICE } from '../../libs/line-profile/rules.mjs';
 import { catalogKits, readCatalogSources, requiredKitIds } from '../../libs/kit-catalog/node.mjs';
 
 const kitsDir = path.join(repository, 'kits');
@@ -132,8 +132,13 @@ export function checkSettingTemplates(kit, contract, dir = kitsDir) {
     catch (error) { problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式不是可解析的 JSON${error instanceof SyntaxError ? '' : '（讀不到）'}`); continue; }
     try {
       // A fresh Ajv each time: two templates may share a form that carries an $id, and one Ajv refuses the same $id twice.
-      new Ajv2020({ allErrors: true }).compile(valueForm); // a value form that cannot be compiled can judge nothing
+      registerNodeListKeyword(new Ajv2020({ allErrors: true })).compile(valueForm); // a value form that cannot be compiled can judge nothing
     } catch (error) { problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式不是有效的 JSON Schema（${error instanceof Error ? error.message : error}）`); continue; }
+    for (const { path: field, node } of collectFields(valueForm).nodeList) {
+      const name = field.replace(/\[\]$/, '').split(/[.\[\]]+/).filter(Boolean).pop() ?? '';
+      if (node.type !== 'array' || node.items?.type !== 'string' || node.uniqueItems !== true) problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的適用節點清單欄位（${field || '（根）'}）必須是不重複的字串陣列（type: array、items: { type: string }、uniqueItems: true）`);
+      if (isOrderKey(name)) problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的適用節點清單欄位名稱「${name}」是站別順序用名；清單沒有順序，請改用別的名稱，順序只讀流程`);
+    }
     const secret = secretNamesIn(valueForm);
     if (secret.length) problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式宣告了像秘密值的欄位（${secret.join('、')}）。設定組不放秘密值。${SECRET_ADVICE}`);
     const named = orderNamesIn(valueForm);

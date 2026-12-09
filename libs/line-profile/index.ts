@@ -1,6 +1,6 @@
 import Ajv2020 from 'ajv/dist/2020';
 import { schemas } from '../ui-runtime/schema';
-import { ORDER_NAMES, SECRET_ADVICE, SECRET_TEXT, isOrderKey, secretKeyName } from './rules.mjs';
+import { ORDER_NAMES, SECRET_ADVICE, SECRET_TEXT, collectFields, generalPath, isOrderKey, registerNodeListKeyword, secretKeyName, valuesAt } from './rules.mjs';
 
 // D259: a line profile holds the values of one production line for the setting templates its Kits declare. It says nothing about order:
 // the order of stations is read from the flow alone, so the same profile cannot disagree with the canvas about who comes first.
@@ -12,7 +12,13 @@ export interface LineProfile {
   editorRole?: string; entries: LineProfileEntry[];
 }
 /** One setting template a Kit declares, with the check of a value against its form. */
-export interface TemplateDeclaration { kit: string; type: string; scope: 'line' | 'node'; check: (value: unknown) => string[] }
+export interface TemplateDeclaration {
+  kit: string; type: string; scope: 'line' | 'node'; check: (value: unknown) => string[];
+  /** Fields the value form marks "x-nodeList": a set of the line's nodes, not an order (`rules[].nodes`). */
+  nodeListPaths: readonly string[];
+  /** Arrays whose items are an enum in the value form: a choice among named options, which may coincide with node identifiers. */
+  closedChoices: readonly { path: string; options: readonly unknown[] }[];
+}
 /** `kits` are the Kits that provide the node's action (the action catalogue's requiresKits). Absent or empty means it is not known, which blocks a node setting: it cannot be said the action belongs to the Kit. */
 export interface LineNode { name: string; kits?: readonly string[] }
 export interface LineContext {
@@ -32,17 +38,18 @@ export interface LineIssue { code: string; message: string; entry?: number; /** 
 export const ORDER_KEYS: readonly string[] = ORDER_NAMES;
 const join = (path: string, key: string) => path ? `${path}.${key}` : key;
 
-/** Order in a value: an order-named property at any depth, or a list that names two or more of the line's nodes (a list of nodes is an order whatever it is called). */
-const hasOrder = (value: unknown, nodeIds: ReadonlySet<string>, path = ''): string | undefined => {
+/** Order in a value: an order-named property at any depth, or a list that names two or more of the line's nodes (a list of nodes is an order whatever it is called).
+ * Fields the value form marks as a node list, and closed choices, are not read as order by their content; their names still are. */
+const hasOrder = (value: unknown, nodeIds: ReadonlySet<string>, exempt: ReadonlySet<string>, path = ''): string | undefined => {
   if (Array.isArray(value)) {
     const named = new Set(value.filter((v): v is string => typeof v === 'string' && nodeIds.has(v)));
-    if (named.size >= 2) return `${path || '（根）'}（列出了流程中的多個節點）`;
-    return value.map((v, i) => hasOrder(v, nodeIds, `${path}[${i}]`)).find(Boolean);
+    if (named.size >= 2 && !exempt.has(generalPath(path))) return `${path || '（根）'}（列出了流程中的多個節點。若這是適用的節點清單，請 Kit 在值格式的這個欄位加上 "x-nodeList": true；若不是，請改欄位內容）`;
+    return value.map((v, i) => hasOrder(v, nodeIds, exempt, `${path}[${i}]`)).find(Boolean);
   }
   if (typeof value !== 'object' || value === null) return undefined;
   for (const [key, inner] of Object.entries(value)) {
     if (isOrderKey(key)) return join(path, key);
-    const deeper = hasOrder(inner, nodeIds, join(path, key));
+    const deeper = hasOrder(inner, nodeIds, exempt, join(path, key));
     if (deeper) return deeper;
   }
   return undefined;
@@ -77,9 +84,11 @@ const validTimestamp = (text: string): boolean => {
 export function declarationsOf(kit: string, contract: { settingTemplates?: { type: string; scope: 'line' | 'node'; schemaRef: string }[] }, readForm: (schemaRef: string) => unknown): TemplateDeclaration[] {
   return (contract.settingTemplates ?? []).map(template => {
     // One Ajv per template: two templates may share a value form that carries an $id, and one Ajv refuses the same $id twice.
-    const ajv = new Ajv2020({ allErrors: true }); // the same options as kit-check, so a form is valid when declared exactly when it is valid when used
-    const validate = ajv.compile(readForm(template.schemaRef) as object);
-    return { kit, type: template.type, scope: template.scope, check: value => validate(value) ? [] : [ajv.errorsText(validate.errors, { separator: '；' })] };
+    const ajv = registerNodeListKeyword(new Ajv2020({ allErrors: true })); // the same options as kit-check, so a form is valid when declared exactly when it is valid when used
+    const form = readForm(template.schemaRef) as object;
+    const validate = ajv.compile(form);
+    const fields = collectFields(form);
+    return { kit, type: template.type, scope: template.scope, nodeListPaths: fields.nodeList.map(f => f.path), closedChoices: fields.closedChoice, check: value => validate(value) ? [] : [ajv.errorsText(validate.errors, { separator: '；' })] };
   });
 }
 
@@ -117,10 +126,28 @@ export function checkLineProfile(raw: unknown, context: LineContext): LineIssue[
     }
     const secretPath = secretAt(entry.value);
     if (secretPath) add('secret-value', `值裡有疑似連線字串、憑證或秘密值欄位（${secretPath}）。設定組不放秘密值，${SECRET_ADVICE}`);
-    const orderPath = hasOrder(entry.value, nodeIds);
+    const exempt = new Set([...template.nodeListPaths, ...template.closedChoices.map(c => c.path)]);
+    const orderPath = hasOrder(entry.value, nodeIds, exempt);
     if (orderPath) add('order-info', `值裡有站別順序的欄位（${orderPath}）。順序只讀流程，設定組不可帶順序。若這個欄位不是順序，請 Kit 把值格式裡的欄位改成別的名稱。`);
+    for (const path of template.nodeListPaths) for (const { at, value } of valuesAt(entry.value, path)) {
+      if (!Array.isArray(value)) continue; // the value form says what it must be
+      const listed = new Set<unknown>();
+      for (const id of value) {
+        if (typeof id === 'string' && !nodeIds.has(id)) add('node-list-missing', `適用節點清單（${at}）裡的「${id}」不在這條產線的流程裡。`);
+        if (listed.has(id)) add('node-list-duplicate', `適用節點清單（${at}）裡的「${typeof id === 'string' ? context.nodes.get(id)?.name.trim() || id : String(id)}」出現了兩次。`);
+        listed.add(id);
+      }
+    }
     for (const message of template.check(entry.value)) add('value-invalid', `值不符合樣板格式：${message}`);
   });
+  // An enum that offers only this line's nodes is a node list in disguise, and nothing says it is not an order: ask the author to look (once per template).
+  for (const template of new Set(profile.entries.map(e => declared.get(`${e.kit} ${e.template}`)).filter((t): t is TemplateDeclaration => !!t))) {
+    for (const choice of template.closedChoices) {
+      if (choice.options.length >= 2 && choice.options.every(o => typeof o === 'string' && nodeIds.has(o))) {
+        issues.push({ code: 'enum-looks-like-node-list', severity: 'notice', message: `${template.kit} 的 ${template.type} 的選項（${choice.path || '（根）'}）全是這條產線的節點識別碼。若它其實是適用的節點清單，請在值格式的欄位加上 "x-nodeList": true；若是一般選項則不用處理。` });
+      }
+    }
+  }
   for (const need of context.required) {
     if (!seen.has(`${need.kit}\u0000${need.template}\u0000${need.nodeId ?? ''}`)) {
       issues.push({ code: 'gap', message: `缺少設定：${need.kit} 的 ${need.template}${need.nodeId === null ? '（整條產線）' : `，${nodeLabel(need.nodeId)}`}。不會自動補預設值。` });

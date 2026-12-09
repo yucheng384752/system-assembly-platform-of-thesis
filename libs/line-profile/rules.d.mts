@@ -4,3 +4,8 @@ export const isOrderKey: (key: string) => boolean;
 export const secretKeyName: (key: string) => boolean;
 export const SECRET_TEXT: RegExp;
 export const SECRET_ADVICE: string;
+export const NODE_LIST_KEYWORD: string;
+export const registerNodeListKeyword: <T>(ajv: T) => T;
+export const collectFields: (schema: unknown) => { nodeList: { path: string; node: any }[]; closedChoice: { path: string; options: unknown[] }[] };
+export const generalPath: (path: string) => string;
+export const valuesAt: (value: unknown, path: string) => { at: string; value: unknown }[];

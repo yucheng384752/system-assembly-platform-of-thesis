@@ -235,3 +235,23 @@ test('a value form may not declare a secret-looking property; ordinary names pas
     assert.equal(at('templates/format.json').length, 1, 'the same strictness as when the form is used');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a node-list field: a unique array of strings passes (the keyword compiles); anything else, or an order name, is refused', () => {
+  const marked = type => ({ type: 'object', properties: { applies: { ...type, 'x-nodeList': true } } });
+  const { dir } = withTemplates([], {
+    'templates/ok.json': marked({ type: 'array', items: { type: 'string' }, uniqueItems: true }),
+    'templates/nested.json': { type: 'object', properties: { rules: { type: 'array', items: marked({ type: 'array', items: { type: 'string' }, uniqueItems: true }) } } },
+    'templates/scalar.json': marked({ type: 'string' }),
+    'templates/dupes.json': marked({ type: 'array', items: { type: 'string' } }),
+    'templates/numbers.json': marked({ type: 'array', items: { type: 'number' }, uniqueItems: true }),
+    'templates/order.json': { type: 'object', properties: { sequence: { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true } } },
+  });
+  try {
+    const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: file }] }, dir);
+    assert.deepEqual(at('templates/ok.json'), []);
+    assert.deepEqual(at('templates/nested.json'), []);
+    for (const bad of ['scalar', 'dupes', 'numbers']) assert.match(at(`templates/${bad}.json`).join(), /必須是不重複的字串陣列/, bad);
+    const order = at('templates/order.json').join();
+    assert.match(order, /站別順序用名/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

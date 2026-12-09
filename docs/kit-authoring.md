@@ -59,6 +59,7 @@ Kit 可宣告它接受哪些產線設定（`type`、`scope: line | node`、`sche
 2. **不可宣告像秘密值的欄位**：欄位名稱斷字後（駝峰、`DBPassword` 這類大寫縮寫、底線、數字，字尾的數字與複數 s 不計）含 password、passwd、pwd、secret、token、credential、dsn，或 api key、private key、access key、connection string 等詞，且後面不是只談它的詞（count、type、level、length、limit、size 等）就被擋；全小寫連寫的名稱（`dbpassword`、`sharedsecret`）以這些字結尾也被擋，`secretary`、`tokencount` 不受影響。以 `connection` 結尾的名稱一律被擋（`dbConnection`、`connectionUrl`，`pipeConnection` 也在內，分不出來；有這個意思請改用 connector、joint 之類）。要放祕密請用 `secret_ref` 外部引用。若欄位不是秘密，改用別的名稱。
 3. **不可宣告站別順序的欄位**：`stations`、`station_order`、`sequence`、`steps`、`next`、`route` 等（不分大小寫與分隔符；清單在 `libs/line-profile/rules.mjs`）。順序只讀流程。只抓常見寫法，抓不到不代表沒有順序。
 4. 只讀 `properties` 底下宣告的名稱；`enum`、`const`、`default`、`examples` 裡的資料不讀。
+5. **適用節點清單**：值裡有一個欄位是「這條規則適用哪幾個節點」時，在值格式的該欄位寫 `"x-nodeList": true`，欄位必須是不重複的字串陣列（`type: array`、`items: { type: string }`、`uniqueItems: true`），名稱不可是站別順序用名。清單是一組，沒有先後意義；每個元素必須是這條產線流程裡存在的節點識別碼，空陣列允許（視為不適用任何節點，要至少一個請在值格式寫 `minItems`）。沒有標記的欄位若列出兩個以上流程節點，會被當成站別順序擋下，訊息會指向這個標記；欄位用 `enum` 列選項時不受這條規則影響，但選項全是這條產線的節點識別碼時會收到一則提示，請確認它不是變相的節點清單。
 
 ## 4. 登錄
 
