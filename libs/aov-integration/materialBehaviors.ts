@@ -2,19 +2,36 @@ import type { BoundaryDef, NodeCategory, PortDef } from '../aov-core';
 import { materialTypeId, SINK_DIRECTIONS, type NodeBehavior, type SinkDirection } from './projectDetails';
 
 // What a business setting becomes in aov-core terms. Pick is the flow's source and a stock-in or ship-out is its sink;
-// the directions are one category that differ only in what lies beyond the boundary: a warehouse, a rework warehouse (the 'exception'
-// boundary, which is how a rework stock-in is told apart from an ordinary one in the project file), a customer, the outside, or scrap.
+// the directions are one category that differ only in what lies beyond the boundary: a warehouse (an ordinary stock-in and a rework
+// stock-in share it; the node note below tells them apart), a customer, the outside, or scrap.
 export const SINK_BOUNDARY: Record<SinkDirection, BoundaryDef['kind']> = {
-  'stock-in': 'warehouse', rework: 'exception', 'ship-customer': 'customer', 'ship-external': 'external', scrap: 'scrap',
+  'stock-in': 'warehouse', rework: 'warehouse', 'ship-customer': 'customer', 'ship-external': 'external', scrap: 'scrap',
 };
 
 export interface NodeShape { category: Extract<NodeCategory, 'source' | 'sink' | 'measure' | 'transform'>; boundary?: BoundaryDef; inputs: PortDef[]; outputs: PortDef[] }
 
-// A process node is a transform in the project file, which has no place for the operation; it goes into the node's description so the
-// project reads back the same. The operation's name and the rework table stay in the details (a project file cannot hold them).
+// What the project file has no place for goes into the node's description, in one convention for both cases (D249):
+//  - a process node is a transform; the note carries its operation key ("加工操作：<key>");
+//  - a rework stock-in is an ordinary warehouse sink; the note marks it ("回鍋入庫").
+// Reading is the same code: only a note of the right shape on the right kind of node counts, so a project from elsewhere, which has no
+// such note, reads back as it is (an 'exception' end is not taken for rework, a plain warehouse end stays an ordinary stock-in). Take
+// the note off and a rework stock-in reads back as an ordinary one: the rework check no longer applies to it, and nothing says so.
+// The operation's name and the rework table stay in the details (a project file cannot hold them).
+export type NodeNote = { kind: 'process'; operation: string } | { kind: 'rework' };
 const OPERATION_NOTE = '加工操作：';
-export const operationNote = (operation: string) => `${OPERATION_NOTE}${operation}`;
-export const operationOfNote = (description: string | undefined): string | undefined => description?.startsWith(OPERATION_NOTE) ? description.slice(OPERATION_NOTE.length) : undefined;
+const REWORK_NOTE = '回鍋入庫';
+/** The note a behavior needs in the project file, if any. */
+export function noteOf(behavior: NodeBehavior): string | undefined {
+  if (behavior.kind === 'process') return `${OPERATION_NOTE}${behavior.operation}`;
+  if (behavior.kind === 'sink' && behavior.direction === 'rework') return REWORK_NOTE;
+  return undefined;
+}
+/** The note read back from a node's description; text that is not exactly one of the two shapes is not a note. */
+export function readNote(description: string | undefined): NodeNote | undefined {
+  if (description === REWORK_NOTE) return { kind: 'rework' };
+  if (description?.startsWith(OPERATION_NOTE) && description.length > OPERATION_NOTE.length) return { kind: 'process', operation: description.slice(OPERATION_NOTE.length) };
+  return undefined;
+}
 
 export const PICK_OUT_PORT = 'out';
 export const SINK_IN_PORT = 'in';

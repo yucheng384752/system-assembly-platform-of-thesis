@@ -1,5 +1,5 @@
 import { compile, type ProjectFile } from '../../../libs/aov-core';
-import { operationOfNote } from '../../../libs/aov-integration/materialBehaviors';
+import { readNote } from '../../../libs/aov-integration/materialBehaviors';
 import { checkProjectDetails, MATERIAL_DIMENSIONS, type MaterialDimension, type ProjectDetails } from '../../../libs/aov-integration/projectDetails';
 import { checkFormLibrary, type FormLibrary } from '../../../libs/aov-integration/formLibrary';
 import { canvasWithLayout } from './kitExamples';
@@ -32,12 +32,13 @@ export function projectToCanvas(project: ProjectFile) {
     if (node.category === 'source' && node.boundary?.kind === 'warehouse') {
       details.nodes = { ...details.nodes, [node.id]: { kind: 'pick', material: material!, location: node.boundary.location ?? '' } };
     } else if (node.category === 'sink' && node.boundary) {
-      const direction = node.boundary.kind === 'warehouse' ? 'stock-in' : node.boundary.kind === 'exception' ? 'rework' : node.boundary.kind === 'customer' ? 'ship-customer'
+      const direction = node.boundary.kind === 'warehouse' ? (readNote(node.description)?.kind === 'rework' ? 'rework' : 'stock-in') : node.boundary.kind === 'customer' ? 'ship-customer'
         : node.boundary.kind === 'external' ? 'ship-external' : node.boundary.kind === 'scrap' ? 'scrap' : undefined;
       if (!direction) fail(node.name, '的出庫方向無法辨識');
       details.nodes = { ...details.nodes, [node.id]: { kind: 'sink', direction: direction!, material: material!, location: node.boundary.location ?? '' } };
-    } else if (node.category === 'transform' && operationOfNote(node.description)) {
-      const operation = operationOfNote(node.description)!;
+    } else if (node.category === 'transform' && readNote(node.description)?.kind === 'process') {
+      const note = readNote(node.description)!;
+      const operation = note.kind === 'process' ? note.operation : '';
       if (!details.operations.some(o => o.key === operation)) details.operations.push({ key: operation, name: operation }); // the name is not in a project file: the key stands in for it
       details.nodes = { ...details.nodes, [node.id]: { kind: 'process', material: material!, operation } };
     } else if (node.category === 'measure' && node.form) {

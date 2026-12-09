@@ -2,7 +2,7 @@ import { compile, type ArtifactType, type Flow, type FormDef, type NodeDef, type
 import { isSequence, type AovGraphDocument, type Graph, type GraphNode } from '../../apps/composer-gui/src/workflowGraph';
 import { checkFormLibrary, type FormLibrary } from './formLibrary';
 import { satisfies } from './formRequirement';
-import { behaviorLabel, operationNote, PICK_OUT_PORT, shapeOf, SINK_IN_PORT } from './materialBehaviors';
+import { behaviorLabel, noteOf, PICK_OUT_PORT, shapeOf, SINK_IN_PORT } from './materialBehaviors';
 import { reworkIssues } from './reworkCheck';
 import { checkProjectDetails, materialTypeId, type ProjectDetails } from './projectDetails';
 
@@ -50,7 +50,8 @@ export function convertCanvas(input: ConvertInput): ConvertResult {
     if (!behavior) { issues.push({ message: `${shown(node)}還沒有設定物料流類別（領料、入庫或出庫）。`, nodeId: node.id }); continue; }
     const shape = shapeOf(behavior);
     const def: NodeDef = { id: node.id, name: node.name.trim() || node.id, category: shape.category, inputs: shape.inputs, outputs: shape.outputs, ...(shape.boundary ? { boundary: shape.boundary } : {}) };
-    if (behavior.kind === 'process') def.description = operationNote(behavior.operation);
+    const note = noteOf(behavior);
+    if (note) def.description = note;
     if (behavior.kind === 'fill') {
       const form = forms?.forms.find(f => f.id === behavior.form);
       if (!form) { issues.push({ message: `${shown(node)}選擇的表單「${behavior.form}」不在表單庫裡。`, nodeId: node.id }); continue; }

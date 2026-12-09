@@ -82,10 +82,30 @@ test('回鍋入庫、報廢與加工：畫布轉成專案檔再還原，每個�
   expect(converted.ok, converted.ok ? '' : converted.issues.map(i => i.message).join('；')).toBe(true);
   if (!converted.ok) return;
   const project = JSON.parse(JSON.stringify(converted.project));
-  expect(project.nodes.find((n: { id: string }) => n.id === 'r').boundary.kind, '回鍋入庫在專案檔裡與一般入庫不同').toBe('exception');
+  const rework = project.nodes.find((n: { id: string }) => n.id === 'r');
+  expect(rework.boundary.kind, '回鍋入庫是一般的倉庫邊界，靠節點說明標記').toBe('warehouse');
+  expect(rework.description).toBe('回鍋入庫');
   const back = importAny(JSON.stringify(project)); // the screen's import path, not only projectToCanvas
   expect(back.details?.nodes).toEqual(details.nodes);
   expect(back.details?.operations).toEqual([{ key: 'cast', name: 'cast' }]);
   expect(back.details?.rework, '對照表不在專案檔裡').toEqual([]);
   expect(back.notices.join('')).toContain('可重工對照表');
+});
+
+// Why: a rework stock-in has no boundary kind of its own, so it is marked in the node's note. A project from elsewhere has no such note
+// and must read back as what it is: an 'exception' end must not become rework (and be put through the rework check), and a warehouse end
+// without the note stays an ordinary stock-in.
+test('外部專案檔不會被讀成回鍋入庫：exception 終點不被辨識為回鍋，沒有標記的倉庫終點是一般入庫；標記被拿掉時讀回一般入庫', () => {
+  const mk = (boundary: { kind: string; location: string }, description?: string) => ({ formatVersion: 1, meta: { id: 'x', name: 'x', version: 1, status: 'draft' },
+    artifactTypes: [{ id: 'lot.bar', name: '錫棒', extends: 'material', quantity: { dimension: 'mass', baseUnit: 'kg' } }],
+    nodes: [
+      { id: 'p', name: '領料', category: 'source', inputs: [], outputs: [{ id: 'out', type: 'lot.bar', role: 'main' }], boundary: { kind: 'warehouse', location: 'wh.raw' } },
+      { id: 'r', name: '終點', category: 'sink', inputs: [{ id: 'in', type: 'lot.bar' }], outputs: [], boundary, ...(description ? { description } : {}) },
+    ], flows: [{ id: 'p-r', from: { node: 'p', port: 'out' }, to: { node: 'r', port: 'in' } }] });
+  const read = (text: string) => importAny(JSON.stringify(mk({ kind: 'warehouse', location: 'wh.x' }, text || undefined)));
+  expect(() => importAny(JSON.stringify(mk({ kind: 'exception', location: 'wh.exception' }))), '異常倉終點不是回鍋，也不是別的已支援方向').toThrow();
+  expect(() => importAny(JSON.stringify(mk({ kind: 'exception', location: 'wh.exception' }, '回鍋入庫')))).toThrow(); // the note does not turn an exception end into rework
+  expect(read('回鍋入庫').details?.nodes.r).toMatchObject({ kind: 'sink', direction: 'rework' });
+  expect(read('').details?.nodes.r, '沒有標記的倉庫終點是一般入庫').toMatchObject({ kind: 'sink', direction: 'stock-in' });
+  expect(read('回鍋入庫（舊）').details?.nodes.r, '只有完全相同的說明才算標記').toMatchObject({ direction: 'stock-in' });
 });
