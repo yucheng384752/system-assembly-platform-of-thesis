@@ -8,8 +8,8 @@ const templates = declarationsOf('demo-flow-kit', { settingTemplates: [
   { type: 'spec-table', scope: 'line', schemaRef: 'templates/gate-rule.schema.json' },
 ] }, () => form);
 const context = (over: Partial<LineContext> = {}): LineContext => ({
-  templates, nodes: new Map([['open', { name: '開單', kit: 'demo-flow-kit' }], ['inspect', { name: '檢驗', kit: 'demo-flow-kit' }], ['other', { name: '別的', kit: 'other-kit' }]]),
-  required: [], ...over,
+  templates, nodes: new Map([['open', { name: '開單', kits: ['demo-flow-kit'] }], ['inspect', { name: '檢驗', kits: ['demo-flow-kit', 'extra-kit'] }], ['other', { name: '別的', kits: ['other-kit'] }], ['blank', { name: '未選動作' }]]),
+  required: [], contentSha256: 'a'.repeat(64), ...over,
 });
 const profile = (entries: LineProfile['entries'], patch: Partial<LineProfile> = {}): LineProfile => ({
   format: 'composer-line-profile', version: 1, lineCode: 'LINE-A', aovRef: { contentSha256: 'a'.repeat(64) }, revision: 1, effectiveFrom: '2026-12-09T00:00:00Z', entries, ...patch });
@@ -41,6 +41,9 @@ describe('產線設定組（D259）', () => {
     expect(codes(profile([gate('inspect', { max: 1 }, 'spec-table')]))).toEqual(['scope-line']);
     expect(codes(profile([gate('ghost')]))).toEqual(['node-missing']);
     expect(codes(profile([gate('other')]))).toEqual(['node-kit']);
+    // A node whose Kit is not known cannot be said to belong to the entry's Kit: it is refused, not skipped.
+    expect(codes(profile([gate('blank')]))).toEqual(['node-kit-unknown']);
+    expect(codes(profile([gate('inspect')]))).toEqual([]); // an action provided by several Kits matches any of them
   });
 
   it('同一節點同一樣板兩筆被指出，不由順序決定用哪一筆', () => {
@@ -56,6 +59,25 @@ describe('產線設定組（D259）', () => {
     expect(checkLineProfile(profile([gate('inspect', { sequence: 1 })]), context({ templates: wide })).map(i => i.code)).toEqual(['order-info']);
   });
 
+  it('順序的各種寫法都擋：大小寫與分隔符不同、常見的同義名、以及不管叫什麼名字的節點列表', () => {
+    const wide = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'gate-rule', scope: 'node', schemaRef: 'x.json' }] }, () => ({ type: 'object' }));
+    const withValue = (value: Record<string, unknown>) => codes(profile([gate('inspect', value)]), context({ templates: wide }));
+    for (const key of ['Stations', 'station_order', 'station-order', 'stationSequence', 'order', 'steps', 'next', 'seq', 'Route']) {
+      expect(withValue({ [key]: ['a'] }), key).toEqual(['order-info']);
+    }
+    expect(withValue({ chain: ['open', 'inspect'] }), '中性的鍵名下列出兩個以上的節點').toEqual(['order-info']);
+    expect(withValue({ chain: ['open'] }), '只指一個節點不是順序').toEqual([]);
+    expect(withValue({ max: 5, orderNo: 'W-1' }), '字面相近但不是順序的欄位不誤擋').toEqual([]);
+  });
+
+  it('兩個樣板共用同一份帶 $id 的值格式時，宣告不會丟例外', () => {
+    const shared = { $id: 'https://example.test/x.schema.json', type: 'object' };
+    const both = declarationsOf('demo-flow-kit', { settingTemplates: [
+      { type: 'a', scope: 'node', schemaRef: 'x.json' }, { type: 'b', scope: 'line', schemaRef: 'x.json' }] }, () => shared);
+    expect(both).toHaveLength(2);
+    expect(both.every(t => t.check({}).length === 0)).toBe(true);
+  });
+
   it('需要的值沒有就是缺口，不補預設值；有了就不是缺口', () => {
     const required = [{ kit: 'demo-flow-kit', template: 'gate-rule', nodeId: 'inspect' }, { kit: 'demo-flow-kit', template: 'spec-table', nodeId: null }];
     const issues = checkLineProfile(profile([gate('inspect')]), context({ required }));
@@ -65,9 +87,32 @@ describe('產線設定組（D259）', () => {
     expect(checkLineProfile(profile([gate('inspect'), gate(null, { max: 1 }, 'spec-table')]), context({ required }))).toEqual([]);
   });
 
-  it('設定組是針對另一版流程做的時要說：流程雜湊不同', () => {
+  it('設定組是針對另一版流程做的時要說：流程雜湊不同；沒有雜湊可比對時也要說', () => {
     expect(codes(profile([]), context({ contentSha256: 'b'.repeat(64) }))).toEqual(['aov-ref-mismatch']);
     expect(codes(profile([]), context({ contentSha256: 'a'.repeat(64) }))).toEqual([]);
+    const unchecked = checkLineProfile(profile([]), context({ contentSha256: null }));
+    expect(unchecked.map(i => [i.code, i.severity])).toEqual([['aov-ref-unchecked', 'notice']]);
+  });
+
+  it('設定組是別條產線的、生效時間不是存在的日期，都被指出', () => {
+    expect(codes(profile([]), context({ lineCode: 'LINE-A' }))).toEqual([]);
+    expect(codes(profile([]), context({ lineCode: 'LINE-B' }))).toEqual(['line-code-mismatch']);
+    expect(codes(profile([], { effectiveFrom: '2026-99-99T00:00:00Z' }))).toEqual(['effective-from-invalid']);
+    expect(codes(profile([], { effectiveFrom: '2026-02-30T00:00:00Z' }))).toEqual(['effective-from-invalid']);
+    expect(codes(profile([], { effectiveFrom: '2026-02-28T24:00:00Z' }))).toEqual(['effective-from-invalid']);
+  });
+
+  it('設定值不可放秘密值或連線字串：欄位名、值的樣子兩種都擋，只有乾淨的 secret_ref 引用可以', () => {
+    const wide = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'gate-rule', scope: 'node', schemaRef: 'x.json' }] }, () => ({ type: 'object' }));
+    const withValue = (value: Record<string, unknown>) => codes(profile([gate('inspect', value)]), context({ templates: wide }));
+    expect(withValue({ password: 'x' })).toEqual(['secret-value']);
+    expect(withValue({ db: 'postgres://user:pw@host/x' })).toEqual(['secret-value']);
+    expect(withValue({ header: 'Bearer abc.def' })).toEqual(['secret-value']);
+    expect(withValue({ nested: [{ apiKey: 'k' }] })).toEqual(['secret-value']);
+    expect(withValue({ secret_ref: 'plant-a/db-main' })).toEqual([]);
+    expect(withValue({ secret_ref: 'postgres://user:pw@host/x' })).toEqual(['secret-value']);
+    expect(withValue({ secret_ref: { inline: 1 } })).toEqual(['secret-value']);
+    expect(withValue({ max: 5 })).toEqual([]);
   });
 
   it('修改權限是角色鍵，格式不對被拒；沒寫也可以（對應由部署決定）', () => {
@@ -85,7 +130,7 @@ describe('虛構範例檔', () => {
   it('config/lines/examples/demo-line.profile.json 符合格式，並通過對應的虛構 Kit 與流程的檢查', async () => {
     const { readFileSync } = await import('node:fs');
     const example = JSON.parse(readFileSync(new URL('../../config/lines/examples/demo-line.profile.json', import.meta.url), 'utf8'));
-    const nodes = new Map([['n-inspect', { name: '檢驗', kit: 'demo-flow-kit' }]]);
-    expect(checkLineProfile(example, { templates, nodes, required: [] })).toEqual([]);
+    const nodes = new Map([['n-inspect', { name: '檢驗', kits: ['demo-flow-kit'] }]]);
+    expect(checkLineProfile(example, { templates, nodes, required: [], contentSha256: null, lineCode: 'DEMO-LINE' }).filter(i => i.severity !== 'notice')).toEqual([]);
   });
 });

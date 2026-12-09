@@ -124,7 +124,7 @@ test('the command line runs the registration check with the others', async () =>
 
 // D259: a Kit may declare the kinds of setting it accepts. None does yet, so these build a Kit in a temporary folder.
 import { checkSettingTemplates } from '../kit-check.mjs';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, symlinkSync } from 'node:fs';
 
 function withTemplates(templates, files = { 'templates/gate-rule.schema.json': { type: 'object', additionalProperties: false, properties: { max: { type: 'number' } } } }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'kit-templates-'));
@@ -163,10 +163,54 @@ test('declared templates: a type twice, a missing file, a file that is not a sch
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('checkMetadata runs the template check on the contract, and the schema refuses a template with a bad scope', () => {
+test('checkMetadata runs the template check on the contract (a missing value form is reported through it), and the schema refuses a bad scope', () => {
+  const missing = withTemplates([{ type: 'gate-rule', scope: 'node', schemaRef: 'templates/ghost.schema.json' }]);
+  try {
+    const problems = checkMetadata('demo-flow-kit', missing.dir);
+    assert.ok(problems.some(p => /ghost.*不存在/.test(p)), `the call from checkMetadata is gone: ${problems.join('\n')}`);
+  } finally { rmSync(missing.dir, { recursive: true, force: true }); }
   const { dir } = withTemplates([{ type: 'gate-rule', scope: 'everywhere', schemaRef: 'templates/gate-rule.schema.json' }]);
   try {
     const problems = checkMetadata('demo-flow-kit', dir);
     assert.ok(problems.some(p => p.includes('kit.contract.json：格式不符')), problems.join('\n'));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a value form that carries an $id is judged the same every time, in one process and when two templates share it', () => {
+  const form = { $id: 'https://example.test/gate.schema.json', type: 'object', properties: { max: { type: 'number' } } };
+  const { dir } = withTemplates([{ type: 'a', scope: 'node', schemaRef: 'templates/g.json' }, { type: 'b', scope: 'line', schemaRef: 'templates/g.json' }], { 'templates/g.json': form });
+  try {
+    for (let i = 0; i < 2; i++) assert.deepEqual(checkSettingTemplates('demo-flow-kit', { settingTemplates: [
+      { type: 'a', scope: 'node', schemaRef: 'templates/g.json' }, { type: 'b', scope: 'line', schemaRef: 'templates/g.json' }] }, dir), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a value form may not declare a station-order property, however it is spelled or nested', () => {
+  const { dir } = withTemplates([], { 'templates/ok.json': { type: 'object', properties: { max: { type: 'number' }, orderNo: { type: 'string' } } },
+    'templates/bad.json': { type: 'object', properties: { rules: { type: 'array', items: { type: 'object', properties: { Station_Order: { type: 'array' } } } } } } });
+  try {
+    const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'node', schemaRef: file }] }, dir);
+    assert.deepEqual(at('templates/ok.json'), []);
+    assert.match(at('templates/bad.json').join(), /宣告了站別順序的欄位（Station_Order）/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the value form path: absolute and ../ both stay out; a name in the wrong case is missing everywhere; a link out of the Kit is refused', () => {
+  const { dir } = withTemplates([], { 'templates/Gate.json': { type: 'object' } });
+  const outside = mkdtempSync(path.join(tmpdir(), 'kit-outside-'));
+  writeFileSync(path.join(outside, 'secret.json'), '{"type":"object","note":"do-not-print-this"}');
+  try {
+    const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'node', schemaRef: file }] }, dir);
+    assert.match(at('../x.json').join(), /必須在這個 Kit 的資料夾內/);
+    assert.match(at(path.join(outside, 'secret.json').replace(/\\/g, '/')).join(), /必須在這個 Kit 的資料夾內/, 'no .. in it, so only the prefix half of the check can stop it');
+    assert.deepEqual(at('templates/Gate.json'), []);
+    assert.match(at('Templates/Gate.json').join(), /大小寫須完全相同/, 'folder in the wrong case');
+    assert.match(at('templates/gate.json').join(), /大小寫須完全相同/, 'file in the wrong case');
+    symlinkSync(outside, path.join(dir, 'demo-flow-kit', 'link'), 'junction');
+    const linked = at('link/secret.json').join();
+    assert.match(linked, /實際指向這個 Kit 的資料夾之外/);
+    assert.doesNotMatch(linked, /do-not-print-this/);
+    writeFileSync(path.join(dir, 'demo-flow-kit', 'broken.json'), '{"type": "do-not-print-this", ');
+    assert.doesNotMatch(at('broken.json').join(), /do-not-print-this/, 'a parse error must not echo the file');
+  } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
 });

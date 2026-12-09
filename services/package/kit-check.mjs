@@ -6,7 +6,7 @@
 // PREVIEW_PYTHON selects the interpreter). The order Kits are installed in does not matter: a package is installed whole.
 // Also (D223) the two places a new Kit must be entered by hand, where forgetting gives no error, only a Kit nobody can
 // select or a page nobody sees: the catalog (config/kits/overlay.json) and the page list (config/kits/pages.json).
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,23 +100,62 @@ export function checkSettingTemplates(kit, contract, dir = kitsDir) {
   const templates = Array.isArray(contract?.settingTemplates) ? contract.settingTemplates : [];
   const problems = [];
   const seen = new Set();
-  const root = path.resolve(dir, kit);
+  const lexical = path.resolve(dir, kit);
+  let root = lexical;
+  try { root = realpathSync(lexical); } catch { /* the Kit folder is missing: the file checks below say so */ }
   for (const template of templates) {
     if (typeof template?.type !== 'string' || typeof template?.schemaRef !== 'string') continue; // not the shape's business here
+    const where = `${kit}/kit.contract.json：設定樣板「${template.type}」的 schemaRef（${template.schemaRef}）`;
     if (seen.has(template.type)) problems.push(`${kit}/kit.contract.json：設定樣板「${template.type}」宣告了兩次，無法決定用哪一個`);
     seen.add(template.type);
-    const file = path.resolve(root, template.schemaRef);
-    if (template.schemaRef.split('/').includes('..') || (file !== root && !file.startsWith(root + path.sep))) {
-      problems.push(`${kit}/kit.contract.json：設定樣板「${template.type}」的 schemaRef（${template.schemaRef}）必須在這個 Kit 的資料夾內`);
+    const file = path.resolve(lexical, template.schemaRef);
+    if (file !== lexical && !file.startsWith(lexical + path.sep)) { // resolve() has already folded any ../ in, so this one comparison covers ../ and absolute paths alike
+      problems.push(`${where}必須在這個 Kit 的資料夾內`);
       continue;
     }
-    if (!existsSync(file)) { problems.push(`${kit}/kit.contract.json：設定樣板「${template.type}」的 schemaRef（${template.schemaRef}）不存在`); continue; }
+    // Each name is compared exactly: a difference in case is found on Linux and not on Windows, so it is called missing everywhere.
+    const names = path.relative(lexical, file).split(path.sep);
+    let at = lexical;
+    let exact = true;
+    for (const name of names) {
+      if (!existsSync(at) || !readdirSync(at).includes(name)) { exact = false; break; }
+      at = path.join(at, name);
+    }
+    if (!exact) { problems.push(`${where}不存在（資料夾與檔名的大小寫須完全相同）`); continue; }
+    // A link inside the Kit can point out of it: the file that is read is the real one.
+    let real;
+    try { real = realpathSync(file); } catch { problems.push(`${where}讀不到`); continue; }
+    if (real !== root && !real.startsWith(root + path.sep)) { problems.push(`${where}實際指向這個 Kit 的資料夾之外`); continue; }
+    let valueForm;
+    try { valueForm = readJson(real); }
+    catch (error) { problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式不是可解析的 JSON${error instanceof SyntaxError ? '' : '（讀不到）'}`); continue; }
     try {
-      const valueForm = readJson(file);
-      validators().ajv.compile(valueForm); // a value form that cannot be compiled can judge nothing
-    } catch (error) { problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式不是有效的 JSON Schema（${error instanceof Error ? error.message : error}）`); }
+      // A fresh Ajv each time: two templates may share a form that carries an $id, and one Ajv refuses the same $id twice.
+      new Ajv2020({ allErrors: true }).compile(valueForm); // a value form that cannot be compiled can judge nothing
+    } catch (error) { problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式不是有效的 JSON Schema（${error instanceof Error ? error.message : error}）`); continue; }
+    const named = orderNamesIn(valueForm);
+    if (named.length) problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式宣告了站別順序的欄位（${named.join('、')}）。順序只讀流程，設定值不可帶順序`);
   }
   return problems;
+}
+
+const ORDER_NAMES = new Set(readJson(path.join(repository, 'libs/line-profile/orderKeys.json')).names);
+/** Property names in a value form (any depth) that carry the order of stations. Only the usual spellings are caught (libs/line-profile/orderKeys.json).
+ * @param {unknown} node @returns {string[]} */
+export function orderNamesIn(node) {
+  const found = [];
+  const walk = value => {
+    if (Array.isArray(value)) { value.forEach(walk); return; }
+    if (!value || typeof value !== 'object') return;
+    for (const [key, inner] of Object.entries(value)) {
+      if (key === 'properties' && inner && typeof inner === 'object' && !Array.isArray(inner)) {
+        for (const name of Object.keys(inner)) if (ORDER_NAMES.has(name.toLowerCase().replace(/[^a-z0-9]/g, ''))) found.push(name);
+      }
+      walk(inner);
+    }
+  };
+  walk(node);
+  return [...new Set(found)];
 }
 
 /** The two hand-kept lists a Kit must be entered in (D223). Neither omission fails anything by itself: a Kit outside the

@@ -1,0 +1,4 @@
+{
+  "$comment": "Property names that carry the order of stations (D259: order is read from the flow alone). Compared after lower-casing and dropping every character that is not a letter or digit, so station_order, station-order and stationOrder are one name. Used by checkLineProfile (on values) and services/package/kit-check.mjs (on a Kit's value forms). A name outside this list is not caught: the check is a guard against the usual spellings, not a proof that no order is carried.",
+  "names": ["stations", "stationorder", "stationsequence", "sequence", "seq", "order", "steps", "next", "nextstation", "nextstations", "route", "routing", "processorder"]
+}
