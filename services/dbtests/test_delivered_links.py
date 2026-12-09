@@ -392,9 +392,17 @@ class DeliveredLinkTests(DbCase):
         real = delivered_links.apply_delivered_links
         settings = {"DEFAULT_TENANT_ID": str(self.tenant_id), "SYSTEM_ID": "dbtests-" + secrets.token_hex(4)}
         printed = io.StringIO()
-        with mock.patch.dict(os.environ, settings), mock.patch.object(bundled, "publish_bundled", mock.AsyncMock()), \
-                mock.patch.object(delivered, "publish_delivered", mock.AsyncMock()), \
-                mock.patch.object(delivered_links, "apply_delivered_links", lambda sessions, tenant: real(sessions, tenant, self.file)), \
+        self.steps = []   # what the installation step called, in the order it called it
+
+        def step(name, work=None):
+            async def called(sessions, tenant, *rest):
+                self.steps.append(name)
+                return await work(sessions, tenant) if work else []
+            return called
+        with mock.patch.dict(os.environ, settings), mock.patch.object(bundled, "publish_bundled", step("kit forms")), \
+                mock.patch.object(delivered, "publish_delivered", step("delivered forms")), \
+                mock.patch.object(delivered_links, "apply_delivered_links",
+                                  step("delivered links", lambda sessions, tenant: real(sessions, tenant, self.file))), \
                 contextlib.redirect_stdout(printed):
             try:
                 await system_init.initialize()
@@ -408,6 +416,8 @@ class DeliveredLinkTests(DbCase):
         self.assertIsNone(error, printed)
         self.assertEqual({key: value[1] for key, value in (await self.links()).items()}, {(self.a, self.b, "default", 0): "composer-delivery"})
         self.assertNotIn("SYSTEM_INIT_REASON", printed)
+        # After the forms: a link names forms by their codes, and a first installation has none until they are published.
+        self.assertEqual(self.steps, ["kit forms", "delivered forms", "delivered links"])
 
     async def test_the_installation_step_says_in_one_line_which_links_it_could_not_write(self):
         # The installation engine throws away what this step prints and shows only this line (D232): without it the
