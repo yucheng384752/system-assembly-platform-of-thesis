@@ -6,6 +6,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadInputs } from './inputs.mjs';
+import { normalizeFlow } from './flow.mjs';
+import { refusals } from './forms.mjs';
 import { buildPlan, planProblems, planText, recompute } from './plan.mjs';
 import { DECLARATION_LEVEL, runStatic } from './run-static.mjs';
 
@@ -30,7 +32,10 @@ export function main(argv, io) {
     const [command, ...rest] = argv;
     if (command === 'generate') {
       const given = flags(rest, ['--flow', '--recipe', '--out']);
-      const plan = buildPlan(loadInputs({ flowFile: given['--flow'], recipeFile: given['--recipe'] }));
+      const inputs = loadInputs({ flowFile: given['--flow'], recipeFile: given['--recipe'] });
+      const plan = buildPlan(inputs);
+      const refused = normalizeFlow(inputs.flowDoc).forms.flatMap(refusals);
+      if (refused.length) io.out(`WARNING: 這份流程做不出交付包：${refused.length} 項宣告會讓交付器拒絕（D229），這些表單沒有案例；第一項：${refused[0].declaration}：${refused[0].message}`);
       const problems = planProblems(plan);
       if (problems.length) throw new Error(`產生的計畫不合格：${problems[0]}`);
       writeFileSync(given['--out'], planText(plan));
@@ -46,6 +51,7 @@ export function main(argv, io) {
       const failed = results.filter(result => result.status === 'fail');
       for (const result of failed) io.out(`FAIL ${result.id}: ${result.message}`);
       for (const item of verdict.withoutCase) io.out(`NO CASE ${item.id} (${item.category})`);
+      io.out(`items with a case ${verdict.numerator}, of which pending an HTTP run (not verified by this run) ${verdict.pendingHttp.length}`);
       io.out(`static cases ${results.length}, failed ${failed.length}; items covered ${verdict.numerator}/${verdict.denominator} (${(verdict.ratio * 100).toFixed(1)}%), uncovered ${verdict.uncoveredCount}`);
       const shallow = results.filter(result => result.level === 'declaration');
       if (shallow.length) io.out(`declaration-level cases ${shallow.length} (${[...DECLARATION_LEVEL].join(', ')}): a copy of the contract in the system tree, not proof that the backend has the route`);

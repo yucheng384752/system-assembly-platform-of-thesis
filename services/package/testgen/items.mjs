@@ -1,9 +1,10 @@
 // Step one of the generator: list the spec items from the declared data, one by one, without asking whether an item can be
 // tested. Whatever this lists is the denominator of the coverage gate; rules.mjs then produces cases, and an item it
 // cannot produce a case for stays in the list as an item without a case. That keeps the gate from being circular.
+import { behaviorsOf } from './forms.mjs';
 import { assemblyOrder, closure, mergeCatalog, pageOrder } from './kits.mjs';
 
-/** @typedef {{id: string, category: string, declaration: string}} Item */
+/** @typedef {{id: string, category: string, declaration: string, layer: 'static' | 'http'}} Item */
 
 /** The Kits whose verified implementation of a capability is registered.
  * @param {any[]} registry @param {string} capability @returns {string[]} sorted, unique */
@@ -75,8 +76,14 @@ export function listItems(inputs, flow) {
     }
   }
 
-  for (const form of flow.forms) items.push({ id: `form:${form.id}`, category: 'form', declaration: `forms[${form.id}]` });
+  for (const form of flow.forms) {
+    items.push({ id: `form:${form.id}`, category: 'form', declaration: `forms[${form.id}]` });
+    // The behaviours of the form: only an HTTP case (a synthetic file imported on a deployed system) can cover them.
+    for (const behavior of behaviorsOf(form)) items.push({ id: `form:${form.id}:${behavior.key}`, category: 'form', declaration: behavior.declaration, layer: 'http' });
+  }
+  items.push({ id: 'forms:set', category: 'form', declaration: 'the forms of the flow document' });
   for (const relation of flow.relations) items.push({ id: `relation:${relation.id}`, category: 'relation', declaration: `relations[${relation.id}]` });
+  items.push({ id: 'relations:set', category: 'relation', declaration: 'the relations of the flow document' });
 
-  return { items, enabled, kitIds, expectedOrder, entries, chains };
+  return { items: items.map(item => ({ layer: 'static', ...item })), enabled, kitIds, expectedOrder, entries, chains };
 }

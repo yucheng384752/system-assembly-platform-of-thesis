@@ -3,7 +3,7 @@
 // in the assembler cannot also be a defect in its own expectation. An item this file cannot make a case for gets none; it stays
 // in the item list and the report shows it as an item without a case. `uncovered` holds only declarations that are not items.
 import { implementers, listItems } from './items.mjs';
-import { csvCases, expectedDefinition, expectedLink, notCarriedRules } from './forms.mjs';
+import { csvCases, expectedDefinition, expectedLink, refusals } from './forms.mjs';
 import { assemblyOrder } from './kits.mjs';
 
 export const UNCOVERED_REASONS = /** @type {const} */ ({
@@ -12,6 +12,7 @@ export const UNCOVERED_REASONS = /** @type {const} */ ({
   'flow-v9-pending': '流程文件第 9 版的產線、各產線子流程與通過條件：等 D259 其餘段落實作後再決定要不要推導',
   'source-only-feature': '來源系統有、Kit 沒有的功能：流程上沒有節點，推導不出測試',
   'release-pipeline': '前端打包、映像、安裝與升級屬發行流程，不在整合測試產生器範圍',
+  'refused-at-delivery': '交付器遇到這條宣告就拒絕產生交付包（D229），這份流程做不出交付包，沒有系統行為可測',
 });
 
 /** @typedef {import('./items.mjs').Item} Item */
@@ -72,14 +73,22 @@ export function derive(inputs, flow) {
   // Forms: the definition the system should carry (static), then the synthetic CSV files for the HTTP executor. Relations: the link.
   const notCovered = flow.unsupported.map(entry => uncovered(entry.reasonCode, entry.declaration));
   for (const form of flow.forms) {
+    const refused = refusals(form);
+    // A form the delivery would refuse gets no case at all: its expected definition would describe a system that cannot be built.
+    for (const { declaration, message } of refused) notCovered.push({ ...uncovered('refused-at-delivery', declaration), uncoveredReason: `${message}（D229：交付器拒絕產生交付包）` });
+    if (refused.length) continue;
     add(`form:${form.id}`, `form:definition:${form.id}`, { kind: 'form-definition', code: form.id, definition: expectedDefinition(form) });
-    for (const csv of csvCases(form)) cases.push({ id: csv.id, item: `form:${form.id}`, origin: `forms[${form.id}]`, layer: 'http', category: 'form', expect: csv.expect });
-    for (const declaration of notCarriedRules(form)) notCovered.push(uncovered('source-only-feature', declaration));
+    for (const csv of csvCases(form)) {
+      const item = /** @type {Item} */ (itemById.get(csv.item));
+      cases.push({ id: csv.id, item: csv.item, origin: item.declaration, layer: 'http', category: 'form', expect: csv.expect });
+    }
   }
+  add('forms:set', 'forms:set', { kind: 'form-set', codes: flow.forms.map(form => form.id).sort() });
   for (const relation of flow.relations) {
     const link = expectedLink(flow, relation);
     if (link) add(`relation:${relation.id}`, `relation:link:${relation.id}`, { kind: 'relation-link', ...link });
   }
+  add('relations:set', 'relations:set', { kind: 'relation-set', ids: flow.relations.map(relation => relation.id).sort() });
   notCovered.push(uncovered('ui-or-auth-effect', 'boundary: Composer roles and screen operation'),
     uncovered('release-pipeline', 'boundary: frontend bundle, images, installation and upgrade'),
     uncovered('source-only-feature', 'boundary: functions of the source system with no flow node'));

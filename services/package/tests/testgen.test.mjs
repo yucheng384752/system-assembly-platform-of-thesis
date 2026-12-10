@@ -10,7 +10,7 @@ import { MAX_VERSION, MIN_VERSION, normalizeFlow } from '../testgen/flow.mjs';
 import { UNCOVERED_REASONS, derive, uncovered } from '../testgen/rules.mjs';
 import { assemblyOrder, closure, mergeCatalog, pageOrder } from '../testgen/kits.mjs';
 import { implementers, listItems } from '../testgen/items.mjs';
-import { csvCases, expectedDefinition, expectedLink, fieldKey, notCarriedRules } from '../testgen/forms.mjs';
+import { behaviorsOf, csvCases, expectedDefinition, expectedLink, fieldKey, refusals } from '../testgen/forms.mjs';
 import { GENERATOR, buildPlan, planProblems, planText, recompute } from '../testgen/plan.mjs';
 import { runStatic } from '../testgen/run-static.mjs';
 import { main } from '../testgen/index.mjs';
@@ -148,7 +148,7 @@ test('rules: an unresolvable capability leaves its item without a case, and a pr
   const bare = { ...inputs, contracts: new Map([...inputs.contracts].map(([kit, entry]) => [kit, { ...entry, contract: { ...entry.contract, entryPoints: [], provides: undefined } }])) };
   assert.equal(derive(bare, flow).cases.filter(testCase => testCase.category === 'action-chain').length, 0, 'neither entry point nor provides: no case');
   assert.deepEqual(uncovered('release-pipeline', 'x'), { declaration: 'x', reasonCode: 'release-pipeline', uncoveredReason: UNCOVERED_REASONS['release-pipeline'] });
-  assert.equal(Object.keys(UNCOVERED_REASONS).length, 5);
+  assert.equal(Object.keys(UNCOVERED_REASONS).length, 6);
   assert.ok(plain.uncovered.every(entry => !plain.items.some(item => item.id === entry.declaration)), 'uncovered holds no item');
 });
 
@@ -224,7 +224,7 @@ test('plan: equal inputs give equal bytes, the plan passes its own checks, and t
 /** A plan with the given number of items, the first `covered` of which have a case. */
 function countedPlan(total, covered) {
   const base = buildPlan(inputsFor(flowDoc(), recipeOf('base')).inputs);
-  const items = Array.from({ length: total }, (_, i) => ({ id: `kit:k${i}`, category: 'kit-set', declaration: `decl-${i}` }));
+  const items = Array.from({ length: total }, (_, i) => ({ id: `kit:k${i}`, category: 'kit-set', declaration: `decl-${i}`, layer: 'static' }));
   const template = base.cases.find(testCase => testCase.category === 'kit-set');
   const cases = items.slice(0, covered).map((item, i) => ({ ...template, id: `c${i}`, item: item.id }));
   return { ...base, coverage: { threshold: 0.95, items }, cases };
@@ -319,7 +319,8 @@ test('static executor: unreadable files and unknown expectations fail loudly', (
   const empty = path.join(work, 'empty');
   mkdirSync(empty);
   const results = runStatic(plan, empty);
-  assert.ok(results.every(result => result.status === 'fail' && /讀不到/.test(result.message)));
+  assert.ok(results.filter(result => result.id !== 'forms:set').every(result => result.status === 'fail' && /讀不到/.test(result.message)));
+  assert.equal(results.find(result => result.id === 'forms:set').status, 'pass', 'no delivered forms is the empty set a flow without forms expects');
   const unknown = { ...plan, cases: [{ ...plan.cases[0], expect: { kind: 'nope' } }] };
   assert.match(runStatic(unknown, systemFor(plan))[0].message, /不認得的預期種類/);
   assert.equal(runStatic({ cases: [{ layer: 'http', id: 'x', item: 'y', expect: {} }] }, empty).length, 0, 'http cases are not run here');
@@ -342,7 +343,7 @@ test('command line: generate writes a plan, run-static gates on cases and covera
   const bad = run(['run-static', '--plan', out, '--system', systemFor(plan, state => { state.kits = []; })]);
   assert.equal(bad.code, 1);
   assert.ok(bad.lines.some(line => line.startsWith('FAIL kit-set:')) && bad.lines.some(line => line.includes('cases failed')));
-  const thin = { ...plan, coverage: { ...plan.coverage, items: [...plan.coverage.items, ...Array.from({ length: 40 }, (_, i) => ({ id: `kit:ghost${i}`, category: 'kit-set', declaration: `ghost-decl-${i}` }))] } };
+  const thin = { ...plan, coverage: { ...plan.coverage, items: [...plan.coverage.items, ...Array.from({ length: 40 }, (_, i) => ({ id: `kit:ghost${i}`, category: 'kit-set', declaration: `ghost-decl-${i}`, layer: 'static' }))] } };
   writeFileSync(path.join(dir, 'thin.json'), JSON.stringify(thin));
   const lowCoverage = run(['run-static', '--plan', path.join(dir, 'thin.json'), '--system', systemFor(plan)]);
   assert.equal(lowCoverage.code, 1);
@@ -383,7 +384,7 @@ test('forms: the expected definition follows the flow: keys, layers, limits, opt
   assert.deepEqual(definition.itemFields.map(f => f.fieldKey), ['qty']);
   assert.equal(definition.recordFields[3].min, undefined, 'a limit on a non-number field is not carried');
   assert.equal(definition.recordFields[3].options, undefined, 'options only on text fields');
-  assert.deepEqual(notCarriedRules(form), ['forms[f-1].fields[qty].validation.maxLength']);
+  assert.deepEqual(refusals(form).map(entry => entry.declaration), ['forms[f-1].fields[qty].validation.maxLength', 'forms[f-1].fields[note].validation.minimum (not a number field)', 'forms[f-1].fields[note].validation.allowedValues (not a text field)']);
   assert.equal(expectedDefinition(formOf('g', [field('a')])).itemFields, null);
   assert.equal(fieldKey('a-b-c'), 'a_b_c');
 });
@@ -397,50 +398,108 @@ test('forms: a relation becomes a link on record fields, and none when an end is
   for (const relation of flow.relations.slice(1)) assert.equal(expectedLink(flow, relation), null, relation.id);
 });
 
-test('forms: the synthetic CSV files cover valid, required, type, limits at and beyond the boundary, options and detail rows', () => {
+test('forms: behaviours are items only an HTTP case can cover: one per declared rule, the detail layer and the duplicate key', () => {
+  const form = normalizeFlow(flowDoc([], { forms: [formOf('f1', [
+    flowField('lot', { required: true, isKey: true }), flowField('thick', { type: 'decimal', validation: { minimum: 2, maximum: 5 } }),
+    flowField('grade', { validation: { allowedValues: ['A', 'B'] } }), flowField('when', { type: 'date' }), flowField('flag', { type: 'boolean' }), flowField('roll', { layer: 'item' }),
+  ])] })).forms[0];
+  assert.deepEqual(behaviorsOf(form).map(entry => entry.key), ['valid-file', 'lot:required', 'thick:type', 'thick:minimum', 'thick:maximum', 'grade:allowed', 'when:type', 'flag:type', 'item-layer-accept', 'item-layer-mismatch']);
+  const flat = normalizeFlow(flowDoc([], { forms: [formOf('f2', [flowField('k', { isKey: true }), flowField('v')])] })).forms[0];
+  assert.deepEqual(behaviorsOf(flat).map(entry => entry.key), ['valid-file', 'duplicate-key']);
+  assert.deepEqual(behaviorsOf(formOf('f3', [field('only')])).map(entry => entry.key), ['valid-file'], 'no key, no duplicate-key behaviour');
+  const { inputs } = inputsFor(flowDoc([], { forms: [form] }), recipeOf('base'));
+  const plan = buildPlan(inputs);
+  const items = plan.coverage.items.filter(item => item.id.startsWith('form:f1:'));
+  assert.equal(items.length, 10);
+  assert.ok(items.every(item => item.layer === 'http' && item.category === 'form'));
+  assert.equal(plan.coverage.items.find(item => item.id === 'form:f1').layer, 'static');
+  assert.equal(plan.coverage.items.find(item => item.id === 'forms:set').layer, 'static');
+  const verdict = recompute(plan);
+  assert.equal(verdict.pendingHttp.length, 9, 'with a case but only an HTTP case: counted, not verified');
+  assert.deepEqual(verdict.withoutCase.map(item => item.id), ['form:f1:item-layer-mismatch'], 'no loose record field to make differ: the behaviour has no case');
+  const staticOnHttp = { ...plan, cases: [...plan.cases, { ...plan.cases.find(testCase => testCase.layer === 'static' && testCase.category === 'form'), id: 'sneaky', item: 'form:f1:valid-file' }] };
+  assert.match(planProblems(staticOnHttp).join('|'), /只能由 http 案例覆蓋/);
+});
+
+test('forms: the synthetic CSV files cover valid, required, type, limits at and beyond the boundary, options and detail rows, and name where a reject must point', () => {
   const form = normalizeFlow(flowDoc([], { forms: [formOf('f1', [
     flowField('lot', { required: true, isKey: true }), flowField('free'),
     flowField('thick', { type: 'decimal', required: true, validation: { minimum: 2, maximum: 5 } }),
-    flowField('count', { type: 'integer', validation: { minimum: 3.2 } }),
+    flowField('count', { type: 'integer', validation: { minimum: 3 } }),
     flowField('when', { type: 'date' }), flowField('grade', { validation: { allowedValues: ['A', 'B'] } }),
     flowField('flag', { type: 'boolean' }),
     flowField('roll', { layer: 'item', required: true }),
+    flowField('qty', { layer: 'item', type: 'integer', validation: { maximum: 1 } }),
   ])] })).forms[0];
   const cases = csvCases(form);
-  const byId = Object.fromEntries(cases.map(c => [c.id.slice('form-csv:f1:'.length), c.expect]));
-  assert.equal(byId.valid.outcome, 'accept');
-  assert.equal(byId.valid.csv, 'N lot,N free,N thick,N count,N when,N grade,N flag,N roll\nvalue-1,value-1,2,4,2026-01-15,A,true,value-1\n');
-  assert.deepEqual(['lot:required', 'thick:required', 'roll:required'].map(k => byId[k].outcome), ['reject', 'reject', 'reject']);
+  const byId = Object.fromEntries(cases.map(c => [c.id.slice('form-csv:f1:'.length), c]));
+  assert.equal(byId.valid.expect.outcome, 'accept');
+  assert.equal(byId.valid.item, 'form:f1:valid-file');
+  assert.equal(byId.valid.expect.csv, 'N lot,N free,N thick,N count,N when,N grade,N flag,N roll,N qty\nvalue-1,value-1,2,3,2026-01-15,A,true,value-1,1\n');
+  assert.deepEqual(['lot:required', 'thick:required', 'roll:required'].map(k => byId[k].expect.outcome), ['reject', 'reject', 'reject']);
+  assert.deepEqual(byId['lot:required'].expect, { kind: 'csv-import', formCode: 'f1', outcome: 'reject', rule: 'required', csv: byId['lot:required'].expect.csv, status: 422, field: 'lot', row: 1 });
   assert.equal(byId['free:required'], undefined, 'an optional field has no required case');
-  assert.deepEqual(['at-minimum', 'below-minimum', 'at-maximum', 'above-maximum'].map(k => byId[`thick:${k}`].outcome), ['accept', 'reject', 'accept', 'reject']);
-  assert.match(byId['thick:below-minimum'].csv, /,1,/);
-  assert.match(byId['thick:above-maximum'].csv, /,6,/);
-  assert.equal(byId['count:at-minimum'].outcome, 'accept');
+  assert.deepEqual(['at-minimum', 'below-minimum', 'at-maximum', 'above-maximum'].map(k => byId[`thick:${k}`].expect.outcome), ['accept', 'reject', 'accept', 'reject']);
+  assert.deepEqual([byId['thick:below-minimum'].item, byId['thick:at-minimum'].item, byId['thick:above-maximum'].item, byId['thick:at-maximum'].item], ['form:f1:thick:minimum', 'form:f1:thick:minimum', 'form:f1:thick:maximum', 'form:f1:thick:maximum']);
+  assert.match(byId['thick:below-minimum'].expect.csv, /,1,/);
+  assert.match(byId['thick:above-maximum'].expect.csv, /,6,/);
+  assert.deepEqual([byId['thick:below-minimum'].expect.status, byId['thick:below-minimum'].expect.field, byId['thick:below-minimum'].expect.row], [422, 'thick', 1]);
   assert.equal(byId['count:above-maximum'], undefined, 'no maximum, no case');
-  assert.deepEqual(['count:type', 'thick:type', 'when:type'].map(k => byId[k].outcome), ['reject', 'reject', 'reject']);
-  assert.match(byId['when:type'].csv, /not-a-date/);
-  assert.equal(byId['flag:type'], undefined, 'boolean has no type case');
-  assert.equal(byId['grade:not-allowed'].outcome, 'reject');
-  assert.equal(byId['item-rows'].outcome, 'accept');
-  assert.equal(byId['item-rows'].csv.trim().split('\n').length, 3, 'two detail rows under one key');
-  assert.equal(byId['item-record-mismatch'].outcome, 'reject');
-  assert.match(byId['item-record-mismatch'].csv, /other-record-value/);
-  assert.ok(cases.every(c => c.expect.kind === 'csv-import' && c.expect.formCode === 'f1'));
+  assert.deepEqual(['count:type', 'thick:type', 'when:type', 'flag:type'].map(k => byId[k].expect.outcome), ['reject', 'reject', 'reject', 'reject'], 'every typed field has a type case, boolean included');
+  assert.match(byId['when:type'].expect.csv, /not-a-date/);
+  assert.match(byId['flag:type'].expect.csv, /not-a-boolean/);
+  assert.equal(byId['grade:not-allowed'].expect.outcome, 'reject');
+  assert.equal(byId['item-rows'].expect.outcome, 'accept');
+  const [, first, second] = byId['item-rows'].expect.csv.trim().split('\n');
+  assert.notEqual(first, second, 'two detail rows differ in their detail values');
+  assert.deepEqual([first.split(',').slice(0, 7).join(','), second.split(',').slice(0, 7).join(',')].filter((v, i, all) => v === all[0]).length, 2, 'the record fields agree');
+  assert.equal(byId['item-rows'].item, 'form:f1:item-layer-accept');
+  assert.deepEqual([byId['item-record-mismatch'].expect.outcome, byId['item-record-mismatch'].expect.status, byId['item-record-mismatch'].expect.field, byId['item-record-mismatch'].expect.row], ['reject', 422, 'free', 2]);
+  assert.match(byId['item-record-mismatch'].expect.csv, /other-record-value/);
+  assert.equal(byId['duplicate-key'], undefined, 'a form with detail rows accepts the same key on several rows');
+  assert.ok(cases.every(c => c.expect.kind === 'csv-import' && c.expect.formCode === 'f1' && c.item.startsWith('form:f1:')));
+  assert.ok(cases.every(c => (c.expect.outcome === 'reject') === (c.expect.status === 422) && (c.expect.outcome === 'reject') === (typeof c.expect.row === 'number')), 'every reject names status, field and row; accepts do not');
 });
 
-test('forms: CSV quoting, forms with no fields or contradictory limits, no loose record field, and forms without detail rows', () => {
-  const tricky = normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('a', { sourceName: 'A, "B"', isKey: true }), flowField('b', { layer: 'item', type: 'integer' })])] })).forms[0];
-  const cases = csvCases(tricky);
+test('forms: the duplicate key on a form without detail rows is rejected, quoting, a missing loose field, and the valid value of a maximum-only field', () => {
+  const flat = normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('a', { sourceName: 'A, "B"', isKey: true }), flowField('b', { type: 'integer', validation: { maximum: 7 } })])] })).forms[0];
+  const cases = csvCases(flat);
   const quoted = ['"', 'A, ', '""', 'B', '""', '"', ',N b\n'].join('');
   assert.ok(cases[0].expect.csv.startsWith(quoted), 'a title with a comma and quotes is quoted');
-  assert.equal(cases.some(c => c.id.endsWith('item-record-mismatch')), false, 'the only record field is the key: nothing to make differ');
-  assert.deepEqual(csvCases(formOf('e', [])), []);
-  assert.deepEqual(csvCases(formOf('c', [field('x', { type: 'integer', validation: { minimum: 5, maximum: 1 } })])), []);
-  const flat = csvCases(normalizeFlow(flowDoc([], { forms: [formOf('g', [flowField('only', { type: 'integer', validation: { maximum: 7 } })])] })).forms[0]);
-  assert.equal(flat[0].expect.csv.split('\n')[1], '7', 'with only a maximum the valid value is the maximum');
-  assert.equal(flat.some(c => c.id.includes('item-rows')), false);
+  const dup = cases.find(c => c.id.endsWith(':duplicate-key'));
+  assert.deepEqual([dup.expect.outcome, dup.expect.status, dup.expect.field, dup.expect.row, dup.item], ['reject', 422, 'a', 2, 'form:f1:duplicate-key']);
+  assert.equal(dup.expect.csv.trim().split('\n')[1], dup.expect.csv.trim().split('\n')[2], 'the same key twice');
+  assert.equal(cases[0].expect.csv.split('\n')[1], 'value-1,7', 'with only a maximum the valid value is the maximum');
+  const tricky = normalizeFlow(flowDoc([], { forms: [formOf('f2', [flowField('a', { isKey: true }), flowField('b', { layer: 'item', type: 'integer' })])] })).forms[0];
+  assert.equal(csvCases(tricky).some(c => c.id.endsWith('item-record-mismatch')), false, 'the only record field is the key: nothing to make differ');
+  assert.ok(behaviorsOf(tricky).some(entry => entry.key === 'item-layer-mismatch'), 'but the behaviour stays an item, so the report lists it without a case');
+  const { inputs } = inputsFor(flowDoc([], { forms: [tricky] }), recipeOf('base'));
+  assert.deepEqual(recompute(buildPlan(inputs)).withoutCase.map(item => item.id), ['form:f2:item-layer-mismatch']);
   const plain = csvCases(normalizeFlow(flowDoc([], { forms: [formOf('h', [flowField('x', { type: 'decimal' }), flowField('y', { validation: { allowedValues: ['only'] } })])] })).forms[0]);
   assert.equal(plain[0].expect.csv.split('\n')[1], '1,only');
+});
+
+test('forms: what the delivery refuses is warned about, listed as refused-at-delivery and given no case', () => {
+  const bad = formOf('bad', [flowField('k', { isKey: true, validation: { maxLength: 5 } }), flowField('n', { type: 'integer', validation: { minimum: 1.5, maximum: 0 } }), flowField('x', { layer: 'item', isKey: true })]);
+  const found = refusals(normalizeFlow(flowDoc([], { forms: [bad] })).forms[0]).map(entry => entry.declaration);
+  assert.deepEqual(found, ['forms[bad].fields[k].validation.maxLength', 'forms[bad].fields[n].validation.minimum (not an integer)', 'forms[bad].fields[n].validation (minimum greater than maximum)', 'forms[bad].fields[x] (key layer)']);
+  const codes = refusals(formOf('Too-Long-Code-0123456789', [field('A B')])).map(entry => entry.declaration);
+  assert.deepEqual(codes, ['forms[Too-Long-Code-0123456789] (code)', 'forms[Too-Long-Code-0123456789].fields[A B] (field key)']);
+  assert.deepEqual(refusals(formOf('all-items', [field('a', { layer: 'item' })])).map(entry => entry.declaration), ['forms[all-items] (layers)']);
+  assert.deepEqual(refusals(formOf('no-key', [field('a'), field('b', { layer: 'item' })])).map(entry => entry.declaration), ['forms[no-key] (unique key)']);
+  assert.deepEqual(refusals(formOf('fine', [field('a', { isKey: true }), field('b', { layer: 'item' })])), []);
+  const { dir, inputs } = inputsFor(flowDoc([], { forms: [bad, formOf('good', [flowField('a', { isKey: true })])] }), recipeOf('base'));
+  const plan = buildPlan(inputs);
+  assert.ok(plan.cases.every(testCase => !testCase.item.startsWith('form:bad') && !testCase.id.includes(':bad')), 'no case for a form the delivery refuses');
+  assert.ok(plan.cases.some(testCase => testCase.id === 'form:definition:good'));
+  const refused = plan.uncovered.filter(entry => entry.reasonCode === 'refused-at-delivery');
+  assert.equal(refused.length, 4);
+  assert.ok(refused.every(entry => entry.uncoveredReason.includes('D229')));
+  assert.ok(recompute(plan).withoutCase.some(item => item.id === 'form:bad'), 'the refused form stays an item without a case');
+  const lines = [];
+  const recipe = path.join(dir, 'recipe.json');
+  assert.equal(main(['generate', '--flow', path.join(dir, 'flow.json'), '--recipe', recipe, '--out', path.join(dir, 'plan.json')], { out: line => lines.push(line), err() {} }), 0);
+  assert.ok(lines.some(line => line.startsWith('WARNING: 這份流程做不出交付包：4 項')));
 });
 
 test('static executor: form definitions and relation links are compared with the delivered files', () => {
@@ -458,6 +517,10 @@ test('static executor: form definitions and relation links are compared with the
   fails(state => { state.links = []; }, 'relation:link:r1');
   fails(state => { state.links[0].rules[0].to = 'other'; }, 'relation:link:r1');
   fails(state => { state.links[0].fromCode = 'f2'; }, 'relation:link:r1');
+  fails(state => { state.forms.extra = { code: 'extra' }; }, 'forms:set');
+  fails(state => { delete state.forms.f2; }, 'forms:set');
+  fails(state => { state.links.push({ relationId: 'surplus', fromCode: 'f1', toCode: 'f2', rules: [], sortOrder: 0 }); }, 'relations:set');
+  fails(state => { state.links = null; }, 'relations:set');
 });
 
 test('the anti-padding check rejects an uncovered declaration that equals an item id or an item declaration', () => {
@@ -469,6 +532,7 @@ test('the anti-padding check rejects an uncovered declaration that equals an ite
   }
   assert.deepEqual(planProblems(plan), []);
   assert.ok(plan.uncovered.every(entry => !plan.coverage.items.some(item => item.declaration === entry.declaration)));
+  for (const declaration of [' forms[f0]', 'form:f0 ', '\tforms[f0] \n']) assert.match(planProblems({ ...plan, uncovered: [{ ...plan.uncovered[0], declaration }] }).join('|'), /重疊/, 'whitespace does not hide an item');
 });
 
 test('command line: declaration-level cases are labelled in the report', () => {

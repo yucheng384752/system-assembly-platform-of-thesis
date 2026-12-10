@@ -1,5 +1,5 @@
 // Static executor: runs the plan's static cases against an assembled system tree (assembleSystem output). No Docker.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -79,6 +79,18 @@ function check(expect, system) {
       if (!link) return `關聯檔沒有關聯 ${expect.relationId}`;
       const { relationId, fromCode, toCode, rules, sortOrder } = expect;
       return isDeepStrictEqual(link, { relationId, fromCode, toCode, rules, sortOrder }) ? null : `關聯 ${expect.relationId} 的內容與流程文件不同`;
+    }
+    case 'form-set': {
+      let names = [];
+      try { names = readdirSync(path.join(root, 'backend/app/form_definitions_delivered')); } catch { /* no delivered forms: an empty set */ }
+      const actual = names.filter(name => name.endsWith('.json')).map(name => name.slice(0, -'.json'.length)).sort();
+      return same(actual, expect.codes) ? null : `表單定義檔的集合不同：預期 ${expect.codes.join(',')}，實際 ${actual.join(',')}`;
+    }
+    case 'relation-set': {
+      const links = readJson(root, 'backend/app/form_links_delivered/form-links.json');
+      if (!links) return '表單關聯檔 form-links.json 讀不到';
+      const actual = (links.links ?? []).map(/** @param {{relationId: string}} link */ link => link.relationId).sort();
+      return same(actual, expect.ids) ? null : `關聯的集合不同：預期 ${expect.ids.join(',')}，實際 ${actual.join(',')}`;
     }
     default:
       return `不認得的預期種類：${String(expect.kind)}`;

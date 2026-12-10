@@ -21,7 +21,8 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 | pages | 所選 Kit 的每個分頁、整組集合、分頁順序 | `frontend/src/App.tsx` 的分頁；順序 = Recipe 的 `frontendNavigation` 在前，其餘依 Kit 資料夾名稱與 `pages.json` 的順序 |
 | entry-auth | 所選 Kit 契約的每個入口 | `permissions/entry_points.json` 的入口、角色、路由與契約相同 |
 | action-chain | 流程用到的動作與它需要的每個 capability 的配對 | 動作 → capability → 唯一的實作 Kit → 入口目錄的路由；契約只「提供」而不是入口的（login 等公開路徑）則驗 Kit 在系統內且系統內的契約提供它 |
-| form | 每張表單 | 靜態：系統的表單定義檔與流程文件相同；HTTP（第 3 段執行）：合成 CSV 的合格、必填、型別、上下限邊界、可選值、明細多列與紀錄欄位不一致 |
+| form | 每張表單，加每條宣告規則與行為各一項 | 靜態：系統的表單定義檔與流程文件相同。行為項目（`form:<id>:<欄位>:required`、`:type`、`:minimum`、`:maximum`、`:allowed`、`valid-file`、`item-layer-accept`、`item-layer-mismatch`、`duplicate-key`）只能由 HTTP 案例（合成 CSV）覆蓋；reject 案例寫狀態碼 422、違規欄位鍵與資料列號 |
+| forms:set、relations:set | 系統的表單定義檔與關聯的集合 | 反向檢查：多出一張定義檔或一條連結就失敗 |
 | relation | 每條關聯 | 靜態：`form-links.json` 的連結與流程文件相同 |
 
 驗證的是組裝出的入口權限設定，不是 Composer 的授權：Composer 沒有身分機制。後端路由是否存在、公開或任一登入角色等狀態碼性質、表單、關聯，在後續各段（HTTP 案例在第 3 段）。
@@ -34,8 +35,11 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 ## 目前的結果與已知邊界
 
 - 項目與案例分兩步：`items.mjs` 從宣告資料逐項列出規格項目，不判斷能不能測；`rules.mjs` 產生案例。推不出案例的項目留在項目清單，報告以「沒有案例的可測項目」列出，`uncovered` 只放不在項目清單內的宣告。
-- 基準（15 張表單、無關聯）的靜態結果：119 案例全過，項目 119/119，uncovered 12；另有 314 個 HTTP 的 CSV 案例等第 3 段執行。系統不能承載的規則（最大長度、最早與最晚日期）列入 `uncovered`。
+- 基準（15 張表單、無關聯）：項目 437，全部有案例；靜態 121 案例全過，其中只有 HTTP 案例的行為項目 316 項「有案例但尚未執行」，不計入已驗證（報告另列），等第 3 段對測試機跑過。uncovered 12。
+- 交付器會拒絕的宣告（最大長度、最早與最晚日期、下限大於上限等，見計畫第 5 節）：`generate` 輸出「這份流程做不出交付包」警告，列入 `uncovered`（`refused-at-delivery`），該表單沒有任何案例。
 - 報告把只證明契約副本的案例（capability-provided）標為宣告層：它證明契約複製進了系統，不證明後端真的有這條路由。
 - 「公開或任一登入角色」這類狀態碼性質要到第 3 段（HTTP）才測得到；login 是公開路徑目前寫死在 `deployment.mjs` 的 publicPaths，沒有宣告來源。
 - 預設分頁順序規則（Kit 依資料夾名稱排序、Kit 內照 `pages.json`）由產生器在 `kits.mjs` 自己重寫，跟組裝程式的規則要保持一致；一致性由對基準系統的跑測與 configs.json 的 12 組比對保證。
 - 流程文件第 9 版的產線、各產線子流程、通過條件與動作參數一律列入 `uncovered`。
+- 方法界線：`forms.mjs` 是照同一份規格（D229、D255、D256 與流程文件 schema）獨立重寫的，抓得到組裝程式偏離規格，抓不到「規格本身讀錯」，兩邊讀錯同一處時不會失敗；這是論文要寫明的限制。
+- 基準的 CSV 表頭取自 repo 內交付包的欄名（欄位名稱或 `sourceName`）；把案例輸出到 repo 以外時要注意不要帶出非去識別化的欄名。
