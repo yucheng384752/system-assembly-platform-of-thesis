@@ -3,7 +3,13 @@ import { emptyProduction, productionErrors, sampleBatch, type ProductionSettings
 import type { Recipe } from '../../../libs/ui-runtime/types';
 import type { AovGraphDocument } from './workflowGraph';
 export function productionBindings(s: ProductionSettings, graph: AovGraphDocument): string[] {
-  return s.products.filter(p => !graph.forms.some(f => f.id === p.formId && f.fields.some(x => x.id === p.fieldId && ['integer', 'decimal'].includes(x.type)))).map(p => `「${p.name}」的檢驗欄位不存在或不是數值欄位，請重新指定。`);
+  const field = (p: ProductionSettings['products'][number]) => graph.forms.find(f => f.id === p.formId)?.fields.find(x => x.id === p.fieldId);
+  const numeric = (p: ProductionSettings['products'][number]) => ['integer', 'decimal'].includes(field(p)?.type ?? '');
+  return [
+    ...s.products.filter(p => !numeric(p)).map(p => `「${p.name}」的檢驗欄位不存在或不是數值欄位，請重新指定。`),
+    // D255: an item field has one value for every row under the record, so "the inspection value" would not be one number. Refused, not read as "every row".
+    ...s.products.filter(p => numeric(p) && field(p)?.layer === 'item').map(p => `「${p.name}」的檢驗欄位是明細欄位，產品檢驗規格只能綁紀錄欄位的數值欄位，請重新指定。`),
+  ];
 }
 export function ProductionPage({ recipe, onChange, graph }: { recipe: Recipe; onChange: (r: Recipe) => void; graph: AovGraphDocument }) {
   const s = recipe.productionSettings ?? emptyProduction;
@@ -25,7 +31,7 @@ export function ProductionPage({ recipe, onChange, graph }: { recipe: Recipe; on
         <label>產品代碼<input maxLength={60} value={p.id} onChange={e => update({ id: e.target.value })} /></label><label>產品名稱<input maxLength={100} value={p.name} onChange={e => update({ name: e.target.value })} /></label>
         <label>批號格式<select value={p.formatId} onChange={e => update({ formatId: e.target.value })}><option value="">請選擇</option>{s.formats.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
         <label>檢驗表單<select value={p.formId} onChange={e => update({ formId: e.target.value, fieldId: '' })}><option value="">請選擇</option>{graph.forms.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
-        <label>檢驗欄位<select value={p.fieldId} onChange={e => update({ fieldId: e.target.value })}><option value="">請選擇數值欄位</option>{graph.forms.find(f => f.id === p.formId)?.fields.filter(f => ['integer', 'decimal'].includes(f.type)).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+        <label>檢驗欄位<select value={p.fieldId} onChange={e => update({ fieldId: e.target.value })}><option value="">請選擇數值欄位</option>{graph.forms.find(f => f.id === p.formId)?.fields.filter(f => ['integer', 'decimal'].includes(f.type)).map(f => <option key={f.id} value={f.id} disabled={f.layer === 'item' && f.id !== p.fieldId}>{f.name}{f.layer === 'item' ? '（明細欄位，不能綁定）' : ''}</option>)}</select></label>
         {(['lower', 'upper'] as const).map(k => <label key={k}>{k === 'lower' ? '下限' : '上限'}<input type="number" step="any" value={p[k] ?? ''} onChange={e => update({ [k]: e.target.value === '' ? null : e.target.valueAsNumber })} /></label>)}
         <label>單位<input maxLength={20} value={p.unit} onChange={e => update({ unit: e.target.value })} /></label><button onClick={() => save({ ...s, products: s.products.filter((_, j) => j !== i) })}>移除產品</button>
       </fieldset>; })}

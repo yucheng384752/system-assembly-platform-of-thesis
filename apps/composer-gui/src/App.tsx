@@ -1,7 +1,8 @@
 import { ProductionPage, productionBindings } from './ProductionPage';
+import { InspectionBindings } from './InspectionBindings';
 import { emptyProduction, productionErrors } from '../../../libs/ui-runtime/production';
 import { emptySimulation } from './simulation';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CaseLibraryPage } from './CaseLibraryPage';
 import { caseStoreClient, type Lifecycle } from './caseStoreClient';
 import type { Recipe } from '../../../libs/ui-runtime/types';
@@ -69,6 +70,7 @@ export function App() {
   // Replacing the whole flow (import or example) also ends the simulation: the new flow may reuse the same node and field ids
   // for different meanings. Edits made on the canvas keep the values whose field is unchanged (keepMatchingValues).
   // The step flow stays mounted (only hidden) so switching pages never loses the confirmed steps.
+  const inspectionBindings = useMemo(() => (recipe.productionSettings?.products ?? []).filter(p => p.formId && p.fieldId).map(p => ({ formId: p.formId, fieldId: p.fieldId, product: p.name, productId: p.id })), [recipe.productionSettings]);
   const steps = <StepShell stepError={stepError} renderStep={(step, navigate) => step === 0 ? <WorkflowCanvas lifecycle={caseLifecycle} nodeSettings={details.nodes} locate={locate} resetKey={graphSession} value={graph} onChange={next => { setDetails(held => withoutRemovedNodes(held, nodeIdsOf(graph), nodeIdsOf(next))); setGraph(next); }} path={canvasPath} onPathChange={setCanvasPath} toolbarExtra={<><WorkflowTransfer nodeSettings={Object.keys(details.nodes).length} onChange={(next, extra) => { if (extra) { setDetails(extra.details); setFormLibrary(extra.forms); } else setDetails(withoutNodeSettings); setGraph(next); setSimulation(emptySimulation); setCanvasPath([]); setGraphSession(s => s + 1); }} /><ExampleLibrary current={graph} nodeSettings={Object.keys(details.nodes).length} onLoad={next => { setDetails(withoutNodeSettings); setGraph(next); setSimulation(emptySimulation); setCanvasPath([]); setGraphSession(s => s + 1); }} /></>} />
     : step === 1 ? <NodeDetailsStep graph={graph} details={details} forms={formLibrary} onChange={setDetails} onFormsChange={setFormLibrary} />
     : step === 2 ? <FlowPage simulation={simulation} onSimulationChange={setSimulation} graph={graph} derived={derived} site={site?.site} recipe={recipe} onChange={setRecipe} requested={requested} manual={manual} session={session} onSelect={(nextFlows, nextKits) => {
@@ -87,7 +89,7 @@ export function App() {
   return <AppShell page={page} onNavigate={setPage}>
     {page === 'home' && <HomePage aov={graph} enabledKits={recipe.enabledKits.length} onNavigate={setPage} />}
     {page === 'cases' && <CaseLibraryPage onLifecycle={setCaseLifecycle} canvas={{ graph, details, forms: formLibrary }} />}
-    <div hidden={page !== 'flow'}>{steps}</div>
+    <div hidden={page !== 'flow'}><InspectionBindings.Provider value={inspectionBindings}>{steps}</InspectionBindings.Provider></div>
     <div hidden={page !== 'publish'}><PublishPrepPage graph={graph} details={details} forms={formLibrary} /></div>
     {page === 'datasets' && <PlaceholderPage title="資料集" lead="集中管理設定用與執行用資料集。" items={['資料集列表與版本', 'CSV 匯入與欄位對應', '引用此資料集的系統清單']} />}
     {page === 'runs' && <PlaceholderPage title="執行記錄" lead="目前只做設定期（D16），尚無執行期；此頁日後顯示驗證紀錄。" items={['驗證紀錄列表', '節點時間線與錯誤位置']} />}
