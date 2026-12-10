@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Composer generated integration test plan",
-  "description": "composer-test-plan v1: test cases derived only from declared data (AoV workflow document, recipe, Kit contracts, registry). Authorization cases test the deployed entry-permission settings, not Composer, which has no identity mechanism. coverage records the two 95 percent gates: the testable-item coverage of the in-scope categories (uncovered items are excluded from the denominator but each needs a reason).",
+  "description": "composer-test-plan v1: test cases derived only from declared data (AoV workflow document, recipe, Kit contracts, registry). Authorization cases test the deployed entry-permission settings, not Composer, which has no identity mechanism. The plan stores only facts that cannot be recomputed: coverage.denominator (the number of testable spec items; zero never passes) and the 0.95 threshold of the first gate, testable-item coverage. The numerator, the ratio, the uncovered count and the verdict are always recomputed from cases and uncovered by the report and the executors; unique case ids and unique uncovered declarations are enforced there, because this schema cannot express them. The second gate, generator code coverage of 95 percent (lines and branches), is not part of the plan: node --test enforces it with its coverage threshold options.",
   "type": "object", "additionalProperties": false,
-  "required": ["format", "version", "source", "roles", "cases", "uncovered", "coverage"],
+  "required": ["format", "version", "source", "roles", "coverage", "cases", "uncovered"],
   "properties": {
     "format": { "const": "composer-test-plan" },
     "version": { "const": 1 },
@@ -19,26 +19,22 @@
           "items": {
             "type": "object", "additionalProperties": false,
             "required": ["kit", "sha256"],
-            "properties": { "kit": { "type": "string", "pattern": "^[a-z0-9-]+$", "maxLength": 100 }, "sha256": { "$ref": "#/$defs/sha256" } }
+            "properties": { "kit": { "type": "string", "pattern": "^[a-z][a-z0-9-]*-kit$", "maxLength": 100 }, "sha256": { "$ref": "#/$defs/sha256" } }
           }
         }
       }
     },
-    "roles": { "type": "array", "uniqueItems": true, "maxItems": 50, "items": { "type": "string", "pattern": "^[a-z0-9_-]+$", "maxLength": 60 } },
-    "cases": { "type": "array", "maxItems": 20000, "items": { "$ref": "#/$defs/case" } },
-    "uncovered": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/uncoveredItem" } },
+    "roles": { "type": "array", "uniqueItems": true, "maxItems": 50, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 50 } },
     "coverage": {
       "type": "object", "additionalProperties": false,
-      "required": ["threshold", "denominator", "numerator", "uncoveredCount", "ratio", "passed"],
+      "required": ["threshold", "denominator"],
       "properties": {
         "threshold": { "const": 0.95 },
-        "denominator": { "type": "integer", "minimum": 0 },
-        "numerator": { "type": "integer", "minimum": 0 },
-        "uncoveredCount": { "type": "integer", "minimum": 0 },
-        "ratio": { "type": "number", "minimum": 0, "maximum": 1 },
-        "passed": { "type": "boolean" }
+        "denominator": { "type": "integer", "minimum": 1 }
       }
-    }
+    },
+    "cases": { "type": "array", "maxItems": 20000, "items": { "$ref": "#/$defs/case" } },
+    "uncovered": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/uncoveredItem" } }
   },
   "$defs": {
     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
@@ -49,9 +45,10 @@
     "category": { "enum": ["kit-set", "pages", "entry-auth", "action-chain", "form", "relation"] },
     "case": {
       "type": "object", "additionalProperties": false,
-      "required": ["id", "origin", "layer", "category", "expect"],
+      "required": ["id", "item", "origin", "layer", "category", "expect"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._:/-]*$", "maxLength": 200 },
+        "item": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._:/-]*$", "maxLength": 200 },
         "origin": { "type": "string", "minLength": 1, "maxLength": 300 },
         "layer": { "enum": ["static", "http"] },
         "category": { "$ref": "#/$defs/category" },
@@ -60,10 +57,11 @@
     },
     "uncoveredItem": {
       "type": "object", "additionalProperties": false,
-      "required": ["declaration", "uncoveredReason"],
+      "required": ["declaration", "reasonCode", "uncoveredReason"],
       "properties": {
         "declaration": { "type": "string", "minLength": 1, "maxLength": 300 },
-        "uncoveredReason": { "type": "string", "minLength": 10, "maxLength": 500 }
+        "reasonCode": { "enum": ["action-params", "ui-or-auth-effect", "flow-v9-pending", "source-only-feature", "release-pipeline"] },
+        "uncoveredReason": { "type": "string", "pattern": "\\S", "minLength": 2, "maxLength": 500 }
       }
     }
   }

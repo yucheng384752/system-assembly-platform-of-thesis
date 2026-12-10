@@ -40,7 +40,7 @@
 
 ### 4.1 測試計畫檔 `composer-test-plan` v1（新 schema：`schemas/composer-test-plan.schema.json`）
 
-最上層：`source`（流程文件與 Recipe 的 sha256、契約檔的雜湊、產生器版本）、`roles`（只列角色名稱，不含帳號密碼）、`cases`、`uncovered`。
+最上層：`source`（流程文件與 Recipe 的 sha256、契約檔的雜湊、產生器版本）、`roles`（只列角色名稱，不含帳號密碼）、`coverage`（只存門檻 0.95 與分母，分母至少 1）、`cases`（每個案例有必填的 `item`，標明對應的規格項目）、`uncovered`（每項有 `reasonCode` 與理由）。分子、比例、uncovered 件數、是否通過，一律由報告與執行器從 `cases` 與 `uncovered` 重算，不存在計畫檔；案例 id 與 uncovered 的 declaration 不可重複，由重算程式擋下。
 
 每個案例：`id`、`origin`（由哪個宣告資料推導：例如 `flow.node[n].action→kit-x.entryPoints[k]`）、`layer`（`static` 或 `http`）、`category`、`expect`。`uncovered` 每項記「哪個宣告、為什麼推導不出測試」，這就是論文要報告的涵蓋邊界。同樣的輸入產生的計畫逐位元相同（沿用消融測試的做法）。
 
@@ -122,8 +122,8 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 
 第 1 至 4、6 至 8 題照建議。第 5 題改為：
 
-(a) 可測項目覆蓋率 >= 95%。分母只算第 5 節「涵蓋」的六類規格項目；分子是有案例的項目；未達即失敗。先天測不到的（動作參數、生產設定、S4 中來源有但 Kit 沒有的功能等）列在 `uncovered` 並寫原因，不計入分母；每一項都要有理由，不可為湊數字把可測項目搬進 `uncovered`。報告同時列出分子、分母與 `uncovered` 件數。計畫檔 `coverage` 欄位記這些數字，schema 以 `uncoveredReason` 必填強制每項有理由。
-(b) 產生器程式碼覆蓋率 >= 95%（行與分支）：`services/package/testgen` 的 .mjs 用 Node 內建覆蓋率（`node --test --experimental-test-coverage` 加 `--test-coverage-lines=95 --test-coverage-branches=95`），不新增依賴。`run-http.py` 若要量需 coverage.py 這類新依賴，先回報協調者，待 user 核准，未核准前不量。
+(a) 可測項目覆蓋率 >= 95%。分母只算第 5 節「涵蓋」的六類規格項目；分子是有案例的項目；未達即失敗。先天測不到的（動作參數、生產設定、S4 中來源有但 Kit 沒有的功能等）列在 `uncovered` 並寫原因，不計入分母；每一項都要有理由，不可為湊數字把可測項目搬進 `uncovered`。分子按規格項目算（有案例的項目數），不是按案例數。報告同時列出分子、分母與 `uncovered` 件數，這些數字由報告從 `cases` 與 `uncovered` 重算；計畫檔只存門檻與分母（分母為 0 不得通過）。每個 `uncovered` 要有 `reasonCode`（action-params、ui-or-auth-effect、flow-v9-pending、source-only-feature、release-pipeline 五類）與非空理由。重算程式的單元測試含「分母 0」與「門檻邊界 0.95」。
+(b) 產生器程式碼覆蓋率 >= 95%（行與分支）：`services/package/testgen` 的 .mjs 用 Node 內建覆蓋率（`node --test --experimental-test-coverage --test-coverage-include=services/package/testgen/** --test-coverage-lines=95 --test-coverage-branches=95`），不新增依賴。這個門檻由 node 的參數強制，不放進計畫檔或 schema。覆蓋率門檻參數需要 Node 22.8 以上，`engines` 裡的 20.x 不支援，所以這條指令只在 Node 22.8 以上執行。`run-http.py` 若要量需 coverage.py 這類新依賴，先回報協調者，待 user 核准，未核准前不量。
 
 其他規定：提交不加 Co-Authored-By 或任何署名；各段完成後回報協調者，獨立審查通過才併入；決議編號由協調者配，不寫 decision-log；第 0 段把兩個門檻寫進計畫與 schema，計畫檔隨第 0 段提交。
 
