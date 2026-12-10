@@ -66,6 +66,8 @@ PREVIEW_PYTHON=<有 jsonschema 的 Python> node docs/verification/aov-ablation/r
 node docs/verification/generated-tests/run-ablation.mjs <工作目錄> [--write]
 ```
 
+`run-ablation.mjs` 不寫入也不刪除工作目錄內任何東西；D261 的「公開路徑寫錯」變體建在每次執行新建的暫存目錄（`public-path-variant.mjs`），結束後只清掉那個暫存目錄。`--write` 只控制是否改寫 `results.json`。
+
 與基線版（Form System Kit Composer）的差異，論文可以這樣寫：我在基線版副本（`kits/`）沒有找到依所選 Kit 自動產生整合測試的機制（未逐檔查證，協調者會在論文定稿前請 user 確認）；這個產生器只讀宣告資料（流程文件、Recipe、Kit 契約、registry），預期值在 `forms.mjs`、`kits.mjs`、`refusals.mjs` 獨立寫成，不 import 組裝程式與交付器（只共用讀檔與 schema），兩個門檻（項目覆蓋率、產生器程式碼覆蓋率）都在報告裡重算，不信任計畫檔內存的數字。
 
 尚未涵蓋、論文要如實寫明：

@@ -3,16 +3,19 @@
 //   node docs/verification/generated-tests/run-ablation.mjs <work directory of aov-ablation/run.mjs --only ...> [--write]
 // The work directory holds <variant>/delivery and <variant>/system for every variant, made by
 //   PREVIEW_PYTHON=<python with jsonschema> node docs/verification/aov-ablation/run.mjs <work directory> --only <all ids>
-// (with --only that script prints and does not rewrite its own results). Without --write nothing is written. No test machine is used.
+// (with --only that script prints and does not rewrite its own results). --write controls results.json only: without it no file of the
+// repository is written. Nothing inside the work directory is written or removed. No test machine is used.
 // An expectation entry that ends with ':' is a prefix of case ids; any other entry is one case id.
-// D261 added a variant afterwards (expect-d261.json, committed before it was run): it is made here from the baseline system, written
-// into the work directory as <variant>/system, and reported apart from the fc507fd metrics under addedAfterD261.
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// D261 added a variant afterwards (expect-d261.json, committed before it was run): it is made from a copy of the baseline system in a
+// temporary directory created for this run and removed afterwards (public-path-variant.mjs), and reported apart from the fc507fd
+// metrics under addedAfterD261.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadInputs } from '../../../services/package/testgen/inputs.mjs';
 import { buildPlan, itemListProblems, recompute } from '../../../services/package/testgen/plan.mjs';
 import { runStatic } from '../../../services/package/testgen/run-static.mjs';
+import { withPublicPathVariant } from './public-path-variant.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const [workArg, flag] = process.argv.slice(2);
@@ -102,19 +105,10 @@ const addendum = JSON.parse(readFileSync(path.join(here, 'expect-d261.json'), 'u
 /** @type {any[]} */
 const addedRows = [];
 for (const [id, a] of Object.entries(addendum.modeA.variants)) {
-  const system = path.join(work, id, 'system');
-  rmSync(path.join(work, id), { recursive: true, force: true });
-  cpSync(path.join(work, 'baseline', 'system'), system, { recursive: true });
-  const file = path.join(system, 'permissions/entry_points.json');
-  const directory = JSON.parse(readFileSync(file, 'utf8'));
-  if (!directory.publicPaths.includes(a.replace.from)) throw new Error(`${id}: 基準系統的公開路徑沒有 ${a.replace.from}，變形不成立`);
-  directory.publicPaths = directory.publicPaths.map(/** @param {string} entry */ entry => (entry === a.replace.from ? a.replace.to : entry));
-  writeFileSync(file, `${JSON.stringify(directory, null, 2)}
-`);
-  const failed = runOn(basePlan, system);
+  const { failed, publicPaths } = withPublicPathVariant(path.join(work, 'baseline', 'system'), a.replace, (system, paths) => ({ failed: runOn(basePlan, system), publicPaths: paths }));
   const missing = a.mustFail.filter(/** @param {string} entry */ entry => !failed.some(found => matches(entry, found)));
   const outside = failed.filter(found => !a.allowFail.some(/** @param {string} entry */ entry => matches(entry, found)));
-  addedRows.push({ id, publicPaths: directory.publicPaths, failed, mustFailMissing: missing, failedOutsideAllow: outside, verdict: missing.length || outside.length ? 'violates expectation' : 'as expected' });
+  addedRows.push({ id, publicPaths, failed, mustFailMissing: missing, failedOutsideAllow: outside, verdict: missing.length || outside.length ? 'violates expectation' : 'as expected' });
 }
 
 const a = rows.filter(row => row.modeA.expectDetected !== undefined);
