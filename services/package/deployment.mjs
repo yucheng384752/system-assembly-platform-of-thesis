@@ -5,9 +5,13 @@ import { prefixes, tenantFree, repository, directory as preview } from '../previ
 
 /** @param {string} name */
 const readJson = async name => JSON.parse((await readFile(name, 'utf8')).replace(/^\uFEFF/, ''));
-// D128 \u7684\u516C\u958B\u4F8B\u5916\u4E0A\u9650\uFF0C\u8207 entry_permission/directory.py \u7684 PUBLIC \u4E00\u81F4\u3002D261\uFF1AKit \u4EE5\u5951\u7D04 publicRoutes \u5BA3\u544A\uFF0C
-// \u53EA\u80FD\u5F9E\u9019\u88E1\u9762\u9078\uFF1BpublicPaths \u4F9D\u9019\u88E1\u7684\u9806\u5E8F\u8F38\u51FA\uFF0C\u4E0D\u4F9D Kit \u6392\u5E8F\u3002
-const PUBLIC_LIMIT = [['/healthz', 'GET'], ['/api/auth/login', 'POST'], ['/api/mod/subscriptions/webhook', 'POST']];
+// D128 的公開例外上限，與 entry_permission/directory.py 的 PUBLIC 一致（路徑與方法；擁有者 Kit 是 D261 加的，PUBLIC 沒有）。
+// D261：Kit 以契約 publicRoutes 宣告，只能宣告自己擁有的那一條；publicPaths 依這裡的順序輸出，不依 Kit 排序。
+const PUBLIC_LIMIT = [
+  ['/healthz', 'GET', 'platform-core-kit'],
+  ['/api/auth/login', 'POST', 'entry-permission-kit'],
+  ['/api/mod/subscriptions/webhook', 'POST', 'mod-subscription-kit'],
+];
 /** @param {string} kits @param {string[]} selected */
 export async function entryDirectory(kits, selected) {
   const entryPoints = [];
@@ -16,9 +20,9 @@ export async function entryDirectory(kits, selected) {
     const contract = await readJson(path.join(kits, kitId, 'kit.contract.json'));
     for (const entry of contract.entryPoints ?? []) entryPoints.push({ ...entry, kitId });
     for (const route of contract.publicRoutes ?? []) {
-      if (!PUBLIC_LIMIT.some(([p, m]) => p === route.path && m === route.method)) {
-        throw new Error(`${kitId} \u5BA3\u544A\u7684\u516C\u958B\u8DEF\u5F91\u4E0D\u5728\u56FA\u5B9A\u7684\u516C\u958B\u4F8B\u5916\u5167\uFF1A${route.method} ${route.path}`);
-      }
+      const limit = PUBLIC_LIMIT.find(([p, m]) => p === route.path && m === route.method);
+      if (!limit) throw new Error(`${kitId} 宣告的公開路徑不在固定的公開例外內：${route.method} ${route.path}`);
+      if (limit[2] !== kitId) throw new Error(`${kitId} 不是公開路徑 ${route.method} ${route.path} 的擁有者（應由 ${limit[2]} 宣告）`);
       declared.add(route.path);
     }
   }

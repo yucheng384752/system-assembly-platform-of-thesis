@@ -108,3 +108,26 @@ test('the webhook public exception matches the fixed list in the middleware dire
     assert.ok(pub.includes(`"${route_}": "${method}"`), `${route} is not in PUBLIC`);
   }
 });
+
+test('D261: the public limit of the assembler and PUBLIC of the middleware directory are the same set, and every declared public route is inside it', async () => {
+  // 為什麼重要：組裝程式只准 PUBLIC_LIMIT 內的路由宣告為公開，執行期的 directory.py 只放行 PUBLIC 內的路徑。兩份清單各自寫在程式裡，
+  // 一邊多一條時，組裝放行而執行期拒絕載入（或反過來）；所以從原始碼讀出兩邊，路徑與方法逐條相等（擁有者欄位只有組裝程式有，比對時忽略）。
+  const deployment = await readFile(path.join(repository, 'services/package/deployment.mjs'), 'utf8');
+  const limitText = /const PUBLIC_LIMIT = \[([\s\S]*?)\n\];/.exec(deployment)?.[1] ?? '';
+  const limit = [...limitText.matchAll(/\['([^']+)', '([A-Z]+)', '([a-z0-9-]+)'\]/g)].map(m => `${m[2]} ${m[1]}`).sort();
+  assert.ok(limit.length > 0, 'PUBLIC_LIMIT could not be read from deployment.mjs; the test must follow its shape');
+  const source = await readFile(path.join(kits, 'entry-permission-kit/src/backend/app/entry_permission/directory.py'), 'utf8');
+  const pubText = /^PUBLIC = \{([^}]*)\}/m.exec(source)?.[1] ?? '';
+  const pub = [...pubText.matchAll(/"([^"]+)":\s*"([A-Z]+)"/g)].map(m => `${m[2]} ${m[1]}`).sort();
+  assert.ok(pub.length > 0, 'PUBLIC could not be read from directory.py');
+  assert.deepEqual(limit, pub, 'PUBLIC_LIMIT (deployment.mjs) and PUBLIC (directory.py) differ');
+  const declared = [];
+  for (const kit of (await readdir(kits, { withFileTypes: true })).filter(d => d.isDirectory())) {
+    let contract;
+    try { contract = JSON.parse((await readFile(path.join(kits, kit.name, 'kit.contract.json'), 'utf8')).replace(/^﻿/, '')); }
+    catch (error) { if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') continue; throw error; }
+    for (const route of contract.publicRoutes ?? []) declared.push(`${route.method} ${route.path}`);
+  }
+  assert.ok(declared.length > 0);
+  assert.deepEqual(declared.filter(route => !pub.includes(route)), [], 'a Kit declares a public route outside PUBLIC');
+});
