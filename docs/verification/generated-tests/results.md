@@ -55,3 +55,11 @@
 - HTTP 案例與測試機：第 3 段。
 - 「基準系統所有靜態案例通過」沒有做成自動化測試：它需要先用 Python（有 jsonschema）組裝出基準系統，測試環境不一定有；這次另用命令列對基準做了一次：計畫 437 個案例、437/437 個項目有案例、uncovered 53 筆（含 41 筆未帶入的子功能選擇），121 個靜態案例全過，`RESULT incomplete`（316 項 HTTP 未執行）、結束碼 3；這一次不在 `npm test` 裡，也沒有寫進 `results.json`。
 - v29 的分頁順序目前在系統只由 `pages:order` 一個案例偵測。
+
+## 6. D261 補做（事後加入，2026-12-10）
+
+公開路徑改由 Kit 契約的 `publicRoutes` 宣告（D261），產生器跟著多出公開路徑的項目。這一節是 D261 新增、事後加入的，不屬於 `expect.json`（fc507fd）的預期；`expect.json` 沒有改。
+
+- **新變體 `d261-public-path-wrong`**：預期另寫在 `expect-d261.json`，在跑這個變體之前先提交（2bd01cf）。做法是複製基準系統，把入口目錄 `publicPaths` 的 `/api/auth/login` 改成 `/api/auth/me`，模擬組裝程式彙整公開路徑時寫錯一條。結果：模式 A 只有 `entry-auth:public:auth.login` 失敗，與預期相符（`results.json` 的 `addedAfterD261`）。這不是盲測：同一種變形已先在產生器的單元測試跑過，這裡是對真實組裝出的基準系統再跑一次。多出的 `/api/auth/me` 本身沒有靜態案例抓得到（只查宣告的路徑在不在），要靠 HTTP 層的對照案例或執行期 `directory.py` 的上限檢查。
+- **原 29 個變體重跑**：模式 A 的真陽性 16、零失敗 11、偽陽性 0、漏掉 0、允許清單以外 0，與第 1 節相同；模式 B 的判定也相同。改變的只有計畫的項目數：基準由 437 變 443（公開路徑靜態 2、HTTP 2、對照 2），只有 HTTP 案例的項目由 316 變 320；可交付變體的項目數為 421 至 454，v19 為 110。
+- 工作目錄是重新跑 `docs/verification/aov-ablation/run.mjs --only <全部 29 個>` 做出的（在 repo 以外）。

@@ -5,7 +5,9 @@
 //   PREVIEW_PYTHON=<python with jsonschema> node docs/verification/aov-ablation/run.mjs <work directory> --only <all ids>
 // (with --only that script prints and does not rewrite its own results). Without --write nothing is written. No test machine is used.
 // An expectation entry that ends with ':' is a prefix of case ids; any other entry is one case id.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+// D261 added a variant afterwards (expect-d261.json, committed before it was run): it is made here from the baseline system, written
+// into the work directory as <variant>/system, and reported apart from the fc507fd metrics under addedAfterD261.
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadInputs } from '../../../services/package/testgen/inputs.mjs';
@@ -94,6 +96,27 @@ const stated = variants.filter(id => by[id].modeB.settingAdded && !['v26-subfeat
 const differing = stated.filter(id => by[id].modeB.settingAdded.length || by[id].modeB.settingRemoved.length);
 check('setting entries equal the baseline for every variant except v26, v27, v28 (sentence of expect.json)', differing.length === 0, differing.length ? `differ: ${differing.join(', ')} (Kit variants: ${kitVariants.filter(id => differing.includes(id)).length})` : 'all equal');
 
+// D261, added afterwards: the baseline system with one public path of the entry directory written wrong. Judged with the same rule,
+// kept out of the modeA metrics above, which belong to the expectation committed in fc507fd.
+const addendum = JSON.parse(readFileSync(path.join(here, 'expect-d261.json'), 'utf8'));
+/** @type {any[]} */
+const addedRows = [];
+for (const [id, a] of Object.entries(addendum.modeA.variants)) {
+  const system = path.join(work, id, 'system');
+  rmSync(path.join(work, id), { recursive: true, force: true });
+  cpSync(path.join(work, 'baseline', 'system'), system, { recursive: true });
+  const file = path.join(system, 'permissions/entry_points.json');
+  const directory = JSON.parse(readFileSync(file, 'utf8'));
+  if (!directory.publicPaths.includes(a.replace.from)) throw new Error(`${id}: 基準系統的公開路徑沒有 ${a.replace.from}，變形不成立`);
+  directory.publicPaths = directory.publicPaths.map(/** @param {string} entry */ entry => (entry === a.replace.from ? a.replace.to : entry));
+  writeFileSync(file, `${JSON.stringify(directory, null, 2)}
+`);
+  const failed = runOn(basePlan, system);
+  const missing = a.mustFail.filter(/** @param {string} entry */ entry => !failed.some(found => matches(entry, found)));
+  const outside = failed.filter(found => !a.allowFail.some(/** @param {string} entry */ entry => matches(entry, found)));
+  addedRows.push({ id, publicPaths: directory.publicPaths, failed, mustFailMissing: missing, failedOutsideAllow: outside, verdict: missing.length || outside.length ? 'violates expectation' : 'as expected' });
+}
+
 const a = rows.filter(row => row.modeA.expectDetected !== undefined);
 const summary = {
   format: 'composer-testgen-ablation-results', version: 1, expectation: 'expect.json (commit fc507fd)', staticOnly: true,
@@ -107,6 +130,7 @@ const summary = {
   },
   modeB: { passing: rows.filter(row => row.modeB.verdict === 'as expected').map(row => row.id), other: rows.filter(row => row.modeB.verdict !== 'as expected').map(row => ({ id: row.id, verdict: row.modeB.verdict })) },
   checks, rows,
+  addedAfterD261: { expectation: 'expect-d261.json (committed before this variant was run)', note: 'D261 新增、事後加入；不屬於 fc507fd 的預期，不計入上面的 modeA 指標', rows: addedRows },
 };
 console.log(JSON.stringify({ ...summary, rows: undefined }, null, 2));
 if (flag === '--write') {

@@ -85,4 +85,23 @@
 - HTTP 案例的通過率、CSV 案例對測試機的接受與拒絕、授權狀態碼（401、各角色、403）：第 3 段。
 - Python 的程式碼覆蓋率：等 coverage.py 的核准。
 - 消融第 4 段的測試機部分：等 user。
-- login 的預期值：沒有宣告來源（`deployment.mjs` 的 `publicPaths` 寫死），等 user 核定契約欄位；現在不產生 login 的預期。
+- login 的 HTTP 結果：預期已由 D261 的契約 `publicRoutes` 產生（見第 5 節），HTTP 案例尚未執行。
+
+## 5. D261 之後的數字（2026-12-10，事後加入）
+
+D261 讓產生器從契約 `publicRoutes` 產生公開路徑的項目，上面第 1、2 節的部分數字因此改變。上面的表保留 80f462f 時的值，引用時以本節為準。
+
+| 數字 | D261 之前 | D261 之後 | 來源 |
+|---|---|---|---|
+| 基準的可測項目（分母、分子） | 437 | 443（100%） | 同第 1 節的 `generate` 指令 |
+| 項目的層 | 靜態 121、HTTP 316 | 靜態 123、HTTP 320 | `coverage.items[].layer` |
+| 入口類別的項目 | 32 | 38（加公開路徑靜態 2、HTTP 2、對照 2） | `coverage.items[].category` |
+| 基準靜態案例 | 121 通過 | 123 通過、0 失敗，`RESULT incomplete`（320 項 HTTP 未執行） | 同第 1 節的 `run-static` 指令 |
+| 產生器測試 | 35 項 | 36 項通過、0 失敗 | `npm.cmd run test:testgen` |
+| 行、分支、函式覆蓋率 | 100.00%、96.29%、99.25% | 100.00%、96.45%、99.28% | 同上 |
+| 產生器行數 | 1015 | 1055 | `wc -l services/package/testgen/*.mjs` |
+| 模式 A（原 29 個變體） | 真陽性 16、零失敗 11、其餘 0 | 不變 | `results.json` 的 `modeA` |
+| 模式 B 可交付變體的項目數 | 415 至 448，v19 為 104 | 421 至 454，v19 為 110 | `rows[].modeB.items` |
+| D261 新增變體 `d261-public-path-wrong` | 沒有 | 模式 A 只有 `entry-auth:public:auth.login` 失敗，與預期相符 | `results.json` 的 `addedAfterD261`；預期在 `expect-d261.json`（先提交） |
+
+限制：新變體是事後加入的，而且同一種變形已在單元測試跑過，不算盲測；不併入 fc507fd 預期的模式 A 指標。
