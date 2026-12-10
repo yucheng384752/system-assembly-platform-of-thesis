@@ -195,11 +195,14 @@ describe('適用節點清單（D259 3.3.1）', () => {
     expect(repeated.find(i => i.code === 'node-list-duplicate')!.message).toContain('開單');
   });
 
-  it('沒有標記的欄位照舊擋，訊息指出標記的出路；有 enum 的選項欄位同字不誤擋', () => {
+  it('沒有標記的欄位照舊擋，訊息指出標記的出路；enum 也不例外：值列出兩個以上節點就是順序（審查 F1）', () => {
     const issues = check({ free: ['open', 'inspect'] });
     expect(issues.map(i => i.code)).toEqual(['order-info']);
     expect(issues[0].message).toContain('x-nodeList');
-    expect(codesOf({ pick: ['open', 'inspect'] })).toEqual([]);
+    expect(codesOf({ pick: ['open', 'inspect'] }), 'enum 選項與節點同名，值選到兩個').toEqual(['order-info']);
+    expect(codesOf({ pick: ['inspect', 'open', 'extra-option'] })).toEqual(['order-info']);
+    expect(codesOf({ pick: ['open'] }), '只選到一個與節點同名的選項不是順序').toEqual([]);
+    expect(codesOf({ pick: ['open', 'extra-option'] }), '另一個不是節點').toEqual([]);
   });
 
   it('標記的欄位名若是順序用名，名稱檢查照舊擋（標記只放過內容，不放過名稱）', () => {
@@ -209,13 +212,30 @@ describe('適用節點清單（D259 3.3.1）', () => {
     expect(issues.map(i => i.code)).toEqual(['order-info']);
   });
 
-  it('選項全是這條產線的節點識別碼（兩個以上）時給提示，不是錯誤；選項不全是節點時不提示', () => {
-    const allNodes = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] },
-      () => ({ type: 'object', properties: { pick: { type: 'array', items: { type: 'string', enum: ['open', 'inspect'] } } } }));
-    const used = profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value: { pick: ['open'] } }]);
-    const notices = checkLineProfile(used, context({ templates: allNodes }));
-    expect(notices.map(i => [i.code, i.severity])).toEqual([['enum-looks-like-node-list', 'notice']]);
-    expect(check({ pick: ['open'] }), '選項裡有不是節點的字').toEqual([]);
+  it('標記只認路徑：含點的屬性名與巢狀路徑不混為一談（審查 F2）', () => {
+    const dotted = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] },
+      () => ({ type: 'object', properties: {
+        'a.b': { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true },
+        a: { type: 'object', properties: { b: { type: 'array', items: { type: 'string' } } } },
+      } }));
+    const run = (value: Record<string, unknown>) => checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value }]), context({ templates: dotted })).map(i => i.code);
+    expect(run({ 'a.b': ['open', 'inspect'] })).toEqual([]);
+    expect(run({ a: { b: ['open', 'inspect'] } }), '巢狀 a 底下的 b 沒有標記').toEqual(['order-info']);
+  });
+
+  it('標記經本地 $ref 與 allOf、anyOf、oneOf 到達時都認得（審查 F4；拿掉任一種跟隨，這裡就失敗）', () => {
+    const list = { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true };
+    const forms: Record<string, object> = {
+      ref: { type: 'object', properties: { applies: { $ref: '#/$defs/list' } }, $defs: { list } },
+      allOf: { type: 'object', allOf: [{ properties: { applies: list } }] },
+      anyOf: { type: 'object', anyOf: [{ properties: { applies: list } }, { properties: { applies: list } }] },
+      oneOf: { type: 'object', oneOf: [{ properties: { applies: list } }] },
+    };
+    for (const [name, schema] of Object.entries(forms)) {
+      const d = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] }, () => schema);
+      const run = checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value: { applies: ['open', 'inspect'] } }]), context({ templates: d })).map(i => i.code);
+      expect(run, name).toEqual([]);
+    }
   });
 
   it('關鍵字要註冊：值格式帶 x-nodeList 時 declarationsOf 能編譯（沒註冊 Ajv 嚴格模式會丟例外）', () => {

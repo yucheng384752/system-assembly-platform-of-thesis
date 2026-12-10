@@ -59,12 +59,43 @@ export const SECRET_ADVICE = '若這不是秘密值，請 Kit 把欄位改成別
 export const NODE_LIST_KEYWORD = 'x-nodeList';
 export const registerNodeListKeyword = ajv => { ajv.addKeyword({ keyword: NODE_LIST_KEYWORD, schemaType: 'boolean' }); return ajv; };
 
-/** Where a value form puts its marked fields and its closed choices. A path is the property names joined by `.`, with `[]` for an array's
- * items (`rules[].nodes`). Local `$ref`s (`#/$defs/x`) are followed, once each per path. A closed choice is an array whose items are an enum.
- * @param {any} schema @returns {{ nodeList: { path: string, node: any }[], closedChoice: { path: string, options: unknown[] }[] }} */
+// A field path is the property names joined by `.`, with `[]` (a general path) or `[3]` (a concrete one) for an array's items: `rules[].nodes`.
+// A name that contains `.`, `[`, `]` or `\` is written with a backslash in front of each of them, so `a.b` (one property) and `a` then `b` (two) differ.
+const escapeName = name => name.replace(/[\\.[\]]/g, '\\$&');
+/** The path of a property under `path`. */
+export const childPath = (path, name) => path ? `${path}.${escapeName(name)}` : escapeName(name);
+/** The path of an item of the array at `path` (`index` absent for the general form). */
+export const itemPath = (path, index) => `${path}[${index ?? ''}]`;
+/** Takes a path apart: `{ key }` for a property, `{ index }` for an array item (null when general). */
+const parsePath = path => {
+  const parts = [];
+  let key = null;
+  for (let i = 0; i < path.length; i++) {
+    const c = path[i];
+    if (c === '\\') key = (key ?? '') + path[++i];
+    else if (c === '.' || c === '[') {
+      if (key !== null) { parts.push({ key }); key = null; }
+      if (c === '[') { const end = path.indexOf(']', i); const n = path.slice(i + 1, end); parts.push({ index: n === '' ? null : Number(n) }); i = end; }
+    } else key = (key ?? '') + c;
+  }
+  if (key !== null) parts.push({ key });
+  return parts;
+};
+/** The property name a path ends in (an array's own name when it ends in `[]`), or '' for the root. */
+export const lastName = path => parsePath(path).findLast(p => 'key' in p)?.key ?? '';
+/** A concrete path (`rules[2].nodes`) in the form collectFields writes it (`rules[].nodes`). */
+export const generalPath = path => parsePath(path).reduce((out, p) => 'key' in p ? childPath(out, p.key) : itemPath(out), '');
+
+/** Where a value form puts its marked fields. Local `$ref`s (`#/$defs/x`) are followed, once each per path.
+ * - `nodeList`: the marked fields, by path.
+ * - `inconsistent`: paths that two branches of one oneOf/anyOf declare, one marked and the other not (the exemption is by path, so the branches must agree).
+ * - `stray`: JSON pointers of marks that this reading does not reach (inside if/then, patternProperties, additionalProperties, prefixItems, an unused $defs ...): they would do nothing.
+ * @param {any} schema @returns {{ nodeList: { path: string, node: any }[], inconsistent: string[], stray: string[] }} */
 export const collectFields = schema => {
   const nodeList = [];
-  const closedChoice = [];
+  const reached = new Set();
+  const occurrences = []; // { path, marked, choices: ['<choice>:<branch>', ...] }
+  let choiceCount = 0;
   const resolve = (node, seen) => {
     if (node && typeof node.$ref === 'string' && node.$ref.startsWith('#/') && !seen.has(node.$ref)) {
       let target = schema;
@@ -73,33 +104,51 @@ export const collectFields = schema => {
     }
     return node;
   };
-  const walk = (raw, path, seen) => {
+  const walk = (raw, path, seen, choices, field) => {
     const node = resolve(raw, seen);
     if (!node || typeof node !== 'object' || Array.isArray(node)) return;
-    if (node[NODE_LIST_KEYWORD] === true) nodeList.push({ path, node });
-    const items = resolve(node.items, seen);
-    if (items && Array.isArray(items.enum)) closedChoice.push({ path, options: items.enum });
-    for (const [name, child] of Object.entries(node.properties ?? {})) walk(child, path ? `${path}.${name}` : name, seen);
-    if (node.items && typeof node.items === 'object') walk(node.items, `${path}[]`, seen);
-    for (const key of ['allOf', 'anyOf', 'oneOf']) for (const part of node[key] ?? []) walk(part, path, seen);
+    const marked = node[NODE_LIST_KEYWORD] === true;
+    if (marked && path !== '') { nodeList.push({ path, node }); reached.add(node); } // a mark on the root is a mark on the whole value, which is an object: it stays stray
+    if (field) occurrences.push({ path, marked, choices });
+    for (const [name, child] of Object.entries(node.properties ?? {})) walk(child, childPath(path, name), seen, choices, true);
+    if (node.items && typeof node.items === 'object') walk(node.items, itemPath(path), seen, choices, true);
+    for (const part of node.allOf ?? []) walk(part, path, seen, choices, false);
+    for (const key of ['anyOf', 'oneOf']) {
+      const id = choiceCount++;
+      (node[key] ?? []).forEach((part, branch) => walk(part, path, seen, [...choices, `${id}:${branch}`], false));
+    }
   };
-  walk(schema, '', new Set());
-  return { nodeList, closedChoice };
+  walk(schema, '', new Set(), [], true);
+  // Marked in one branch and not in the other branch of the same choice.
+  const inconsistent = new Set();
+  for (const a of occurrences) for (const b of occurrences) {
+    if (a.path !== b.path || a.marked === b.marked) continue;
+    const differ = a.choices.some(x => b.choices.some(y => x.split(':')[0] === y.split(':')[0] && x !== y));
+    if (differ) inconsistent.add(a.path);
+  }
+  // Every mark in the document, found by reading all of it (keywords whose content is data are skipped), against those the walk reached.
+  const stray = [];
+  const scan = (node, pointer) => {
+    if (!node || typeof node !== 'object') return;
+    if (!Array.isArray(node) && node[NODE_LIST_KEYWORD] === true && !reached.has(node)) stray.push(pointer || '（根）');
+    for (const [key, inner] of Object.entries(node)) {
+      if (!Array.isArray(node) && ['enum', 'const', 'default', 'examples', 'example'].includes(key)) continue;
+      scan(inner, `${pointer}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`);
+    }
+  };
+  scan(schema, '');
+  return { nodeList, inconsistent: [...inconsistent], stray };
 };
-
-/** A concrete path (`rules[2].nodes`) in the form collectFields writes it (`rules[].nodes`). */
-export const generalPath = path => path.replace(/\[\d+\]/g, '[]');
 
 /** The values a collectFields path points at in a value, with their concrete paths.
  * @param {unknown} value @param {string} path @returns {{ at: string, value: unknown }[]} */
 export const valuesAt = (value, path) => {
-  const parts = path.split(/(?=\[\])|\./).filter(Boolean);
   let found = [{ at: '', value }];
-  for (const part of parts) {
+  for (const part of parsePath(path)) {
     const next = [];
     for (const { at, value: v } of found) {
-      if (part === '[]') { if (Array.isArray(v)) v.forEach((item, i) => next.push({ at: `${at}[${i}]`, value: item })); }
-      else if (v && typeof v === 'object' && !Array.isArray(v) && part in v) next.push({ at: at ? `${at}.${part}` : part, value: v[part] });
+      if ('index' in part) { if (Array.isArray(v)) v.forEach((item, i) => next.push({ at: itemPath(at, i), value: item })); }
+      else if (v && typeof v === 'object' && !Array.isArray(v) && Object.hasOwn(v, part.key)) next.push({ at: childPath(at, part.key), value: v[part.key] });
     }
     found = next;
   }

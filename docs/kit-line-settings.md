@@ -113,16 +113,16 @@ Ajv 是預設嚴格，未註冊的關鍵字會在編譯時被拒絕（B11）。`
 
 **怎麼辨識。**
 - `kit-check`：讀值格式，找出所有帶 `x-nodeList` 的欄位。要求該欄位是不重複的字串陣列，否則報「適用節點清單欄位必須是不重複的字串陣列」；欄位名稱本身不可是順序用名（`stations` 標了 `x-nodeList` 也不行，否則名稱檢查被繞過）；關鍵字只有 `true` 有意義。
-- `declarationsOf`：編譯時同時算出每個樣板被標記欄位的位置（屬性路徑，陣列以 `[]` 表示），放進 `TemplateDeclaration.nodeListPaths`。
+- `declarationsOf`：編譯時同時算出每個樣板被標記欄位的位置（屬性路徑，陣列以 `[]` 表示），放進 `TemplateDeclaration.nodeListPaths`。路徑中屬性名含 `.`、`[`、`]`、`\` 時前面加反斜線跳脫，所以屬性 `a.b` 與巢狀的 `a` 底下的 `b` 是不同路徑（審查 F2）。標記經 `properties`、`items`、`allOf`、`anyOf`、`oneOf` 與本地 `$ref` 到達；`kit-check` 另要求：同一路徑在 `oneOf`／`anyOf` 的各支必須都標或都不標（免檢以路徑比對，不一致會讓沒標的那支被放行），標記放在讀不到的位置（`if`／`then`、`patternProperties`、`additionalProperties`、`prefixItems`、未被引用的 `$defs`、根）時指出標記無效（F3）。已知極限（F5）：標記寫在 `items` 上時（`rows: [[n1],[n2]]`）路徑是 `rows[]`，每一列各是一組節點，照標記處理。
 - `checkLineProfile`：對每筆設定的值，被標記位置上的陣列做兩件事：（一）每個元素都必須是這條產線流程裡存在的節點識別碼（`node-list-missing`，訊息用節點名稱與未找到的識別碼）；（二）不得重複（`node-list-duplicate`，schema 已擋 `uniqueItems`，這裡再報一次是因為使用者讀的是業務語言訊息）。元素的先後沒有意義，檢查不讀先後。被標記的位置不再套用「列出兩個以上節點就是順序」的規則；元素若屬於另一個節點樣板的 `nodeId` 範圍（例如 `scope: node` 的樣板，清單含自己的節點）不特別處理。
 
-**「看起來像節點清單」的規則保留到什麼程度（建議：保留，但縮小）。** 未標記的欄位仍擋「列出兩個以上流程節點」，因為 Kit 作者忘記標記時這是唯一的護欄；訊息改成同時說出路：「若這是適用的節點清單，請 Kit 在值格式的欄位加上 x-nodeList；若不是，請改欄位名稱或內容」。為了降低誤擋，值格式在該欄位有 `enum`（選項清單，剛好與節點識別碼同字）時略過這條規則：`declarationsOf` 一併算出 `enum` 欄位的位置（`closedChoicePaths`），這些位置不套用。其餘仍可能誤擋（例如自由字串陣列剛好是兩個節點識別碼），出路是標記或改名；這是已知取捨，寫進 `config/lines/README.md`。
+**「看起來像節點清單」的規則保留到什麼程度（建議：保留，但縮小）。** 未標記的欄位仍擋「列出兩個以上流程節點」，因為 Kit 作者忘記標記時這是唯一的護欄；訊息改成同時說出路：「若這是適用的節點清單，請 Kit 在值格式的欄位加上 x-nodeList；若不是，請改欄位名稱或內容」。不為 `enum` 欄位開例外（審查後修正，2026-12-10）：原先 `enum` 欄位整個免檢，另給 notice，實測發現不必標記就能帶順序（`enum` 是全部節點、值 `['n3','n1','n2']` 只有 notice；notice 依 repo 慣例會被呼叫端忽略），與「只有樣板明講的欄位可以列多個節點」不符，所以拿掉。值裡實際列出兩個以上這條產線的節點，不論欄位有沒有 `enum`，都照樣報 `order-info`，訊息指向 `x-nodeList`。代價（已知取捨，寫進 `docs/kit-authoring.md` 與 `config/lines/README.md`）：選項剛好與兩個以上節點同名的一般 `enum`，值同時選到兩個時會被擋，要改選項用字或加標記；只選到一個、或選項與節點不同名，不受影響。
 
 **不做的事。** 不檢查被標記清單是否「合理」（例如列了不相關的節點）；不把清單解釋成先後；不讓設定組以清單改變站別順序，順序仍只由 AoV 決定，`kit-check` 與 `checkLineProfile` 對順序用名的檢查不變。
 
 **文件與測試。** `docs/kit-authoring.md` 設定樣板小節新增一條：怎麼標記、必須是不重複字串陣列、元素必須是這條產線的節點、清單沒有順序意義、未標記的節點列表會被擋。測試：標記後兩個節點通過；元素不是這條產線的節點被擋並說出名稱；重複被擋；未標記被擋且訊息指向標記；有 `enum` 的欄位同字不誤擋；標記在非陣列或名稱是順序用名時 `kit-check` 報錯；帶標記的值格式在 `declarationsOf` 與 `kit-check` 都能編譯（拿掉 `registerNodeListKeyword` 兩邊都會失敗）。
 
-定稿補充（協調者 2026-12-09）：（一）標記用值格式註記；（二）未標記的節點列表規則保留並加出路訊息；（三）有 `enum` 的欄位不套用這條規則，且當 `enum` 的選項有兩個以上、全是這條產線的節點識別碼時，`checkLineProfile` 給提示（`severity: 'notice'`，代碼 `enum-looks-like-node-list`，每個樣板一次），提醒作者確認它不是變相的節點清單；提示放在 `checkLineProfile` 而不是 `kit-check`，因為 `kit-check` 看不到產線流程。（四）空陣列允許，視為「不適用任何節點」；是否至少一個由值格式的 `minItems` 決定。（五）關鍵字 `x-nodeList` 由 `registerNodeListKeyword` 統一註冊，`declarationsOf` 與 `kit-check` 的每個 Ajv 都呼叫。
+定稿補充（協調者 2026-12-09）：（一）標記用值格式註記；（二）未標記的節點列表規則保留並加出路訊息；（三）原定「有 `enum` 的欄位不套用這條規則、另給 `enum-looks-like-node-list` 提示」，審查後已撤回（見上），`enum` 欄位與其他欄位一視同仁，也沒有這個提示；`kit-check` 看不到產線流程，所以不判斷「未標記但像節點清單」，只有 `checkLineProfile` 判斷。（四）空陣列允許，視為「不適用任何節點」；是否至少一個由值格式的 `minItems` 決定。（五）關鍵字 `x-nodeList` 由 `registerNodeListKeyword` 統一註冊，`declarationsOf` 與 `kit-check` 的每個 Ajv 都呼叫。
 
 ### 3.4 站別順序的來源（U8，S5）
 
