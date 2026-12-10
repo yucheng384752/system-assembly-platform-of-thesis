@@ -37,15 +37,26 @@
           { "type": "object", "additionalProperties": false, "required": ["kitId"], "properties": { "kitId": { "$ref": "#/$defs/kitId" }, "mService": { "$ref": "#/$defs/id" } } }
         ] },
         "verified": { "type": "boolean" },
-        "note": { "$ref": "#/$defs/text" }
+        "note": { "$ref": "#/$defs/text" },
+        "outcomes": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/outcome" } }
       },
       "allOf": [
         { "if": { "required": ["implementedBy"], "properties": { "kind": { "enum": ["api", "db"] }, "implementedBy": { "type": "object" } } }, "then": { "properties": { "implementedBy": { "required": ["mService"] } } } },
         { "if": { "properties": { "kind": { "const": "api" } } }, "then": { "required": ["method", "path"] } },
+        { "if": { "required": ["outcomes"] }, "then": { "properties": { "kind": { "const": "api" } } } },
         { "if": { "properties": { "verified": { "const": false } } }, "then": { "required": ["note"] } },
         { "if": { "properties": { "declared": { "const": false } } }, "then": { "required": ["note"] } },
         { "if": { "properties": { "implementedBy": { "type": "null" } } }, "then": { "properties": { "verified": { "const": false } } } }
       ]
+    },
+    "outcome": {
+      "description": "A failure of an api capability that the system answers on purpose (D262): which case, the status it answers, and what the answer says. Written by a person from the decided design, not derived from code.",
+      "type": "object", "additionalProperties": false, "required": ["case", "status", "reports"],
+      "properties": {
+        "case": { "enum": ["row-invalid", "key-taken"] },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+        "reports": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["row", "field"] } }
+      }
     },
     "consume": {
       "type": "object", "additionalProperties": false,

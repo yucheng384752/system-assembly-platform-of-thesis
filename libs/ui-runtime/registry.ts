@@ -5,6 +5,8 @@ export interface Port { name: string; type: string }
 export interface Capability {
   id: string; kind: 'api' | 'db' | 'model'; method?: string; path?: string;
   declared: boolean; implementedBy: { kitId: string; mService?: string } | null; verified: boolean; note?: string;
+  /** D262: the failures of an api capability that the system answers on purpose, written by a person from the decided design. */
+  outcomes?: { case: 'row-invalid' | 'key-taken'; status: number; reports: ('row' | 'field')[] }[];
 }
 export interface Consume { capability: string; kind: 'api' | 'db' | 'model'; declared: boolean; evidence?: string }
 export interface MService { id: string; name: string; responsibility: string; provides: string[]; inputs: Port[]; outputs: Port[]; functions: string[]; failure: string }

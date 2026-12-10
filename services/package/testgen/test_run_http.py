@@ -105,7 +105,7 @@ def case(id_, item, expect, layer="http"):
 def csv(outcome, **more):
     base = {"kind": "csv-import", "formCode": "f1", "outcome": outcome, "rule": "r", "csv": "Qty\n1\n"}
     if outcome == "reject":
-        base.update({"status": 422, "field": "qty", "row": 2})
+        base.update({"status": 422, "reports": ["row", "field"], "field": "qty", "row": 2})
     return {**base, **more}
 
 
@@ -296,6 +296,30 @@ class Run(unittest.TestCase):
                 result = self.run_plan(system, plan_of(plain))["results"][0]
             self.assertEqual(result["status"], "fail", body)
             self.assertIn("imported_records expected 2, got None", result["detail"])
+
+    def test_what_a_refusal_must_report_comes_from_the_case(self):
+        # key-taken as the registry declares it: 409 and the row only. No field is asked for, so a message without one passes.
+        key_taken = case("dup", "i", csv("reject", status=409, reports=["row"], field=None))
+        taken = lambda text: (409, {"detail": {"errors": [{"row": 2, "errors": ["key taken"]}]}})
+        with System(upload=taken) as system:
+            self.assertEqual(self.run_plan(system, plan_of(key_taken))["results"][0]["status"], "pass")
+        with System(upload=lambda text: (409, {"detail": {"errors": [{"row": 5, "errors": ["key taken"]}]}})) as system:
+            result = self.run_plan(system, plan_of(key_taken))["results"][0]
+        self.assertIn("row 2 is not named", result["detail"])
+        with System(upload=lambda text: (422, {"detail": {"errors": [{"row": 2, "errors": ["key taken"]}]}})) as system:
+            self.assertIn("status expected 409, got 422", self.run_plan(system, plan_of(key_taken))["results"][0]["detail"])
+        # row-invalid asks for the field as well.
+        with System(upload=taken) as system:
+            self.assertIn("field qty is not mentioned for row 2", self.run_plan(system, plan_of(case("bad", "i", csv("reject", status=409))))["results"][0]["detail"])
+        # A declaration that reports only the field cannot be judged (no row to look in), and a case with no reports at all is not guessed at.
+        with System() as system:
+            for reports, said in ((["field"], "field without a row"), ([], "declares no reports"), (None, "declares no reports")):
+                result = self.run_plan(system, plan_of(case("odd", "i", csv("reject", reports=reports))))["results"][0]
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(said, result["detail"])
+            absent = csv("reject")
+            del absent["reports"]
+            self.assertIn("declares no reports", self.run_plan(system, plan_of(case("old", "i", absent)))["results"][0]["detail"])
 
     def test_the_field_must_be_named_in_the_errors_of_the_planned_row(self):
         # Row 1 mentions the field, row 2 (the planned row) does not: a mention elsewhere in the body is not enough.

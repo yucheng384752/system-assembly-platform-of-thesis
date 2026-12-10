@@ -3,7 +3,7 @@
 // in the assembler cannot also be a defect in its own expectation. An item this file cannot make a case for gets none; it stays
 // in the item list and the report shows it as an item without a case. `uncovered` holds only declarations that are not items.
 import { implementers, listItems } from './items.mjs';
-import { csvCases, expectedDefinition, expectedLink } from './forms.mjs';
+import { csvCases, expectedDefinition, expectedLink, uploadOutcomes } from './forms.mjs';
 import { assemblyOrder } from './kits.mjs';
 import { settingDeclarations } from './settings.mjs';
 
@@ -111,9 +111,11 @@ export function derive(inputs, flow) {
   // so no form or relation case is made, whatever the other forms say.
   for (const { declaration, message } of refused) notCovered.push({ ...uncovered('refused-at-delivery', declaration), uncoveredReason: `${message}（D229：交付器拒絕產生交付包，整份流程做不出交付包）` });
   if (!refused.length) {
+    // The failures of the upload route come from the registry's declaration (D262); a flow with no form needs none.
+    const outcomes = flow.forms.length ? uploadOutcomes(registry) : null;
     for (const form of flow.forms) {
       add(`form:${form.id}`, `form:definition:${form.id}`, { kind: 'form-definition', code: form.id, definition: expectedDefinition(form) });
-      for (const csv of csvCases(form)) {
+      for (const csv of csvCases(form, /** @type {NonNullable<typeof outcomes>} */ (outcomes))) {
         const item = /** @type {Item} */ (itemById.get(csv.item));
         cases.push({ id: csv.id, item: csv.item, origin: item.declaration, layer: 'http', category: 'form', expect: csv.expect });
       }

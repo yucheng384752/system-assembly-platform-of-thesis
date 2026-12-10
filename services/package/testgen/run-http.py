@@ -158,8 +158,9 @@ def expected_records(csv_text, definition):
 def run_csv(case, base, token, definitions, scopes):
     """One synthetic CSV through the upload route's check-only mode (dry_run: judged by the same code as an upload, nothing written).
     An accept case must answer 200, report as many records as the file makes (item forms count records, not rows) and leave
-    `stored_only` empty. A reject case must answer the planned status, name the planned row, and mention the planned field in the
-    errors of that row (its key or its column name in the delivered definition): the parts are reported separately.
+    `stored_only` empty. A reject case must answer the planned status and, as its `reports` say, name the planned row and (only if the
+    declaration lists `field`) mention the planned field in the errors of that row (its key or its column name in the delivered
+    definition): the parts are reported separately.
     This proves the judgement only: it proves nothing about what a real submit writes."""
     expect = case["expect"]
     code = expect["formCode"]
@@ -188,15 +189,23 @@ def run_csv(case, base, token, definitions, scopes):
             if "stored_only" not in answer or answer["stored_only"]:
                 problems.append(f"stored_only is not empty: {str(answer.get('stored_only', 'missing'))[:80]}")
     else:
-        if status != expect["status"]:
-            problems.append(f"status expected {expect['status']}, got {status}")
-        said = errors_at(body, expect["row"])
-        if said is None:
-            problems.append(f"row {expect['row']} is not named")
+        # What a refusal must report comes from the case (`reports`, declared in the registry, D262): the row, and only where the
+        # declaration says so the field. A case without it is a plan this executor cannot judge, so it fails instead of guessing.
+        reports = expect.get("reports")
+        if not isinstance(reports, list) or not reports:
+            problems.append("the plan case declares no reports; regenerate the plan")
+        elif "field" in reports and "row" not in reports:
+            problems.append("the plan case reports a field without a row, so there is no row to look in")
         else:
-            names = [expect["field"], (definition or {}).get("columns", {}).get(expect["field"])]
-            if not any(name and name in said for name in names):
-                problems.append(f"field {expect['field']} is not mentioned for row {expect['row']}")
+            if status != expect["status"]:
+                problems.append(f"status expected {expect['status']}, got {status}")
+            said = errors_at(body, expect["row"]) if "row" in reports else None
+            if "row" in reports and said is None:
+                problems.append(f"row {expect['row']} is not named")
+            elif "field" in reports:
+                names = [expect["field"], (definition or {}).get("columns", {}).get(expect["field"])]
+                if not any(name and name in said for name in names):
+                    problems.append(f"field {expect['field']} is not mentioned for row {expect['row']}")
     return {"status": "fail" if problems else "pass", "detail": "; ".join(problems) + (f" :: {text[:160]}" if problems else "")}
 
 

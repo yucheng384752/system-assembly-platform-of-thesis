@@ -10,7 +10,7 @@ import { MAX_VERSION, MIN_VERSION, normalizeFlow } from '../testgen/flow.mjs';
 import { UNCOVERED_REASONS, derive, uncovered } from '../testgen/rules.mjs';
 import { assemblyOrder, closure, mergeCatalog, pageOrder } from '../testgen/kits.mjs';
 import { implementers, listItems } from '../testgen/items.mjs';
-import { behaviorsOf, csvCases, expectedDefinition, expectedLink, fieldKey } from '../testgen/forms.mjs';
+import { behaviorsOf, csvCases, expectedDefinition, expectedLink, fieldKey, uploadOutcomes } from '../testgen/forms.mjs';
 import { flowRefusals, linkRefusals } from '../testgen/refusals.mjs';
 import { settingDeclarations } from '../testgen/settings.mjs';
 import { deliveredForms, deliveredLinks } from '../delivered-forms.mjs';
@@ -440,13 +440,13 @@ test('forms: the synthetic CSV files cover valid, required, type, limits at and 
     flowField('roll', { layer: 'item', required: true }),
     flowField('qty', { layer: 'item', type: 'integer', validation: { maximum: 1 } }),
   ])] })).forms[0];
-  const cases = csvCases(form);
+  const cases = csvCases(form, OUTCOMES);
   const byId = Object.fromEntries(cases.map(c => [c.id.slice('form-csv:f1:'.length), c]));
   assert.equal(byId.valid.expect.outcome, 'accept');
   assert.equal(byId.valid.item, 'form:f1:valid-file');
   assert.equal(byId.valid.expect.csv, 'N lot,N free,N thick,N count,N when,N grade,N flag,N roll,N qty\nvalue-1,value-1,2,3,2026-01-15,A,true,value-1,1\n');
   assert.deepEqual(['lot:required', 'thick:required', 'roll:required'].map(k => byId[k].expect.outcome), ['reject', 'reject', 'reject']);
-  assert.deepEqual(byId['lot:required'].expect, { kind: 'csv-import', formCode: 'f1', outcome: 'reject', rule: 'required', csv: byId['lot:required'].expect.csv, status: 422, field: 'lot', row: 1 });
+  assert.deepEqual(byId['lot:required'].expect, { kind: 'csv-import', formCode: 'f1', outcome: 'reject', rule: 'required', csv: byId['lot:required'].expect.csv, status: 422, reports: ['row', 'field'], field: 'lot', row: 1 });
   assert.equal(byId['free:required'], undefined, 'an optional field has no required case');
   assert.deepEqual(['at-minimum', 'below-minimum', 'at-maximum', 'above-maximum'].map(k => byId[`thick:${k}`].expect.outcome), ['accept', 'reject', 'accept', 'reject']);
   assert.deepEqual([byId['thick:below-minimum'].item, byId['thick:at-minimum'].item, byId['thick:above-maximum'].item, byId['thick:at-maximum'].item], ['form:f1:thick:minimum', 'form:f1:thick:minimum', 'form:f1:thick:maximum', 'form:f1:thick:maximum']);
@@ -472,20 +472,63 @@ test('forms: the synthetic CSV files cover valid, required, type, limits at and 
 
 test('forms: the duplicate key on a form without detail rows is rejected, quoting, a missing loose field, and the valid value of a maximum-only field', () => {
   const flat = normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('a', { sourceName: 'A, "B"', isKey: true }), flowField('b', { type: 'integer', validation: { maximum: 7 } })])] })).forms[0];
-  const cases = csvCases(flat);
+  const cases = csvCases(flat, OUTCOMES);
   const quoted = ['"', 'A, ', '""', 'B', '""', '"', ',N b\n'].join('');
   assert.ok(cases[0].expect.csv.startsWith(quoted), 'a title with a comma and quotes is quoted');
   const dup = cases.find(c => c.id.endsWith(':duplicate-key'));
-  assert.deepEqual([dup.expect.outcome, dup.expect.status, dup.expect.field, dup.expect.row, dup.item], ['reject', 422, 'a', 2, 'form:f1:duplicate-key']);
+  assert.deepEqual([dup.expect.outcome, dup.expect.status, dup.expect.reports, dup.expect.field, dup.expect.row, dup.item], ['reject', 409, ['row'], undefined, 2, 'form:f1:duplicate-key'], 'a repeated key is key-taken: 409, and only the row is reported');
   assert.equal(dup.expect.csv.trim().split('\n')[1], dup.expect.csv.trim().split('\n')[2], 'the same key twice');
   assert.equal(cases[0].expect.csv.split('\n')[1], 'value-1,7', 'with only a maximum the valid value is the maximum');
   const tricky = normalizeFlow(flowDoc([], { forms: [formOf('f2', [flowField('a', { isKey: true }), flowField('b', { layer: 'item', type: 'integer' })])] })).forms[0];
-  assert.equal(csvCases(tricky).some(c => c.id.endsWith('item-record-mismatch')), false, 'the only record field is the key: nothing to make differ');
+  assert.equal(csvCases(tricky, OUTCOMES).some(c => c.id.endsWith('item-record-mismatch')), false, 'the only record field is the key: nothing to make differ');
   assert.ok(behaviorsOf(tricky).some(entry => entry.key === 'item-layer-mismatch'), 'but the behaviour stays an item, so the report lists it without a case');
   const { inputs } = inputsFor(flowDoc([], { forms: [rawForm(tricky)] }), recipeOf('base'));
   assert.deepEqual(recompute(buildPlan(inputs)).withoutCase.map(item => item.id), ['form:f2:item-layer-mismatch']);
-  const plain = csvCases(normalizeFlow(flowDoc([], { forms: [formOf('h', [flowField('x', { type: 'decimal' }), flowField('y', { validation: { allowedValues: ['only'] } })])] })).forms[0]);
+  const plain = csvCases(normalizeFlow(flowDoc([], { forms: [formOf('h', [flowField('x', { type: 'decimal' }), flowField('y', { validation: { allowedValues: ['only'] } })])] })).forms[0], OUTCOMES);
   assert.equal(plain[0].expect.csv.split('\n')[1], '1,only');
+});
+
+/** What the registry declares for the failures of the upload route (D262), written out here by hand so the tests do not read the file they check. */
+const OUTCOMES = { 'row-invalid': { status: 422, reports: ['row', 'field'] }, 'key-taken': { status: 409, reports: ['row'] } };
+
+// D262. Why: the status a refused file must get is a decided design (D216, contract decision 7), not something the code can be asked:
+// a person declares it in the registry and the generator reads it, so a wrong declaration shows as a plan the system disagrees with.
+test('forms: a reject case takes its status and what it reports from the declaration, never from a built-in value', () => {
+  const flat = normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('a', { isKey: true, required: true }), flowField('b', { type: 'integer' })])] })).forms[0];
+  const odd = { 'row-invalid': { status: 418, reports: ['row'] }, 'key-taken': { status: 412, reports: ['row', 'field'] } };
+  const byId = Object.fromEntries(csvCases(flat, odd).map(c => [c.id.slice('form-csv:f1:'.length), c.expect]));
+  assert.deepEqual([byId['a:required'].status, byId['a:required'].reports, 'field' in byId['a:required']], [418, ['row'], false], 'row-invalid as declared: no field is claimed');
+  assert.deepEqual([byId['duplicate-key'].status, byId['duplicate-key'].reports, byId['duplicate-key'].field, byId['duplicate-key'].row], [412, ['row', 'field'], 'a', 2], 'key-taken as declared, with the field it now reports');
+  const noRow = csvCases(flat, { ...odd, 'row-invalid': { status: 422, reports: ['field'] } }).find(c => c.id.endsWith('b:type')).expect;
+  assert.deepEqual([noRow.status, noRow.reports, noRow.field, 'row' in noRow], [422, ['field'], 'b', false]);
+  const copied = csvCases(flat, OUTCOMES).find(c => c.id.endsWith('a:required')).expect;
+  assert.notEqual(copied.reports, OUTCOMES['row-invalid'].reports, 'the plan gets its own copy of the declaration');
+});
+
+test('forms: the generator reads the failures of the upload route from the real registry and fails loudly when they are not declared', () => {
+  const real = readJson(path.join(repo, 'config/registry/generic-forms-kit.json'));
+  const upload = real.capabilities.find(capability => capability.id === 'forms.upload');
+  assert.deepEqual(uploadOutcomes([real]), { 'row-invalid': { case: 'row-invalid', status: 422, reports: ['row', 'field'] }, 'key-taken': { case: 'key-taken', status: 409, reports: ['row'] } });
+  assert.deepEqual(upload.outcomes.map(outcome => outcome.case), ['row-invalid', 'key-taken']);
+  assert.throws(() => uploadOutcomes([]), /沒有登錄 forms\.upload/);
+  assert.throws(() => uploadOutcomes([{ capabilities: [{ id: 'forms.upload' }] }]), /沒有宣告 outcomes 的 row-invalid/);
+  assert.throws(() => uploadOutcomes([{ capabilities: [{ id: 'forms.upload', outcomes: [{ case: 'row-invalid', status: 422, reports: ['row'] }] }] }]), /沒有宣告 outcomes 的 key-taken/);
+  // The failure text of the capability's mService names the declared statuses, so the prose and the declaration cannot drift apart unseen.
+  const service = real.mServices.find(entry => entry.provides.includes('forms.upload'));
+  assert.ok(service && real.functions.some(entry => entry.id === service.functions[0] && entry.source.symbol === 'upload_csv'));
+  for (const outcome of upload.outcomes) assert.ok(service.failure.includes(String(outcome.status)), `the failure text names ${outcome.status}`);
+  assert.match(service.failure, /同時出現時以 422 為準/);
+  // The plan built for a flow with a form carries the declared statuses; a registry without them stops the generator, with no fallback to 422.
+  const flow = flowDoc([], { forms: [rawForm(normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('k', { isKey: true }), flowField('v', { type: 'integer', required: true })])] })).forms[0])] });
+  const { inputs } = inputsFor(flow, recipeOf('base'));
+  const plan = buildPlan(inputs);
+  const statusOf = suffix => plan.cases.find(testCase => testCase.id === `form-csv:f1:${suffix}`).expect.status;
+  assert.deepEqual([statusOf('duplicate-key'), statusOf('v:required')], [409, 422]);
+  const without = { ...inputs, registry: inputs.registry.map(entry => ({ ...entry, capabilities: entry.capabilities.map(capability => capability.id === 'forms.upload' ? { ...capability, outcomes: undefined } : capability) })) };
+  assert.throws(() => buildPlan(without), /沒有宣告 outcomes/);
+  assert.throws(() => buildPlan({ ...inputs, registry: inputs.registry.map(entry => ({ ...entry, capabilities: entry.capabilities.filter(capability => capability.id !== 'forms.upload') })) }), /沒有登錄 forms\.upload/);
+  const noForms = inputsFor(flowDoc(['sign-in']), recipeOf('base')).inputs;
+  assert.doesNotThrow(() => buildPlan({ ...noForms, registry: [] }), 'a flow with no form needs no upload declaration');
 });
 
 const kitFormsOf = (...codes) => new Map(codes.map(code => [code, `Kit form ${code}`]));
