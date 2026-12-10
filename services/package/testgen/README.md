@@ -20,6 +20,7 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 | kit-set | Recipe 選入的每個 Kit、動作推導出的 Kit、整組集合 | 系統清單含該 Kit；集合與預期相同 |
 | pages | 所選 Kit 的每個分頁、整組集合、分頁順序 | `frontend/src/App.tsx` 的分頁；順序 = Recipe 的 `frontendNavigation` 在前，其餘依 Kit 資料夾名稱與 `pages.json` 的順序 |
 | entry-auth | 所選 Kit 契約的每個入口 | `permissions/entry_points.json` 的入口、角色、路由與契約相同 |
+| entry-auth（公開路徑，D261） | 所選 Kit 契約 `publicRoutes` 的每條路由（靜態一項、HTTP 一項），加每個有公開路由的 Kit 一項對照（HTTP） | 靜態：`permissions/entry_points.json` 的 `publicPaths` 含該路徑。HTTP：不帶 token 呼叫，不回 401 或 403；對照：同一 Kit 入口中一條非公開路由（GET 優先、沒有路徑參數者優先）不帶 token 回 401 |
 | action-chain | 流程用到的動作與它需要的每個 capability 的配對 | 動作 → capability → 唯一的實作 Kit → 入口目錄的路由；契約只「提供」而不是入口的（login 等公開路徑）則驗 Kit 在系統內且系統內的契約提供它 |
 | form | 每張表單，加每條宣告規則與行為各一項 | 靜態：系統的表單定義檔與流程文件相同。行為項目（`form:<id>:<欄位>:required`、`:type`、`:minimum`、`:maximum`、`:allowed`、`valid-file`、`item-layer-accept`、`item-layer-mismatch`、`duplicate-key`）只能由 HTTP 案例（合成 CSV）覆蓋；reject 案例寫狀態碼 422、違規欄位鍵與資料列號 |
 | forms:set、relations:set | 系統的表單定義檔與關聯的集合 | 反向檢查：多出一張定義檔或一條連結就失敗 |
@@ -35,10 +36,10 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 ## 目前的結果與已知邊界
 
 - 項目與案例分兩步：`items.mjs` 從宣告資料逐項列出規格項目，不判斷能不能測；`rules.mjs` 產生案例。推不出案例的項目留在項目清單，報告以「沒有案例的可測項目」列出，`uncovered` 只放不在項目清單內的宣告。
-- 基準（15 張表單、無關聯）：項目 437，全部有案例；靜態 121 案例全過，其中只有 HTTP 案例的行為項目 316 項「有案例但尚未執行」，不計入已驗證（報告另列），等第 3 段對測試機跑過。uncovered 12。
+- 基準（15 張表單、無關聯）：項目 443，全部有案例；靜態 123 案例全過，只有 HTTP 案例的項目 320 項（表單行為 316、公開路徑與對照 4）「有案例但尚未執行」，不計入已驗證（報告另列），等第 3 段對測試機跑過。D261 之前是 437、121、316。uncovered 53（其中 41 筆是未帶入的子功能選擇）。
 - 交付器會拒絕的宣告（最大長度、最早與最晚日期、下限大於上限等，見計畫第 5 節）：交付器對整包作用（D229），只要有一項被拒絕就沒有系統可測：`generate` 輸出「這份流程做不出交付包」警告，計畫的 `deliverable` 為 false，拒絕的宣告列入 `uncovered`（`refused-at-delivery`），不列表單與關聯項目、不產生這兩類案例（其他表單也不產生）。拒絕條件寫在 `refusals.mjs`（先用 `schemas/aov.schema.json` 驗流程，再逐條：保留字、重複的表單代碼與欄位鍵、可選值含空白或重複、與所選 Kit 內附表單同代碼、沒有欄位、型別或層不合法、關聯自連、兩端型別不同、同一對表單兩條關聯、循環、關聯端點不存在或在明細層等），不 import 交付器；測試用一批變形流程對照「產生器拒絕」與「交付器丟錯」。所選 Kit 沒有 station-data-link-kit 時，關聯不被交付，預期關聯檔不存在（D256）。
 - 報告把只證明契約副本的案例（capability-provided）標為宣告層：它證明契約複製進了系統，不證明後端真的有這條路由。
-- 「公開或任一登入角色」這類狀態碼性質要到第 3 段（HTTP）才測得到；login 是公開路徑目前寫死在 `deployment.mjs` 的 publicPaths，沒有宣告來源。
+- 「公開或任一登入角色」這類狀態碼性質要到第 3 段（HTTP）才測得到。公開路徑的預期取自所選 Kit 契約的 `publicRoutes`（D261），產生器自己讀契約，不 import `deployment.mjs`；組裝程式另以 D128 的固定集合為上限。因為每個計畫都有公開路徑的 HTTP 項目，第 3 段執行前任何真實計畫的 `run-static` 都是結束碼 3。
 - 預設分頁順序規則（Kit 依資料夾名稱排序、Kit 內照 `pages.json`）由產生器在 `kits.mjs` 自己重寫，跟組裝程式的規則要保持一致；一致性由對基準系統的跑測與 configs.json 的 12 組比對保證。
 - 流程文件第 9 版的產線、各產線子流程、通過條件與動作參數一律列入 `uncovered`。
 - 方法界線：`forms.mjs` 是照同一份規格（D229、D255、D256 與流程文件 schema）獨立重寫的，抓得到組裝程式偏離規格，抓不到「規格本身讀錯」，兩邊讀錯同一處時不會失敗；這是論文要寫明的限制。
@@ -53,7 +54,7 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 |---|---|---|
 | 0、1 | 計畫 schema、項目與規則兩步產生、靜態執行器 | 完成，已併入 main |
 | 2 | 表單定義、關聯、合成 CSV 案例、拒絕條件、設定未帶入 | 完成，已併入 main |
-| 3 | HTTP 執行器 `run-http.py`（測試機）、login 預期值、Python 覆蓋率 | 未開始，等 user 決定 login 預期值的依據與是否新增 coverage.py |
+| 3 | HTTP 執行器 `run-http.py`（測試機）、login 預期值、Python 覆蓋率 | login 等公開路徑的預期已由 D261 的契約 `publicRoutes` 產生；HTTP 執行器未開始，coverage.py 等 user 決定 |
 | 4 | 消融驗證的本機靜態部分（模式 A、B）與 S4 分類 | 完成，已併入 main；測試機部分等 user |
 | 5 | 文件收尾與論文數字表 | `docs/verification/generated-tests/thesis-numbers.md` |
 
@@ -71,7 +72,7 @@ node docs/verification/generated-tests/run-ablation.mjs <工作目錄> [--write]
 
 - HTTP 層（含 316 個基準的 CSV 與行為項目）尚未執行；「有案例」不是「已驗證」，結束碼 3 就是這個意思。
 - 授權測的是部署後的入口權限設定，不是 Composer 的授權（Composer 沒有身分機制）；「角色只是提示」。
-- login 是公開路徑，寫死在 `deployment.mjs` 的 `publicPaths`，沒有宣告來源，所以不產生 login 的預期。
+- 公開路徑（login、healthz、webhook）的預期取自契約 `publicRoutes`（D261），靜態層只證明入口目錄把它列為公開；不帶 token 能不能呼叫要 HTTP 層才證明。
 - 預期照同一份規格獨立重寫，抓不到「規格本身讀錯」；規格以外的偏離（Python 依賴、資料庫結構版本、Kit 後端檔案內容）沒有案例。
 - capability 的後端路由是否存在，靜態層只證明契約副本在系統裡（宣告層），要 HTTP 層才證明。
 - 流程文件第 9 版的產線與動作參數、子功能選項、生產設定只列為 uncovered，不產生案例。

@@ -27,7 +27,7 @@ export const uncovered = (code, declaration) => ({ declaration, reasonCode: /** 
 /** @param {any} inputs @param {import('./flow.mjs').Flow} flow
  * @returns {{items: Item[], cases: PlanCase[], uncovered: Uncovered[], roles: string[], contractKits: string[], deliverable: boolean}} */
 export function derive(inputs, flow) {
-  const { items, refused, linkKit, enabled, kitIds, expectedOrder, entries, chains } = listItems(inputs, flow);
+  const { items, refused, linkKit, enabled, kitIds, expectedOrder, entries, chains, publics } = listItems(inputs, flow);
   const { contracts, registry } = inputs;
   const itemById = new Map(items.map(item => [item.id, item]));
   /** @type {PlanCase[]} */
@@ -51,6 +51,28 @@ export function derive(inputs, flow) {
       .sort((a, b) => `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`));
     add(`entry:${entry.key}`, `entry-auth:directory:${entry.key}`,
       { kind: 'entry-directory', key: entry.key, kitId: kit, access: entry.access, defaultRoles: [...entry.defaultRoles].sort(), routes });
+  }
+
+  // D261: a declared public route is listed as public in the entry directory (static) and, called without a token, is not refused
+  // with 401 or 403 (HTTP). For the contrast, one route of the same Kit's entry points that is not public must answer 401 without a
+  // token: a GET first (no write happens if the check is missing), then one without path parameters, then by method and path.
+  // A path parameter stays a pattern; the HTTP executor fills it in. A Kit with no such route gets no contrast case.
+  /** @param {{method: string, path: string}} route */
+  const rank = route => `${route.method === 'GET' ? 0 : 1}${route.path.includes('{') ? 1 : 0} ${route.method} ${route.path}`;
+  const contrasted = new Set();
+  for (const { kit, route } of publics) {
+    const { capability, method, path } = route;
+    add(`public:${capability}`, `entry-auth:public:${capability}`, { kind: 'public-path', kit, capability, method, path });
+    cases.push({ id: `entry-auth:public-no-token:${capability}`, item: `public:${capability}:no-token`, origin: /** @type {Item} */ (itemById.get(`public:${capability}:no-token`)).declaration,
+      layer: 'http', category: 'entry-auth', expect: { kind: 'no-token', kit, method, path, refused: false, notStatus: [401, 403] } });
+    if (contrasted.has(kit)) continue;
+    contrasted.add(kit);
+    const own = entries.filter(found => found.kit === kit).flatMap(found => found.entry.routes)
+      .filter(/** @param {any} candidate */ candidate => !publics.some(other => other.route.method === candidate.method && other.route.path === candidate.path))
+      .sort(/** @param {any} a @param {any} b */ (a, b) => (rank(a) < rank(b) ? -1 : 1));
+    if (!own.length) continue;
+    cases.push({ id: `entry-auth:token-required:${kit}`, item: `token-required:${kit}`, origin: /** @type {Item} */ (itemById.get(`token-required:${kit}`)).declaration,
+      layer: 'http', category: 'entry-auth', expect: { kind: 'no-token', kit, method: own[0].method, path: own[0].path, refused: true, status: 401 } });
   }
 
   // Action chain: action -> capability -> the one Kit that implements it -> a route of that Kit. Where the Kit exposes the route as
