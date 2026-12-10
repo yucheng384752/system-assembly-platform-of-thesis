@@ -3,6 +3,7 @@
 // in the assembler cannot also be a defect in its own expectation. An item this file cannot make a case for gets none; it stays
 // in the item list and the report shows it as an item without a case. `uncovered` holds only declarations that are not items.
 import { implementers, listItems } from './items.mjs';
+import { csvCases, expectedDefinition, expectedLink } from './forms.mjs';
 import { assemblyOrder } from './kits.mjs';
 
 export const UNCOVERED_REASONS = /** @type {const} */ ({
@@ -11,6 +12,7 @@ export const UNCOVERED_REASONS = /** @type {const} */ ({
   'flow-v9-pending': '流程文件第 9 版的產線、各產線子流程與通過條件：等 D259 其餘段落實作後再決定要不要推導',
   'source-only-feature': '來源系統有、Kit 沒有的功能：流程上沒有節點，推導不出測試',
   'release-pipeline': '前端打包、映像、安裝與升級屬發行流程，不在整合測試產生器範圍',
+  'refused-at-delivery': '交付器遇到這條宣告就拒絕產生交付包（D229），這份流程做不出交付包，沒有系統行為可測',
 });
 
 /** @typedef {import('./items.mjs').Item} Item */
@@ -21,9 +23,9 @@ export const UNCOVERED_REASONS = /** @type {const} */ ({
 export const uncovered = (code, declaration) => ({ declaration, reasonCode: /** @type {any} */ (code), uncoveredReason: /** @type {Record<string, string>} */ (UNCOVERED_REASONS)[code] });
 
 /** @param {any} inputs @param {import('./flow.mjs').Flow} flow
- * @returns {{items: Item[], cases: PlanCase[], uncovered: Uncovered[], roles: string[], contractKits: string[]}} */
+ * @returns {{items: Item[], cases: PlanCase[], uncovered: Uncovered[], roles: string[], contractKits: string[], deliverable: boolean}} */
 export function derive(inputs, flow) {
-  const { items, enabled, kitIds, expectedOrder, entries, chains } = listItems(inputs, flow);
+  const { items, refused, linkKit, enabled, kitIds, expectedOrder, entries, chains } = listItems(inputs, flow);
   const { contracts, registry } = inputs;
   const itemById = new Map(items.map(item => [item.id, item]));
   /** @type {PlanCase[]} */
@@ -68,9 +70,30 @@ export function derive(inputs, flow) {
     if (provided) add(itemId, `action-chain:${action}:${capability}`, { kind: 'capability-provided', kit, capability, method: provided.method, path: provided.path });
   }
 
+  // Forms: the definition the system should carry (static), then the synthetic CSV files for the HTTP executor. Relations: the link.
   const notCovered = flow.unsupported.map(entry => uncovered(entry.reasonCode, entry.declaration));
+  // The delivery builds a package for the whole flow document or not at all (D229): one refused declaration means no system,
+  // so no form or relation case is made, whatever the other forms say.
+  for (const { declaration, message } of refused) notCovered.push({ ...uncovered('refused-at-delivery', declaration), uncoveredReason: `${message}（D229：交付器拒絕產生交付包，整份流程做不出交付包）` });
+  if (!refused.length) {
+    for (const form of flow.forms) {
+      add(`form:${form.id}`, `form:definition:${form.id}`, { kind: 'form-definition', code: form.id, definition: expectedDefinition(form) });
+      for (const csv of csvCases(form)) {
+        const item = /** @type {Item} */ (itemById.get(csv.item));
+        cases.push({ id: csv.id, item: csv.item, origin: item.declaration, layer: 'http', category: 'form', expect: csv.expect });
+      }
+    }
+    add('forms:set', 'forms:set', { kind: 'form-set', codes: flow.forms.map(form => form.id).sort() });
+    // D256: without station-data-link-kit the system has nowhere to keep the relations; the package is still built and the link file is not there.
+    for (const relation of flow.relations) {
+      const link = /** @type {NonNullable<ReturnType<typeof expectedLink>>} */ (expectedLink(flow, relation));
+      if (linkKit) add(`relation:${relation.id}`, `relation:link:${relation.id}`, { kind: 'relation-link', ...link });
+      else add(`relation:${relation.id}`, `relation:absent:${relation.id}`, { kind: 'relation-absent', relationId: relation.id });
+    }
+    add('relations:set', 'relations:set', linkKit ? { kind: 'relation-set', ids: flow.relations.map(relation => relation.id).sort() } : { kind: 'relation-set', absent: true });
+  }
   notCovered.push(uncovered('ui-or-auth-effect', 'boundary: Composer roles and screen operation'),
     uncovered('release-pipeline', 'boundary: frontend bundle, images, installation and upgrade'),
     uncovered('source-only-feature', 'boundary: functions of the source system with no flow node'));
-  return { items, cases, uncovered: notCovered, roles: [...roles].sort(), contractKits: assemblyOrder(enabled) };
+  return { items, cases, uncovered: notCovered, roles: [...roles].sort(), contractKits: assemblyOrder(enabled), deliverable: !refused.length };
 }

@@ -4,7 +4,7 @@
 export const MIN_VERSION = 5;
 export const MAX_VERSION = 9;
 
-/** @typedef {{id: string, name: string, type: string, required: boolean, isKey: boolean, layer: 'record' | 'item', sourceName: string | null}} FlowField */
+/** @typedef {{id: string, name: string, type: string, required: boolean, isKey: boolean, layer: 'record' | 'item', sourceName: string | null, validation: Record<string, any>}} FlowField */
 /** @typedef {{id: string, name: string, fields: FlowField[]}} FlowForm */
 /** @typedef {{declaration: string, reasonCode: string}} FlowUnsupported */
 /** @typedef {{version: number, actionIds: string[], forms: FlowForm[], relations: {id: string, from: any, to: any}[], unsupported: FlowUnsupported[]}} Flow */
@@ -46,6 +46,7 @@ export function normalizeFlow(doc) {
     fields: (form.fields ?? []).map(/** @param {any} field */ field => ({
       id: field.id, name: field.name, type: field.type, required: field.required === true, isKey: field.isKey === true,
       layer: field.layer === 'item' ? 'item' : 'record', sourceName: typeof field.sourceName === 'string' ? field.sourceName : null,
+      validation: isObject(field.validation) ? field.validation : {},
     })),
   }));
   const relations = doc.relations.map(/** @param {any} relation */ relation => ({ id: relation.id, from: relation.from, to: relation.to }));

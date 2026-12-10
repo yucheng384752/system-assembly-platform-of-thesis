@@ -66,7 +66,8 @@
 - 畫面操作與授權效果（Composer 無身分機制；畫面操作有既有 Playwright 套件，不在本計畫）。reasonCode：`ui-or-auth-effect`；
 - version 9 的產線、子流程、通過與不通過條件（等 D259）。reasonCode：`flow-v9-pending`；
 - 「來源有、Kit 沒有的功能」（S4 差異的大宗，AoV 上沒有節點，產不出測試，這是方法的邊界，如實報告）。reasonCode：`source-only-feature`。第 1 段另把「動作需要的 capability 沒有已證實的單一實作者，或實作的 Kit 入口沒有這條路由」（例如 sign-in 的 auth.login 是公開路徑，不在入口目錄）也歸此類，並在 declaration 寫明哪一環缺；
-- 前端打包是否能建置、映像、安裝與升級（屬發行流程，消融第二階段已另有測試機驗證）。reasonCode：`release-pipeline`。
+- 前端打包是否能建置、映像、安裝與升級（屬發行流程，消融第二階段已另有測試機驗證）。reasonCode：`release-pipeline`；
+- 交付器（D229）會直接拒絕的宣告：最大長度、最早日期、最晚日期，以及識別碼過長或字元不合、欄位鍵不合、明細層的唯一鍵、全是明細欄位、有明細卻沒有紀錄層唯一鍵、下限大於上限、限制用在非數字欄位或非整數、可選的值用在非文字欄位。這份流程做不出交付包，沒有系統行為可測。reasonCode：`refused-at-delivery`。交付器對整包作用：只要有一項被拒絕，計畫設 `deliverable: false`，不列表單與關聯項目、不產生這兩類案例，產生器輸出警告「這份流程做不出交付包」，run-static 印 `RESULT undeliverable`、結束碼 4、不執行任何案例；消融 v19、v21 這類前段攔截的變體也歸此類。
 
 ## 6. 分段
 
@@ -122,10 +123,10 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 
 第 1 至 4、6 至 8 題照建議。第 5 題改為：
 
-(a) 可測項目覆蓋率 >= 95%。分母只算第 5 節「涵蓋」的六類規格項目；分子是有案例的項目；未達即失敗。先天測不到的（動作參數、生產設定、S4 中來源有但 Kit 沒有的功能等）列在 `uncovered` 並寫原因，不計入分母；每一項都要有理由，不可為湊數字把可測項目搬進 `uncovered`。分子按規格項目算（有案例的項目數），不是按案例數。報告同時列出分子、分母與 `uncovered` 件數，這些數字由報告從 `cases` 與 `uncovered` 重算；計畫檔只存門檻與可測項目清單（`coverage.items`，至少 1 項，所以空清單不得通過；分母是清單件數）；報告要列出「沒有案例的可測項目」清單。每個 `uncovered` 要有 `reasonCode`（action-params、ui-or-auth-effect、flow-v9-pending、source-only-feature、release-pipeline 五類）與非空理由。重算程式的單元測試含「空清單（分母 0）」「門檻邊界 0.95」「分子大於分母（項目不在清單內）」「案例與項目類別不一致」「id 或 declaration 重複」。
+(a) 可測項目覆蓋率 >= 95%。分母只算第 5 節「涵蓋」的六類規格項目；分子是有案例的項目；未達即失敗。先天測不到的（動作參數、生產設定、S4 中來源有但 Kit 沒有的功能等）列在 `uncovered` 並寫原因，不計入分母；每一項都要有理由，不可為湊數字把可測項目搬進 `uncovered`。分子按規格項目算（有案例的項目數），不是按案例數。報告同時列出分子、分母與 `uncovered` 件數，這些數字由報告從 `cases` 與 `uncovered` 重算；計畫檔只存門檻與可測項目清單（`coverage.items`，至少 1 項，所以空清單不得通過；分母是清單件數）；報告要列出「沒有案例的可測項目」清單。每個 `uncovered` 要有 `reasonCode`（action-params、ui-or-auth-effect、flow-v9-pending、source-only-feature、release-pipeline、refused-at-delivery 六類）與非空理由。重算程式的單元測試含「空清單（分母 0）」「門檻邊界 0.95」「分子大於分母（項目不在清單內）」「案例與項目類別不一致」「id 或 declaration 重複」。
 (b) 產生器程式碼覆蓋率 >= 95%（行與分支）：`services/package/testgen` 的 .mjs 用 Node 內建覆蓋率（`node --test --experimental-test-coverage --test-coverage-include=services/package/testgen/** --test-coverage-lines=95 --test-coverage-branches=95`），不新增依賴。這個門檻由 node 的參數強制，不放進計畫檔或 schema。覆蓋率門檻參數需要 Node 22.8 以上，`engines` 裡的 20.x 不支援，所以這條指令只在 Node 22.8 以上執行。`run-http.py` 若要量需 coverage.py 這類新依賴，先回報協調者，待 user 核准，未核准前不量。
 
-其他規定：提交不加 Co-Authored-By 或任何署名；各段完成後回報協調者，獨立審查通過才併入；決議編號由協調者配，不寫 decision-log；門檻 (a) 寫進 schema，門檻 (b) 寫進計畫的指令；計畫檔隨第 0 段提交。
+其他規定：提交不加 Co-Authored-By 或任何署名；各段完成後回報協調者，獨立審查通過才併入；決議編號由協調者配發後才寫入 decision-log（D260 由協調者授權寫入，已寫入）；門檻 (a) 寫進 schema，門檻 (b) 寫進計畫的指令；計畫檔隨第 0 段提交。
 
 ## 第 1 段審查修正的記錄（2026-12-10）
 
@@ -133,6 +134,23 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 - auth 的 4 項動作（sign-in 的 auth.login、manage-own-account 的 auth.change-password、auth.me.get、auth.me.update）屬 entry-permission-kit 的契約 `provides.api`，registry 有實作，但不在入口目錄。它們留在動作鏈項目，第 1 段的案例是「Kit 在系統內，而且系統內的契約提供這條 capability」。「公開或任一登入角色」要到第 3 段的 HTTP 案例才測得到。注意：login 是公開路徑這件事目前寫死在 `deployment.mjs` 的 publicPaths，沒有任何宣告來源。
 - 分頁順序一律產生 `pages:order`：預設順序是 Kit 依資料夾名稱排序、Kit 內照 `pages.json`；Recipe 有 `frontendNavigation` 時它列的分頁排最前面。產生器自己（`kits.mjs`）重寫這條規則與目錄合併規則（replacements、extraDependencies、required），不匯入 Composer 或 kit-catalog 的實作，只共用讀檔。因此第 7 節與附錄 A3 寫的「v29 在模式 A 會失敗」成立。
 - 第二個門檻（程式碼覆蓋率）併進 `npm test`：最後一段改跑 `npm run test:testgen`，覆蓋率未達 95% 時整條鏈失敗。
+
+## 第 2 段完成記錄（2026-12-10）
+
+- 表單與關聯：`forms.mjs` 從流程文件獨立推導系統應帶的表單定義（欄位鍵、型別、必填、唯一鍵、層、上下限、可選的值、來源欄名）與關聯的連結；靜態案例比對 `backend/app/form_definitions_delivered/<code>.json` 與 `form_links_delivered/form-links.json`。系統不能承載的規則（最大長度、最早與最晚日期）列入 `uncovered`（reasonCode `source-only-feature`），因為組裝程式會直接拒絕，沒有行為可測。
+- 合成 CSV：每張表單產生合格檔、必填空值、型別錯誤、上下限的邊界與越界、可選值以外，以及含明細的表單的「多列同識別欄位」合格檔與「同組紀錄欄位不一致」違規檔；案例層為 `http`（第 3 段由 HTTP 執行器執行），預期只寫接受或拒絕，不寫狀態碼。基準 15 張表單產生 314 個 CSV 案例；它們是未驗證的預期，第 3 段對測試機跑過才算數。
+- 基準結果：靜態 119 案例全過，項目 119/119（100%），uncovered 12。表單項目靠定義案例覆蓋；CSV 案例是額外的 HTTP 案例。
+- P3：`uncovered` 的反湊數檢查同時比對項目 id 與項目 declaration（schema 的項目加必填 `declaration`）；只證明契約副本的案例（capability-provided）在報告標為宣告層。
+- 決議編號 D260 已寫入 `docs/decision-log.md`。
+
+### 第 2 段審查修正（2026-12-10）
+
+- 表單的「行為」列成項目（層為 `http`，只能由 http 案例覆蓋）：每個欄位的每條宣告規則（`form:<id>:<欄位>:required`、`:type`（數字、日期、布林）、`:minimum`、`:maximum`、`:allowed`）、`form:<id>:valid-file`、明細表單的 `item-layer-accept` 與 `item-layer-mismatch`、無明細但有唯一鍵的表單的 `duplicate-key`（D255：同唯一鍵多列要拒絕）。項目有 `layer`，案例的層必須等於項目的層，由重算程式擋下。產不出案例的項目留在清單，報告顯示為沒有案例（例如明細表單沒有可讓紀錄欄位不一致的文字欄位時，`item-layer-mismatch` 沒有案例）。
+- 只有 http 案例的項目在 `recompute` 的 `pendingHttp` 另列，報告輸出「pending an HTTP run (not verified by this run)」；第 3 段之前不計入已驗證。
+- 每個 reject 的 CSV 案例寫預期狀態碼 422、違規欄位鍵與資料列號（表頭後第一列為 1），HTTP 執行器要確認錯誤指向的就是那個欄位。
+- 新增 `forms:set` 與 `relations:set`（反向檢查，比照 `kit-set:exact`）：系統多出一張定義檔或一條連結都會失敗。
+- 明細合格檔的兩列明細值不同；反湊數檢查先去掉頭尾空白再比。
+- 第 4 段待做：報告依 source 的雜湊重新跑一次 `listItems`，與計畫檔裡的項目清單比對，防止刪除項目再搬進 `uncovered`；「基準系統 119 案例全過」要做成自動化測試。
 
 ## 附錄 A. 前置盤點（2026-12-10 補，只讀，數字都是讀檔量到的）
 
@@ -164,6 +182,14 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 **A4. 對計畫的影響**
 - 模式 B 在表單與 Kit 類變體上預期「全過」，所以偵測力主要來自模式 A；論文要把兩種模式分開報告，不能把 B 的全過當成「系統正確」。
 - v01 至 v06 屬 L0 與 L5，是「流程只當文件（D16）」的設計決定，不是產生器的漏洞；報告時歸入「設計上不影響系統」。
+
+### 第 2 段第二輪審查修正（2026-12-10）
+
+- RESULT 不誤導：run-static 結束碼 0 通過（靜態案例通過且沒有未執行的 HTTP 項目）、1 失敗、2 用法或輸入錯誤、3 未完成（`RESULT incomplete: static cases passed, N HTTP items not executed`）、4 做不出交付包（`RESULT undeliverable`）。門檻的算法不變，分子仍是有案例的項目；第 3 段的 HTTP 執行器把結果檔交給報告，有結果的 HTTP 項目才算驗證過，全部跑完後才可能出現 `RESULT pass`。
+- 拒絕條件改在 `refusals.mjs` 獨立寫出：先用 `schemas/aov.schema.json` 驗流程（schema 不通過整份視為拒絕），再逐條列出表單的拒絕（保留字、重複的表單代碼、重複的欄位 id 或鍵、可選值含空白或重複或為空、與所選 Kit 內附表單同代碼、沒有欄位、型別或層不合法等）與關聯的拒絕（`linkRefusals`：自連、兩端型別不同、同一對表單兩條關聯、循環、端點不存在、端點在明細層）。所選 Kit 的內附表單讀自各 Kit 的 `src/backend/app/form_definitions`。測試以一批變形流程對照「產生器拒絕」與「交付器 `deliveredForms`／`deliveredLinks` 丟錯」；測試檔 import 交付器當受測對象，產生器不 import。
+- 只要有任何拒絕，整個計畫 `deliverable: false`（D229 作用在整包），不產生任何 form 與 relation 案例，也不列這兩類項目；`planProblems` 擋下做得出交付包卻列 refused-at-delivery、或做不出卻仍有 form 或 relation 項目與案例的計畫。
+- D256：所選 Kit 沒有 station-data-link-kit 時，關聯不被交付，`relations:set` 預期關聯檔不存在，每條關聯的案例預期它不在關聯檔（`relation-absent`）。實際的功能目錄把 station-data-link-kit 標為必選，所以真實系統一定有它；這條只在目錄改變時生效，測試用改過的目錄驗證。
+- 第 3 段開工時，先拿一個合格檔和一個違規檔，確認錯誤回應裡真的有欄位鍵和列號，再推廣到全部案例。
 
 ## 10. 目前沒有做的事
 

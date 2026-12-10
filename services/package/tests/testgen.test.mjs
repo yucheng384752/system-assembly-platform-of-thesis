@@ -10,6 +10,9 @@ import { MAX_VERSION, MIN_VERSION, normalizeFlow } from '../testgen/flow.mjs';
 import { UNCOVERED_REASONS, derive, uncovered } from '../testgen/rules.mjs';
 import { assemblyOrder, closure, mergeCatalog, pageOrder } from '../testgen/kits.mjs';
 import { implementers, listItems } from '../testgen/items.mjs';
+import { behaviorsOf, csvCases, expectedDefinition, expectedLink, fieldKey } from '../testgen/forms.mjs';
+import { flowRefusals, linkRefusals } from '../testgen/refusals.mjs';
+import { deliveredForms, deliveredLinks } from '../delivered-forms.mjs';
 import { GENERATOR, buildPlan, planProblems, planText, recompute } from '../testgen/plan.mjs';
 import { runStatic } from '../testgen/run-static.mjs';
 import { main } from '../testgen/index.mjs';
@@ -44,11 +47,19 @@ function systemFor(plan, mutate = () => {}) {
     entries: expectOf('entry-directory').map(({ key, kitId, access, defaultRoles, routes }) => ({ key, kitId, access, defaultRoles, routes })),
     tabs: [...expectOf('page-order')[0].ids],
     contracts: {},
+    forms: structuredClone(Object.fromEntries(expectOf('form-definition').map(({ code, definition }) => [code, definition]))),
+    links: structuredClone(expectOf('relation-link').map(({ kind, ...link }) => link)),
   };
   for (const { kit, capability, method, path: route } of expectOf('capability-provided')) (state.contracts[kit] ??= { provides: { api: [] } }).provides.api.push({ capability, method, path: route });
   mutate(state);
   writeFileSync(path.join(dir, 'system-manifest.json'), JSON.stringify({ kits: state.kits.map(kit => ({ kit })) }));
   writeFileSync(path.join(dir, 'permissions/entry_points.json'), JSON.stringify({ entryPoints: state.entries }));
+  if (Object.keys(state.forms).length) mkdirSync(path.join(dir, 'backend/app/form_definitions_delivered'), { recursive: true });
+  for (const [code, definition] of Object.entries(state.forms)) writeFileSync(path.join(dir, `backend/app/form_definitions_delivered/${code}.json`), JSON.stringify(definition));
+  if (state.links) {
+    mkdirSync(path.join(dir, 'backend/app/form_links_delivered'), { recursive: true });
+    writeFileSync(path.join(dir, 'backend/app/form_links_delivered/form-links.json'), JSON.stringify({ links: state.links }));
+  }
   for (const [kit, contract] of Object.entries(state.contracts)) {
     mkdirSync(path.join(dir, 'kits', kit), { recursive: true });
     writeFileSync(path.join(dir, 'kits', kit, 'kit.contract.json'), JSON.stringify(contract));
@@ -139,12 +150,12 @@ test('rules: an unresolvable capability leaves its item without a case, and a pr
   const bare = { ...inputs, contracts: new Map([...inputs.contracts].map(([kit, entry]) => [kit, { ...entry, contract: { ...entry.contract, entryPoints: [], provides: undefined } }])) };
   assert.equal(derive(bare, flow).cases.filter(testCase => testCase.category === 'action-chain').length, 0, 'neither entry point nor provides: no case');
   assert.deepEqual(uncovered('release-pipeline', 'x'), { declaration: 'x', reasonCode: 'release-pipeline', uncoveredReason: UNCOVERED_REASONS['release-pipeline'] });
-  assert.equal(Object.keys(UNCOVERED_REASONS).length, 5);
+  assert.equal(Object.keys(UNCOVERED_REASONS).length, 6);
   assert.ok(plain.uncovered.every(entry => !plain.items.some(item => item.id === entry.declaration)), 'uncovered holds no item');
 });
 
 test('items: forms, relations and every action and capability pair are items whether or not a case exists', () => {
-  const doc = flowDoc(['sign-in'], { forms: [{ id: 'f1', name: 'F', fields: [] }, { id: 'f2', name: 'G', fields: [] }], relations: [{ id: 'r1', from: {}, to: {} }] });
+  const doc = flowDoc(['sign-in'], { forms: [formOf('f1', [flowField('k', { isKey: true })]), formOf('f2', [flowField('k')])], relations: [pair('r1', 'f1', 'f2')] });
   const { inputs } = inputsFor(doc, recipeOf('base'));
   const flow = normalizeFlow(inputs.flowDoc);
   const ids = listItems(inputs, flow).items.map(item => item.id);
@@ -155,16 +166,18 @@ test('items: forms, relations and every action and capability pair are items whe
 });
 
 test('the coverage gate is not circular: a testable item with no case lowers the ratio and fails the gate', () => {
-  const forms = Array.from({ length: 30 }, (_, i) => ({ id: `f${i}`, name: 'F', fields: [] }));
-  const { inputs } = inputsFor(flowDoc([], { forms }), recipeOf('base'));
+  // A form with detail rows whose only record field is the key: nothing to make differ, so its mismatch behaviour has no case.
+  const manyForms = count => Array.from({ length: count }, (_, i) => formOf(`f${i}`, [flowField('a', { isKey: true }), flowField('b', { layer: 'item' })]));
+  const { inputs } = inputsFor(flowDoc([], { forms: manyForms(30) }), recipeOf('base'));
   const plan = buildPlan(inputs);
   const verdict = recompute(plan);
-  assert.equal(verdict.withoutCase.length, 30);
-  assert.ok(verdict.withoutCase.every(item => item.category === 'form'));
-  assert.equal(verdict.passed, false, '30 forms without cases are far below 95 percent');
-  const few = buildPlan(inputsFor(flowDoc([], { forms: forms.slice(0, 1) }), recipeOf('base')).inputs);
+  assert.equal(verdict.withoutCase.length, 30, 'the behaviour stays an item without a case');
+  assert.ok(verdict.withoutCase.every(item => item.category === 'form' && item.id.endsWith(':item-layer-mismatch')));
+  assert.equal(verdict.passed, false, '30 items without cases are far below 95 percent');
+  const few = buildPlan(inputsFor(flowDoc([], { forms: manyForms(1) }), recipeOf('base')).inputs);
   assert.equal(recompute(few).withoutCase.length, 1);
-  const overlapping = { ...plan, uncovered: [{ ...plan.uncovered[0], declaration: 'form:f0' }] };
+  assert.equal(recompute(few).passed, true, 'one item in a hundred and some is within the 5 percent');
+  const overlapping = { ...plan, uncovered: [{ ...plan.uncovered[0], declaration: 'form:f0:item-layer-mismatch' }] };
   assert.match(planProblems(overlapping).join('|'), /uncovered 的 declaration 與可測項目重疊/);
 });
 
@@ -214,7 +227,7 @@ test('plan: equal inputs give equal bytes, the plan passes its own checks, and t
 /** A plan with the given number of items, the first `covered` of which have a case. */
 function countedPlan(total, covered) {
   const base = buildPlan(inputsFor(flowDoc(), recipeOf('base')).inputs);
-  const items = Array.from({ length: total }, (_, i) => ({ id: `kit:k${i}`, category: 'kit-set' }));
+  const items = Array.from({ length: total }, (_, i) => ({ id: `kit:k${i}`, category: 'kit-set', declaration: `decl-${i}`, layer: 'static' }));
   const template = base.cases.find(testCase => testCase.category === 'kit-set');
   const cases = items.slice(0, covered).map((item, i) => ({ ...template, id: `c${i}`, item: item.id }));
   return { ...base, coverage: { threshold: 0.95, items }, cases };
@@ -309,7 +322,8 @@ test('static executor: unreadable files and unknown expectations fail loudly', (
   const empty = path.join(work, 'empty');
   mkdirSync(empty);
   const results = runStatic(plan, empty);
-  assert.ok(results.every(result => result.status === 'fail' && /讀不到/.test(result.message)));
+  assert.ok(results.filter(result => result.id !== 'forms:set').every(result => result.status === 'fail' && /讀不到/.test(result.message)));
+  assert.equal(results.find(result => result.id === 'forms:set').status, 'pass', 'no delivered forms is the empty set a flow without forms expects');
   const unknown = { ...plan, cases: [{ ...plan.cases[0], expect: { kind: 'nope' } }] };
   assert.match(runStatic(unknown, systemFor(plan))[0].message, /不認得的預期種類/);
   assert.equal(runStatic({ cases: [{ layer: 'http', id: 'x', item: 'y', expect: {} }] }, empty).length, 0, 'http cases are not run here');
@@ -332,7 +346,7 @@ test('command line: generate writes a plan, run-static gates on cases and covera
   const bad = run(['run-static', '--plan', out, '--system', systemFor(plan, state => { state.kits = []; })]);
   assert.equal(bad.code, 1);
   assert.ok(bad.lines.some(line => line.startsWith('FAIL kit-set:')) && bad.lines.some(line => line.includes('cases failed')));
-  const thin = { ...plan, coverage: { ...plan.coverage, items: [...plan.coverage.items, ...Array.from({ length: 40 }, (_, i) => ({ id: `kit:ghost${i}`, category: 'kit-set' }))] } };
+  const thin = { ...plan, coverage: { ...plan.coverage, items: [...plan.coverage.items, ...Array.from({ length: 40 }, (_, i) => ({ id: `kit:ghost${i}`, category: 'kit-set', declaration: `ghost-decl-${i}`, layer: 'static' }))] } };
   writeFileSync(path.join(dir, 'thin.json'), JSON.stringify(thin));
   const lowCoverage = run(['run-static', '--plan', path.join(dir, 'thin.json'), '--system', systemFor(plan)]);
   assert.equal(lowCoverage.code, 1);
@@ -350,4 +364,338 @@ test('command line: generate writes a plan, run-static gates on cases and covera
   assert.equal(nonError, 1, 'a directory without a system fails its cases');
   const throwsString = main(['run-static', '--plan', out, '--system', dir], { out() { throw 'plain string'; }, err() {} });
   assert.equal(throwsString, 2);
+});
+
+const field = (id, over = {}) => ({ id, name: `N ${id}`, type: 'text', required: false, isKey: false, layer: 'record', sourceName: null, validation: {}, ...over });
+const flowField = (id, over = {}) => ({ id, name: `N ${id}`, type: 'text', required: false, isKey: false, ...over });
+const formOf = (id, fields) => ({ id, name: `Form ${id}`, fields });
+/** A normalized form written back as the flow document carries it. */
+const rawForm = form => ({ id: form.id, name: form.name, fields: form.fields.map(f => ({ id: f.id, name: f.name, type: f.type, required: f.required, isKey: f.isKey, layer: f.layer, ...(f.sourceName ? { sourceName: f.sourceName } : {}), ...(Object.keys(f.validation).length ? { validation: f.validation } : {}) })) });
+
+test('forms: the expected definition follows the flow: keys, layers, limits, options and the source column title', () => {
+  const form = normalizeFlow(flowDoc([], { forms: [formOf('f-1', [
+    flowField('lot-no', { required: true, isKey: true, sourceName: ' LOT ' }),
+    flowField('thickness', { type: 'decimal', validation: { minimum: 1.5, maximum: 9 } }),
+    flowField('grade', { validation: { allowedValues: ['A', 'B'] } }),
+    flowField('qty', { type: 'integer', layer: 'item', validation: { maxLength: 5 } }),
+    flowField('note', { type: 'boolean', validation: { minimum: 1, allowedValues: ['x'] } }),
+  ])] })).forms[0];
+  const definition = expectedDefinition(form);
+  assert.equal(definition.code, 'f-1');
+  assert.deepEqual(definition.uniqueKeyFields, ['lot_no']);
+  assert.deepEqual(definition.recordFields[0], { fieldKey: 'lot_no', sourceName: ' LOT ', label: 'N lot-no', type: 'string', required: true });
+  assert.deepEqual([definition.recordFields[1].min, definition.recordFields[1].max, definition.recordFields[1].type], ['1.5', '9', 'decimal']);
+  assert.deepEqual(definition.recordFields[2].options, ['A', 'B']);
+  assert.deepEqual(definition.itemFields.map(f => f.fieldKey), ['qty']);
+  assert.equal(definition.recordFields[3].min, undefined, 'a limit on a non-number field is not carried');
+  assert.equal(definition.recordFields[3].options, undefined, 'options only on text fields');
+  assert.equal(expectedDefinition(formOf('g', [field('a')])).itemFields, null);
+  assert.equal(fieldKey('a-b-c'), 'a_b_c');
+});
+
+test('forms: a relation becomes a link on record fields, and none when an end is missing or on the detail layer', () => {
+  const doc = flowDoc([], { forms: [formOf('f1', [flowField('k', { isKey: true }), flowField('d', { layer: 'item' })]), formOf('f2', [flowField('k-2')])],
+    relations: [{ id: 'r1', from: { formId: 'f1', fieldId: 'k' }, to: { formId: 'f2', fieldId: 'k-2' } }, { id: 'r2', from: { formId: 'f1', fieldId: 'd' }, to: { formId: 'f2', fieldId: 'k-2' } },
+      { id: 'r3', from: { formId: 'nope', fieldId: 'k' }, to: { formId: 'f2', fieldId: 'k-2' } }, { id: 'r4', from: { formId: 'f1', fieldId: 'zzz' }, to: { formId: 'f2', fieldId: 'k-2' } }, { id: 'r5', from: null, to: {} }] });
+  const flow = normalizeFlow(doc);
+  assert.deepEqual(expectedLink(flow, flow.relations[0]), { relationId: 'r1', fromCode: 'f1', toCode: 'f2', rules: [{ from: 'k', to: 'k_2' }], sortOrder: 0 });
+  for (const relation of flow.relations.slice(1)) assert.equal(expectedLink(flow, relation), null, relation.id);
+});
+
+test('forms: behaviours are items only an HTTP case can cover: one per declared rule, the detail layer and the duplicate key', () => {
+  const form = normalizeFlow(flowDoc([], { forms: [formOf('f1', [
+    flowField('lot', { required: true, isKey: true }), flowField('thick', { type: 'decimal', validation: { minimum: 2, maximum: 5 } }),
+    flowField('grade', { validation: { allowedValues: ['A', 'B'] } }), flowField('when', { type: 'date' }), flowField('flag', { type: 'boolean' }), flowField('roll', { layer: 'item' }),
+  ])] })).forms[0];
+  assert.deepEqual(behaviorsOf(form).map(entry => entry.key), ['valid-file', 'lot:required', 'thick:type', 'thick:minimum', 'thick:maximum', 'grade:allowed', 'when:type', 'flag:type', 'item-layer-accept', 'item-layer-mismatch']);
+  const flat = normalizeFlow(flowDoc([], { forms: [formOf('f2', [flowField('k', { isKey: true }), flowField('v')])] })).forms[0];
+  assert.deepEqual(behaviorsOf(flat).map(entry => entry.key), ['valid-file', 'duplicate-key']);
+  assert.deepEqual(behaviorsOf(formOf('f3', [field('only')])).map(entry => entry.key), ['valid-file'], 'no key, no duplicate-key behaviour');
+  const { inputs } = inputsFor(flowDoc([], { forms: [rawForm(form)] }), recipeOf('base'));
+  const plan = buildPlan(inputs);
+  const items = plan.coverage.items.filter(item => item.id.startsWith('form:f1:'));
+  assert.equal(items.length, 10);
+  assert.ok(items.every(item => item.layer === 'http' && item.category === 'form'));
+  assert.equal(plan.coverage.items.find(item => item.id === 'form:f1').layer, 'static');
+  assert.equal(plan.coverage.items.find(item => item.id === 'forms:set').layer, 'static');
+  const verdict = recompute(plan);
+  assert.equal(verdict.pendingHttp.length, 9, 'with a case but only an HTTP case: counted, not verified');
+  assert.deepEqual(verdict.withoutCase.map(item => item.id), ['form:f1:item-layer-mismatch'], 'no loose record field to make differ: the behaviour has no case');
+  const staticOnHttp = { ...plan, cases: [...plan.cases, { ...plan.cases.find(testCase => testCase.layer === 'static' && testCase.category === 'form'), id: 'sneaky', item: 'form:f1:valid-file' }] };
+  assert.match(planProblems(staticOnHttp).join('|'), /只能由 http 案例覆蓋/);
+});
+
+test('forms: the synthetic CSV files cover valid, required, type, limits at and beyond the boundary, options and detail rows, and name where a reject must point', () => {
+  const form = normalizeFlow(flowDoc([], { forms: [formOf('f1', [
+    flowField('lot', { required: true, isKey: true }), flowField('free'),
+    flowField('thick', { type: 'decimal', required: true, validation: { minimum: 2, maximum: 5 } }),
+    flowField('count', { type: 'integer', validation: { minimum: 3 } }),
+    flowField('when', { type: 'date' }), flowField('grade', { validation: { allowedValues: ['A', 'B'] } }),
+    flowField('flag', { type: 'boolean' }),
+    flowField('roll', { layer: 'item', required: true }),
+    flowField('qty', { layer: 'item', type: 'integer', validation: { maximum: 1 } }),
+  ])] })).forms[0];
+  const cases = csvCases(form);
+  const byId = Object.fromEntries(cases.map(c => [c.id.slice('form-csv:f1:'.length), c]));
+  assert.equal(byId.valid.expect.outcome, 'accept');
+  assert.equal(byId.valid.item, 'form:f1:valid-file');
+  assert.equal(byId.valid.expect.csv, 'N lot,N free,N thick,N count,N when,N grade,N flag,N roll,N qty\nvalue-1,value-1,2,3,2026-01-15,A,true,value-1,1\n');
+  assert.deepEqual(['lot:required', 'thick:required', 'roll:required'].map(k => byId[k].expect.outcome), ['reject', 'reject', 'reject']);
+  assert.deepEqual(byId['lot:required'].expect, { kind: 'csv-import', formCode: 'f1', outcome: 'reject', rule: 'required', csv: byId['lot:required'].expect.csv, status: 422, field: 'lot', row: 1 });
+  assert.equal(byId['free:required'], undefined, 'an optional field has no required case');
+  assert.deepEqual(['at-minimum', 'below-minimum', 'at-maximum', 'above-maximum'].map(k => byId[`thick:${k}`].expect.outcome), ['accept', 'reject', 'accept', 'reject']);
+  assert.deepEqual([byId['thick:below-minimum'].item, byId['thick:at-minimum'].item, byId['thick:above-maximum'].item, byId['thick:at-maximum'].item], ['form:f1:thick:minimum', 'form:f1:thick:minimum', 'form:f1:thick:maximum', 'form:f1:thick:maximum']);
+  assert.match(byId['thick:below-minimum'].expect.csv, /,1,/);
+  assert.match(byId['thick:above-maximum'].expect.csv, /,6,/);
+  assert.deepEqual([byId['thick:below-minimum'].expect.status, byId['thick:below-minimum'].expect.field, byId['thick:below-minimum'].expect.row], [422, 'thick', 1]);
+  assert.equal(byId['count:above-maximum'], undefined, 'no maximum, no case');
+  assert.deepEqual(['count:type', 'thick:type', 'when:type', 'flag:type'].map(k => byId[k].expect.outcome), ['reject', 'reject', 'reject', 'reject'], 'every typed field has a type case, boolean included');
+  assert.match(byId['when:type'].expect.csv, /not-a-date/);
+  assert.match(byId['flag:type'].expect.csv, /not-a-boolean/);
+  assert.equal(byId['grade:not-allowed'].expect.outcome, 'reject');
+  assert.equal(byId['item-rows'].expect.outcome, 'accept');
+  const [, first, second] = byId['item-rows'].expect.csv.trim().split('\n');
+  assert.notEqual(first, second, 'two detail rows differ in their detail values');
+  assert.deepEqual([first.split(',').slice(0, 7).join(','), second.split(',').slice(0, 7).join(',')].filter((v, i, all) => v === all[0]).length, 2, 'the record fields agree');
+  assert.equal(byId['item-rows'].item, 'form:f1:item-layer-accept');
+  assert.deepEqual([byId['item-record-mismatch'].expect.outcome, byId['item-record-mismatch'].expect.status, byId['item-record-mismatch'].expect.field, byId['item-record-mismatch'].expect.row], ['reject', 422, 'free', 2]);
+  assert.match(byId['item-record-mismatch'].expect.csv, /other-record-value/);
+  assert.equal(byId['duplicate-key'], undefined, 'a form with detail rows accepts the same key on several rows');
+  assert.ok(cases.every(c => c.expect.kind === 'csv-import' && c.expect.formCode === 'f1' && c.item.startsWith('form:f1:')));
+  assert.ok(cases.every(c => (c.expect.outcome === 'reject') === (c.expect.status === 422) && (c.expect.outcome === 'reject') === (typeof c.expect.row === 'number')), 'every reject names status, field and row; accepts do not');
+});
+
+test('forms: the duplicate key on a form without detail rows is rejected, quoting, a missing loose field, and the valid value of a maximum-only field', () => {
+  const flat = normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('a', { sourceName: 'A, "B"', isKey: true }), flowField('b', { type: 'integer', validation: { maximum: 7 } })])] })).forms[0];
+  const cases = csvCases(flat);
+  const quoted = ['"', 'A, ', '""', 'B', '""', '"', ',N b\n'].join('');
+  assert.ok(cases[0].expect.csv.startsWith(quoted), 'a title with a comma and quotes is quoted');
+  const dup = cases.find(c => c.id.endsWith(':duplicate-key'));
+  assert.deepEqual([dup.expect.outcome, dup.expect.status, dup.expect.field, dup.expect.row, dup.item], ['reject', 422, 'a', 2, 'form:f1:duplicate-key']);
+  assert.equal(dup.expect.csv.trim().split('\n')[1], dup.expect.csv.trim().split('\n')[2], 'the same key twice');
+  assert.equal(cases[0].expect.csv.split('\n')[1], 'value-1,7', 'with only a maximum the valid value is the maximum');
+  const tricky = normalizeFlow(flowDoc([], { forms: [formOf('f2', [flowField('a', { isKey: true }), flowField('b', { layer: 'item', type: 'integer' })])] })).forms[0];
+  assert.equal(csvCases(tricky).some(c => c.id.endsWith('item-record-mismatch')), false, 'the only record field is the key: nothing to make differ');
+  assert.ok(behaviorsOf(tricky).some(entry => entry.key === 'item-layer-mismatch'), 'but the behaviour stays an item, so the report lists it without a case');
+  const { inputs } = inputsFor(flowDoc([], { forms: [rawForm(tricky)] }), recipeOf('base'));
+  assert.deepEqual(recompute(buildPlan(inputs)).withoutCase.map(item => item.id), ['form:f2:item-layer-mismatch']);
+  const plain = csvCases(normalizeFlow(flowDoc([], { forms: [formOf('h', [flowField('x', { type: 'decimal' }), flowField('y', { validation: { allowedValues: ['only'] } })])] })).forms[0]);
+  assert.equal(plain[0].expect.csv.split('\n')[1], '1,only');
+});
+
+const kitFormsOf = (...codes) => new Map(codes.map(code => [code, `Kit form ${code}`]));
+/** What the delivery says about a flow document: throws for the forms (always) and for the relations (when the link Kit is selected). */
+function deliveryRefuses(doc, kitForms, linkKit) {
+  const bytes = JSON.stringify(doc);
+  try { deliveredForms(bytes, kitForms); if (linkKit) deliveredLinks(bytes); return false; } catch { return true; }
+}
+const keyed = (id, extra = []) => formOf(id, [flowField('k', { isKey: true }), ...extra]);
+const rel = (id, from, to) => ({ id, kind: 'shared-key', origin: 'user', confirmed: true, from, to });
+const pair = (id, from, to) => rel(id, { formId: from, fieldId: 'k' }, { formId: to, fieldId: 'k' });
+/** Flow documents that make the delivery refuse, one condition each, and the same documents made right. */
+const REFUSED_FLOWS = {
+  'reserved code': { forms: [keyed('con')] },
+  'duplicate form code': { forms: [keyed('dup'), keyed('dup')] },
+  'duplicate field id': { forms: [formOf('f1', [flowField('k', { isKey: true }), flowField('k')])] },
+  'blank option': { forms: [keyed('f1', [flowField('g', { validation: { allowedValues: ['A', '  '] } })])] },
+  'no option': { forms: [keyed('f1', [flowField('g', { validation: { allowedValues: [] } })])] },
+  'duplicate option': { forms: [keyed('f1', [flowField('g', { validation: { allowedValues: ['A', 'A'] } })])] },
+  'options on a number': { forms: [keyed('f1', [flowField('g', { type: 'integer', validation: { allowedValues: ['1'] } })])] },
+  'code of a Kit form': { forms: [keyed('p2')], kitForms: kitFormsOf('p2') },
+  'no fields': { forms: [formOf('f1', [])] },
+  'unknown type': { forms: [keyed('f1', [flowField('g', { type: 'money' })])] },
+  'unknown layer': { forms: [keyed('f1', [flowField('g', { layer: 'both' })])] },
+  'code too long': { forms: [keyed('a-form-code-of-more-than-twenty')] },
+  'upper-case code': { forms: [keyed('Upper')] },
+  'maximum length': { forms: [keyed('f1', [flowField('g', { validation: { maxLength: 5 } })])] },
+  'earliest date': { forms: [keyed('f1', [flowField('g', { type: 'date', validation: { minimumDate: '2020-01-01' } })])] },
+  'latest date': { forms: [keyed('f1', [flowField('g', { type: 'date', validation: { maximumDate: '2030-01-01' } })])] },
+  'minimum above maximum': { forms: [keyed('f1', [flowField('g', { type: 'decimal', validation: { minimum: 5, maximum: 1 } })])] },
+  'limit on text': { forms: [keyed('f1', [flowField('g', { validation: { minimum: 1 } })])] },
+  'limit not an integer': { forms: [keyed('f1', [flowField('g', { type: 'integer', validation: { maximum: 1.5 } })])] },
+  'key on the detail layer': { forms: [keyed('f1', [flowField('g', { layer: 'item', isKey: true })])] },
+  'only detail fields': { forms: [formOf('f1', [flowField('g', { layer: 'item' })])] },
+  'detail without a key': { forms: [formOf('f1', [flowField('a'), flowField('g', { layer: 'item' })])] },
+  'link to itself': { forms: [keyed('f1')], relations: [pair('r1', 'f1', 'f1')], links: true },
+  'link of different types': { forms: [keyed('f1'), formOf('f2', [flowField('k', { type: 'integer' })])], relations: [pair('r1', 'f1', 'f2')], links: true },
+  'two links of a pair': { forms: [keyed('f1'), keyed('f2')], relations: [pair('r1', 'f1', 'f2'), pair('r2', 'f2', 'f1')], links: true },
+  'loop': { forms: [keyed('f1'), keyed('f2'), keyed('f3')], relations: [pair('r1', 'f1', 'f2'), pair('r2', 'f2', 'f3'), pair('r3', 'f3', 'f1')], links: true },
+  'relation to a form that is not there': { forms: [keyed('f1')], relations: [pair('r1', 'f1', 'nope')], links: true },
+  'relation to a field that is not there': { forms: [keyed('f1'), keyed('f2')], relations: [rel('r1', { formId: 'f1', fieldId: 'k' }, { formId: 'f2', fieldId: 'zzz' })], links: true },
+  'relation on a detail field': { forms: [keyed('f1', [flowField('d', { layer: 'item' })]), keyed('f2')], relations: [rel('r1', { formId: 'f1', fieldId: 'd' }, { formId: 'f2', fieldId: 'k' })], links: true },
+};
+const FINE_FLOWS = {
+  'one form': { forms: [keyed('f1')] },
+  'detail rows': { forms: [keyed('f1', [flowField('d', { layer: 'item' })])] },
+  'a chain of links': { forms: [keyed('f1'), keyed('f2'), keyed('f3')], relations: [pair('r1', 'f1', 'f2'), pair('r2', 'f2', 'f3')], links: true },
+  'options and limits': { forms: [keyed('f1', [flowField('g', { validation: { allowedValues: ['A', 'B'] } }), flowField('n', { type: 'decimal', validation: { minimum: 1, maximum: 2 } })])] },
+  'no forms': { forms: [] },
+};
+const docOf = spec => flowDoc([], { forms: spec.forms, relations: spec.relations ?? [] });
+
+test('refusals: the generator refuses exactly what the delivery refuses, flow by flow', () => {
+  for (const [name, spec] of Object.entries(REFUSED_FLOWS)) {
+    const doc = docOf(spec);
+    const kitForms = spec.kitForms ?? new Map();
+    assert.equal(deliveryRefuses(doc, kitForms, true), true, `the delivery refuses: ${name}`);
+    assert.notDeepEqual(flowRefusals(doc, { kitForms, linkKit: true }), [], `the generator refuses: ${name}`);
+  }
+  for (const [name, spec] of Object.entries(FINE_FLOWS)) {
+    const doc = docOf(spec);
+    assert.equal(deliveryRefuses(doc, new Map(), true), false, `the delivery accepts: ${name}`);
+    assert.deepEqual(flowRefusals(doc, { kitForms: new Map(), linkKit: true }), [], `the generator accepts: ${name}`);
+  }
+  // Without the link Kit the relations are not delivered: only the forms count (D256).
+  for (const [name, spec] of Object.entries(REFUSED_FLOWS)) {
+    const doc = docOf(spec);
+    const kitForms = spec.kitForms ?? new Map();
+    assert.equal(flowRefusals(doc, { kitForms, linkKit: false }).length > 0, !spec.links || deliveryRefuses(doc, kitForms, false), `no link Kit: ${name}`);
+    assert.equal(deliveryRefuses(doc, kitForms, false), !spec.links, `the delivery without links: ${name}`);
+  }
+  // A flow without forms and relations is not checked against the schema, as the delivery does not check it.
+  assert.deepEqual(flowRefusals({ junk: true }, { kitForms: new Map(), linkKit: true }), []);
+  assert.deepEqual(flowRefusals({ forms: [], relations: [pair('r1', 'a', 'b')] }, { kitForms: new Map(), linkKit: false }), []);
+  assert.deepEqual(flowRefusals(undefined, { kitForms: new Map(), linkKit: true }), []);
+  assert.deepEqual(linkRefusals(undefined), []);
+  assert.deepEqual(linkRefusals({ forms: null, relations: [{ id: 'r1', from: null, to: null }] }).map(entry => entry.declaration), ['relations[r1] (missing form)', 'relations[r1] (missing form)'], 'both ends are named; flowRefusals lists a declaration once');
+  assert.equal(flowRefusals(docOf(REFUSED_FLOWS['link to itself']), { kitForms: new Map(), linkKit: true })[0].declaration, 'relations[r1] (same form)');
+});
+
+test('refusals: a flow that fails the schema is refused as a whole, and what is listed is unique and names the declaration', () => {
+  const broken = { ...docOf({ forms: [keyed('f1')] }), forms: [{ id: 'f1', name: 'F', fields: [{ id: 'k', name: 'K', type: 'money', required: false }] }] };
+  const [only, ...rest] = flowRefusals(broken, { kitForms: new Map(), linkKit: true });
+  assert.equal(only.declaration, 'flow document (schema)');
+  assert.deepEqual(rest, []);
+  const many = flowRefusals(docOf({ forms: [formOf('f1', [flowField('g', { layer: 'item', isKey: true }), flowField('h', { type: 'integer', validation: { minimum: 1.5 } })])] }), { kitForms: new Map(), linkKit: true });
+  assert.equal(new Set(many.map(entry => entry.declaration)).size, many.length);
+  assert.ok(many.every(entry => entry.declaration.startsWith('forms[f1]') && entry.message.length > 3));
+});
+
+test('refusals: one refused declaration makes the whole plan undeliverable: no form or relation item or case, and the run says so', () => {
+  const doc = docOf({ forms: [keyed('good'), keyed('bad', [flowField('g', { validation: { maxLength: 5 } })])], relations: [pair('r1', 'good', 'bad')] });
+  const { dir, inputs } = inputsFor(doc, recipeOf('base'));
+  const plan = buildPlan(inputs);
+  assert.equal(plan.deliverable, false);
+  assert.deepEqual(planProblems(plan), []);
+  assert.ok(plan.coverage.items.every(item => item.category !== 'form' && item.category !== 'relation'), 'no item of a system that cannot be built');
+  assert.ok(plan.cases.every(testCase => testCase.category !== 'form' && testCase.category !== 'relation'), 'the good form gets no case either: the package is not built');
+  const refused = plan.uncovered.filter(entry => entry.reasonCode === 'refused-at-delivery');
+  assert.equal(refused.length, 1);
+  assert.ok(refused[0].uncoveredReason.includes('D229') && refused[0].declaration === 'forms[bad].fields[g].validation.maxLength');
+  assert.match(planProblems({ ...plan, cases: [...plan.cases, { id: 'x', item: 'kit-set:exact', origin: 'o', layer: 'static', category: 'form', expect: {} }] }).join('|'), /不應有表單或關聯案例/);
+  assert.match(planProblems({ ...plan, coverage: { ...plan.coverage, items: [...plan.coverage.items, { id: 'form:z', category: 'form', declaration: 'z', layer: 'static' }] } }).join('|'), /不應列表單或關聯項目/);
+  assert.match(planProblems({ ...plan, uncovered: plan.uncovered.filter(entry => entry.reasonCode !== 'refused-at-delivery') }).join('|'), /沒有 refused-at-delivery/);
+  assert.match(planProblems({ ...plan, deliverable: true }).join('|'), /卻列有 refused-at-delivery/);
+  const lines = [];
+  const out = path.join(dir, 'plan.json');
+  assert.equal(main(['generate', '--flow', path.join(dir, 'flow.json'), '--recipe', path.join(dir, 'recipe.json'), '--out', out], { out: line => lines.push(line), err() {} }), 0);
+  assert.ok(lines.some(line => line.startsWith('WARNING: 這份流程做不出交付包：1 項') && line.includes('deliverable false')));
+  const ran = [];
+  const system = path.join(work, `no-system-${counter++}`);
+  assert.equal(main(['run-static', '--plan', out, '--system', system], { out: line => ran.push(line), err: line => { throw new Error(line); } }), 4, 'a system directory that is not there is never opened');
+  assert.deepEqual(ran, ['RESULT undeliverable: 這份流程做不出交付包（1 項宣告被交付器拒絕），沒有執行任何案例']);
+});
+
+test('refusals: the Kit forms and the link Kit come from the selected Kits, and the check uses them', () => {
+  const doc = docOf({ forms: [keyed('p2')] });
+  const { inputs } = inputsFor(doc, recipeOf('base'));
+  assert.equal(buildPlan(inputs).deliverable, true, 'the real form of the link Kit is P2, in capitals: a schema-valid id cannot meet it');
+  const same = { ...inputs, kitForms: new Map([['station-data-link-kit', kitFormsOf('p2')]]) };
+  assert.equal(buildPlan(same).deliverable, false, 'a Kit form with the same code overwrites or is overwritten at installation');
+  assert.equal(buildPlan({ ...same, kitForms: new Map([['logs-ops-kit', kitFormsOf('p2')]]) }).deliverable, true, 'a form of a Kit that is not selected is no collision');
+  assert.deepEqual([...inputs.kitForms.get('station-data-link-kit').keys()], ['P2']);
+});
+
+test('relations without the link Kit are left out of the system (D256): no link file, whatever the flow says', () => {
+  const doc = docOf({ forms: [keyed('f1'), keyed('f2')], relations: [pair('r1', 'f1', 'f2')] });
+  const { inputs: real } = inputsFor(doc, { name: 'demo', enabledKits: configs.base.enabledKits.filter(kit => kit !== 'station-data-link-kit') });
+  assert.ok(buildPlan(real).cases.some(testCase => testCase.id === 'relation:link:r1'), 'the catalog requires the link Kit, so a real system always has it');
+  // A catalog without the link Kit (nothing requires it), and a Recipe that does not select it.
+  const dropLinkKit = value => {
+    if (Array.isArray(value)) return value.filter(entry => entry !== 'station-data-link-kit' && entry?.id !== 'station-data-link-kit').map(dropLinkKit);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'station-data-link-kit').map(([key, entry]) => [key, dropLinkKit(entry)]));
+    return value;
+  };
+  const without = inputs => ({ ...inputs, suite: dropLinkKit(inputs.suite), overlay: dropLinkKit(inputs.overlay) });
+  const inputs = without(real);
+  const plan = buildPlan(inputs);
+  assert.equal(plan.deliverable, true);
+  assert.deepEqual(plan.cases.filter(testCase => testCase.category === 'relation').map(testCase => [testCase.id, testCase.expect]),
+    [['relation:absent:r1', { kind: 'relation-absent', relationId: 'r1' }], ['relations:set', { kind: 'relation-set', absent: true }]]);
+  const system = (mutate = () => {}) => systemFor(plan, state => { state.links = null; mutate(state); });
+  assert.deepEqual(failing(plan, system()), []);
+  assert.deepEqual(failing(plan, system(state => { state.links = [{ relationId: 'r1', fromCode: 'f1', toCode: 'f2', rules: [], sortOrder: 0 }]; })).sort(), ['relation:absent:r1', 'relations:set']);
+  assert.deepEqual(failing(plan, system(state => { state.links = []; })), ['relations:set'], 'an empty file is still a file');
+  const bad = docOf({ forms: [keyed('f1')], relations: [pair('r1', 'f1', 'nope')] });
+  assert.equal(buildPlan(without(inputsFor(bad, { name: 'demo', enabledKits: configs.base.enabledKits.filter(kit => kit !== 'station-data-link-kit') }).inputs)).deliverable, true, 'relations that are not delivered are not checked');
+  assert.equal(buildPlan(inputsFor(bad, recipeOf('base')).inputs).deliverable, false, 'with the link Kit the same relation is refused');
+});
+
+test('command line: pass is exit 0 only when no http item is left unexecuted; incomplete is exit 3', () => {
+  const dir = path.join(work, `exit-${counter++}`);
+  mkdirSync(dir);
+  const run = (args, lines = []) => ({ code: main(args, { out: line => lines.push(line), err() {} }), lines });
+  const write = (name, doc) => { const file = path.join(dir, name); writeFileSync(file, JSON.stringify(doc)); return file; };
+  const recipe = write('recipe.json', recipeOf('base'));
+  const withForms = path.join(dir, 'with-forms.json');
+  run(['generate', '--flow', write('forms.json', docOf({ forms: [keyed('f1')] })), '--recipe', recipe, '--out', withForms]);
+  const plan = JSON.parse(readFileSync(withForms, 'utf8'));
+  const incomplete = run(['run-static', '--plan', withForms, '--system', systemFor(plan)]);
+  assert.equal(incomplete.code, 3);
+  assert.match(incomplete.lines.at(-1), /^RESULT incomplete: static cases passed, \d+ HTTP items not executed$/);
+  assert.ok(!incomplete.lines.includes('RESULT pass'));
+  const failed = run(['run-static', '--plan', withForms, '--system', systemFor(plan, state => { state.kits = []; })]);
+  assert.equal(failed.code, 1, 'a failing case outranks incomplete');
+  const noHttp = path.join(dir, 'no-http.json');
+  run(['generate', '--flow', write('plain.json', flowDoc()), '--recipe', recipe, '--out', noHttp]);
+  const done = run(['run-static', '--plan', noHttp, '--system', systemFor(JSON.parse(readFileSync(noHttp, 'utf8')))]);
+  assert.deepEqual([done.code, done.lines.at(-1)], [0, 'RESULT pass']);
+});
+
+test('static executor: form definitions and relation links are compared with the delivered files', () => {
+  const forms = [formOf('f1', [flowField('k', { isKey: true }), flowField('v', { type: 'integer', validation: { minimum: 1 } })]), formOf('f2', [flowField('k')])];
+  const { inputs } = inputsFor(flowDoc([], { forms, relations: [pair('r1', 'f1', 'f2')] }), recipeOf('base'));
+  const plan = buildPlan(inputs);
+  assert.deepEqual(failing(plan, systemFor(plan)), []);
+  assert.ok(plan.cases.some(testCase => testCase.layer === 'http' && testCase.category === 'form'), 'the CSV cases are HTTP cases');
+  assert.equal(runStatic(plan, systemFor(plan)).length, plan.cases.filter(testCase => testCase.layer === 'static').length);
+  const fails = (mutate, id) => assert.ok(failing(plan, systemFor(plan, mutate)).includes(id), id);
+  fails(state => { delete state.forms.f1; }, 'form:definition:f1');
+  fails(state => { state.forms.f1.recordFields[1].min = '2'; }, 'form:definition:f1');
+  fails(state => { state.forms.f2.name = 'changed'; }, 'form:definition:f2');
+  fails(state => { state.links = null; }, 'relation:link:r1');
+  fails(state => { state.links = []; }, 'relation:link:r1');
+  fails(state => { state.links[0].rules[0].to = 'other'; }, 'relation:link:r1');
+  fails(state => { state.links[0].fromCode = 'f2'; }, 'relation:link:r1');
+  fails(state => { state.forms.extra = { code: 'extra' }; }, 'forms:set');
+  fails(state => { delete state.forms.f2; }, 'forms:set');
+  fails(state => { state.links.push({ relationId: 'surplus', fromCode: 'f1', toCode: 'f2', rules: [], sortOrder: 0 }); }, 'relations:set');
+  fails(state => { state.links = null; }, 'relations:set');
+});
+
+test('the anti-padding check rejects an uncovered declaration that equals an item id or an item declaration', () => {
+  const { inputs } = inputsFor(flowDoc([], { forms: [formOf('f0', [flowField('a')])] }), recipeOf('base'));
+  const plan = buildPlan(inputs);
+  assert.equal(plan.coverage.items.find(item => item.id === 'form:f0').declaration, 'forms[f0]');
+  for (const declaration of ['form:f0', 'forms[f0]']) {
+    assert.match(planProblems({ ...plan, uncovered: [{ ...plan.uncovered[0], declaration }] }).join('|'), /uncovered 的 declaration 與可測項目重疊/, declaration);
+  }
+  assert.deepEqual(planProblems(plan), []);
+  assert.ok(plan.uncovered.every(entry => !plan.coverage.items.some(item => item.declaration === entry.declaration)));
+  for (const declaration of [' forms[f0]', 'form:f0 ', '\tforms[f0] \n']) assert.match(planProblems({ ...plan, uncovered: [{ ...plan.uncovered[0], declaration }] }).join('|'), /重疊/, 'whitespace does not hide an item');
+});
+
+test('command line: declaration-level cases are labelled in the report', () => {
+  const dir = path.join(work, 'cli-declaration');
+  mkdirSync(dir);
+  const flow = path.join(dir, 'flow.json'), recipe = path.join(dir, 'recipe.json'), out = path.join(dir, 'plan.json');
+  writeFileSync(flow, JSON.stringify(flowDoc(['sign-in'])));
+  writeFileSync(recipe, JSON.stringify(recipeOf('base')));
+  const lines = [];
+  assert.equal(main(['generate', '--flow', flow, '--recipe', recipe, '--out', out], { out() {}, err() {} }), 0);
+  const plan = JSON.parse(readFileSync(out, 'utf8'));
+  assert.equal(main(['run-static', '--plan', out, '--system', systemFor(plan)], { out: line => lines.push(line), err() {} }), 0);
+  assert.ok(lines.some(line => line.startsWith('declaration-level cases 1 (capability-provided)')));
+  const results = runStatic(plan, systemFor(plan));
+  assert.deepEqual([...new Set(results.map(result => result.level))].sort(), ['declaration', 'system']);
 });
