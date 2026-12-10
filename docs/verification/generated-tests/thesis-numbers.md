@@ -115,8 +115,12 @@ D261 讓產生器從契約 `publicRoutes` 產生公開路徑的項目，上面�
 | 數字 | 值 | 來源與指令 |
 |---|---|---|
 | run-http.py 單元測試 | 19 項通過（對標準庫寫的假系統，不需要測試機） | `cd services/package/testgen`，`<venv>/Scripts/python -m coverage run --branch --include=run-http.py -m unittest test_run_http` |
-| run-http.py 行覆蓋率 | 167 / 167（100%） | `coverage json` 的 `totals.covered_lines`、`num_statements`；coverage.py 7.18.0，Python 3.13.15，只裝在測試用 venv，不進 `package.json` |
-| run-http.py 分支覆蓋率 | 54 / 54（100%） | 同上的 `covered_branches`、`num_branches` |
+| run-http.py 行覆蓋率 | 169 / 169（100%） | `coverage json` 的 `totals.covered_lines`、`num_statements`；coverage.py 7.18.0，Python 3.13.15，只裝在測試用 venv，不進 `package.json` |
+| run-http.py 分支覆蓋率 | 56 / 56（100%） | 同上的 `covered_branches`、`num_branches` |
 | 報告端（Node）測試 | 37 項；產生器程式碼覆蓋率行 100%、分支 96.73% | `npm.cmd run test:testgen` |
 
-限制：以上證明執行器照計畫的規則行事，不證明真系統的回應與預期一致；對測試機的執行結果與 HTTP 通過計數待測試機跑過後補上。
+| 測試機執行（基準，443 項） | HTTP 案例 320：通過 318、失敗 2、跳過 0 | `run-http.py` 在測試機對 `http://127.0.0.1:18090` 執行，結果檔再交給 `run-static --http-result` |
+| 合併後的報告 | `RESULT fail (cases failed)`，結束碼 1；靜態案例 123 全過，項目覆蓋 443/443，HTTP 項目未驗證 2 | 同上 |
+| 失敗的兩個案例 | `form-csv:form-1:duplicate-key`、`form-csv:form-3:duplicate-key`：計畫預期 422 加欄位鍵，系統回 409，只名資料列號 | 與 `kit-matrix/func.py` 的觀察一致；預期沒有改，是計畫與系統行為的差異 |
+
+限制：HTTP 案例通過只證明該系統在這次執行時這樣回應；預期與系統都是照同一份規格，抓不到規格本身讀錯。第一輪 316 個 CSV 案例因執行器沒讀懂 `upload-scopes` 的回應而全部失敗，是執行器的錯，修正後才有上面的數字（見 `services/package/e2e/testgen-http/README.md`）。

@@ -102,6 +102,9 @@ def scope_of(base, token, code):
         listed = json.loads(body) if status == 200 else []
     except ValueError:
         return None
+    # The real system answers {"scopes": ["default", ...]} (found on the test machine); a bare list is read too.
+    if isinstance(listed, dict):
+        listed = listed.get("scopes")
     first = listed[0] if isinstance(listed, list) and listed else None
     if isinstance(first, dict):
         return next((first[key] for key in ("code", "scope_code", "id") if isinstance(first.get(key), str)), None)

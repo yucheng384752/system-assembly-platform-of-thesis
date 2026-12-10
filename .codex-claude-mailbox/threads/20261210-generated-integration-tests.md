@@ -220,3 +220,12 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 
 - 分支 feature/testgen-http 從 0b1650e 開出，worktree testgen-http，node_modules 為 junction（合併前要解除）。
 - coverage.py 7.18.0（含 C 擴充），裝在 repo 以外的測試用 venv（scratchpad 的 covenv），Python 3.13.15；不進 package.json、不進 repo。理由：量 run-http.py 的行與分支覆蓋率，Node 內建覆蓋率量不到 Python。
+
+### 第 3 段測試機執行記錄（2026-12-10）
+
+- user 核准（經協調者轉達）：照 (ii) 的計畫上機。status 確認沒有其他 pt- 堆疊；`PT_DELIVERY=<消融基準交付包> deploy.sh up abl` 安裝 1053 秒；run-http.py 與計畫檔送上測試機，憑證在遠端 shell 內由 deploy.sh 建立的管理者帳號讀入環境變數，不印出、不寫入結果檔；結果檔拉回。
+- 第一輪 316 個 CSV 案例全部失敗：執行器的錯，`upload-scopes` 回 `{"scopes": [...]}`，沒讀到範圍。修正執行器與測試後重跑（只用 dry_run，不留資料）：320 個 HTTP 案例通過 318、失敗 2、跳過 0。
+- 失敗 2 個：form-1 與 form-3 的 duplicate-key，系統回 409（計畫預期 422），回應名了資料列號 2、沒有欄位名稱。預期沒有改，交協調者決定。
+- 合併報告：`RESULT fail (cases failed)`，結束碼 1；靜態 123 全過、項目覆蓋 443/443、HTTP 項目未驗證 2。
+- 清理：`deploy.sh down abl` 完成，`status` 顯示沒有 pt- 堆疊與資料夾；測試機上的 ~/pt-abl-http（執行器、計畫、結果、log）已刪；本機拋棄式金鑰資料夾（PT_WORK）已刪。
+

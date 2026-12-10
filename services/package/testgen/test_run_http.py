@@ -152,7 +152,7 @@ class Helpers(unittest.TestCase):
                     run_http.call = original
 
     def test_scope_of_reads_the_shapes_it_knows_and_gives_none_for_the_rest(self):
-        shapes = [([{"code": "S1"}], "S1"), ([{"scope_code": "S2"}], "S2"), ([{"id": "S3"}], "S3"), (["S4"], "S4"), ([{"name": "x"}], None), ([], None), ({"a": 1}, None), ([5], None)]
+        shapes = [({"scopes": ["D1", "D2"]}, "D1"), ({"scopes": []}, None), ({"scopes": "x"}, None), ([{"code": "S1"}], "S1"), ([{"scope_code": "S2"}], "S2"), ([{"id": "S3"}], "S3"), (["S4"], "S4"), ([{"name": "x"}], None), ([], None), ({"a": 1}, None), ([5], None)]
         for listed, expected in shapes:
             with System(scopes=listed) as system:
                 self.assertEqual(run_http.scope_of(system.base, TOKEN, "f1"), expected, listed)
