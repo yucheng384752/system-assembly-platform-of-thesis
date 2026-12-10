@@ -82,10 +82,10 @@
 
 ## 4. 還沒有數字的
 
-- HTTP 案例的通過率、CSV 案例對測試機的接受與拒絕、授權狀態碼（401、各角色、403）：第 3 段。
-- Python 的程式碼覆蓋率：見第 6 節。
+- 各角色的授權狀態碼（各角色 403 或通過）：沒有案例，仍未涵蓋。未帶憑證的 401 與公開路徑已在第 6 節。
+- HTTP 案例對測試機的結果與 Python 的程式碼覆蓋率：見第 6 節。
 - 消融第 4 段的測試機部分：等 user。
-- login 的 HTTP 結果：預期已由 D261 的契約 `publicRoutes` 產生（見第 5 節），HTTP 案例尚未執行。
+- login 的 HTTP 結果：見第 6 節（只在消融基準系統跑過一次）。
 
 ## 5. D261 之後的數字（2026-12-10，事後加入）
 
@@ -110,17 +110,36 @@ D261 讓產生器從契約 `publicRoutes` 產生公開路徑的項目，上面�
 - 契約漏宣告公開路由時，產生器與組裝程式同時漏掉，靜態與消融都抓不到；目前只靠 package.test.mjs:193 對兩個組合寫死的下限。（審查後補記；`expect-d261.json` 的 knownBlindSpots 已先提交，不改。）
 - `/healthz` 不在 `/api` 底下，入口權限 middleware 對 `/api` 以外的路徑一律放行，不看公開清單；所以 healthz 的公開項目（靜態與 HTTP）就算清單漏掉它也會通過執行期，證據力弱，論文不宜拿它當「公開例外生效」的證據。
 
-## 6. HTTP 執行器（第 3 段，2026-12-10）
+## 6. HTTP 執行器（第 3 段，2026-12-10 至 11）
+
+### 6.1 執行器與報告端的測試
 
 | 數字 | 值 | 來源與指令 |
 |---|---|---|
-| run-http.py 單元測試 | 19 項通過（對標準庫寫的假系統，不需要測試機） | `cd services/package/testgen`，`<venv>/Scripts/python -m coverage run --branch --include=run-http.py -m unittest test_run_http` |
-| run-http.py 行覆蓋率 | 169 / 169（100%） | `coverage json` 的 `totals.covered_lines`、`num_statements`；coverage.py 7.18.0，Python 3.13.15，只裝在測試用 venv，不進 `package.json` |
-| run-http.py 分支覆蓋率 | 56 / 56（100%） | 同上的 `covered_branches`、`num_branches` |
-| 報告端（Node）測試 | 37 項；產生器程式碼覆蓋率行 100%、分支 96.73% | `npm.cmd run test:testgen` |
+| run-http.py 單元測試 | 24 項通過（對標準庫寫的假系統，不需要測試機） | `cd services/package/testgen`，`<venv>/Scripts/python -m coverage run --branch --include=run-http.py -m unittest test_run_http` |
+| run-http.py 行覆蓋率 | 207 / 207（100%） | `coverage json` 的 `totals.covered_lines`、`num_statements`；coverage.py 7.18.0，Python 3.13.15，只裝在測試用 venv，不進 `package.json` |
+| run-http.py 分支覆蓋率 | 68 / 68（100%） | 同上的 `covered_branches`、`num_branches` |
+| 執行器的五個變形 | 全被測試抓到 | 暫時改動執行器再跑測試：M1 對光禿請求帶上 token、M4 欄位名在整個回應任何地方出現就算、M5 accept 不檢查 `stored_only`、M6 accept 不檢查筆數、M7 跟隨 3xx |
+| 報告端（Node）測試 | 37 項；產生器程式碼覆蓋率行 100%、分支 96.77% | `npm.cmd run test:testgen` |
 
-| 測試機執行（基準，443 項） | HTTP 案例 320：通過 318、失敗 2、跳過 0 | `run-http.py` 在測試機對 `http://127.0.0.1:18090` 執行，結果檔再交給 `run-static --http-result` |
-| 合併後的報告 | `RESULT fail (cases failed)`，結束碼 1；靜態案例 123 全過，項目覆蓋 443/443，HTTP 項目未驗證 2 | 同上 |
-| 失敗的兩個案例 | `form-csv:form-1:duplicate-key`、`form-csv:form-3:duplicate-key`：計畫預期 422 加欄位鍵，系統回 409，只名資料列號 | 與 `kit-matrix/func.py` 的觀察一致；預期沒有改，是計畫與系統行為的差異 |
+### 6.2 測試機執行（只在消融基準系統跑一次有效的結果）
 
-限制：HTTP 案例通過只證明該系統在這次執行時這樣回應；預期與系統都是照同一份規格，抓不到規格本身讀錯。第一輪 316 個 CSV 案例因執行器沒讀懂 `upload-scopes` 的回應而全部失敗，是執行器的錯，修正後才有上面的數字（見 `services/package/e2e/testgen-http/README.md`）。
+| 項目 | 值 | 來源 |
+|---|---|---|
+| 系統 | 消融基準：10 個 Kit、15 張表單；`deploy.sh up abl` 原樣安裝（884 秒），預設的空 `endpoint_permissions.json`，表單在安裝時已發布 | `services/package/e2e/pages/deploy.sh` |
+| HTTP 案例 | 320：通過 318、失敗 2、跳過 0、結果檔未列 0 | `docs/verification/generated-tests/http-result-baseline.json` |
+| 合併後的報告 | 靜態案例 123 全過，項目覆蓋 443/443，HTTP 項目未驗證 2；`RESULT fail (cases failed)`，結束碼 1 | `index.mjs run-static --plan <計畫> --system <系統樹> --http-result <結果檔>` |
+| 計畫檔 sha256 | `2ea0edd2af3982a0d51dfeadf289e81983a911499aa851fe519778f031a579fc`（706,166 位元組，不存進 repo；由基準交付包的流程文件與 Recipe 用 `index.mjs generate` 逐位元重現） | 計畫檔與結果檔的 `planSha256` |
+| 結果檔 sha256 | `8dfdf743bcea8128044dd0d9f10db696a7026fefc0d9674e0ca498ec58d11566`（41,789 位元組，只含合成資料、沒有秘密；存在 `http-result-baseline.json`） | `sha256sum` |
+| 系統樹 sha256 | `fd1f104d124d13cda304375ed916af5b4b7a1fc3b6a7889d6017e49662015758`：`deploy.sh up` 實際送上測試機的系統樹（含前端打包）；靜態案例也是對這棵樹跑的 | `index.mjs tree-hash --system <樹>` |
+| 位址與時間 | 結果檔記 `http://127.0.0.1:18090`（在測試機上對本機埠執行），2026-12-10T16:25:35Z 至 16:25:42Z（7 秒） | 結果檔的 `base`、`startedAt`、`finishedAt` |
+
+失敗的兩個案例：`form-csv:form-1:duplicate-key`、`form-csv:form-3:duplicate-key`。計畫預期 422 加欄位鍵；系統對同一檔案內重複的鍵回 409，回應名了正確的資料列號（2），訊息是「鍵已存在，無法匯入」，沒有欄位名稱。這是執行發現計畫的預期與已決議的設計（D216 整份檔案全有或全無、契約決定 7 鍵已存在視為衝突）不一致，與 `kit-matrix/func.py` 的 409 觀察一致；計畫預期沒有改，兩項維持未驗證，是否改預期由 user 決定。
+
+### 6.3 限制與作廢的執行
+
+- CSV 案例只用上傳路由的 `dry_run`（只檢查模式），只證明「判斷」，不證明「寫入」：真正的提交、寫入的值、明細編號、同時寫入時的 409、操作紀錄都沒有驗證。accept 案例另外要求回應的 `imported_records` 等於檔案造成的紀錄數（有明細的表單按紀錄數、其餘按資料列數）且 `stored_only` 為空。
+- 只在消融基準系統、於測試機跑了一次有效的結果；其他變體沒有跑。授權只測到未帶憑證的 401 與公開路徑，各角色的 403 或通過沒有案例，仍未涵蓋。
+- 預期與系統都是照同一份規格，抓不到規格本身讀錯；HTTP 通過只證明該系統在這次執行時這樣回應。
+- 第一輪執行作廢：316 個 CSV 案例全部失敗，原因是執行器沒讀懂 `upload-scopes` 的回應（`{"scopes": [...]}`），不是系統的問題。修正後重跑得到 318 通過、2 失敗；審查後為結果檔綁定系統與時間、加強 accept 的檢查又重跑一次，數字相同，上表是最後一次的。
+- 第一次有效執行時 `--system` 用的是舊的基準系統樹（D261 之前組裝，契約與現在不同），因為結果檔沒有綁定系統所以沒有被發現；最後一次改為 `deploy.sh up` 實際送上測試機的系統樹，才有上面的系統樹 sha256。結果檔記的系統樹校驗碼由執行者提供，檢查的只是「報告拿到的系統樹與結果檔宣稱的相同」，不是從測試機上的實際檔案重新算出。

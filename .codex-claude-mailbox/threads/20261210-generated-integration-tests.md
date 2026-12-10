@@ -229,3 +229,12 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 - 合併報告：`RESULT fail (cases failed)`，結束碼 1；靜態 123 全過、項目覆蓋 443/443、HTTP 項目未驗證 2。
 - 清理：`deploy.sh down abl` 完成，`status` 顯示沒有 pt- 堆疊與資料夾；測試機上的 ~/pt-abl-http（執行器、計畫、結果、log）已刪；本機拋棄式金鑰資料夾（PT_WORK）已刪。
 
+### 第 3 段審查修正與重跑（2026-12-11，依協調者審查 P2-1 至 P2-5、P3）
+
+- 程式（12f22e6）：結果檔加 `base`、`startedAt`、`finishedAt`、`systemSha256`，run-static 比對系統樹校驗碼（新子命令 `tree-hash`）並印出這些值；accept 案例要求 `imported_records` 等於紀錄數、`stored_only` 為空；欄位必須出現在計畫資料列那一筆的錯誤裡；不跟隨 3xx；光禿請求的測試改在帶 token 的環境執行；假系統預設 `{"scopes": [...]}`。
+- 變形：M1（光禿請求帶 token）、M4（欄位名在整個回應任何地方就算）、M5、M6、M7（跟隨 3xx）都被 run-http.py 的測試抓到。run-http.py 24 項，行 207/207、分支 68/68；test:testgen 37 項，行 100%、分支 96.77%。
+- 重跑（測試機，同樣的上機與清理程序）：HTTP 案例 320，通過 318、失敗 2（兩個 duplicate-key，預期未改）、跳過 0；報告 `RESULT fail (cases failed)`，結束碼 1。
+- 重跑時發現：第一次有效執行的 `--system` 用的是 D261 之前組裝的舊系統樹，與實際送上測試機的樹不同；舊版結果檔沒有綁定系統所以沒被發現。改用 `deploy.sh up` 實際送上的系統樹（`out`）。
+- 證據：結果檔存為 `docs/verification/generated-tests/http-result-baseline.json`，各校驗碼記在 thesis-numbers 第 6 節；計畫檔 706 KB 不存，可由基準交付包重現。
+- 清理：`deploy.sh down abl` 完成，status 無 pt- 堆疊與資料夾；測試機 ~/pt-abl-http 已刪；本機 PT_WORK（含拋棄式金鑰與送上測試機的系統樹）已刪。
+
