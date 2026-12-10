@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadInputs } from './inputs.mjs';
 import { buildPlan, planProblems, planText, recompute } from './plan.mjs';
-import { runStatic } from './run-static.mjs';
+import { DECLARATION_LEVEL, runStatic } from './run-static.mjs';
 
 const USAGE = 'usage: index.mjs generate --flow <file> --recipe <file> --out <file> | run-static --plan <file> --system <dir>';
 
@@ -47,6 +47,8 @@ export function main(argv, io) {
       for (const result of failed) io.out(`FAIL ${result.id}: ${result.message}`);
       for (const item of verdict.withoutCase) io.out(`NO CASE ${item.id} (${item.category})`);
       io.out(`static cases ${results.length}, failed ${failed.length}; items covered ${verdict.numerator}/${verdict.denominator} (${(verdict.ratio * 100).toFixed(1)}%), uncovered ${verdict.uncoveredCount}`);
+      const shallow = results.filter(result => result.level === 'declaration');
+      if (shallow.length) io.out(`declaration-level cases ${shallow.length} (${[...DECLARATION_LEVEL].join(', ')}): a copy of the contract in the system tree, not proof that the backend has the route`);
       const ok = !failed.length && verdict.passed;
       io.out(ok ? 'RESULT pass' : `RESULT fail (${failed.length ? 'cases failed' : 'coverage below 95%'})`);
       return ok ? 0 : 1;

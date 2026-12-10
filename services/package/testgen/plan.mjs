@@ -25,7 +25,7 @@ export function buildPlan(inputs) {
       contracts: spec.contractKits.map(kit => ({ kit, sha256: inputs.contracts.get(kit).sha256 })),
     },
     roles: spec.roles,
-    coverage: { threshold: THRESHOLD, items: spec.items.map(item => ({ id: item.id, category: item.category })).sort(byKey) },
+    coverage: { threshold: THRESHOLD, items: spec.items.map(item => ({ id: item.id, category: item.category, declaration: item.declaration })).sort(byKey) },
     cases: [...spec.cases].sort(byKey),
     uncovered: [...spec.uncovered].sort(byKey),
   };
@@ -58,8 +58,9 @@ export function planProblems(plan) {
     if (categoryOf.has(item.id)) problems.push(`可測項目編號重複：${item.id}`);
     categoryOf.set(item.id, item.category);
   }
+  const declared = new Set(plan.coverage.items.map(/** @param {{declaration: string}} item */ item => item.declaration));
   for (const entry of plan.uncovered) {
-    if (categoryOf.has(entry.declaration)) problems.push(`uncovered 的 declaration 與可測項目重疊：${entry.declaration}`);
+    if (categoryOf.has(entry.declaration) || declared.has(entry.declaration)) problems.push(`uncovered 的 declaration 與可測項目重疊：${entry.declaration}`);
   }
   for (const testCase of plan.cases) {
     if (!categoryOf.has(testCase.item)) problems.push(`案例 ${testCase.id} 的項目不在可測項目清單：${testCase.item}`);

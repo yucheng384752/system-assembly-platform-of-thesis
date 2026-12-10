@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Composer generated integration test plan",
-  "description": "composer-test-plan v1: test cases derived only from declared data (AoV workflow document, recipe, Kit contracts, registry). Authorization cases test the deployed entry-permission settings, not Composer, which has no identity mechanism. The plan stores only facts that cannot be recomputed: coverage.items (the list of testable spec items, at least one, so an empty list never passes) and the 0.95 threshold of the first gate, testable-item coverage. The denominator is the number of items; the numerator, the ratio, the uncovered count, the verdict and the list of testable items without a case are always recomputed by the report and the executors. Unique item ids, unique case ids, unique uncovered declarations, a case naming an item of the list and a case category equal to its item's category are enforced there, because this schema cannot express them. The second gate, generator code coverage of 95 percent (lines and branches), is not part of the plan: node --test enforces it with its coverage threshold options.",
+  "description": "composer-test-plan v1: test cases derived only from declared data (AoV workflow document, recipe, Kit contracts, registry). Authorization cases test the deployed entry-permission settings, not Composer, which has no identity mechanism. The plan stores only facts that cannot be recomputed: coverage.items (the list of testable spec items, at least one, so an empty list never passes) and the 0.95 threshold of the first gate, testable-item coverage. The denominator is the number of items; the numerator, the ratio, the uncovered count, the verdict and the list of testable items without a case are always recomputed by the report and the executors. Unique item ids, unique case ids, unique uncovered declarations, a case naming an item of the list and a case category equal to its item's category, and an uncovered declaration that equals neither the id nor the declaration of an item are enforced there, because this schema cannot express them. The second gate, generator code coverage of 95 percent (lines and branches), is not part of the plan: node --test enforces it with its coverage threshold options.",
   "type": "object", "additionalProperties": false,
   "required": ["format", "version", "source", "roles", "coverage", "cases", "uncovered"],
   "properties": {
@@ -33,10 +33,11 @@
         "items": {
           "type": "array", "minItems": 1, "maxItems": 20000,
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["id", "category"],
+            "type": "object", "additionalProperties": false, "required": ["id", "category", "declaration"],
             "properties": {
               "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$", "maxLength": 200 },
-              "category": { "$ref": "#/$defs/category" }
+              "category": { "$ref": "#/$defs/category" },
+              "declaration": { "type": "string", "minLength": 1, "maxLength": 300 }
             }
           }
         }

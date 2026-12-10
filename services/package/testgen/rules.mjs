@@ -3,6 +3,7 @@
 // in the assembler cannot also be a defect in its own expectation. An item this file cannot make a case for gets none; it stays
 // in the item list and the report shows it as an item without a case. `uncovered` holds only declarations that are not items.
 import { implementers, listItems } from './items.mjs';
+import { csvCases, expectedDefinition, expectedLink, notCarriedRules } from './forms.mjs';
 import { assemblyOrder } from './kits.mjs';
 
 export const UNCOVERED_REASONS = /** @type {const} */ ({
@@ -68,7 +69,17 @@ export function derive(inputs, flow) {
     if (provided) add(itemId, `action-chain:${action}:${capability}`, { kind: 'capability-provided', kit, capability, method: provided.method, path: provided.path });
   }
 
+  // Forms: the definition the system should carry (static), then the synthetic CSV files for the HTTP executor. Relations: the link.
   const notCovered = flow.unsupported.map(entry => uncovered(entry.reasonCode, entry.declaration));
+  for (const form of flow.forms) {
+    add(`form:${form.id}`, `form:definition:${form.id}`, { kind: 'form-definition', code: form.id, definition: expectedDefinition(form) });
+    for (const csv of csvCases(form)) cases.push({ id: csv.id, item: `form:${form.id}`, origin: `forms[${form.id}]`, layer: 'http', category: 'form', expect: csv.expect });
+    for (const declaration of notCarriedRules(form)) notCovered.push(uncovered('source-only-feature', declaration));
+  }
+  for (const relation of flow.relations) {
+    const link = expectedLink(flow, relation);
+    if (link) add(`relation:${relation.id}`, `relation:link:${relation.id}`, { kind: 'relation-link', ...link });
+  }
   notCovered.push(uncovered('ui-or-auth-effect', 'boundary: Composer roles and screen operation'),
     uncovered('release-pipeline', 'boundary: frontend bundle, images, installation and upgrade'),
     uncovered('source-only-feature', 'boundary: functions of the source system with no flow node'));

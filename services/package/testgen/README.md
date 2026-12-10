@@ -13,7 +13,7 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 
 `run-static` 對系統樹跑計畫中 `layer` 為 `static` 的案例，列出失敗的案例與「沒有案例的可測項目」，結束碼 0 表示全部案例通過且可測項目覆蓋率 >= 95%，1 表示未通過，2 表示用法或輸入錯誤。
 
-## 涵蓋什麼（第 1 段）
+## 涵蓋什麼
 
 | 類別 | 項目 | 案例 |
 |---|---|---|
@@ -21,7 +21,8 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 | pages | 所選 Kit 的每個分頁、整組集合、分頁順序 | `frontend/src/App.tsx` 的分頁；順序 = Recipe 的 `frontendNavigation` 在前，其餘依 Kit 資料夾名稱與 `pages.json` 的順序 |
 | entry-auth | 所選 Kit 契約的每個入口 | `permissions/entry_points.json` 的入口、角色、路由與契約相同 |
 | action-chain | 流程用到的動作與它需要的每個 capability 的配對 | 動作 → capability → 唯一的實作 Kit → 入口目錄的路由；契約只「提供」而不是入口的（login 等公開路徑）則驗 Kit 在系統內且系統內的契約提供它 |
-| form、relation | 每張表單、每條關聯 | 第 1 段只列為項目，案例在第 2 段 |
+| form | 每張表單 | 靜態：系統的表單定義檔與流程文件相同；HTTP（第 3 段執行）：合成 CSV 的合格、必填、型別、上下限邊界、可選值、明細多列與紀錄欄位不一致 |
+| relation | 每條關聯 | 靜態：`form-links.json` 的連結與流程文件相同 |
 
 驗證的是組裝出的入口權限設定，不是 Composer 的授權：Composer 沒有身分機制。後端路由是否存在、公開或任一登入角色等狀態碼性質、表單、關聯，在後續各段（HTTP 案例在第 3 段）。
 
@@ -33,7 +34,8 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 ## 目前的結果與已知邊界
 
 - 項目與案例分兩步：`items.mjs` 從宣告資料逐項列出規格項目，不判斷能不能測；`rules.mjs` 產生案例。推不出案例的項目留在項目清單，報告以「沒有案例的可測項目」列出，`uncovered` 只放不在項目清單內的宣告。
-- 第 1 段在基準上只有 Kit、分頁、入口、動作鏈的案例，表單與關聯還沒有，所以第一個門檻照實失敗（約 104/119，87.4%）；第 2 段補上表單案例後回升。在那之前 `run-static` 對基準回報 `RESULT fail (coverage below 95%)`，已有的案例全部通過。
+- 基準（15 張表單、無關聯）的靜態結果：119 案例全過，項目 119/119，uncovered 12；另有 314 個 HTTP 的 CSV 案例等第 3 段執行。系統不能承載的規則（最大長度、最早與最晚日期）列入 `uncovered`。
+- 報告把只證明契約副本的案例（capability-provided）標為宣告層：它證明契約複製進了系統，不證明後端真的有這條路由。
 - 「公開或任一登入角色」這類狀態碼性質要到第 3 段（HTTP）才測得到；login 是公開路徑目前寫死在 `deployment.mjs` 的 publicPaths，沒有宣告來源。
 - 預設分頁順序規則（Kit 依資料夾名稱排序、Kit 內照 `pages.json`）由產生器在 `kits.mjs` 自己重寫，跟組裝程式的規則要保持一致；一致性由對基準系統的跑測與 configs.json 的 12 組比對保證。
 - 流程文件第 9 版的產線、各產線子流程、通過條件與動作參數一律列入 `uncovered`。

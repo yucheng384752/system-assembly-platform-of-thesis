@@ -134,6 +134,14 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 - 分頁順序一律產生 `pages:order`：預設順序是 Kit 依資料夾名稱排序、Kit 內照 `pages.json`；Recipe 有 `frontendNavigation` 時它列的分頁排最前面。產生器自己（`kits.mjs`）重寫這條規則與目錄合併規則（replacements、extraDependencies、required），不匯入 Composer 或 kit-catalog 的實作，只共用讀檔。因此第 7 節與附錄 A3 寫的「v29 在模式 A 會失敗」成立。
 - 第二個門檻（程式碼覆蓋率）併進 `npm test`：最後一段改跑 `npm run test:testgen`，覆蓋率未達 95% 時整條鏈失敗。
 
+## 第 2 段完成記錄（2026-12-10）
+
+- 表單與關聯：`forms.mjs` 從流程文件獨立推導系統應帶的表單定義（欄位鍵、型別、必填、唯一鍵、層、上下限、可選的值、來源欄名）與關聯的連結；靜態案例比對 `backend/app/form_definitions_delivered/<code>.json` 與 `form_links_delivered/form-links.json`。系統不能承載的規則（最大長度、最早與最晚日期）列入 `uncovered`（reasonCode `source-only-feature`），因為組裝程式會直接拒絕，沒有行為可測。
+- 合成 CSV：每張表單產生合格檔、必填空值、型別錯誤、上下限的邊界與越界、可選值以外，以及含明細的表單的「多列同識別欄位」合格檔與「同組紀錄欄位不一致」違規檔；案例層為 `http`（第 3 段由 HTTP 執行器執行），預期只寫接受或拒絕，不寫狀態碼。基準 15 張表單產生 314 個 CSV 案例；它們是未驗證的預期，第 3 段對測試機跑過才算數。
+- 基準結果：靜態 119 案例全過，項目 119/119（100%），uncovered 12。表單項目靠定義案例覆蓋；CSV 案例是額外的 HTTP 案例。
+- P3：`uncovered` 的反湊數檢查同時比對項目 id 與項目 declaration（schema 的項目加必填 `declaration`）；只證明契約副本的案例（capability-provided）在報告標為宣告層。
+- 決議編號 D260 已寫入 `docs/decision-log.md`。
+
 ## 附錄 A. 前置盤點（2026-12-10 補，只讀，數字都是讀檔量到的）
 
 **A1. Kit 契約規模（`kits/*/kit.contract.json`，15 個契約檔）**

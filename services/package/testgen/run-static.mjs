@@ -1,6 +1,7 @@
 // Static executor: runs the plan's static cases against an assembled system tree (assembleSystem output). No Docker.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 /** @param {string} root @param {string} name @returns {any} the parsed file, or null when it cannot be read */
 function readJson(root, name) {
@@ -19,9 +20,9 @@ const same = (a, b) => a.length === b.length && a.every((value, index) => JSON.s
 /** @param {{method: string, path: string}[]} routes */
 const routeKeys = routes => routes.map(route => `${route.method} ${route.path}`).sort();
 
-/** @param {any} expect @param {{kits: string[] | null, tabs: string[] | null, entries: any[] | null, contracts: Record<string, any>}} system @returns {string | null} null when it holds, else why not */
+/** @param {any} expect @param {{kits: string[] | null, tabs: string[] | null, entries: any[] | null, contracts: Record<string, any>, root: string}} system @returns {string | null} null when it holds, else why not */
 function check(expect, system) {
-  const { kits, tabs, entries, contracts } = system;
+  const { kits, tabs, entries, contracts, root } = system;
   switch (expect.kind) {
     case 'kit-present':
       if (!kits) return 'system-manifest.json 讀不到';
@@ -66,13 +67,29 @@ function check(expect, system) {
       const found = (contract.provides?.api ?? []).some(/** @param {any} entry */ entry => entry.capability === expect.capability && entry.method === expect.method && entry.path === expect.path);
       return found ? null : `契約沒有提供 ${expect.capability}`;
     }
+    case 'form-definition': {
+      const actual = readJson(root, `backend/app/form_definitions_delivered/${expect.code}.json`);
+      if (!actual) return `系統沒有表單定義檔 ${expect.code}`;
+      return isDeepStrictEqual(actual, expect.definition) ? null : `表單 ${expect.code} 的定義與流程文件不同`;
+    }
+    case 'relation-link': {
+      const links = readJson(root, 'backend/app/form_links_delivered/form-links.json');
+      if (!links) return '表單關聯檔 form-links.json 讀不到';
+      const link = (links.links ?? []).find(/** @param {any} candidate */ candidate => candidate.relationId === expect.relationId);
+      if (!link) return `關聯檔沒有關聯 ${expect.relationId}`;
+      const { relationId, fromCode, toCode, rules, sortOrder } = expect;
+      return isDeepStrictEqual(link, { relationId, fromCode, toCode, rules, sortOrder }) ? null : `關聯 ${expect.relationId} 的內容與流程文件不同`;
+    }
     default:
       return `不認得的預期種類：${String(expect.kind)}`;
   }
 }
 
+/** Cases whose evidence is a copy of a declaration in the system tree, not behaviour: a contract copy proves nothing about the backend route. */
+export const DECLARATION_LEVEL = new Set(['capability-provided']);
+
 /** @param {any} plan @param {string} systemDir
- * @returns {{id: string, item: string, status: 'pass' | 'fail', message: string}[]} one result per static case, in plan order */
+ * @returns {{id: string, item: string, level: 'declaration' | 'system', status: 'pass' | 'fail', message: string}[]} one result per static case, in plan order */
 export function runStatic(plan, systemDir) {
   const manifest = readJson(systemDir, 'system-manifest.json');
   const directory = readJson(systemDir, 'permissions/entry_points.json');
@@ -80,9 +97,9 @@ export function runStatic(plan, systemDir) {
   /** @type {Record<string, any>} */
   const contracts = {};
   for (const kit of kits ?? []) contracts[kit] = readJson(systemDir, `kits/${kit}/kit.contract.json`);
-  const system = { kits, tabs: tabsOf(systemDir), entries: directory ? directory.entryPoints : null, contracts };
+  const system = { kits, tabs: tabsOf(systemDir), entries: directory ? directory.entryPoints : null, contracts, root: systemDir };
   return plan.cases.filter(/** @param {{layer: string}} testCase */ testCase => testCase.layer === 'static').map(/** @param {{id: string, item: string, expect: any}} testCase */ testCase => {
     const problem = check(testCase.expect, system);
-    return { id: testCase.id, item: testCase.item, status: problem ? 'fail' : 'pass', message: problem ?? '' };
+    return { id: testCase.id, item: testCase.item, level: DECLARATION_LEVEL.has(testCase.expect.kind) ? 'declaration' : 'system', status: problem ? 'fail' : 'pass', message: problem ?? '' };
   });
 }
