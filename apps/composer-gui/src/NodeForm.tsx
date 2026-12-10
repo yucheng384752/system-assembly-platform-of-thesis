@@ -105,10 +105,11 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
     </tbody>
   </table>
 </div>;
-  const renderActions = (form: FormDraft) => <div className="actions"><button id={at('node-add-field')} disabled={form.fields.length >= 100} onClick={() => {
+  // Below the buttons the person works with, so that the note appearing moves neither the table nor those buttons (D239).
+  const renderActions = (form: FormDraft) => <><div className="actions"><button id={at('node-add-field')} disabled={form.fields.length >= 100} onClick={() => {
   const id = nextId('field', form.fields); focus.current = fieldId(id, 'name');
   changeForm({ ...form, fields: [...form.fields, { id, name: `新欄位 ${form.fields.length + 1}`, type: 'text', required: false, isKey: false }] });
-}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div>;
+}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div>{form.fields.some(f => f.layer === 'item') && <p role="note">這張表單有明細欄位：同一個識別欄位值的多列會合成一筆紀錄，明細欄位是每一列自己的值。發布後不能增減明細，請先確認這張表單同一個鍵是否會有多列。</p>}</>;
   const renderConfirm = (form: FormDraft) => <section aria-label="確認刪除表單內容"><h3>確認刪除</h3><p>{deleting === 'form' ? `表單「${form.name}」與全部欄位` : `欄位「${form.fields.find(f => f.id === deleting)?.name}」`}</p>
   <ul>{removedRelations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}</ul>
   <button className="danger" onClick={() => {
@@ -128,7 +129,6 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
       <button aria-label={`第 ${index + 1} 張表單延後填寫`} disabled={index === count - 1} onClick={() => onMove(form.id, 1)}>延後</button></div>}
     <label htmlFor={at('node-form-name')}>表單名稱</label><input id={at('node-form-name')} placeholder={hints ? exampleHints.form : undefined} maxLength={100} value={form.name} onChange={e => changeForm({ ...form, name: e.target.value })} />
     <p role="status">{!form.fields.length ? '尚未建立欄位。' : formError(form)}</p>
-    {form.fields.some(f => f.layer === 'item') && <p role="note">這張表單有明細欄位：同一個識別欄位值的多列會合成一筆紀錄，明細欄位是每一列自己的值。發布後不能增減明細，請先確認這張表單同一個鍵是否會有多列。</p>}
     {form.fields.length > 0 && <div className="actions"><button ref={openButton} aria-haspopup="dialog" aria-expanded={expanded} onClick={() => setExpanded(true)}><Icon name="expand" />展開全螢幕</button></div>}
     {!expanded && <>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</>}
     {expanded && form.fields.length > 0 && <Modal title="欄位設定" onClose={() => setExpanded(false)} returnFocusTo={openButton}>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</Modal>}
