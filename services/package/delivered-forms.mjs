@@ -212,7 +212,7 @@ export function deliveredLinks(workflowBytes) {
     if (missing.length) continue;
     // D255: a relation compares the record layer only; an item field has no value of its own for the record.
     const items = ends.filter(end => end.field?.layer === 'item');
-    for (const end of items) problems.push(`${at}用到表單「${end.form.name}」的明細欄位「${end.field.name}」，關聯只能用紀錄欄位`);
+    for (const end of items) problems.push(`${at} 用到表單「${end.form.name}」的明細欄位「${end.field.name}」，關聯只能用紀錄欄位`);
     if (items.length) continue;
     const [from, to] = ends;
     const said = `${at}（「${from.form.name}」的「${from.field.name}」到「${to.form.name}」的「${to.field.name}」）`;

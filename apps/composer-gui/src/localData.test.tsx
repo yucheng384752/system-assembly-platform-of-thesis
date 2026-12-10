@@ -78,6 +78,11 @@ test('D227: the sample reminder shows after an upload, and a key that repeats in
   // D255: the same note offers the item layer, with the warning that items cannot be added or removed after publishing.
   expect(notes()).toContain('「層」設為明細');
   expect(notes()).toContain('發布後不能增減明細');
+  // Once a field is an item field the person has taken the suggestion: the note stays (the key still repeats) but no longer offers it.
+  fireEvent.change(screen.getByLabelText('欄位 2 層'), { target: { value: 'item' } });
+  expect(notes()).toMatch(/識別欄位「批號」在樣本中有重複的值/);
+  expect(notes()).not.toContain('「層」設為明細');
+  fireEvent.change(screen.getByLabelText('欄位 2 層'), { target: { value: 'record' } });
   fireEvent.click(screen.getByLabelText('欄位 2 識別欄位'));
   expect(notes()).not.toContain('有重複的值');
   expect(document.body.textContent).not.toMatch(/L1|300|301/);

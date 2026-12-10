@@ -281,6 +281,18 @@ describe('逐站模擬顯示含明細欄位的表單（D255）：紀錄欄位與
     expect(text.indexOf('明細欄位')).toBeLessThan(text.indexOf('卷號'));
   });
 
+  // Why: with several forms on the node the form names are h5, so the zone titles go one level down (a heading level is not skipped).
+  test('節點有多張表單時，區標題在表單名稱之下一層', () => {
+    const graph = twoStations();
+    const two = { ...graph, forms: [{ id: 'form-1', name: '檢驗紀錄', fields: [field({ id: 'field-1', name: '批號' }), field({ id: 'field-2', name: '卷號', layer: 'item' })] },
+      { id: 'form-2', name: '補充紀錄', fields: [field({ id: 'field-1', name: '備註' })] }] } as AovGraphDocument;
+    two.graphs[0].nodes.find(n => n.id === 'node-2')!.formIds = ['form-1', 'form-2'];
+    render(<Harness graph={two} settings={good} />);
+    fireEvent.click(screen.getByRole('button', { name: /2 檢驗/ }));
+    expect(screen.getAllByRole('heading', { level: 5 }).map(h => h.textContent)).toEqual(['檢驗紀錄', '補充紀錄']);
+    expect(screen.getAllByRole('heading', { level: 6 }).map(h => h.textContent)).toEqual(['紀錄欄位', '明細欄位（每一列各填一次）']);
+  });
+
   test('沒有明細欄位的表單不出現分區標題', () => {
     render(<Harness graph={twoStations()} settings={good} />);
     fireEvent.click(screen.getByRole('button', { name: /2 檢驗/ }));
