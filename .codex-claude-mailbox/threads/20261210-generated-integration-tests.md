@@ -203,3 +203,20 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 ## 10. 目前沒有做的事
 
 沒有建 worktree、沒有寫任何程式、沒有跑測試、沒有讀被禁止的資料夾；只讀了 repo 內的設計文件、消融測試與 e2e 的 README 和程式標頭、契約與決議記錄。
+
+## 第 3 段派工（2026-12-10）
+
+協調者 composer-refactor-28 派工全文：D260 第 3 段 HTTP 執行器，現在可以開工。前提已完成：本機 main 在 0b1650e（未推送），已含 D261（公開路徑改由 Kit 契約 publicRoutes 宣告，testgen 已產生公開路徑項目）與三個 package 測試檔加入 npm test。
+
+1. 從 main 0b1650e 開分支 feature/testgen-http，worktree 放 `C:\Users\gslab\Desktop\composer-refactor-worktrees\testgen-http`（node_modules 用 junction）。先讀本 thread 第 52、80 行與 9.1 節、20261210-kit-public-routes.md 全文、services/package/testgen/README.md，然後把本派工全文記進本 thread 的新小節「第 3 段派工（2026-12-10）」。
+2. user 決定：(a)「登入是公開路徑」的預期值依據選 A，已由 D261 實作完成；(b) 核准加 coverage.py 量 run-http.py 的覆蓋率。coverage.py 只裝在測試用環境（venv 或測試機），不進 package.json；開工時先回報版本、安裝位置與理由。門檻比照 9.1：行與分支 >= 95%，未達要照實報。
+3. HTTP 預期依計畫檔：公開路由不帶 body、不帶任何憑證（含 X-Mod-Webhook-Secret），GET 預期 200、POST 預期 422；對照路由同樣請求預期 401；帶路徑參數的對照路由由執行器填值，規則寫進使用說明。測試機必須使用預設的 endpoint_permissions.json（空設定），GET /healthz 前要先等系統就緒（避免 503 誤判）。CSV 案例照第 2 段的規格（422、欄位鍵、資料列號）。
+4. 結果規則：HTTP 項目全部執行後，run-static 加上 HTTP 結果才可能出現 pass；沒跑完就是 incomplete（結束碼 3），不可顯示通過。任何跳過都要列出原因。
+5. 測試機：依 thesis 計畫第 80 行，用測試機（192.168.200.63）對基準系統跑一次；同時只能一個堆疊。動用前先回報要裝的系統與預計時間，協調者轉 user 確認後再上機。測試金鑰現場產生、用完刪除；秘密值不落地。
+6. 限制：只用 mock 或去識別化資料（去識別化資料只報計數）；不讀 Desktop\侑特資料*、Analytical-Four、ut-direct-compare、ut-aov-compare、daihui_project 原始資料夾；不動既有容器 composer-preview、daihui_project-*、client-deploy-gui-*、form-analysis-*；不加 package.json 依賴；kits/ 不改；提交不可含 Co-Authored-By、claude、anthropic 任何字樣（含檔名），提交後 grep 確認 0；不 merge、不 push。
+7. 回報節點：(i) 開工與 coverage.py 安裝計畫；(ii) 上測試機前；(iii) 完成時附提交、測試數字、HTTP 結果計數、run-http.py 覆蓋率。
+
+### 開工記錄
+
+- 分支 feature/testgen-http 從 0b1650e 開出，worktree testgen-http，node_modules 為 junction（合併前要解除）。
+- coverage.py 7.18.0（含 C 擴充），裝在 repo 以外的測試用 venv（scratchpad 的 covenv），Python 3.13.15；不進 package.json、不進 repo。理由：量 run-http.py 的行與分支覆蓋率，Node 內建覆蓋率量不到 Python。
