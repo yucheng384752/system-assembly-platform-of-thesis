@@ -360,6 +360,8 @@ test('factory-core-kit: its migration runs in the init step only when the kit is
   for (const source of [init, plain]) {
     const result = spawnSync(process.env.PREVIEW_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3'),
       ['-c', 'import sys; compile(sys.stdin.read(), "system_init.py", "exec")'], { input: source, encoding: 'utf8' });
+    // 缺 Python 時明確失敗並說原因，不略過：這條檢查要真的編譯產出的 Python。
+    if (result.error) assert.fail(`package.test 需要 Python 直譯器，請設 PREVIEW_PYTHON 或讓 PATH 上有 ${process.platform === 'win32' ? 'python' : 'python3'}：${result.error.message}`);
     assert.equal(result.status, 0, result.stderr);
   }
   const main = /** @type {string} */ (on.get('backend/app/main.py'));

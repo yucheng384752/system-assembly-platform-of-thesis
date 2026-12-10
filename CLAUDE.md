@@ -25,6 +25,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - 一鍵啟動：`start.cmd`（`-Check` 先跑 typecheck 與測試、`-Port`、`-NoBrowser`）。`scripts/start.ps1` 須存為 UTF-8 with BOM，否則 Windows PowerShell 5.1 會把中文訊息讀成亂碼。
 - npm 一律用 `npm.cmd`（PowerShell 執行政策會擋 `npm.ps1`）：`npm.cmd run typecheck`、`npm.cmd test`（script 已含 `--configLoader native`）、`npm.cmd run build`、`npm.cmd run dev`。
+- `npm.cmd test` 需要 Python 直譯器（`PREVIEW_PYTHON` 或 PATH 上的 `python`）：`services/package/tests/package.test.mjs` 會編譯產出的 Python，缺直譯器時明確失敗。組裝真實系統（`assemble-system.mjs`、消融腳本）另需含 jsonschema 的 Python，以 `PREVIEW_PYTHON` 指定。
 - 專案資料夾擁有者是 Codex 沙箱帳號，git 指令須加 `-c safe.directory=C:/Users/gslab/Desktop/composer-refactor`，否則出現 dubious ownership。
 - Codex 沙箱不能寫入 `.git`、沒有網路：Codex 只寫程式，依賴安裝與所有 git 寫入由 Claude 執行；啟動 Codex 時 cwd 必須是專案根目錄。
 - 本機 dev server 與瀏覽器驗證由 Claude 執行（Codex 無法監聽連接埠）。
