@@ -19,9 +19,9 @@ const same = (a, b) => a.length === b.length && a.every((value, index) => JSON.s
 /** @param {{method: string, path: string}[]} routes */
 const routeKeys = routes => routes.map(route => `${route.method} ${route.path}`).sort();
 
-/** @param {any} expect @param {{kits: string[] | null, tabs: string[] | null, entries: any[] | null}} system @returns {string | null} null when it holds, else why not */
+/** @param {any} expect @param {{kits: string[] | null, tabs: string[] | null, entries: any[] | null, contracts: Record<string, any>}} system @returns {string | null} null when it holds, else why not */
 function check(expect, system) {
-  const { kits, tabs, entries } = system;
+  const { kits, tabs, entries, contracts } = system;
   switch (expect.kind) {
     case 'kit-present':
       if (!kits) return 'system-manifest.json 讀不到';
@@ -39,9 +39,9 @@ function check(expect, system) {
       const actual = [...tabs].sort();
       return same(actual, expect.ids) ? null : `分頁集合不同：預期 ${expect.ids.join(',')}，實際 ${actual.join(',')}`;
     }
-    case 'page-order-prefix':
+    case 'page-order':
       if (!tabs) return 'frontend/src/App.tsx 讀不到';
-      return same(tabs.slice(0, expect.ids.length), expect.ids) ? null : `分頁順序不同：預期開頭 ${expect.ids.join(',')}，實際 ${tabs.join(',')}`;
+      return same(tabs, expect.ids) ? null : `分頁順序不同：預期 ${expect.ids.join(',')}，實際 ${tabs.join(',')}`;
     case 'entry-directory': {
       if (!entries) return 'permissions/entry_points.json 讀不到';
       const entry = entries.find(candidate => candidate.key === expect.key);
@@ -58,6 +58,14 @@ function check(expect, system) {
       const found = entry?.routes.some(/** @param {any} route */ route => route.capability === expect.capability && route.method === expect.method && route.path === expect.path);
       return found ? null : `入口目錄沒有 ${expect.entryKey} 的 ${expect.capability} 路由`;
     }
+    case 'capability-provided': {
+      if (!kits) return 'system-manifest.json 讀不到';
+      if (!kits.includes(expect.kit)) return `Kit ${expect.kit} 不在系統`;
+      const contract = contracts[expect.kit];
+      if (!contract) return `kits/${expect.kit}/kit.contract.json 讀不到`;
+      const found = (contract.provides?.api ?? []).some(/** @param {any} entry */ entry => entry.capability === expect.capability && entry.method === expect.method && entry.path === expect.path);
+      return found ? null : `契約沒有提供 ${expect.capability}`;
+    }
     default:
       return `不認得的預期種類：${String(expect.kind)}`;
   }
@@ -68,7 +76,11 @@ function check(expect, system) {
 export function runStatic(plan, systemDir) {
   const manifest = readJson(systemDir, 'system-manifest.json');
   const directory = readJson(systemDir, 'permissions/entry_points.json');
-  const system = { kits: manifest ? manifest.kits.map(/** @param {{kit: string}} entry */ entry => entry.kit) : null, tabs: tabsOf(systemDir), entries: directory ? directory.entryPoints : null };
+  const kits = manifest ? manifest.kits.map(/** @param {{kit: string}} entry */ entry => entry.kit) : null;
+  /** @type {Record<string, any>} */
+  const contracts = {};
+  for (const kit of kits ?? []) contracts[kit] = readJson(systemDir, `kits/${kit}/kit.contract.json`);
+  const system = { kits, tabs: tabsOf(systemDir), entries: directory ? directory.entryPoints : null, contracts };
   return plan.cases.filter(/** @param {{layer: string}} testCase */ testCase => testCase.layer === 'static').map(/** @param {{id: string, item: string, expect: any}} testCase */ testCase => {
     const problem = check(testCase.expect, system);
     return { id: testCase.id, item: testCase.item, status: problem ? 'fail' : 'pass', message: problem ?? '' };

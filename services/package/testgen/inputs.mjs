@@ -1,5 +1,6 @@
 // Loads the declared data the generator reads: flow document, Recipe, Kit contracts, registry, action catalog and page list.
-// Only reading and the catalog merge rule (libs/kit-catalog) are shared with the assembler; nothing is derived here.
+// Only reading (the two catalog source files through libs/kit-catalog/node.mjs, and the schemas) is shared with the assembler.
+// Nothing is derived here, and the catalog merge rule is written again in kits.mjs.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';

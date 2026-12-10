@@ -58,6 +58,9 @@ export function planProblems(plan) {
     if (categoryOf.has(item.id)) problems.push(`可測項目編號重複：${item.id}`);
     categoryOf.set(item.id, item.category);
   }
+  for (const entry of plan.uncovered) {
+    if (categoryOf.has(entry.declaration)) problems.push(`uncovered 的 declaration 與可測項目重疊：${entry.declaration}`);
+  }
   for (const testCase of plan.cases) {
     if (!categoryOf.has(testCase.item)) problems.push(`案例 ${testCase.id} 的項目不在可測項目清單：${testCase.item}`);
     else if (categoryOf.get(testCase.item) !== testCase.category) problems.push(`案例 ${testCase.id} 的類別 ${testCase.category} 與項目 ${testCase.item} 的類別 ${categoryOf.get(testCase.item)} 不同`);

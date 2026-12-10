@@ -18,18 +18,22 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 | 類別 | 項目 | 案例 |
 |---|---|---|
 | kit-set | Recipe 選入的每個 Kit、動作推導出的 Kit、整組集合 | 系統清單含該 Kit；集合與預期相同 |
-| pages | 所選 Kit 的每個分頁、整組集合、Recipe 的 `frontendNavigation` 順序 | `frontend/src/App.tsx` 的分頁 |
+| pages | 所選 Kit 的每個分頁、整組集合、分頁順序 | `frontend/src/App.tsx` 的分頁；順序 = Recipe 的 `frontendNavigation` 在前，其餘依 Kit 資料夾名稱與 `pages.json` 的順序 |
 | entry-auth | 所選 Kit 契約的每個入口 | `permissions/entry_points.json` 的入口、角色、路由與契約相同 |
-| action-chain | 流程用到的動作需要的每個 capability | 動作 → capability → 實作 Kit → 入口路由 |
+| action-chain | 流程用到的動作與它需要的每個 capability 的配對 | 動作 → capability → 唯一的實作 Kit → 入口目錄的路由；契約只「提供」而不是入口的（login 等公開路徑）則驗 Kit 在系統內且系統內的契約提供它 |
+| form、relation | 每張表單、每條關聯 | 第 1 段只列為項目，案例在第 2 段 |
 
-驗證的是組裝出的入口權限設定，不是 Composer 的授權：Composer 沒有身分機制。表單、關聯與 HTTP 案例在後續各段。
+驗證的是組裝出的入口權限設定，不是 Composer 的授權：Composer 沒有身分機制。後端路由是否存在、公開或任一登入角色等狀態碼性質、表單、關聯，在後續各段（HTTP 案例在第 3 段）。
 
 ## 兩個 95% 門檻
 
 1. 可測項目覆蓋率：計畫檔存可測項目清單；分母、分子、比例、沒有案例的項目、是否通過都由 `recompute`（`plan.mjs`）重算。先天測不到的列在 `uncovered`，每項有 `reasonCode` 與理由，不計入分母。
 2. 產生器程式碼覆蓋率（行與分支）：`npm.cmd run test:testgen`，用 Node 內建覆蓋率與門檻參數。需要 Node 22.8 以上；`engines` 的 20.x 不支援這個參數。
 
-## 已知邊界
+## 目前的結果與已知邊界
 
-- 沒有 `frontendNavigation` 時，分頁順序是組裝程式的預設順序，不從宣告資料推導，所以只驗證分頁集合；有 `frontendNavigation` 時驗證它列出的分頁排在最前面、順序相同。
+- 項目與案例分兩步：`items.mjs` 從宣告資料逐項列出規格項目，不判斷能不能測；`rules.mjs` 產生案例。推不出案例的項目留在項目清單，報告以「沒有案例的可測項目」列出，`uncovered` 只放不在項目清單內的宣告。
+- 第 1 段在基準上只有 Kit、分頁、入口、動作鏈的案例，表單與關聯還沒有，所以第一個門檻照實失敗（約 104/119，87.4%）；第 2 段補上表單案例後回升。在那之前 `run-static` 對基準回報 `RESULT fail (coverage below 95%)`，已有的案例全部通過。
+- 「公開或任一登入角色」這類狀態碼性質要到第 3 段（HTTP）才測得到；login 是公開路徑目前寫死在 `deployment.mjs` 的 publicPaths，沒有宣告來源。
+- 預設分頁順序規則（Kit 依資料夾名稱排序、Kit 內照 `pages.json`）由產生器在 `kits.mjs` 自己重寫，跟組裝程式的規則要保持一致；一致性由對基準系統的跑測與 configs.json 的 12 組比對保證。
 - 流程文件第 9 版的產線、各產線子流程、通過條件與動作參數一律列入 `uncovered`。

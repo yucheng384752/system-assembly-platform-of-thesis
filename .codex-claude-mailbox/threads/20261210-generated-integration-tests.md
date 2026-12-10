@@ -56,7 +56,7 @@
 涵蓋（對應草案 C2 規則，限於系統目前真的會讀的東西）：
 1. Kit 集合：每個動作推導出的 Kit 都在系統包內，反向也成立（系統包內的 Kit 都能由動作或手動選配解釋）。
 2. 分頁：集合與順序等於 `frontendNavigation` 與 pages.json 的推導結果（靜態），HTTP 階段可加首頁載入。
-3. 入口與授權狀態碼：契約每個入口的每條路由：路由存在於後端、未登入 401、`defaultRoles` 內的角色通過、其餘角色 403（驗證的是部署後的入口權限設定，不是 Composer 的授權；Composer 本身沒有身分機制，這一點在報告裡寫明）。
+3. 入口與授權狀態碼：契約每個入口與它的角色、路由，在組裝出的入口目錄（`permissions/entry_points.json`）裡都存在且相同（第 1 段，靜態）；後端路由是否真的存在、未登入 401、`defaultRoles` 內的角色通過、其餘角色 403 留到第 3 段的 HTTP 案例（驗證的是部署後的入口權限設定，不是 Composer 的授權；Composer 本身沒有身分機制，這一點在報告裡寫明）。
 4. 動作能力鏈：節點動作 → `requires` → registry → 契約路由 → 入口，每一環存在。
 5. 表單：每張表單的定義檔與流程文件一致（欄位、型別、必填、識別欄位、上下限、層）；合成 CSV 一份合格、每條規則一份違規、邊界值各一份；含明細的表單（D255）一份「多列同識別欄位」合格檔與一份「同組主表欄位不一致」違規檔（預期整檔 422）。
 6. 已確認的表單關聯（D256）：關聯檔內容與流程文件一致；HTTP 階段以合成資料驗證沿關聯可追溯。
@@ -126,6 +126,13 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 (b) 產生器程式碼覆蓋率 >= 95%（行與分支）：`services/package/testgen` 的 .mjs 用 Node 內建覆蓋率（`node --test --experimental-test-coverage --test-coverage-include=services/package/testgen/** --test-coverage-lines=95 --test-coverage-branches=95`），不新增依賴。這個門檻由 node 的參數強制，不放進計畫檔或 schema。覆蓋率門檻參數需要 Node 22.8 以上，`engines` 裡的 20.x 不支援，所以這條指令只在 Node 22.8 以上執行。`run-http.py` 若要量需 coverage.py 這類新依賴，先回報協調者，待 user 核准，未核准前不量。
 
 其他規定：提交不加 Co-Authored-By 或任何署名；各段完成後回報協調者，獨立審查通過才併入；決議編號由協調者配，不寫 decision-log；門檻 (a) 寫進 schema，門檻 (b) 寫進計畫的指令；計畫檔隨第 0 段提交。
+
+## 第 1 段審查修正的記錄（2026-12-10）
+
+- 第一個 95% 門檻的項目清單改由 `items.mjs` 逐項列出（Kit、分頁、入口、動作與 capability 配對、表單、關聯），完全不判斷能不能測；`rules.mjs` 只產生案例；`uncovered` 只放不在清單內的宣告。第 1 段在基準上只有 Kit、分頁、入口、動作鏈的案例，表單（15 張）還沒有案例，所以門檻照實失敗（約 104/119，87.4%），這是預期結果；第 2 段補上表單案例後才會回升。`run-static` 因此在第 2 段之前對基準回報 `RESULT fail (coverage below 95%)`，全部已有的案例仍通過。
+- auth 的 4 項動作（sign-in 的 auth.login、manage-own-account 的 auth.change-password、auth.me.get、auth.me.update）屬 entry-permission-kit 的契約 `provides.api`，registry 有實作，但不在入口目錄。它們留在動作鏈項目，第 1 段的案例是「Kit 在系統內，而且系統內的契約提供這條 capability」。「公開或任一登入角色」要到第 3 段的 HTTP 案例才測得到。注意：login 是公開路徑這件事目前寫死在 `deployment.mjs` 的 publicPaths，沒有任何宣告來源。
+- 分頁順序一律產生 `pages:order`：預設順序是 Kit 依資料夾名稱排序、Kit 內照 `pages.json`；Recipe 有 `frontendNavigation` 時它列的分頁排最前面。產生器自己（`kits.mjs`）重寫這條規則與目錄合併規則（replacements、extraDependencies、required），不匯入 Composer 或 kit-catalog 的實作，只共用讀檔。因此第 7 節與附錄 A3 寫的「v29 在模式 A 會失敗」成立。
+- 第二個門檻（程式碼覆蓋率）併進 `npm test`：最後一段改跑 `npm run test:testgen`，覆蓋率未達 95% 時整條鏈失敗。
 
 ## 附錄 A. 前置盤點（2026-12-10 補，只讀，數字都是讀檔量到的）
 

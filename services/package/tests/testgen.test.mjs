@@ -8,6 +8,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { loadInputs, readJson, sha256 } from '../testgen/inputs.mjs';
 import { MAX_VERSION, MIN_VERSION, normalizeFlow } from '../testgen/flow.mjs';
 import { UNCOVERED_REASONS, derive, uncovered } from '../testgen/rules.mjs';
+import { assemblyOrder, closure, mergeCatalog, pageOrder } from '../testgen/kits.mjs';
+import { implementers, listItems } from '../testgen/items.mjs';
 import { GENERATOR, buildPlan, planProblems, planText, recompute } from '../testgen/plan.mjs';
 import { runStatic } from '../testgen/run-static.mjs';
 import { main } from '../testgen/index.mjs';
@@ -40,11 +42,17 @@ function systemFor(plan, mutate = () => {}) {
   const state = {
     kits: expectOf('kit-set-exact')[0].kits,
     entries: expectOf('entry-directory').map(({ key, kitId, access, defaultRoles, routes }) => ({ key, kitId, access, defaultRoles, routes })),
-    tabs: [...(expectOf('page-order-prefix')[0]?.ids ?? []), ...expectOf('page-set')[0].ids.filter(id => !(expectOf('page-order-prefix')[0]?.ids ?? []).includes(id))],
+    tabs: [...expectOf('page-order')[0].ids],
+    contracts: {},
   };
+  for (const { kit, capability, method, path: route } of expectOf('capability-provided')) (state.contracts[kit] ??= { provides: { api: [] } }).provides.api.push({ capability, method, path: route });
   mutate(state);
   writeFileSync(path.join(dir, 'system-manifest.json'), JSON.stringify({ kits: state.kits.map(kit => ({ kit })) }));
   writeFileSync(path.join(dir, 'permissions/entry_points.json'), JSON.stringify({ entryPoints: state.entries }));
+  for (const [kit, contract] of Object.entries(state.contracts)) {
+    mkdirSync(path.join(dir, 'kits', kit), { recursive: true });
+    writeFileSync(path.join(dir, 'kits', kit, 'kit.contract.json'), JSON.stringify(contract));
+  }
   writeFileSync(path.join(dir, 'frontend/src/App.tsx'), state.tabs.map(id => `    { id: "${id}", label: t("tabs.${id}") },`).join('\n'));
   return dir;
 }
@@ -109,21 +117,71 @@ test('rules: bad Recipe, unknown action, unknown contract and Kits without entry
   assert.throws(() => run(flowDoc(), { enabledKits: ['unknown-kit'] }), /沒有這個 Kit 的契約/);
   const spec = run(flowDoc(), recipeOf('base'), inputs => ({ ...inputs, pages: {}, contracts: new Map([...inputs.contracts].map(([kit, entry]) => [kit, { ...entry, contract: { ...entry.contract, entryPoints: undefined } }])) }));
   assert.equal(spec.cases.filter(testCase => testCase.category === 'entry-auth').length, 0);
-  assert.equal(spec.cases.filter(testCase => testCase.category === 'pages').length, 1, 'only the set case remains without pages');
+  assert.equal(spec.cases.filter(testCase => testCase.category === 'pages').length, 2, 'the set and the order remain without pages');
 });
 
-test('rules: a capability with no verified or no single implementer, or no entry point route, is listed with a reason code', () => {
+test('rules: an unresolvable capability leaves its item without a case, and a provided but unexposed one gets the provided case', () => {
   const { inputs } = inputsFor(flowDoc(['view-logs', 'sign-in', 'trace-records']), recipeOf('all'));
-  const plain = derive(inputs, normalizeFlow(inputs.flowDoc));
-  assert.ok(plain.uncovered.some(entry => entry.declaration.includes('action sign-in requires auth.login') && entry.reasonCode === 'source-only-feature'), 'a public route is no entry point');
+  const flow = normalizeFlow(inputs.flowDoc);
+  const plain = derive(inputs, flow);
+  const caseOf = (spec, id) => spec.cases.find(testCase => testCase.id === id);
+  const login = caseOf(plain, 'action-chain:sign-in:auth.login');
+  assert.equal(login.expect.kind, 'capability-provided', 'login is provided by entry-permission-kit but is no entry point');
+  assert.equal(login.expect.kit, 'entry-permission-kit');
+  assert.equal(caseOf(plain, 'action-chain:view-logs:logs.list').expect.kind, 'action-chain');
   const strip = patch => ({ ...inputs, registry: inputs.registry.map(entry => ({ ...entry, capabilities: entry.capabilities.map(patch) })) });
-  const unverified = derive(strip(cap => (cap.id === 'logs.list' ? { ...cap, verified: false } : cap)), normalizeFlow(inputs.flowDoc));
-  assert.ok(unverified.uncovered.some(entry => entry.declaration.includes('logs.list') && entry.declaration.includes('沒有已證實的實作者')));
+  const unverified = derive(strip(cap => (cap.id === 'logs.list' ? { ...cap, verified: false } : cap)), flow);
+  assert.equal(caseOf(unverified, 'action-chain:view-logs:logs.list'), undefined, 'no verified implementer: no case');
+  assert.ok(unverified.items.some(item => item.id === 'chain:view-logs:logs.list'), 'but the item is still listed');
   const twice = { ...inputs, registry: [...inputs.registry, { kitId: 'x-kit', capabilities: [{ id: 'logs.list', verified: true, implementedBy: { kitId: 'x-kit' } }, { id: 'noimpl', verified: true }] }] };
-  const ambiguous = derive(twice, normalizeFlow(inputs.flowDoc));
-  assert.ok(ambiguous.uncovered.some(entry => entry.declaration.includes('logs.list') && entry.declaration.includes('多個實作者')));
+  assert.deepEqual(implementers(twice.registry, 'logs.list'), ['logs-ops-kit', 'x-kit']);
+  assert.equal(caseOf(derive(twice, flow), 'action-chain:view-logs:logs.list'), undefined, 'two implementers: no case');
+  const bare = { ...inputs, contracts: new Map([...inputs.contracts].map(([kit, entry]) => [kit, { ...entry, contract: { ...entry.contract, entryPoints: [], provides: undefined } }])) };
+  assert.equal(derive(bare, flow).cases.filter(testCase => testCase.category === 'action-chain').length, 0, 'neither entry point nor provides: no case');
   assert.deepEqual(uncovered('release-pipeline', 'x'), { declaration: 'x', reasonCode: 'release-pipeline', uncoveredReason: UNCOVERED_REASONS['release-pipeline'] });
   assert.equal(Object.keys(UNCOVERED_REASONS).length, 5);
+  assert.ok(plain.uncovered.every(entry => !plain.items.some(item => item.id === entry.declaration)), 'uncovered holds no item');
+});
+
+test('items: forms, relations and every action and capability pair are items whether or not a case exists', () => {
+  const doc = flowDoc(['sign-in'], { forms: [{ id: 'f1', name: 'F', fields: [] }, { id: 'f2', name: 'G', fields: [] }], relations: [{ id: 'r1', from: {}, to: {} }] });
+  const { inputs } = inputsFor(doc, recipeOf('base'));
+  const flow = normalizeFlow(inputs.flowDoc);
+  const ids = listItems(inputs, flow).items.map(item => item.id);
+  for (const id of ['form:f1', 'form:f2', 'relation:r1', 'chain:sign-in:auth.login', 'kit-set:exact', 'pages:set', 'pages:order']) assert.ok(ids.includes(id), id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.throws(() => listItems({ ...inputs, recipe: { enabledKits: [] } }, flow), /enabledKits/);
+  assert.throws(() => listItems({ ...inputs, actions: [] }, flow), /動作目錄沒有的動作/);
+});
+
+test('the coverage gate is not circular: a testable item with no case lowers the ratio and fails the gate', () => {
+  const forms = Array.from({ length: 30 }, (_, i) => ({ id: `f${i}`, name: 'F', fields: [] }));
+  const { inputs } = inputsFor(flowDoc([], { forms }), recipeOf('base'));
+  const plan = buildPlan(inputs);
+  const verdict = recompute(plan);
+  assert.equal(verdict.withoutCase.length, 30);
+  assert.ok(verdict.withoutCase.every(item => item.category === 'form'));
+  assert.equal(verdict.passed, false, '30 forms without cases are far below 95 percent');
+  const few = buildPlan(inputsFor(flowDoc([], { forms: forms.slice(0, 1) }), recipeOf('base')).inputs);
+  assert.equal(recompute(few).withoutCase.length, 1);
+  const overlapping = { ...plan, uncovered: [{ ...plan.uncovered[0], declaration: 'form:f0' }] };
+  assert.match(planProblems(overlapping).join('|'), /uncovered 的 declaration 與可測項目重疊/);
+});
+
+test('kits: the catalog merge, the needed-Kit closure and the page order are written independently and give the documented results', () => {
+  const suite = { kits: [{ id: 'a-kit', required: true, dependencies: [] }, { id: 'old-kit', required: true, dependencies: ['a-kit'] }, { id: 'b-kit', dependencies: ['old-kit', 'a-kit'] }, { id: 'c-kit' }] };
+  const overlay = { replacements: { 'old-kit': 'new-kit' }, extraDependencies: { 'c-kit': ['b-kit', 'b-kit'] }, add: [{ id: 'new-kit', required: true, dependencies: ['a-kit'] }] };
+  const catalog = mergeCatalog(suite, overlay);
+  assert.deepEqual([...catalog.keys()], ['a-kit', 'b-kit', 'c-kit', 'new-kit'], 'a replaced Kit leaves, added Kits join');
+  assert.deepEqual(catalog.get('b-kit').dependencies, ['new-kit', 'a-kit'], 'a dependency on a replaced Kit points to its replacement');
+  assert.deepEqual(catalog.get('c-kit').dependencies, ['b-kit'], 'duplicates are dropped');
+  assert.equal(catalog.get('c-kit').required, false);
+  assert.equal(mergeCatalog({ kits: [{ id: 'z-kit' }] }, {}).get('z-kit').required, false, 'an overlay without fields changes nothing');
+  assert.deepEqual([...closure(catalog, new Map([['c-kit', 'seed']])).entries()], [['c-kit', 'seed'], ['a-kit', 'catalog marks it required'], ['new-kit', 'catalog marks it required'], ['b-kit', 'dependency of c-kit']]);
+  assert.deepEqual(assemblyOrder(['u', 'a', 'm']), ['a', 'm', 'u']);
+  const pages = { 'b-kit': [{ id: 'b1' }, { id: 'b2' }], 'a-kit': [{ id: 'a1' }] };
+  assert.deepEqual(pageOrder(pages, ['b-kit', 'a-kit', 'none-kit'], []), ['a1', 'b1', 'b2'], 'Kits by name, pages in file order');
+  assert.deepEqual(pageOrder(pages, ['b-kit', 'a-kit'], ['b2']), ['b2', 'a1', 'b1'], 'navigation first, the rest in default order');
 });
 
 test('rules: the chain action, capability, Kit and entry point is one case per required capability', () => {
@@ -197,8 +255,8 @@ test('golden: for each of the 12 combinations of configs.json the generated page
     const plan = buildPlan(inputs);
     const expectOf = id => plan.cases.find(testCase => testCase.id === id).expect;
     assert.deepEqual(expectOf('pages:set').ids, [...config.pages].sort(), `${name}: pages`);
+    assert.deepEqual(expectOf('pages:order').ids, config.pages, `${name}: tab order as written in configs.json, not sorted`);
     assert.deepEqual(expectOf('kit-set:exact').kits, [...config.enabledKits].sort(), `${name}: kits`);
-    if (config.navigation) assert.deepEqual(expectOf('pages:order').ids, config.navigation.map(entry => entry.tab), `${name}: order`);
     assert.equal(recompute(plan).passed, true);
   }
 });
@@ -230,6 +288,19 @@ test('static executor mutations: each changed fact turns its own case red', () =
   const chain = plan.cases.find(testCase => testCase.category === 'action-chain');
   failsWith(state => { state.kits = state.kits.filter(kit => kit !== chain.expect.kit); }, chain.id);
   failsWith(state => { state.entries = state.entries.filter(entry => entry.key !== chain.expect.entryKey); }, chain.id);
+});
+
+test('static executor: a capability the contract must provide is checked in the system copy of the contract', () => {
+  const { inputs } = inputsFor(flowDoc(['sign-in']), recipeOf('base'));
+  const plan = buildPlan(inputs);
+  const id = 'action-chain:sign-in:auth.login';
+  assert.equal(plan.cases.find(testCase => testCase.id === id).expect.kind, 'capability-provided');
+  assert.deepEqual(failing(plan, systemFor(plan)), []);
+  const fails = mutate => assert.ok(failing(plan, systemFor(plan, mutate)).includes(id));
+  fails(state => { state.contracts = {}; });
+  fails(state => { state.contracts['entry-permission-kit'].provides.api = []; });
+  fails(state => { state.contracts['entry-permission-kit'].provides.api[0].path = '/other'; });
+  fails(state => { state.kits = state.kits.filter(kit => kit !== 'entry-permission-kit'); });
 });
 
 test('static executor: unreadable files and unknown expectations fail loudly', () => {
