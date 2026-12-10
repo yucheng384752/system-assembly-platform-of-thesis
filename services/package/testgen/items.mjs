@@ -1,0 +1,82 @@
+// Step one of the generator: list the spec items from the declared data, one by one, without asking whether an item can be
+// tested. Whatever this lists is the denominator of the coverage gate; rules.mjs then produces cases, and an item it
+// cannot produce a case for stays in the list as an item without a case. That keeps the gate from being circular.
+import { assemblyOrder, closure, mergeCatalog, pageOrder } from './kits.mjs';
+
+/** @typedef {{id: string, category: string, declaration: string}} Item */
+
+/** The Kits whose verified implementation of a capability is registered.
+ * @param {any[]} registry @param {string} capability @returns {string[]} sorted, unique */
+export function implementers(registry, capability) {
+  const found = new Set();
+  for (const entry of registry) {
+    for (const cap of entry.capabilities ?? []) {
+      if (cap.id === capability && cap.verified && cap.implementedBy) found.add(cap.implementedBy.kitId);
+    }
+  }
+  return [...found].sort();
+}
+
+/** @param {any} inputs the result of loadInputs @param {import('./flow.mjs').Flow} flow */
+export function listItems(inputs, flow) {
+  const { recipe, registry, pages, contracts, suite, overlay } = inputs;
+  const enabled = recipe.enabledKits;
+  if (!Array.isArray(enabled) || !enabled.length || enabled.some(/** @param {unknown} kit */ kit => typeof kit !== 'string')) {
+    throw new Error('Recipe 的 enabledKits 必須是非空的字串陣列');
+  }
+  /** @type {Item[]} */
+  const items = [];
+  const actionById = new Map(inputs.actions.map(/** @param {any} action */ action => [action.id, action]));
+
+  // Kit set: what the Recipe selects, plus what the flow's actions need (action -> verified implementer, Kits the action names,
+  // catalog-required Kits and dependencies). A needed Kit that the Recipe lacks is still an item.
+  /** @type {Map<string, string>} */
+  const seeds = new Map();
+  for (const id of flow.actionIds) {
+    const action = actionById.get(id);
+    if (!action) throw new Error(`流程文件用到動作目錄沒有的動作：${id}`);
+    for (const capability of action.requires ?? []) {
+      const found = implementers(registry, capability);
+      if (found.length === 1 && !seeds.has(found[0])) seeds.set(found[0], `action ${id} needs ${capability}`);
+    }
+    for (const required of action.requiresKits ?? []) if (!seeds.has(required.kitId)) seeds.set(required.kitId, `action ${id} requires ${required.kitId}`);
+  }
+  const needed = closure(mergeCatalog(suite, overlay), seeds);
+  const kitIds = [...new Set([...enabled, ...needed.keys()])].sort();
+  for (const kit of kitIds) {
+    items.push({ id: `kit:${kit}`, category: 'kit-set', declaration: enabled.includes(kit) ? `recipe.enabledKits[${kit}]` : `${needed.get(kit)} (not in recipe.enabledKits)` });
+  }
+  items.push({ id: 'kit-set:exact', category: 'kit-set', declaration: 'recipe.enabledKits' });
+
+  // Pages: every page of the selected Kits, the set, and the order (always: the default order is a rule, not an accident).
+  const navigation = Array.isArray(recipe.frontendNavigation) ? recipe.frontendNavigation.map(/** @param {any} entry */ entry => entry.tab) : [];
+  const expectedOrder = pageOrder(pages, enabled, navigation);
+  for (const id of expectedOrder) items.push({ id: `page:${id}`, category: 'pages', declaration: `pages.json[${id}]` });
+  items.push({ id: 'pages:set', category: 'pages', declaration: 'pages.json for recipe.enabledKits' });
+  items.push({ id: 'pages:order', category: 'pages', declaration: navigation.length ? 'recipe.frontendNavigation and the default page order' : 'the default page order' });
+
+  // Entry points of the selected Kits' contracts.
+  const entries = [];
+  for (const kit of assemblyOrder(enabled)) {
+    const contract = contracts.get(kit);
+    if (!contract) throw new Error(`沒有這個 Kit 的契約：${kit}`);
+    for (const entry of contract.contract.entryPoints ?? []) {
+      entries.push({ kit, entry });
+      items.push({ id: `entry:${entry.key}`, category: 'entry-auth', declaration: `${kit}.entryPoints[${entry.key}]` });
+    }
+  }
+
+  // Action chain: every pair of an action in the flow and a capability it requires, resolvable or not.
+  const chains = [];
+  for (const id of flow.actionIds) {
+    for (const capability of actionById.get(id).requires ?? []) {
+      chains.push({ action: id, capability });
+      items.push({ id: `chain:${id}:${capability}`, category: 'action-chain', declaration: `action ${id} requires ${capability}` });
+    }
+  }
+
+  for (const form of flow.forms) items.push({ id: `form:${form.id}`, category: 'form', declaration: `forms[${form.id}]` });
+  for (const relation of flow.relations) items.push({ id: `relation:${relation.id}`, category: 'relation', declaration: `relations[${relation.id}]` });
+
+  return { items, enabled, kitIds, expectedOrder, entries, chains };
+}
