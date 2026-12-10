@@ -432,10 +432,10 @@ test('field settings are a table with a column per field and a row per setting, 
   // The first row holds the field names; the first column names each setting.
   const header = within(within(table).getAllByRole('row')[0]);
   expect(header.getAllByRole('textbox').map(i => i.getAttribute('aria-label'))).toEqual(['欄位 1 名稱', '欄位 2 名稱']);
-  expect(within(table).getAllByRole('rowheader').map(h => h.textContent)).toEqual(['型別', '必填', '識別欄位', '檔案中的欄名', '驗證', '操作']);
+  expect(within(table).getAllByRole('rowheader').map(h => h.textContent)).toEqual(['型別', '必填', '識別欄位', '層', '檔案中的欄名', '驗證', '操作']);
   // Every setting row has one cell per field.
   const rows = within(table).getAllByRole('row');
-  expect(rows).toHaveLength(7);
+  expect(rows).toHaveLength(8);
   for (const row of rows.slice(1)) expect(within(row).getAllByRole('cell')).toHaveLength(2);
   expect(within(rows[2]).getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['欄位 1 必填', '欄位 2 必填']);
   expect(within(rows[3]).getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['欄位 1 識別欄位', '欄位 2 識別欄位']);
