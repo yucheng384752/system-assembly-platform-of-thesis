@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { collectFields } from './rules.mjs';
 import { checkLineProfile, declarationsOf, type LineContext, type LineProfile } from './index';
 
 // Fictional Kit and values throughout (M01): nothing here is a real line's setting.
@@ -127,13 +128,13 @@ describe('產線設定組（D259）', () => {
     const verdict = (value: Record<string, unknown>) => codes(profile([gate('inspect', value)]), context({ templates: wide }));
     const blockedKeys = ['DBPassword', 'AWSSecret', 'XApiKey', 'dbpassword', 'adminpwd', 'authtoken', 'sharedsecret', 'privatekey', 'connectionstring',
       'password1', 'password_1', 'token1', 'passwords', 'apiKeys', 'api_keys', 'passwordValue', 'password_value', 'passwordHash', 'tokenValue', 'secretValue',
-      'apiKeyValue', 'privateKeyPem', 'dsnString', 'dsn_url', 'credentialsJson', 'credential_file', 'connection', 'connections', 'dbConnection', 'db_connection',
+      'apiKeyValue', 'privateKeyPem', 'passwordvalue', 'accessKey', 'passwordtext', 'tokenstr', 'passwordx', 'passwordname', 'mypasswordvalue', 'dbpasswordvalue', 'myapikeyvalue', 'connectionStr', 'connectionText', 'connectionData', 'connectionSettings', 'connectionOptions', 'connectionHost', 'connectionurl', 'connectionstr', 'passwordTypeValue', 'tokenNameValue', 'dsnString', 'dsn_url', 'credentialsJson', 'credential_file', 'connection', 'connections', 'dbConnection', 'db_connection',
       'connectionUrl', 'connectionInfo', 'pipeConnection', 'accessToken', 'db_password', 'connectionString', 'api-key', 'apiKey', 'clientSecret', 'password', 'dsn', 'pwd'];
     for (const key of blockedKeys) expect(verdict({ [key]: 'x' }), `欄位 ${key} 應被擋`).toEqual(['secret-value']);
-    for (const key of ['tokenCount', 'connectionType', 'secretary', 'credentialLevel', 'keyboard', 'tokencount', 'passwordLength', 'max', 'unit', 'orderNo']) {
+    for (const key of ['tokenCount', 'connectionType', 'secretary', 'credentialLevel', 'keyboard', 'tokencount', 'passwordLength', 'tokenExpiry', 'tokenizer', 'connectionCount', 'max', 'unit', 'orderNo']) {
       expect(verdict({ [key]: 1 }), `欄位 ${key} 不應被擋`).toEqual([]);
     }
-    const blockedText = ['PGPASSWORD=x', 'db_password=x', 'access_token=abcdef', 'x_api_key=abc', 'password=abc', 'Bearer abc.def', 'Bearer abcdef0123456789.xyz',
+    const blockedText = ['PGPASSWORD=x', 'db_password=x', 'access_token=abcdef', 'x_api_key=abc', 'password=abc', 'Bearer abc.def', 'Bearer abcdef0123456789.xyz', 'Bearer abcdefghijkl', 'secret=abc', 'passwd=abc', 'access_key=abc', '-----BEGIN CERTIFICATE-----',
       'redis://:pw@cache:6379', 'postgres://user:pw@host/x', 'postgres://user:p/w@host/x', '-----BEGIN RSA PRIVATE KEY-----'];
     for (const text of blockedText) expect(verdict({ note: text }), `值 ${text} 應被擋`).toEqual(['secret-value']);
     for (const text of ['https://example.test/docs?a=b@c', 'https://host:8080/p@x', 'Bearer ring size 5', 'max_tokens=100', 'token_count=5', '一般說明文字']) {
@@ -159,6 +160,114 @@ describe('產線設定組（D259）', () => {
   it('訊息用節點名稱，不只顯示識別碼', () => {
     const [issue] = checkLineProfile(profile([gate('other')]), context());
     expect(issue.message).toContain('別的');
+  });
+});
+
+describe('適用節點清單（D259 3.3.1）', () => {
+  const form = { type: 'object', additionalProperties: false, properties: {
+    appliesTo: { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true },
+    rules: { type: 'array', items: { type: 'object', properties: { nodes: { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true } } } },
+    pick: { type: 'array', items: { type: 'string', enum: ['open', 'inspect', 'extra-option'] } },
+    free: { type: 'array', items: { type: 'string' } },
+  } };
+  const decl = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] }, () => form);
+  const check = (value: Record<string, unknown>) => checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value }]), context({ templates: decl }));
+  const codesOf = (value: Record<string, unknown>) => check(value).map(i => i.code);
+
+  it('標記的欄位可以列多個節點：直接在欄位上與在陣列項目裡都可以，先後沒有意義', () => {
+    expect(codesOf({ appliesTo: ['open', 'inspect'] })).toEqual([]);
+    expect(codesOf({ appliesTo: ['inspect', 'open'] })).toEqual([]);
+    expect(codesOf({ rules: [{ nodes: ['open', 'inspect'] }, { nodes: ['other'] }] })).toEqual([]);
+  });
+
+  it('空陣列允許：不適用任何節點（要不要至少一個由值格式的 minItems 決定）', () => {
+    expect(codesOf({ appliesTo: [] })).toEqual([]);
+  });
+
+  it('標記的欄位裡有不存在的節點、重複的節點，被指出並說出名稱與位置', () => {
+    const missing = check({ appliesTo: ['open', 'ghost'] });
+    expect(missing.map(i => i.code)).toEqual(['node-list-missing']);
+    expect(missing[0].message).toContain('appliesTo');
+    expect(missing[0].message).toContain('ghost');
+    const nested = check({ rules: [{ nodes: ['open'] }, { nodes: ['open', 'nowhere'] }] });
+    expect(nested[0].message).toContain('rules[1].nodes');
+    const repeated = check({ appliesTo: ['open', 'open'] });
+    expect(repeated.map(i => i.code).sort(), '值格式的 uniqueItems 與業務語言的訊息各報一次').toEqual(['node-list-duplicate', 'value-invalid']);
+    expect(repeated.find(i => i.code === 'node-list-duplicate')!.message).toContain('開單');
+  });
+
+  it('沒有標記的欄位照舊擋，訊息指出標記的出路；enum 也不例外：值列出兩個以上節點就是順序（審查 F1）', () => {
+    const issues = check({ free: ['open', 'inspect'] });
+    expect(issues.map(i => i.code)).toEqual(['order-info']);
+    expect(issues[0].message).toContain('x-nodeList');
+    expect(codesOf({ pick: ['open', 'inspect'] }), 'enum 選項與節點同名，值選到兩個').toEqual(['order-info']);
+    expect(codesOf({ pick: ['inspect', 'open', 'extra-option'] })).toEqual(['order-info']);
+    expect(codesOf({ pick: ['open'] }), '只選到一個與節點同名的選項不是順序').toEqual([]);
+    expect(codesOf({ pick: ['open', 'extra-option'] }), '另一個不是節點').toEqual([]);
+  });
+
+  it('標記的欄位名若是順序用名，名稱檢查照舊擋（標記只放過內容，不放過名稱）', () => {
+    const named = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] },
+      () => ({ type: 'object', properties: { stations: { type: 'array', items: { type: 'string' }, 'x-nodeList': true } } }));
+    const issues = checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value: { stations: ['open'] } }]), context({ templates: named }));
+    expect(issues.map(i => i.code)).toEqual(['order-info']);
+  });
+
+  it('標記只認路徑：含點的屬性名與巢狀路徑不混為一談（審查 F2）', () => {
+    const dotted = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] },
+      () => ({ type: 'object', properties: {
+        'a.b': { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true },
+        a: { type: 'object', properties: { b: { type: 'array', items: { type: 'string' } } } },
+      } }));
+    const run = (value: Record<string, unknown>) => checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value }]), context({ templates: dotted })).map(i => i.code);
+    expect(run({ 'a.b': ['open', 'inspect'] })).toEqual([]);
+    expect(run({ a: { b: ['open', 'inspect'] } }), '巢狀 a 底下的 b 沒有標記').toEqual(['order-info']);
+  });
+
+  it('標記經本地 $ref 與 allOf、anyOf、oneOf 到達時都認得（審查 F4；拿掉任一種跟隨，這裡就失敗）', () => {
+    const list = { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true };
+    const forms: Record<string, object> = {
+      ref: { type: 'object', properties: { applies: { $ref: '#/$defs/list' } }, $defs: { list } },
+      allOf: { type: 'object', allOf: [{ properties: { applies: list } }] },
+      anyOf: { type: 'object', anyOf: [{ properties: { applies: list } }, { properties: { applies: list } }] },
+      oneOf: { type: 'object', oneOf: [{ properties: { applies: list } }] },
+    };
+    for (const [name, schema] of Object.entries(forms)) {
+      const d = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] }, () => schema);
+      const run = checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value: { applies: ['open', 'inspect'] } }]), context({ templates: d })).map(i => i.code);
+      expect(run, name).toEqual([]);
+    }
+  });
+
+  it('遞迴與互相引用的本地 $ref 不會無限遞迴，標記照樣認得；有問題的格式在使用時與 kit-check 一樣被拒（審查 G1、G2）', () => {
+    const list = { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true };
+    const tree = { type: 'object', properties: { tree: { $ref: '#/$defs/t' } }, $defs: { t: { type: 'object', properties: { applies: list, kids: { type: 'array', items: { $ref: '#/$defs/t' } } } } } };
+    const mutual = { type: 'object', properties: { a: { $ref: '#/$defs/a' } }, $defs: { a: { type: 'object', properties: { applies: list, b: { $ref: '#/$defs/b' } } }, b: { type: 'object', properties: { a: { $ref: '#/$defs/a' } } } } };
+    for (const [name, schema, value] of [['tree', tree, { tree: { applies: ['open', 'inspect'], kids: [] } }], ['mutual', mutual, { a: { applies: ['open', 'inspect'] } }]] as const) {
+      const d = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] }, () => schema);
+      expect(d[0].nodeListPaths.length, name).toBeGreaterThan(0);
+      expect(checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value }]), context({ templates: d })).map(i => i.code), name).toEqual([]);
+    }
+    // The walk stops where a form meets a ref it is already inside, so a mark one level deeper than that is not seen: refused, never let through.
+    const deeper = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] }, () => tree);
+    expect(checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value: { tree: { kids: [{ applies: ['open', 'inspect'] }] } } }]), context({ templates: deeper })).map(i => i.code)).toEqual(['order-info']);
+    const list2 = { type: 'array', items: { type: 'string' } };
+    const split = { type: 'object', oneOf: [{ properties: { applies: list } }, { properties: { applies: list2 } }] };
+    const stray = { type: 'object', if: { properties: { applies: list } }, then: {} };
+    for (const schema of [split, stray]) expect(() => declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'a', scope: 'line', schemaRef: 'x.json' }] }, () => schema)).toThrow(/x-nodeList/);
+  });
+
+  it('屬性剛好叫 x-nodeList、或 default／enum／const 的資料裡帶 x-nodeList，不算放錯位置（審查 G3、G4）', () => {
+    const forms = [
+      { type: 'object', properties: { 'x-nodeList': true } },
+      { type: 'object', properties: { mode: { type: 'string', default: 'a', examples: [{ 'x-nodeList': true }] }, other: { default: { 'x-nodeList': true } } } },
+      { type: 'object', properties: { m: { enum: [{ 'x-nodeList': true }] } } },
+    ];
+    for (const schema of forms) expect(collectFields(schema).stray).toEqual([]);
+  });
+
+  it('關鍵字要註冊：值格式帶 x-nodeList 時 declarationsOf 能編譯（沒註冊 Ajv 嚴格模式會丟例外）', () => {
+    expect(() => declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'a', scope: 'line', schemaRef: 'x.json' }] }, () => form)).not.toThrow();
   });
 });
 

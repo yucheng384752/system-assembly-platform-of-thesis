@@ -235,3 +235,42 @@ test('a value form may not declare a secret-looking property; ordinary names pas
     assert.equal(at('templates/format.json').length, 1, 'the same strictness as when the form is used');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a node-list field: a unique array of strings passes (the keyword compiles); anything else, or an order name, is refused', () => {
+  const marked = type => ({ type: 'object', properties: { applies: { ...type, 'x-nodeList': true } } });
+  const list = { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true };
+  const { dir } = withTemplates([], {
+    'templates/ok.json': marked({ type: 'array', items: { type: 'string' }, uniqueItems: true }),
+    'templates/nested.json': { type: 'object', properties: { rules: { type: 'array', items: marked({ type: 'array', items: { type: 'string' }, uniqueItems: true }) } } },
+    'templates/scalar.json': marked({ type: 'string' }),
+    'templates/dupes.json': marked({ type: 'array', items: { type: 'string' } }),
+    'templates/numbers.json': marked({ type: 'array', items: { type: 'number' }, uniqueItems: true }),
+    'templates/order.json': { type: 'object', properties: { sequence: { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true } } },
+    'templates/oneof-split.json': { type: 'object', oneOf: [{ properties: { applies: list } }, { properties: { applies: { type: 'array', items: { type: 'string' } } } }] },
+    'templates/oneof-both.json': { type: 'object', oneOf: [{ properties: { applies: list } }, { properties: { applies: list } }] },
+    'templates/ref.json': { type: 'object', properties: { applies: { $ref: '#/$defs/list' } }, $defs: { list } },
+    'templates/stray-if.json': { type: 'object', if: { properties: { applies: list } }, then: {} },
+    'templates/stray-pattern.json': { type: 'object', patternProperties: { '^x': list } },
+    'templates/stray-additional.json': { type: 'object', additionalProperties: list },
+    'templates/stray-prefix.json': { type: 'array', prefixItems: [list] },
+    'templates/stray-defs.json': { type: 'object', $defs: { unused: list } },
+    'templates/stray-root.json': { ...list },
+    'templates/recursive.json': { type: 'object', properties: { tree: { $ref: '#/$defs/t' } }, $defs: { t: { type: 'object', properties: { applies: list, kids: { type: 'array', items: { $ref: '#/$defs/t' } } } } } },
+    'templates/mutual.json': { type: 'object', properties: { a: { $ref: '#/$defs/a' } }, $defs: { a: { type: 'object', properties: { applies: list, b: { $ref: '#/$defs/b' } } }, b: { type: 'object', properties: { a: { $ref: '#/$defs/a' } } } } },
+    'templates/named.json': { type: 'object', properties: { 'x-nodeList': true } },
+    'templates/in-data.json': { type: 'object', properties: { m: { type: 'string', default: { 'x-nodeList': true }, examples: [{ 'x-nodeList': true }] } } },
+  });
+  try {
+    const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: file }] }, dir);
+    assert.deepEqual(at('templates/ok.json'), []);
+    assert.deepEqual(at('templates/nested.json'), []);
+    for (const bad of ['scalar', 'dupes', 'numbers']) assert.match(at(`templates/${bad}.json`).join(), /必須是不重複的字串陣列/, bad);
+    const order = at('templates/order.json').join();
+    assert.match(order, /站別順序用名/);
+    assert.deepEqual(at('templates/ref.json'), [], 'a local $ref is followed');
+    assert.deepEqual(at('templates/oneof-both.json'), []);
+    for (const name of ['recursive', 'mutual', 'named', 'in-data']) assert.deepEqual(at(`templates/${name}.json`), [], `${name}: a result, not a crash or a false report`);
+    assert.match(at('templates/oneof-split.json').join(), /各支必須一致/, 'the exemption is by path, so the branches must agree');
+    for (const stray of ['if', 'pattern', 'additional', 'prefix', 'defs', 'root']) assert.match(at(`templates/stray-${stray}.json`).join(), /放在讀不到的位置/, stray);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
