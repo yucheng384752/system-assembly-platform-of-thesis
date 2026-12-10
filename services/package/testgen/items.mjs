@@ -50,6 +50,10 @@ export function listItems(inputs, flow) {
   }
   items.push({ id: 'kit-set:exact', category: 'kit-set', declaration: 'recipe.enabledKits' });
   // What the delivery refuses: then there is no system, so there are no form or relation items to list.
+  // Basis, stated because it differs from the delivery: whether the system keeps links between forms, and which forms the selected
+  // Kits ship with, are read here from the Kit closure (the Recipe's Kits plus what the flow needs) and from the Kit source trees.
+  // The delivery looks at the files of the assembled system instead (merge-delivery.mjs: form_link.py, app/form_definitions).
+  // The two agree as long as the assembler copies a selected Kit's files whole; a system assembled otherwise would not be judged alike.
   /** @type {Map<string, string>} */
   const kitForms = new Map();
   for (const kit of kitIds) for (const [code, name] of inputs.kitForms?.get(kit) ?? []) kitForms.set(code, name);

@@ -66,6 +66,7 @@
 - 畫面操作與授權效果（Composer 無身分機制；畫面操作有既有 Playwright 套件，不在本計畫）。reasonCode：`ui-or-auth-effect`；
 - version 9 的產線、子流程、通過與不通過條件（等 D259）。reasonCode：`flow-v9-pending`；
 - 「來源有、Kit 沒有的功能」（S4 差異的大宗，AoV 上沒有節點，產不出測試，這是方法的邊界，如實報告）。reasonCode：`source-only-feature`。第 1 段另把「動作需要的 capability 沒有已證實的單一實作者，或實作的 Kit 入口沒有這條路由」（例如 sign-in 的 auth.login 是公開路徑，不在入口目錄）也歸此類，並在 declaration 寫明哪一環缺；
+- Recipe 的子功能選擇、子功能選項、顯示名稱版本資料與生產設定（`selectedSubfeatures`、`selectedSubfeatureOptions`、`uiOverrides`、`productionSettings`）：組裝程式與交付器都不讀，有宣告的每一項（每個 Kit 的每個子功能、每個選項鍵、每個覆寫鍵、每個批號格式與產品、預設格式）各列一筆，理由「組裝程式與交付器不讀這項設定，系統沒有對應行為」。reasonCode：`setting-not-carried`；只列出，不產生案例。
 - 前端打包是否能建置、映像、安裝與升級（屬發行流程，消融第二階段已另有測試機驗證）。reasonCode：`release-pipeline`；
 - 交付器（D229）會直接拒絕的宣告：最大長度、最早日期、最晚日期，以及識別碼過長或字元不合、欄位鍵不合、明細層的唯一鍵、全是明細欄位、有明細卻沒有紀錄層唯一鍵、下限大於上限、限制用在非數字欄位或非整數、可選的值用在非文字欄位。這份流程做不出交付包，沒有系統行為可測。reasonCode：`refused-at-delivery`。交付器對整包作用：只要有一項被拒絕，計畫設 `deliverable: false`，不列表單與關聯項目、不產生這兩類案例，產生器輸出警告「這份流程做不出交付包」，run-static 印 `RESULT undeliverable`、結束碼 4、不執行任何案例；消融 v19、v21 這類前段攔截的變體也歸此類。
 
@@ -123,7 +124,7 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 
 第 1 至 4、6 至 8 題照建議。第 5 題改為：
 
-(a) 可測項目覆蓋率 >= 95%。分母只算第 5 節「涵蓋」的六類規格項目；分子是有案例的項目；未達即失敗。先天測不到的（動作參數、生產設定、S4 中來源有但 Kit 沒有的功能等）列在 `uncovered` 並寫原因，不計入分母；每一項都要有理由，不可為湊數字把可測項目搬進 `uncovered`。分子按規格項目算（有案例的項目數），不是按案例數。報告同時列出分子、分母與 `uncovered` 件數，這些數字由報告從 `cases` 與 `uncovered` 重算；計畫檔只存門檻與可測項目清單（`coverage.items`，至少 1 項，所以空清單不得通過；分母是清單件數）；報告要列出「沒有案例的可測項目」清單。每個 `uncovered` 要有 `reasonCode`（action-params、ui-or-auth-effect、flow-v9-pending、source-only-feature、release-pipeline、refused-at-delivery 六類）與非空理由。重算程式的單元測試含「空清單（分母 0）」「門檻邊界 0.95」「分子大於分母（項目不在清單內）」「案例與項目類別不一致」「id 或 declaration 重複」。
+(a) 可測項目覆蓋率 >= 95%。分母只算第 5 節「涵蓋」的六類規格項目；分子是有案例的項目；未達即失敗。先天測不到的（動作參數、生產設定、S4 中來源有但 Kit 沒有的功能等）列在 `uncovered` 並寫原因，不計入分母；每一項都要有理由，不可為湊數字把可測項目搬進 `uncovered`。分子按規格項目算（有案例的項目數），不是按案例數。報告同時列出分子、分母與 `uncovered` 件數，這些數字由報告從 `cases` 與 `uncovered` 重算；計畫檔只存門檻與可測項目清單（`coverage.items`，至少 1 項，所以空清單不得通過；分母是清單件數）；報告要列出「沒有案例的可測項目」清單。每個 `uncovered` 要有 `reasonCode`（action-params、ui-or-auth-effect、flow-v9-pending、source-only-feature、release-pipeline、refused-at-delivery、setting-not-carried 七類）與非空理由。重算程式的單元測試含「空清單（分母 0）」「門檻邊界 0.95」「分子大於分母（項目不在清單內）」「案例與項目類別不一致」「id 或 declaration 重複」。
 (b) 產生器程式碼覆蓋率 >= 95%（行與分支）：`services/package/testgen` 的 .mjs 用 Node 內建覆蓋率（`node --test --experimental-test-coverage --test-coverage-include=services/package/testgen/** --test-coverage-lines=95 --test-coverage-branches=95`），不新增依賴。這個門檻由 node 的參數強制，不放進計畫檔或 schema。覆蓋率門檻參數需要 Node 22.8 以上，`engines` 裡的 20.x 不支援，所以這條指令只在 Node 22.8 以上執行。`run-http.py` 若要量需 coverage.py 這類新依賴，先回報協調者，待 user 核准，未核准前不量。
 
 其他規定：提交不加 Co-Authored-By 或任何署名；各段完成後回報協調者，獨立審查通過才併入；決議編號由協調者配發後才寫入 decision-log（D260 由協調者授權寫入，已寫入）；門檻 (a) 寫進 schema，門檻 (b) 寫進計畫的指令；計畫檔隨第 0 段提交。
@@ -190,6 +191,14 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 - 只要有任何拒絕，整個計畫 `deliverable: false`（D229 作用在整包），不產生任何 form 與 relation 案例，也不列這兩類項目；`planProblems` 擋下做得出交付包卻列 refused-at-delivery、或做不出卻仍有 form 或 relation 項目與案例的計畫。
 - D256：所選 Kit 沒有 station-data-link-kit 時，關聯不被交付，`relations:set` 預期關聯檔不存在，每條關聯的案例預期它不在關聯檔（`relation-absent`）。實際的功能目錄把 station-data-link-kit 標為必選，所以真實系統一定有它；這條只在目錄改變時生效，測試用改過的目錄驗證。
 - 第 3 段開工時，先拿一個合格檔和一個違規檔，確認錯誤回應裡真的有欄位鍵和列號，再推廣到全部案例。
+
+### 第 4 段第一個提交：setting-not-carried 與複審 P3（2026-12-10）
+
+- `settings.mjs` 讀 Recipe 的四種設定，每一項各列一筆 `uncovered`（`setting-not-carried`）。基準有 41 筆子功能選擇；消融變體 v26 少一筆、v27 多兩筆（選項鍵與覆寫鍵）、v28 多三筆（格式、產品、預設格式），預期寫在 `docs/verification/generated-tests/expect.json`（先提交）。
+- 判斷依據寫明：「有沒有關聯功能」與「所選 Kit 內附哪些表單」，產生器讀 Kit 閉包與各 Kit 原始碼目錄，交付器看組裝出來的系統檔；兩者在組裝程式整份帶入所選 Kit 的檔案時一致。
+- `generate` 遇到 `deliverable` 為 false 時印「cases N, undeliverable, coverage not applicable」，不印覆蓋率。
+- 等價測試補兩個拒絕例子：欄位 id 以數字開頭、超過 48 個字元。
+- README 註明「表單代碼與 Kit 內附表單相同」現實中不會碰上，只能人工注入，論文不算實證。
 
 ## 10. 目前沒有做的事
 

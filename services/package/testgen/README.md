@@ -43,3 +43,6 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 - 流程文件第 9 版的產線、各產線子流程、通過條件與動作參數一律列入 `uncovered`。
 - 方法界線：`forms.mjs` 是照同一份規格（D229、D255、D256 與流程文件 schema）獨立重寫的，抓得到組裝程式偏離規格，抓不到「規格本身讀錯」，兩邊讀錯同一處時不會失敗；這是論文要寫明的限制。
 - 基準的 CSV 表頭取自 repo 內交付包的欄名（欄位名稱或 `sourceName`）；把案例輸出到 repo 以外時要注意不要帶出非去識別化的欄名。
+- 設定欄位：Recipe 的 `selectedSubfeatures`（每個 Kit 的每個子功能）、`selectedSubfeatureOptions`、`uiOverrides`、`productionSettings`（格式、產品、預設格式）組裝程式與交付器都不讀；有宣告的每一項各列一筆 `uncovered`（`setting-not-carried`），不產生案例，避免這些設定被靜默略過。
+- 判斷依據：是否有「關聯功能」（station-data-link-kit）與所選 Kit 內附哪些表單，產生器讀的是 Kit 閉包與各 Kit 原始碼目錄；交付器看的是組裝出來的系統檔（`form_link.py`、`app/form_definitions`）。組裝程式把所選 Kit 的檔案整份帶入時兩者一致；不是這樣組出來的系統，兩者可能判斷不同。
+- 「表單代碼和所選 Kit 內附的表單相同」這條拒絕，現實中不會碰上（Kit 內附表單的代碼是大寫，流程文件的識別碼只能是小寫），只能用人工注入觸發；論文不把它算成實證。

@@ -5,6 +5,7 @@
 import { implementers, listItems } from './items.mjs';
 import { csvCases, expectedDefinition, expectedLink } from './forms.mjs';
 import { assemblyOrder } from './kits.mjs';
+import { settingDeclarations } from './settings.mjs';
 
 export const UNCOVERED_REASONS = /** @type {const} */ ({
   'action-params': '動作參數與子功能選項：組裝程式不讀，系統沒有對應行為，測不到',
@@ -12,6 +13,7 @@ export const UNCOVERED_REASONS = /** @type {const} */ ({
   'flow-v9-pending': '流程文件第 9 版的產線、各產線子流程與通過條件：等 D259 其餘段落實作後再決定要不要推導',
   'source-only-feature': '來源系統有、Kit 沒有的功能：流程上沒有節點，推導不出測試',
   'release-pipeline': '前端打包、映像、安裝與升級屬發行流程，不在整合測試產生器範圍',
+  'setting-not-carried': '組裝程式與交付器不讀這項設定，系統沒有對應行為，只列出不產生案例',
   'refused-at-delivery': '交付器遇到這條宣告就拒絕產生交付包（D229），這份流程做不出交付包，沒有系統行為可測',
 });
 
@@ -92,6 +94,7 @@ export function derive(inputs, flow) {
     }
     add('relations:set', 'relations:set', linkKit ? { kind: 'relation-set', ids: flow.relations.map(relation => relation.id).sort() } : { kind: 'relation-set', absent: true });
   }
+  for (const declaration of settingDeclarations(inputs.recipe)) notCovered.push(uncovered('setting-not-carried', declaration));
   notCovered.push(uncovered('ui-or-auth-effect', 'boundary: Composer roles and screen operation'),
     uncovered('release-pipeline', 'boundary: frontend bundle, images, installation and upgrade'),
     uncovered('source-only-feature', 'boundary: functions of the source system with no flow node'));
