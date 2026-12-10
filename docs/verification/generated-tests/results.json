@@ -103,9 +103,14 @@
       "detail": "[\"recipe.productionSettings.defaultFormatId\",\"recipe.productionSettings.formats[fmt-1]\",\"recipe.productionSettings.products[PR04]\"]"
     },
     {
-      "what": "v24 and v25 list an action-params entry (counts against the baseline)",
+      "what": "v25 has one more action-params entry than the baseline, for node u3",
       "ok": true,
-      "detail": "baseline 9, v24 9, v25 10"
+      "detail": "baseline 9, v25 10, new [\"graph[upload].node[u3].params\"]"
+    },
+    {
+      "what": "v24 has as many action-params entries as the baseline and lists node q5",
+      "ok": true,
+      "detail": "baseline 9, v24 9, q5 listed true"
     },
     {
       "what": "every plan lists the same items again from its declarations",
@@ -145,6 +150,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -170,6 +186,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -195,6 +222,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -220,6 +258,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -245,6 +294,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -270,6 +330,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -309,6 +380,17 @@
           "recipe.selectedSubfeatures[logs-ops-kit::log-statistics]"
         ],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -342,6 +424,17 @@
         ],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -379,6 +472,17 @@
           "recipe.selectedSubfeatures[analytical-four-kit::layer-b]"
         ],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -406,6 +510,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -438,6 +553,17 @@
         ],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -465,6 +591,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -492,6 +629,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -519,6 +667,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -546,6 +705,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -573,6 +743,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -600,6 +781,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -627,6 +819,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -648,6 +851,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "refusals": [
           "forms[form-7].fields[field-24].validation.maxLength"
         ],
@@ -677,6 +891,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -716,6 +941,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -743,6 +979,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -768,6 +1015,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -793,6 +1051,18 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 10,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params",
+          "graph[upload].node[u3].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -820,6 +1090,17 @@
           "recipe.selectedSubfeatures[logs-ops-kit::cleanup-and-download]"
         ],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -848,6 +1129,17 @@
         ],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -877,6 +1169,17 @@
         ],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
@@ -904,6 +1207,17 @@
         "settingAdded": [],
         "settingRemoved": [],
         "actionParams": 9,
+        "actionParamDeclarations": [
+          "graph[analysis].node[a6].params",
+          "graph[query].node[q1].params",
+          "graph[query].node[q2].params",
+          "graph[query].node[q5].params",
+          "graph[query].node[q6].params",
+          "graph[upload].node[u13].params",
+          "graph[upload].node[u14].params",
+          "graph[upload].node[u15].params",
+          "graph[upload].node[u18].params"
+        ],
         "failed": [],
         "verdict": "as expected"
       }
