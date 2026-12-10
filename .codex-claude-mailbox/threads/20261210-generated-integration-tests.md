@@ -251,3 +251,12 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 5. 測試與文件：產生器與執行器單元測試；docs/decision-log.md 新增 D262（2026-12-11；registry outcomes 宣告上傳失敗情況，user 核准）；testgen README；thesis-numbers 寫明「預期值來源是已決議的設計（人依 D216 與契約寫成宣告），不是由程式推出；第一次執行時計畫預期與決議不一致，修正宣告後重跑」。
 
 完成後與 P2 修正一起在測試機重跑一次（派工範圍內），回報：提交、測試數字（含 run-http.py 覆蓋率）、重跑計數、清理確認。提交訊息不可含 co-authored、claude、anthropic 字樣（含檔名）。不 merge、不 push。
+
+### D262 實作與重跑（2026-12-11）
+
+- 提交 04a256d：schema 的 `outcomes`（只給 api 能力、case 兩種、狀態碼 4xx 或 5xx、reports 為 row 與 field 的非空集合）；`config/registry/generic-forms-kit.json` 補登 `forms.upload`、mService `forms-upload`、function `forms-upload`，宣告 row-invalid 為 422（列號與欄位）、key-taken 為 409（列號），兩者同時出現以 422 為準，scope 文字同步（原本寫「未登錄 CSV 直接上傳」）；`forms.mjs` 的 `uploadOutcomes` 讀宣告，缺時報錯；`run-http.py` 依 `reports` 判斷；`libs/ui-runtime/registry.ts` 加型別；decision-log 加 D262。`kits/` 沒改；configConsistency 沒有要求額外登記（C1 id 與路由一致，測試通過）。
+- 測試：run-http.py 25 項，行 213/213、分支 74/74；變形 M1、M4 至 M10 都被抓到；test:testgen 39 項，行 100%、分支 96.74%；npm test 結束碼 0（vitest 1384 通過 1 略過）；typecheck 通過。
+- 測試機重跑（P2 修正與 D262 一起，同樣的上機與清理程序）：HTTP 案例 320，通過 320、失敗 0、跳過 0；報告 `RESULT pass`，結束碼 0；duplicate-key 的兩案依 key-taken 宣告（409、回報列號）通過。
+- 證據：結果檔更新為 `docs/verification/generated-tests/http-result-baseline.json`（sha256 dac92513…eeee），計畫檔 sha256 aaf95d7f…9fa7（726,239 位元組，不存）。
+- 清理：`deploy.sh down abl` 完成，status 無 pt- 堆疊與資料夾；測試機 ~/pt-abl-http 已刪；本機 PT_WORK 已刪。
+

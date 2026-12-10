@@ -22,7 +22,7 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 | entry-auth | 所選 Kit 契約的每個入口 | `permissions/entry_points.json` 的入口、角色、路由與契約相同 |
 | entry-auth（公開路徑，D261） | 所選 Kit 契約 `publicRoutes` 的每條路由（靜態一項、HTTP 一項），加每個有公開路由的 Kit 一項對照（HTTP） | 靜態：`permissions/entry_points.json` 的 `publicPaths` 含該路徑。HTTP：送出光禿的請求（不帶 body、不帶任何憑證，包括 token 與 `X-Mod-Webhook-Secret`），預期依方法決定、不寫死路徑：GET 回 200，POST 回 422（缺 body 的驗證在處理函式之前，回 422 表示 token 檢查已放行；webhook 的秘密值檢查在處理函式裡，輪不到）；其他方法不產生案例，項目留著。對照：同一 Kit 入口中一條非公開路由（GET 優先、沒有路徑參數者優先），同樣的光禿請求回 401。兩個 Kit 宣告同一個 capability 時產生器報錯（項目編號會重複） |
 | action-chain | 流程用到的動作與它需要的每個 capability 的配對 | 動作 → capability → 唯一的實作 Kit → 入口目錄的路由；契約只「提供」而不是入口的（login 等公開路徑）則驗 Kit 在系統內且系統內的契約提供它 |
-| form | 每張表單，加每條宣告規則與行為各一項 | 靜態：系統的表單定義檔與流程文件相同。行為項目（`form:<id>:<欄位>:required`、`:type`、`:minimum`、`:maximum`、`:allowed`、`valid-file`、`item-layer-accept`、`item-layer-mismatch`、`duplicate-key`）只能由 HTTP 案例（合成 CSV）覆蓋；reject 案例寫狀態碼 422、違規欄位鍵與資料列號 |
+| form | 每張表單，加每條宣告規則與行為各一項 | 靜態：系統的表單定義檔與流程文件相同。行為項目（`form:<id>:<欄位>:required`、`:type`、`:minimum`、`:maximum`、`:allowed`、`valid-file`、`item-layer-accept`、`item-layer-mismatch`、`duplicate-key`）只能由 HTTP 案例（合成 CSV）覆蓋；reject 案例的狀態碼與要回報的項目取自 registry 對 `forms.upload` 的 `outcomes` 宣告（D262）：重複的鍵用 key-taken（409，回報資料列號），其餘用 row-invalid（422，回報資料列號與違規欄位鍵）；找不到 `forms.upload` 或缺某個 case 時產生器報錯，不退回內建值 |
 | forms:set、relations:set | 系統的表單定義檔與關聯的集合 | 反向檢查：多出一張定義檔或一條連結就失敗 |
 | relation | 每條關聯 | 靜態：`form-links.json` 的連結與流程文件相同 |
 
@@ -54,7 +54,7 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 |---|---|---|
 | 0、1 | 計畫 schema、項目與規則兩步產生、靜態執行器 | 完成，已併入 main |
 | 2 | 表單定義、關聯、合成 CSV 案例、拒絕條件、設定未帶入 | 完成，已併入 main |
-| 3 | HTTP 執行器 `run-http.py`（測試機）、login 預期值、Python 覆蓋率 | 完成：執行器、報告端的結果合併、使用說明、Python 覆蓋率（行與分支各 100%，coverage.py 7.18.0，只在測試用環境）；測試機對消融基準系統的執行：HTTP 案例 320，通過 318、失敗 2（兩個 duplicate-key 案例，見 `docs/verification/generated-tests/thesis-numbers.md` 第 6 節），報告為 `RESULT fail`、結束碼 1 |
+| 3 | HTTP 執行器 `run-http.py`（測試機）、login 預期值、Python 覆蓋率 | 完成：執行器、報告端的結果合併、使用說明、Python 覆蓋率（行與分支各 100%，coverage.py 7.18.0，只在測試用環境）、D262 的上傳失敗宣告；測試機對消融基準系統的執行（只這一個系統、最後一次）：HTTP 案例 320 全過，報告 `RESULT pass`、結束碼 0；之前一次因計畫的 duplicate-key 預期與已決議的設計不一致而 318 通過 2 失敗，見 `docs/verification/generated-tests/thesis-numbers.md` 第 6 節 |
 | 4 | 消融驗證的本機靜態部分（模式 A、B）與 S4 分類 | 完成，已併入 main；測試機部分等 user |
 | 5 | 文件收尾與論文數字表 | `docs/verification/generated-tests/thesis-numbers.md` |
 

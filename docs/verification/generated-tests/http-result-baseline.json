@@ -1,11 +1,11 @@
 {
  "format": "composer-http-result",
  "version": 1,
- "planSha256": "2ea0edd2af3982a0d51dfeadf289e81983a911499aa851fe519778f031a579fc",
+ "planSha256": "aaf95d7f2b64409b995f9ad460171bc75e8073fc8a8ae40b668ce67c43019fa7",
  "systemSha256": "fd1f104d124d13cda304375ed916af5b4b7a1fc3b6a7889d6017e49662015758",
  "base": "http://127.0.0.1:18090",
- "startedAt": "2026-12-10T16:25:35Z",
- "finishedAt": "2026-12-10T16:25:42Z",
+ "startedAt": "2026-12-10T16:51:28Z",
+ "finishedAt": "2026-12-10T16:51:34Z",
  "results": [
   {
    "id": "entry-auth:public-no-token:auth.login",
@@ -634,8 +634,8 @@
   {
    "id": "form-csv:form-1:duplicate-key",
    "item": "form:form-1:duplicate-key",
-   "status": "fail",
-   "detail": "status expected 422, got 409; field field_1 is not mentioned for row 2 :: {\"detail\":{\"message\":\"1 列無法匯入，整個檔案都沒有寫入\",\"errors\":[{\"row\":2,\"errors\":[\"鍵已存在，無法匯入\"]}]}}"
+   "status": "pass",
+   "detail": ""
   },
   {
    "id": "form-csv:form-1:field-10:type",
@@ -1036,8 +1036,8 @@
   {
    "id": "form-csv:form-3:duplicate-key",
    "item": "form:form-3:duplicate-key",
-   "status": "fail",
-   "detail": "status expected 422, got 409; field field_3 is not mentioned for row 2 :: {\"detail\":{\"message\":\"1 列無法匯入，整個檔案都沒有寫入\",\"errors\":[{\"row\":2,\"errors\":[\"鍵已存在，無法匯入\"]}]}}"
+   "status": "pass",
+   "detail": ""
   },
   {
    "id": "form-csv:form-3:field-10:type",
@@ -1929,8 +1929,8 @@
   }
  ],
  "summary": {
-  "pass": 318,
-  "fail": 2,
+  "pass": 320,
+  "fail": 0,
   "skipped": 0
  }
 }

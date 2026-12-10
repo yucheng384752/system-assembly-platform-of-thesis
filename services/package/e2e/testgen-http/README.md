@@ -25,7 +25,7 @@ node services/package/testgen/index.mjs run-static --plan plan.json --system <�
 1. 等系統就緒：反覆 `GET /healthz`，直到回 200（預設最久 120 秒，`--ready-timeout` 可改）。啟動中的堆疊回 503，那不是系統的判決。超時就不跑任何案例，結束碼 2。
 2. 公開路由與對照（`kind: no-token`）：一律光禿請求，不帶 body、不帶任何憑證（包括 `Authorization` 與 `X-Mod-Webhook-Secret`）。公開路由 GET 預期 200、POST 預期 422（缺 body 的驗證在 token 檢查放行之後、處理函式之前）；同一個 Kit 的對照路由預期 401。
 3. 帶路徑參數的對照路由由執行器填值：名稱以 `id` 結尾的參數（`job_id`、`record_id`）填全零的 UUID，其他參數填文字 `testgen`。系統必須在檢查路徑參數之前就回 401，所以值不必存在；若某個系統先回 404 或 422，案例會失敗並寫出實際狀態碼，這就是發現。
-4. 合成 CSV（`kind: csv-import`）：用上傳路由的「只檢查」模式（`dry_run=true`，與實際上傳走同一段判斷、不寫入任何資料），所以重跑不會累積紀錄，也不需要清理。先問 `GET /api/forms/{code}/upload-scopes` 取第一個範圍（回應是 `{"scopes": [...]}`；每張表單問一次；列表為空或格式不認得就不帶 `scope_code`）。accept 案例預期 200，並要求回應的 `imported_records` 等於檔案造成的紀錄數（有明細的表單按紀錄數、其餘按資料列數，紀錄鍵取自計畫的表單定義案例）且 `stored_only` 為空；reject 案例分項檢查並分開報告：狀態碼等於計畫的 422、回應的 `detail.errors` 有計畫的資料列號那一筆、那一筆的訊息提到計畫的欄位鍵或該欄在交付定義裡的欄名（別列的訊息不算）。3xx 不跟隨，照原狀態碼判。
+4. 合成 CSV（`kind: csv-import`）：用上傳路由的「只檢查」模式（`dry_run=true`，與實際上傳走同一段判斷、不寫入任何資料），所以重跑不會累積紀錄，也不需要清理。先問 `GET /api/forms/{code}/upload-scopes` 取第一個範圍（回應是 `{"scopes": [...]}`；每張表單問一次；列表為空或格式不認得就不帶 `scope_code`）。accept 案例預期 200，並要求回應的 `imported_records` 等於檔案造成的紀錄數（有明細的表單按紀錄數、其餘按資料列數，紀錄鍵取自計畫的表單定義案例）且 `stored_only` 為空；reject 案例依案例的 `reports`（registry 宣告，D262）分項檢查並分開報告：狀態碼等於案例的狀態碼（row-invalid 為 422、key-taken 為 409）；`reports` 有 `row` 就要求回應的 `detail.errors` 有計畫的資料列號那一筆；有 `field` 才要求那一筆的訊息提到計畫的欄位鍵或該欄在交付定義裡的欄名（別列的訊息不算）。案例沒有 `reports` 就不猜，直接失敗並要求重產計畫。3xx 不跟隨，照原狀態碼判。
 
 **限制：CSV 案例只用 `dry_run`，只證明判斷，不證明寫入。** 真正的提交、寫入的值、明細編號、同時寫入時的 409、操作紀錄都沒有驗證。
 
@@ -33,13 +33,15 @@ node services/package/testgen/index.mjs run-static --plan plan.json --system <�
 
 ## 在測試機上跑的結果（2026-12-10，消融基準系統）
 
-系統：消融基準（10 個 Kit、15 張表單），`PT_DELIVERY=<基準交付包> deploy.sh up abl` 原樣安裝，預設的空 `endpoint_permissions.json`，用 deploy.sh 建立的管理者帳號。320 個 HTTP 案例：通過 318、失敗 2、跳過 0、結果檔沒列 0。只在這一個系統跑過；原始結果檔與各校驗碼在 `docs/verification/generated-tests/http-result-baseline.json` 與 `thesis-numbers.md` 第 6 節。
+系統：消融基準（10 個 Kit、15 張表單），`PT_DELIVERY=<基準交付包> deploy.sh up abl` 原樣安裝，預設的空 `endpoint_permissions.json`，用 deploy.sh 建立的管理者帳號。最後一次：320 個 HTTP 案例，通過 320、失敗 0、跳過 0、結果檔沒列 0；報告 `RESULT pass`，結束碼 0。只在這一個系統跑過；原始結果檔與各校驗碼在 `docs/verification/generated-tests/http-result-baseline.json` 與 `thesis-numbers.md` 第 6 節。
 
-第一輪 316 個 CSV 案例全部失敗並作廢，原因是執行器的錯，不是系統的：`upload-scopes` 的回應是 `{"scopes": ["default", "line-a", "line-b"]}`（物件，不是列表），執行器沒讀到範圍，系統回「請指定資料範圍」。改成讀 `scopes` 列表、取第一個（`default`）後重跑；因為只用 `dry_run`，重跑不留任何資料。
+執行的歷史（都要照實記）：
 
-兩個失敗是執行發現，預期沒有改：計畫的 `form-csv:form-1:duplicate-key` 與 `form-csv:form-3:duplicate-key` 預期 422 加欄位鍵，系統對同一檔案內重複的鍵回 409，回應名了正確的資料列號（2），訊息是「鍵已存在，無法匯入」，沒有欄位名稱。這是計畫的預期與已決議的設計（D216 整份檔案全有或全無、契約決定 7 鍵已存在視為衝突）不一致，與 `kit-matrix/func.py` 的 409 觀察一致；是否改預期由 user 決定，改之前這兩項維持未驗證，報告結束碼為 1。
+- 第一輪作廢：316 個 CSV 案例全部失敗，原因是執行器的錯：`upload-scopes` 的回應是 `{"scopes": ["default", "line-a", "line-b"]}`（物件，不是列表），執行器沒讀到範圍，系統回「請指定資料範圍」。
+- 修正後 318 通過、2 失敗：`form-csv:form-1:duplicate-key` 與 `form-3:duplicate-key`，計畫預期 422 加欄位鍵，系統對同一檔案內重複的鍵回 409，只名資料列號。系統的行為符合已決議的設計（D216 整份檔案全有或全無、契約決定 7 鍵已存在視為衝突），是計畫寫死的預期與決議不一致。
+- D262：上傳失敗情況改由 registry 的 `outcomes` 宣告（人依決議寫成，不是程式推出），產生器讀宣告，執行器依案例的 `reports` 判斷；宣告修正後重跑，320 全過。
 
-其餘已確認的行為：表單在安裝時已發布，`dry_run` 可用；違規檔的回應形狀是 `{"detail": {"errors": [{"row": n, "errors": [...]}]}}`，欄位以欄名出現在訊息文字裡，執行器接受欄位鍵或欄名。
+其餘已確認的行為：表單在安裝時已發布，`dry_run` 可用；違規檔的回應形狀是 `{"detail": {"errors": [{"row": n, "errors": [...]}]}}`，欄位以欄名出現在訊息文字裡，執行器接受欄位鍵或欄名；鍵已存在只回報列號，不要求欄位。
 
 ## 覆蓋率（run-http.py）
 
