@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { WorkflowCanvas } from './WorkflowCanvas';
 import { emptyGraph, listToGraph, type AovGraphDocument } from './workflowGraph';
@@ -161,7 +161,7 @@ function boundTo(bindings: InspectionBinding[]) {
 }
 
 test('a field a product is bound to cannot be set to item, the message names the product, and it goes when the binding goes', () => {
-  const bind = boundTo([{ formId: 'form-1', fieldId: 'field-2', product: '產品甲' }]);
+  const bind = boundTo([{ formId: 'form-1', fieldId: 'field-2', product: '產品甲', productId: 'A1' }]);
   setLayer(2, 'item');
   expect('layer' in current.forms[0].fields[1]).toBe(false);
   expect(statuses()).toContain('已被產品「產品甲」的檢驗規格綁定');
@@ -176,7 +176,7 @@ test('a field a product is bound to cannot be set to item, the message names the
 });
 
 test('the binding message is below the table like the other layer messages, and is shown in the full-screen dialog', () => {
-  boundTo([{ formId: 'form-1', fieldId: 'field-2', product: '產品甲' }]);
+  boundTo([{ formId: 'form-1', fieldId: 'field-2', product: '產品甲', productId: 'A1' }]);
   const table = screen.getByRole('region', { name: '欄位設定' });
   setLayer(2, 'item');
   const message = screen.getAllByRole('status').find(s => /檢驗規格綁定/.test(s.textContent ?? ''))!;
@@ -191,7 +191,7 @@ test('the binding message is below the table like the other layer messages, and 
 // Why: ids freed by a deletion are given out again to the next new field, so a binding left behind would quietly move to a field that has
 // nothing to do with the product. The person is told before deleting, as for a relation.
 test('deleting a field or a form a product is bound to lists that product in the confirmation', () => {
-  boundTo([{ formId: 'form-1', fieldId: 'field-2', product: '產品甲' }]);
+  boundTo([{ formId: 'form-1', fieldId: 'field-2', product: '產品甲', productId: 'A1' }]);
   click('刪除欄位 3');
   expect(screen.getByRole('region', { name: '確認刪除表單內容' }).textContent).not.toContain('產品檢驗規格');
   click('取消刪除表單內容');
@@ -200,4 +200,19 @@ test('deleting a field or a form a product is bound to lists that product in the
   click('取消刪除表單內容');
   click('刪除此表單');
   expect(screen.getByRole('region', { name: '確認刪除表單內容' }).textContent).toContain('產品「產品甲」');
+});
+
+// Why: the settings allow two products to share a name, or to have none yet, and to be bound to the same field. Both lines have to be
+// listed, and the list must not give React two children with one key.
+test('two products with the same name on one field are both listed in the delete confirmation, without a duplicate key', () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  boundTo([{ formId: 'form-1', fieldId: 'field-2', product: '', productId: 'A1' }, { formId: 'form-1', fieldId: 'field-2', product: '', productId: 'A2' },
+    { formId: 'form-1', fieldId: 'field-2', product: '產品甲', productId: 'B1' }, { formId: 'form-1', fieldId: 'field-2', product: '產品甲', productId: 'B2' }]);
+  click('刪除欄位 2');
+  const items = within(screen.getByRole('region', { name: '確認刪除表單內容' })).getAllByRole('listitem').map(li => li.textContent);
+  expect(items).toHaveLength(4);
+  expect(items.filter(text => text?.includes('產品「（未命名）」'))).toHaveLength(2);
+  expect(items.filter(text => text?.includes('產品「產品甲」'))).toHaveLength(2);
+  expect(errors.mock.calls.map(call => String(call[0]) + String(call[1] ?? '')).filter(text => /same key|unique "key"/.test(text))).toEqual([]);
+  errors.mockRestore();
 });
