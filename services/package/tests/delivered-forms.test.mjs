@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { deliveredForms, formDefinitions } from '../delivered-forms.mjs';
+import { deliveredForms, deliveredLinks, formDefinitions } from '../delivered-forms.mjs';
 
 const field = (id, extra = {}) => ({ id, name: id, type: 'text', required: false, isKey: false, ...extra });
 const form = fields => [{ id: 'p2', name: '分條', fields }];
@@ -86,4 +86,25 @@ test('a version 8 flow document with layers is delivered with item fields; the s
   assert.ok(others.every(k => JSON.parse(String(delivered.entries.get(k))).itemFields === null), 'forms with no layer stay without items');
   doc.version = 7;
   assert.throws(() => deliveredForms(JSON.stringify(doc)), /不符合格式/);
+});
+
+// Why: a relation compares the record layer only (D255). Refused here, before the package is built, because the installation
+// publishes the forms first and only then applies the links: an item field met there would leave forms published whose items
+// can no longer be added or removed.
+const linkedFlow = (second = {}) => JSON.stringify({ format: 'composer-aov-list', version: 8, factories: [], graphs: [], layout: {},
+  forms: [{ id: 'form-1', name: '押出', fields: [field('lot', { name: '批號', isKey: true })] },
+    { id: 'form-2', name: '分條', fields: [field('lot', { name: '批號', isKey: true }), field('roll', { name: '卷號', layer: 'item', ...second })] }],
+  relations: [{ id: 'rel-1', kind: 'shared-key', from: { formId: 'form-1', fieldId: 'lot' }, to: { formId: 'form-2', fieldId: 'lot' }, origin: 'user', confirmed: true }] });
+const linksProblem = (workflow) => { try { deliveredLinks(workflow); } catch (error) { return String(error.message); } return ''; };
+const relate = (workflow, end, fieldId) => { const doc = JSON.parse(workflow); doc.relations[0][end].fieldId = fieldId; return JSON.stringify(doc); };
+
+test('a relation on record fields is delivered even when the form also has item fields', () => {
+  assert.equal(deliveredLinks(linkedFlow()).count, 1);
+});
+
+test('a relation whose end is an item field is refused, whichever end it is, and says which field', () => {
+  assert.match(linksProblem(relate(linkedFlow(), 'to', 'roll')), /明細欄位「卷號」，關聯只能用紀錄欄位/);
+  const upstreamItem = JSON.parse(linkedFlow()); upstreamItem.forms[0].fields.push(field('seq', { name: '序號', layer: 'item' }));
+  upstreamItem.relations[0].from.fieldId = 'seq';
+  assert.match(linksProblem(JSON.stringify(upstreamItem)), /明細欄位「序號」/);
 });

@@ -26,7 +26,7 @@ export function inferCandidates(doc: Workflow): Candidate[] {
   sorted.forEach((upstream, index) => sorted.slice(index + 1).forEach(downstream => {
     if (!together(upstream.id, downstream.id) || linked(doc, upstream.id, downstream.id) || findCycle(doc, { from: upstream.id, to: downstream.id })) return;
     for (const a of upstream.fields) for (const b of downstream.fields) {
-      if (key(a.name) && key(a.name) === key(b.name) && a.type === b.type && (a.isKey || b.isKey)) {
+      if (a.layer !== 'item' && b.layer !== 'item' && key(a.name) && key(a.name) === key(b.name) && a.type === b.type && (a.isKey || b.isKey)) {
         result.push({ from: { formId: upstream.id, fieldId: a.id }, to: { formId: downstream.id, fieldId: b.id } });
       }
     }
