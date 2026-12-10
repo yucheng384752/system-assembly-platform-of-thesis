@@ -1,0 +1,163 @@
+# 整合測試自動產生：實作計畫（待 user 核定，核定前不寫程式）
+
+撰寫：account2-c5，2026-12-10，依 main 6cc373e。派工方：composer-refactor-28。狀態：只有計畫，沒有任何程式、worktree 或分支。
+
+## 1. 既有設計草案與核定狀態
+
+| 文件 | 內容 | 核定 |
+|---|---|---|
+| `Claude outputs/kit-aov-convergence-and-test-generation-draft.md`（2026-12-02，依 main 03a9ac4；未進 git） | 第 C 節是「整合測試自動產生（方向 II）」：C1 現況、C2 由宣告資料推導測試案例的規則、C3 產生與執行位置、C4 阻擋、C5 與設定收斂（B 方案）的銜接、C6 分三階段；第 A、B 節是設定收斂（M1 至 M6）。結尾有 16 題要 user 決定 | 檔首寫「未經 user 核定」。16 題沒有任何一題有答覆紀錄 |
+| `Claude outputs/thesis-experiment-design-aov-llm-and-tests.md`（2026-12-09，composer-refactor-a6 整理；未進 git） | 假設 H2（測試可在組裝前由 AoV 與 Kit 契約產生並抓到偏差）；實驗二分「可以先產生、涵蓋、抓得到偏差」三件事；偏差來源重用消融 29 變體（人為注入）與 S4 第三次仍不同的 23 個情境（真實偏差）；對照組；預期輸出先於實測 | 第 6 節記錄 user 2026-12-09 核定（經協調者轉述）：兩個實驗都做、先做實驗二；「整合測試自動產生」在 D255 併入後派工、不必等 D259；實驗一只用本機模型 |
+
+結論：user 核定的是「要做、先做、可以派工」，沒有核定任何具體設計（輸入、輸出形式、範圍、阻擋層級、草案 16 題）。本計畫的設計部分需要 user 核定，見第 9 節。
+
+另外兩點：
+- 協調者說的「測試總報告與收斂計畫」我在 repo 和我的記憶資料夾都找不到同名文件，最接近的是 `Claude outputs/test-inventory-part1-mailbox-decisions.md`、`test-inventory-part2-docs-suites.md`（2026-12-02 的測試清單）和上面的草案。若另有文件請給路徑。
+- 草案的前提「設定收斂最小方案」現況：`feature/config-convergence-min` 已併入 main（`libs/kit-catalog/` 存在，M1 共用載入器已有）；`feature/aov-version-9`（version 9，含產線、各產線子流程、通過與不通過條件）尚未併入 main，審查中。
+
+## 2. 目標與不做的事
+
+目標：給定一份流程文件（AoV）加所選 Kit 的契約，在系統組裝之前，以程式確定性地產生一份測試計畫與可執行的測試；對組裝出的系統（或已部署的系統）執行，回報通過、失敗與「未涵蓋」；並能用來回答 H2 的三件事。
+
+不做（本計畫範圍外，與草案 C3、C4 的差異）：
+- 不阻擋交付：不改 Composer 的交付包產生流程，不寫 `system-manifest.rehearsal` 證明，不改安裝引擎 `verify`（草案 C4 的阻擋層級是 user 未決的第 7、8、12 題）。本計畫只做「產生、執行、報告」。
+- 不改 `kits/`、不改 Composer 畫面、不放進交付包（交付包 artifacts 上限 12 已滿，草案第 15 題；本計畫只在發行端以指令列產生）。
+- 不用語言模型產生測試或預期值（H1/H2 的立場：預期值由程式規則算出）。
+- 不讀未去識別化資料；合成資料自行產生。
+
+## 3. 輸入
+
+| 輸入 | 來源 | 用途 |
+|---|---|---|
+| 流程文件 | `workflow.aov.json`（`composer-aov-list`，必須同時讀 version 8 與 9；也讀 5 至 7，因為舊交付包還在） | 節點的動作、表單（`formIds`）、表單欄位與規則、欄位的層（D255）、已確認的關聯（D256）、連線拓撲 |
+| Recipe（系統設定檔） | 交付包內 `config/system.recipe.json` | `enabledKits`、`frontendNavigation` |
+| Kit 契約 | `kits/<kit>/kit.contract.json` | `entryPoints`（key、defaultRoles、routes 的 method 與 path）、`provides` |
+| 能力登錄、動作目錄、分頁清單 | `config/registry/`、`config/actions.json`、`config/kits/pages.json`，經 `libs/kit-catalog/node.mjs` 載入 | 動作 → 能力 → 路由 → 入口的推導鏈；分頁識別 |
+
+讀兩版的做法：產生器自己的 `flow.mjs` 把 version 5 至 9 正規化成一個內部結構（只含上表需要的欄位），不重用 Composer 的 TypeScript（理由：產生器要與被測的組裝程式保持獨立，預期值才算「獨立算出」；草案第 9 題建議不共用）。schema 驗證沿用 `schemas/aov.schema.json` 的 `oneOf`（version 9 併入後自動認得）。version 9 新增的產線、各產線子流程與通過條件：階段 1 到 3 一律列為「未涵蓋」並記錄原因，等 D259 其餘段落實作後再決定要不要推導（不阻塞本計畫）。
+
+## 4. 輸出
+
+### 4.1 測試計畫檔 `composer-test-plan` v1（新 schema：`schemas/composer-test-plan.schema.json`）
+
+最上層：`source`（流程文件與 Recipe 的 sha256、契約檔的雜湊、產生器版本）、`roles`（只列角色名稱，不含帳號密碼）、`cases`、`uncovered`。
+
+每個案例：`id`、`origin`（由哪個宣告資料推導：例如 `flow.node[n].action→kit-x.entryPoints[k]`）、`layer`（`static` 或 `http`）、`category`、`expect`。`uncovered` 每項記「哪個宣告、為什麼推導不出測試」，這就是論文要報告的涵蓋邊界。同樣的輸入產生的計畫逐位元相同（沿用消融測試的做法）。
+
+### 4.2 兩種執行器
+
+| 執行器 | 檔案 | 對象 | 用途 |
+|---|---|---|---|
+| 靜態 | `services/package/testgen/run-static.mjs` | 組裝出的系統樹（`assembleSystem` 的輸出；不需要 Docker） | 每個消融變體都跑得起來（29 個約數十秒），驗證 Kit 組合、路由模組、入口目錄、分頁、表單定義、關聯檔與計畫一致 |
+| HTTP | `services/package/testgen/run-http.py`（標準庫加 `urllib`，風格比照 `e2e/kit-matrix/smoke.py`、`func.py`） | 已部署的系統（測試機） | 未登入 401、各角色 403 或通過、無參數 GET 不得 5xx、合成 CSV 上傳的接受與拒絕、批號追溯經關聯可回傳 |
+
+## 5. 涵蓋與不涵蓋
+
+涵蓋（對應草案 C2 規則，限於系統目前真的會讀的東西）：
+1. Kit 集合：每個動作推導出的 Kit 都在系統包內，反向也成立（系統包內的 Kit 都能由動作或手動選配解釋）。
+2. 分頁：集合與順序等於 `frontendNavigation` 與 pages.json 的推導結果（靜態），HTTP 階段可加首頁載入。
+3. 入口與授權狀態碼：契約每個入口的每條路由：路由存在於後端、未登入 401、`defaultRoles` 內的角色通過、其餘角色 403（驗證的是部署後的入口權限設定，不是 Composer 的授權；Composer 本身沒有身分機制，這一點在報告裡寫明）。
+4. 動作能力鏈：節點動作 → `requires` → registry → 契約路由 → 入口，每一環存在。
+5. 表單：每張表單的定義檔與流程文件一致（欄位、型別、必填、識別欄位、上下限、層）；合成 CSV 一份合格、每條規則一份違規、邊界值各一份；含明細的表單（D255）一份「多列同識別欄位」合格檔與一份「同組主表欄位不一致」違規檔（預期整檔 422）。
+6. 已確認的表單關聯（D256）：關聯檔內容與流程文件一致；HTTP 階段以合成資料驗證沿關聯可追溯。
+
+不涵蓋，一律進 `uncovered` 並寫原因：
+- 動作參數、子功能選項、生產設定（消融 v24 至 v28：組裝程式不讀，系統沒有對應行為，測不到）；
+- 畫面操作與授權效果（Composer 無身分機制；畫面操作有既有 Playwright 套件，不在本計畫）；
+- version 9 的產線、子流程、通過與不通過條件（等 D259）；
+- 「來源有、Kit 沒有的功能」（S4 差異的大宗，AoV 上沒有節點，產不出測試，這是方法的邊界，如實報告）；
+- 前端打包是否能建置、映像、安裝與升級（屬發行流程，消融第二階段已另有測試機驗證）。
+
+## 6. 分段
+
+| 段 | 內容 | 會動的檔案（全為新增，除非標明） | 時間（範圍，主要不確定因素） |
+|---|---|---|---|
+| 0 | 設計定稿：與 user 核定的決定對齊，凍結 `composer-test-plan` v1 欄位 | 本檔、`schemas/composer-test-plan.schema.json`、`docs/project-spec.md`（新增一小節，標明 version 9 併入後再核對） | 0.5 天；取決於 user 回覆速度 |
+| 1 | 產生器核心加靜態執行器：流程正規化（5 至 9 版）、Kit 集合、分頁、入口、動作能力鏈的案例；`uncovered` 機制；golden：用 `e2e/pages/configs.json` 的 12 組當預期（草案寫 6 組，2026-12-02 擴充後是 12 組） | `services/package/testgen/{index,flow,rules,plan,run-static}.mjs`、`services/package/tests/testgen.test.mjs`、`services/package/tests/index.js`（加一行匯入） | 2 至 3 天；version 9 是否已併入、契約資料的邊角（例如動態路徑參數） |
+| 2 | 表單層：表單定義案例、合成 CSV 產生（合格、逐規則違規、邊界、明細）、關聯案例 | `services/package/testgen/{forms,csv}.mjs`、測試檔 | 2 天；規則種類多寡（以系統定義實際支援的規則為準，v19 的最大長度系統不支援，要列 uncovered） |
+| 3 | HTTP 執行器，在測試機對基準系統跑一次 | `services/package/testgen/run-http.py`、`e2e/` 下一份使用說明 | 2 至 3 天；測試機同時只能一個堆疊、含 analytical-four 的安裝約 16 至 21 分鐘 |
+| 4 | 消融驗證（第 7 節）與 S4 差異對照 | `docs/verification/generated-tests/`（README、`expect.json`、結果）、`docs/verification/aov-ablation/` 不改 | 2 天；S4 的 23 個情境清單來源文件需確認（我在 `docs/thesis-s4-baseline.md` 沒找到逐項清單） |
+| 5 | 文件與交接：README、論文可引用的數字表；決議記錄由協調者寫 | `services/package/testgen/README.md` | 1 天 |
+
+合計 10 至 14 個工作天；若只做到「第 1、2 段加第 4 段的靜態部分」（實驗二的「可以先產生」「涵蓋」「注入偏差偵測」），約 1 週，與實驗設計草案的 1 至 2 週估計相符。HTTP 部分（第 3 段與第 4 段的 VM 部分）可後移而不影響靜態成果。
+
+分支與 worktree：`feature/generated-integration-tests`，自 main 6cc373e，worktree 放 `Desktop\composer-refactor-worktrees\generated-integration-tests`。核定後才建立。
+
+## 7. 如何用消融變體驗證抓得到偏差
+
+重用 `docs/verification/aov-ablation/run.mjs` 產出的每個變體的 `delivery/` 與 `system/`，不重寫變體。兩種模式，各自在事前寫下預期並提交（比照 D243：預期檔先提交、之後不改）：
+
+| 模式 | 計畫來自 | 執行對象 | 回答的問題 | 預期 |
+|---|---|---|---|---|
+| A 偏差偵測 | 基準的 AoV | 變體的系統 | 系統與基準的規格不同時，測試是否失敗 | 失敗要落在「消融結果已記錄的差異」上：v07 至 v11（Kit 與入口）、v12 至 v18、v20、v22（表單定義）、v23（關聯）、v29（分頁順序）應失敗；v01 至 v06、v24 至 v28（系統逐檔相同）必須全部通過 |
+| B 一致性 | 變體自己的 AoV | 變體的系統 | 宣告與系統是否一致；沒送進系統的宣告是否被明示 | 全部已涵蓋項通過；v24 至 v28 的 `uncovered` 出現「設定未送達系統」；v13 欄位改名可由「定義檔的 label 與 sourceName」案例顯出；v19、v21 在產生器階段本來就被擋（Composer 或併入階段），記為「前段攔截」 |
+
+指標：對每個變體，「已知差異類別」是否被至少一個案例抓到（真陽性）、系統逐檔相同的變體是否零失敗（偽陽性）、哪些差異沒有案例（漏掉，連同原因）。這張表直接進論文實驗二。
+
+S4 的 23 個情境的來源（2026-12-10 補）：`.codex-claude-mailbox/threads/20261112-thesis-form-analysis-reproduction.md` 第 1808 行起「仍然不同的 23 個情境」，歸成 9 組（分析無輸入 3、修改紀錄與稽核 5、站點設定 3、系統日誌 2、外部讀取端點 2、使用者管理 3、改密碼回應 3、物料選項清單 1、重啟後計數 1，合計 23）；逐項原始結果在 `docs/thesis-case/s4-report-p2-legacy.{json,md}`（第三次執行，第 1784 行的 23 是「不同」的數量）。注意第三次含兩類手動介入，且計數依賴兩個轉接層判斷（第 1828 行起），引用時要連同這兩點。我的初步判斷（未逐項驗證）：9 組幾乎都是「來源有、Kit 沒有或介面不同」，AoV 上沒有對應節點，產出的測試預期多半推導不出，涵蓋比例會很低。
+
+S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」「來源有、Kit 沒有（產不出）」「需要資料才看得出」；只報告比例，不要求高。
+
+反向驗證（測試本身會不會失敗，比照 Rule 9）：每段各做幾個刻意改壞的突變（刪一條路由、改一個角色、改一個欄位型別），確認案例會變紅，放進單元測試。
+
+## 8. 風險與相依
+
+- version 9 尚未併入：流程正規化以 schema 的 `oneOf` 加最小欄位集做，併入後只需補測試資料；若 version 9 改動欄位名，影響限於 `flow.mjs`。
+- 產生器若引用組裝程式的邏輯，預期值就不獨立：計畫規定只共用「讀檔」（`libs/kit-catalog/node.mjs`）和 schema，不共用推導。
+- 測試機排程：HTTP 階段每次只能一個堆疊。
+- 契約本身寫錯時測試會跟著錯（實驗設計草案第 3 節已列為限制）。
+
+## 9. 需要 user 核定的問題（我的建議在後）
+
+1. 範圍：只做「產生、執行、報告」，不阻擋交付、不寫演練證明、不改引擎（草案第 7、8、12 題延後）。建議：同意。
+2. 產生器與組裝程式是否共用推導程式（草案第 9 題）。建議：不共用，只共用讀檔，預期值才算獨立。
+3. 產生位置：只在發行端以指令列產生，不放進交付包（草案第 15 題）。建議：同意。
+4. 寫入類動作在測試機以合成資料實際執行（草案第 10 題）。建議：只在測試機的 HTTP 階段、只用合成 CSV。
+5. 涵蓋門檻（2026-12-10 核定，覆寫原建議）：兩個 95% 門檻，兩者都要達到，見 9.1。
+6. Kit 的 `workflow.aov.json`（全是 draft）不當測試順序來源（草案第 16 題）。建議：只用使用者流程文件的連線與契約。
+7. 是否等 version 9 併入後再開工第 1 段。建議：不等；以 version 8 開工，`flow.mjs` 預留 version 9，併入後補測試資料。
+8. 授權狀態碼測試的措辭：測的是部署後的入口權限設定，不宣稱 Composer 拒絕了未授權修改（CLAUDE.md 安全基準線）。建議：同意。
+
+### 9.1 核定結果與兩個 95% 門檻（2026-12-10，協調者轉達 user 核定）
+
+第 1 至 4、6 至 8 題照建議。第 5 題改為：
+
+(a) 可測項目覆蓋率 >= 95%。分母只算第 5 節「涵蓋」的六類規格項目；分子是有案例的項目；未達即失敗。先天測不到的（動作參數、生產設定、S4 中來源有但 Kit 沒有的功能等）列在 `uncovered` 並寫原因，不計入分母；每一項都要有理由，不可為湊數字把可測項目搬進 `uncovered`。報告同時列出分子、分母與 `uncovered` 件數。計畫檔 `coverage` 欄位記這些數字，schema 以 `uncoveredReason` 必填強制每項有理由。
+(b) 產生器程式碼覆蓋率 >= 95%（行與分支）：`services/package/testgen` 的 .mjs 用 Node 內建覆蓋率（`node --test --experimental-test-coverage` 加 `--test-coverage-lines=95 --test-coverage-branches=95`），不新增依賴。`run-http.py` 若要量需 coverage.py 這類新依賴，先回報協調者，待 user 核准，未核准前不量。
+
+其他規定：提交不加 Co-Authored-By 或任何署名；各段完成後回報協調者，獨立審查通過才併入；決議編號由協調者配，不寫 decision-log；第 0 段把兩個門檻寫進計畫與 schema，計畫檔隨第 0 段提交。
+
+## 附錄 A. 前置盤點（2026-12-10 補，只讀，數字都是讀檔量到的）
+
+**A1. Kit 契約規模（`kits/*/kit.contract.json`，15 個契約檔）**
+- 合計 43 個入口、134 條路由。最多的是 analytical-four-kit（8 入口 36 路由）、generic-forms-kit（4 入口 20 路由）、factory-core-kit（8 入口 15 路由）、upload-validation-kit（2 入口 12 路由）。
+- station-admin-kit 與 tenant-auth-kit 的契約沒有入口（已廢除或只有前端），產生器要容許入口為 0。
+- 消融基準系統（10 個 Kit）是 32 個入口、113 條路由；HTTP 階段每個路由至少 2 至 4 個案例（401、各角色、有無參數），估計基準系統約 300 至 450 個 HTTP 案例，靜態階段同量級。單次 HTTP 執行時間取決於測試機，未量。
+
+**A2. `e2e/pages/configs.json` 當 golden：12 組，夠用，但有兩個缺口**
+- 組合：base（7 Kit）、query、analytics、logs、a4、all、query-analytics、query-logs、analytics-logs、a4-analytics、a4-logs、a4-all；Kit 數 7 至 11。
+- 它的 `pages` 是人工寫的、刻意不由組裝程式推導，正好可作為分頁案例的獨立預期。
+- 缺口一：沒有任何一組含 factory-core-kit 與 mod-subscription-kit 的獨立組合（只有 full 在說明文字裡提到，沒有列在 configs 中），入口與路由案例對這兩個沒有 golden。
+- 缺口二：golden 只有 Kit 集合與分頁，沒有表單、入口數與關聯，這些要用消融基準（113 條路由、15 張表單）當 golden。
+
+**A3. 消融預期表草稿（依 `results/summary.md` 與 README 第 3 節，第 7 節的模式 A、B）**
+
+| 變體 | 系統與基準的差異 | 模式 A（基準計畫，跑變體系統）預期 | 模式 B（變體計畫，跑變體系統）預期 |
+|---|---|---|---|
+| v01 至 v06、v24、v25 | 只差兩份副本 | 全過 | 全過；v24、v25 的參數進 `uncovered`（設定未送達系統） |
+| v26、v27、v28 | 只差系統設定檔副本 | 全過 | 全過；進 `uncovered`（設定未送達系統） |
+| v07、v08、v09、v10、v11（Kit 組合） | Kit、路由、入口、分頁有變 | 失敗（Kit 集合、入口、路由案例；有分頁的 Kit 加分頁案例） | 全過 |
+| v12、v13、v14、v15、v16、v17、v18、v20、v22（表單） | 一份表單定義檔變 | 失敗（表單定義案例） | 全過；v13 要能顯出 `sourceName` 跟著改名 |
+| v23（關聯） | 關聯檔變 | 失敗（關聯案例） | 全過 |
+| v29（分頁順序） | 前端分頁外框 | 失敗（分頁順序案例） | 全過 |
+| v19、v21 | 沒有系統包 | 不適用 | 不適用（記為前段攔截） |
+
+這張表依既有消融結果推出，不是新的實測；正式的預期檔要在跑任何案例之前另外提交（比照 D243）。
+
+**A4. 對計畫的影響**
+- 模式 B 在表單與 Kit 類變體上預期「全過」，所以偵測力主要來自模式 A；論文要把兩種模式分開報告，不能把 B 的全過當成「系統正確」。
+- v01 至 v06 屬 L0 與 L5，是「流程只當文件（D16）」的設計決定，不是產生器的漏洞；報告時歸入「設計上不影響系統」。
+
+## 10. 目前沒有做的事
+
+沒有建 worktree、沒有寫任何程式、沒有跑測試、沒有讀被禁止的資料夾；只讀了 repo 內的設計文件、消融測試與 e2e 的 README 和程式標頭、契約與決議記錄。
