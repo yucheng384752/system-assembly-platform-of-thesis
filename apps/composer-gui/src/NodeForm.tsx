@@ -84,7 +84,8 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
     setRefused('');
     changeForm({ ...form, fields: form.fields.map(x => { if (x.id !== f.id) return x; const { layer: _layer, ...rest } = x; return item ? { ...rest, layer: 'item', isKey: false } : rest; }) });
   };
-  const field = (id: string, patch: Partial<FormField>) => changeForm({ ...form, fields: form.fields.map(f => f.id === id ? { ...f, ...patch } : f) });
+  // Operating any other setting of the form puts the refusal away: it was about the change just refused, not about what is done next.
+  const field = (id: string, patch: Partial<FormField>) => { setRefused(''); return changeForm({ ...form, fields: form.fields.map(f => f.id === id ? { ...f, ...patch } : f) }); };
   const removedRelations = value.relations.filter(r => [r.from, r.to].some(end => end.formId === form.id && (deleting === 'form' || end.fieldId === deleting)));
   // Shown wherever the fields are being edited, the full-screen dialog included: a warning behind a dialog is not read.
   const renderNotes = (form: FormDraft) => sample?.formId === form.id && <SampleNotes form={form} report={sample.report} />;
@@ -121,7 +122,7 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
   const renderActions = (form: FormDraft) => <><div className="actions"><button id={at('node-add-field')} disabled={form.fields.length >= 100} onClick={() => {
   const id = nextId('field', form.fields); focus.current = fieldId(id, 'name');
   changeForm({ ...form, fields: [...form.fields, { id, name: `新欄位 ${form.fields.length + 1}`, type: 'text', required: false, isKey: false }] });
-}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div>{refusedField && <p role="status">欄位「{refusedField.name}」已被表單關聯使用，關聯只能用紀錄欄位，不能設為明細；請先移除使用它的關聯。</p>}{layerError(form) && <p role="status">{layerError(form)}</p>}{form.fields.some(f => f.layer === 'item') && <p role="note">這張表單有明細欄位：同一個識別欄位值的多列會合成一筆紀錄，明細欄位是每一列自己的值。發布後不能增減明細，請先確認這張表單同一個鍵是否會有多列。</p>}</>;
+}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div><div className="layer-messages">{refusedField && <p role="status">欄位「{refusedField.name}」已被表單關聯使用，關聯只能用紀錄欄位，不能設為明細；請先移除使用它的關聯。</p>}{layerError(form) && <p role="status">{layerError(form)}</p>}{form.fields.some(f => f.layer === 'item') && <p role="note">這張表單有明細欄位：同一個識別欄位值的多列會合成一筆紀錄，明細欄位是每一列自己的值。發布後不能增減明細，請先確認這張表單同一個鍵是否會有多列。</p>}</div></>;
   const renderConfirm = (form: FormDraft) => <section aria-label="確認刪除表單內容"><h3>確認刪除</h3><p>{deleting === 'form' ? `表單「${form.name}」與全部欄位` : `欄位「${form.fields.find(f => f.id === deleting)?.name}」`}</p>
   <ul>{removedRelations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}</ul>
   <button className="danger" onClick={() => {

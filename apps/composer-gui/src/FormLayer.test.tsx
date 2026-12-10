@@ -95,17 +95,33 @@ test('the refusal and the missing-identifier message are shown inside the full-s
 
 // Why: a message that stays after its cause is gone, or that replaces another one, tells the person something false or hides what they
 // still have to fix.
-test('the refusal goes when the relation is removed and never hides another message of the form', () => {
+test('the refusal never hides another message of the form, goes when the relation is removed, and goes when something else is set', () => {
   related();
-  setLayer(1, 'item');
-  expect(statuses()).toContain(REFUSED);
-  // Field 2 named like field 1: the form's own message shows as before, next to the refusal.
+  // Field 2 named like field 1 first: the form's own message shows, then the refusal comes next to it, neither replacing the other.
   fireEvent.change(screen.getByLabelText('欄位 2 名稱'), { target: { value: '批號' } });
+  setLayer(1, 'item');
   expect(statuses()).toContain('欄位名稱不能重複');
   expect(statuses()).toContain(REFUSED);
   fireEvent.change(screen.getByLabelText('欄位 2 名稱'), { target: { value: '備註' } });
+  expect(statuses(), 'operating another field puts the refusal away').not.toContain(REFUSED);
+  setLayer(1, 'item');
+  expect(statuses()).toContain(REFUSED);
   click(/^移除關聯 /); click('確認移除關聯');
-  expect(statuses()).not.toContain(REFUSED);
+  expect(statuses(), 'the cause is gone').not.toContain(REFUSED);
+});
+
+// Why: the dialog is as wide as its table (D88). A message that counts towards that width made the table 390px wider the moment the
+// note appeared, and the select the person had just used moved out from under the pointer. jsdom has no layout, so what can be held is
+// that the messages sit in a box the stylesheet takes out of the width, and that the stylesheet does so.
+test('the layer messages are in a box that does not count towards the width of the dialog', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(import.meta.dirname + '/style.css', 'utf8');
+  expect(/\.layer-messages\s*\{[^}]*contain:\s*inline-size/.test(css)).toBe(true);
+  expect(/\.modal-backdrop:has\(\.field-table-wrap\)\s*\{[^}]*place-items:\s*start center/.test(css)).toBe(true);
+  expect(/\.modal-backdrop:has\(\.field-table-wrap\) \.modal-body\s*\{[^}]*scrollbar-gutter:\s*stable/.test(css)).toBe(true);
+  related();
+  setLayer(2, 'item');
+  expect(document.querySelector('.layer-messages')?.textContent).toContain(NOTE);
 });
 
 test('the layer messages do not sit above the table, so the select the person just used stays where it was', () => {
