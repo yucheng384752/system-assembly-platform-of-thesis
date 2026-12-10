@@ -5,15 +5,25 @@ import { prefixes, tenantFree, repository, directory as preview } from '../previ
 
 /** @param {string} name */
 const readJson = async name => JSON.parse((await readFile(name, 'utf8')).replace(/^\uFEFF/, ''));
+// D128 \u7684\u516C\u958B\u4F8B\u5916\u4E0A\u9650\uFF0C\u8207 entry_permission/directory.py \u7684 PUBLIC \u4E00\u81F4\u3002D261\uFF1AKit \u4EE5\u5951\u7D04 publicRoutes \u5BA3\u544A\uFF0C
+// \u53EA\u80FD\u5F9E\u9019\u88E1\u9762\u9078\uFF1BpublicPaths \u4F9D\u9019\u88E1\u7684\u9806\u5E8F\u8F38\u51FA\uFF0C\u4E0D\u4F9D Kit \u6392\u5E8F\u3002
+const PUBLIC_LIMIT = [['/healthz', 'GET'], ['/api/auth/login', 'POST'], ['/api/mod/subscriptions/webhook', 'POST']];
 /** @param {string} kits @param {string[]} selected */
 export async function entryDirectory(kits, selected) {
   const entryPoints = [];
+  const declared = new Set();
   for (const kitId of [...selected].sort()) {
     const contract = await readJson(path.join(kits, kitId, 'kit.contract.json'));
     for (const entry of contract.entryPoints ?? []) entryPoints.push({ ...entry, kitId });
+    for (const route of contract.publicRoutes ?? []) {
+      if (!PUBLIC_LIMIT.some(([p, m]) => p === route.path && m === route.method)) {
+        throw new Error(`${kitId} \u5BA3\u544A\u7684\u516C\u958B\u8DEF\u5F91\u4E0D\u5728\u56FA\u5B9A\u7684\u516C\u958B\u4F8B\u5916\u5167\uFF1A${route.method} ${route.path}`);
+      }
+      declared.add(route.path);
+    }
   }
   const document = { format: 'composer-entry-points', version: 1, entryPoints,
-    publicPaths: ['/healthz', '/api/auth/login', ...(selected.includes('mod-subscription-kit') ? ['/api/mod/subscriptions/webhook'] : [])] };
+    publicPaths: PUBLIC_LIMIT.map(([p]) => p).filter(p => declared.has(p)) };
   const ajv = new Ajv2020({ allErrors: true });
   const validate = ajv.compile(await readJson(path.join(repository, 'schemas/entry-points.schema.json')));
   if (!validate(document)) throw new Error(`入口目錄格式錯誤：${ajv.errorsText(validate.errors)}`);
