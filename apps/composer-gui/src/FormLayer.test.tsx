@@ -187,3 +187,17 @@ test('the binding message is below the table like the other layer messages, and 
   setLayer(2, 'item', within(box));
   expect(statuses(within(box))).toContain('檢驗規格綁定');
 });
+
+// Why: ids freed by a deletion are given out again to the next new field, so a binding left behind would quietly move to a field that has
+// nothing to do with the product. The person is told before deleting, as for a relation.
+test('deleting a field or a form a product is bound to lists that product in the confirmation', () => {
+  boundTo([{ formId: 'form-1', fieldId: 'field-2', product: '產品甲' }]);
+  click('刪除欄位 3');
+  expect(screen.getByRole('region', { name: '確認刪除表單內容' }).textContent).not.toContain('產品檢驗規格');
+  click('取消刪除表單內容');
+  click('刪除欄位 2');
+  expect(screen.getByRole('region', { name: '確認刪除表單內容' }).textContent).toContain('產品檢驗規格：產品「產品甲」的檢驗欄位會失效');
+  click('取消刪除表單內容');
+  click('刪除此表單');
+  expect(screen.getByRole('region', { name: '確認刪除表單內容' }).textContent).toContain('產品「產品甲」');
+});

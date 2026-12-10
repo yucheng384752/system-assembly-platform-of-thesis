@@ -321,7 +321,7 @@ describe('產品檢驗規格不能綁明細欄位（D255）', () => {
     expect((screen.getByRole('button', { name: /下載設定交付包/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  test('參數設定的欄位選單把明細欄位停用並說明（已綁定的那一個仍可看到）', () => {
+  test('參數設定的欄位選單把明細欄位停用並說明（綁定的是紀錄欄位時）', () => {
     const graph = { ...emptyGraph, forms: [{ id: 'form-1', name: '檢驗', fields: [field({ id: 'field-1', name: '厚度' }), field({ id: 'field-2', name: '卷重', layer: 'item' })] }] } as AovGraphDocument;
     const recipe = { recipeVersion: '1', name: 'x', sourceManifest: 'x', database: { engine: 'sqlite' }, enabledKits: [], productionSettings: good } as unknown as Recipe;
     render(<ProductionPage recipe={recipe} onChange={() => {}} graph={graph} />);
@@ -330,5 +330,46 @@ describe('產品檢驗規格不能綁明細欄位（D255）', () => {
     expect(roll.disabled).toBe(true);
     expect(roll.textContent).toContain('明細欄位，不能綁定');
     expect(options.find(o => o.textContent === '厚度')!.disabled).toBe(false);
+  });
+
+  // Why: a file that arrives already bound to an item field must show that field as the chosen value, not as an empty menu, or the person
+  // cannot tell what is wrong (the check names the product; the menu has to agree). The chosen option stays enabled for the same reason.
+  test('已綁定的欄位本身就是明細時，那個選項沒有停用，而且是目前選中的值', () => {
+    const graph = { ...emptyGraph, forms: [{ id: 'form-1', name: '檢驗', fields: [field({ id: 'field-1', name: '厚度', layer: 'item' }), field({ id: 'field-2', name: '卷重', layer: 'item' })] }] } as AovGraphDocument;
+    const recipe = { recipeVersion: '1', name: 'x', sourceManifest: 'x', database: { engine: 'sqlite' }, enabledKits: [], productionSettings: good } as unknown as Recipe;
+    render(<ProductionPage recipe={recipe} onChange={() => {}} graph={graph} />);
+    const select = screen.getByLabelText('檢驗欄位') as HTMLSelectElement;
+    const bound = [...select.options].find(o => o.textContent?.startsWith('厚度'))!;
+    expect(bound.disabled).toBe(false);
+    expect(select.value).toBe('field-1');
+    expect(bound.selected).toBe(true);
+    expect([...select.options].find(o => o.textContent?.startsWith('卷重'))!.disabled).toBe(true);
+    expect(screen.getAllByRole('status').map(a => a.textContent).join('')).toContain('是明細欄位');
+  });
+
+  // Why: the canvas does not hold the parameter settings; only the App hands the bound fields down. The unit tests of the form editor wrap
+  // their own provider, so without this one the App could stop doing it and every other test would still pass.
+  test('整個 App：在參數設定綁定的欄位，回到畫布不能改成明細，訊息點名產品', async () => {
+    render(<App />);
+    openFlow();
+    const text = exportAovGraph(twoStations()), file = new File([text], 'flow.json', { type: 'application/json' });
+    Object.defineProperty(file, 'text', { value: async () => text });
+    const toggle = screen.getByRole('button', { name: '匯入流程規格' });
+    if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+    fireEvent.change(screen.getByLabelText('選擇流程規格檔'), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByText('流程匯入成功，已替換流程、表單與關聯。')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^04 參數設定/ }));
+    fireEvent.click(screen.getByRole('button', { name: '新增產品規格' }));
+    fireEvent.change(screen.getByLabelText('產品代碼'), { target: { value: 'A1' } });
+    fireEvent.change(screen.getByLabelText('產品名稱'), { target: { value: '產品甲' } });
+    fireEvent.change(screen.getByLabelText('檢驗表單'), { target: { value: 'form-1' } });
+    fireEvent.change(screen.getByLabelText('檢驗欄位'), { target: { value: 'field-1' } });
+    fireEvent.click(screen.getByRole('button', { name: /^01 流程畫布/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^開啟：/ }));
+    fireEvent.click(screen.getByRole('button', { name: '檢驗' }));
+    const layer = screen.getByLabelText('欄位 1 層') as HTMLSelectElement;
+    fireEvent.change(layer, { target: { value: 'item' } });
+    expect((screen.getByLabelText('欄位 1 層') as HTMLSelectElement).value).toBe('record');
+    expect(screen.getAllByRole('status').map(s => s.textContent).join('|')).toContain('已被產品「產品甲」的檢驗規格綁定');
   });
 });
