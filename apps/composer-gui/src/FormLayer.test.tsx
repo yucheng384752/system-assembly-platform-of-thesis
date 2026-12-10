@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
 import { afterEach, expect, test } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { WorkflowCanvas } from './WorkflowCanvas';
 import { emptyGraph, listToGraph, type AovGraphDocument } from './workflowGraph';
 import { addRelation } from './relations';
@@ -50,24 +50,84 @@ test('the warning that items cannot be added or removed after publishing shows o
 test('a form with item fields but no identifying record field is told what is missing', () => {
   withFields();
   fireEvent.change(screen.getByLabelText('欄位 2 層'), { target: { value: 'item' } });
-  expect(screen.getAllByRole('status').map(s => s.textContent).join('')).toContain('唯一鍵');
+  expect(screen.getAllByRole('status').map(s => s.textContent).join('')).toContain('識別欄位');
 });
 
 // Why: the installation publishes the forms first and applies the relations after, and published items cannot be added or removed.
 // A field a relation uses has to stay in the record layer, so the Composer refuses the change instead of leaving it to the system.
-test('a field a relation uses cannot be set to item, and says why; any other field can', () => {
-  const field = (id: string, name: string, isKey = false) => ({ id, name, type: 'text' as const, required: false, isKey });
+const textField = (id: string, name: string, isKey = false) => ({ id, name, type: 'text' as const, required: false, isKey });
+function related() {
   const base = listToGraph({ format: 'composer-aov-list', version: 3, steps: [
     { id: 'step-1', name: '收料', when: '', owner: '', formIds: ['form-1'], actions: [] },
     { id: 'step-2', name: '檢驗', when: '', owner: '', formIds: ['form-2'], actions: [] }],
-  forms: [{ id: 'form-1', name: '收料單', fields: [field('field-1', '批號', true), field('field-2', '備註')] },
-    { id: 'form-2', name: '檢驗單', fields: [field('field-1', '批號', true)] }], relations: [] }).value;
-  const doc = addRelation(base, { from: { formId: 'form-1', fieldId: 'field-1' }, to: { formId: 'form-2', fieldId: 'field-1' } }, 'user');
-  render(<Editor initial={doc} />);
+  forms: [{ id: 'form-1', name: '收料單', fields: [textField('field-1', '批號', true), textField('field-2', '備註')] },
+    { id: 'form-2', name: '檢驗單', fields: [textField('field-1', '批號', true)] }], relations: [] }).value;
+  render(<Editor initial={addRelation(base, { from: { formId: 'form-1', fieldId: 'field-1' }, to: { formId: 'form-2', fieldId: 'field-1' } }, 'user')} />);
   click(/^開啟：/); click('收料');
-  fireEvent.change(screen.getByLabelText('欄位 1 層'), { target: { value: 'item' } });
+}
+const setLayer = (n: number, value: 'item' | 'record', scope: Pick<typeof screen, 'getByLabelText'> = screen) => fireEvent.change(scope.getByLabelText(`欄位 ${n} 層`), { target: { value } });
+const statuses = (scope: Pick<typeof screen, 'queryAllByRole'> = screen) => scope.queryAllByRole('status').map(s => s.textContent ?? '').join('|');
+const REFUSED = '已被表單關聯使用';
+
+test('a field a relation uses cannot be set to item, and says why; any other field can', () => {
+  related();
+  setLayer(1, 'item');
   expect('layer' in current.forms[0].fields[0]).toBe(false);
-  expect(screen.getAllByRole('status').map(s => s.textContent).join('')).toContain('已被表單關聯使用');
-  fireEvent.change(screen.getByLabelText('欄位 2 層'), { target: { value: 'item' } });
+  expect(statuses()).toContain(REFUSED);
+  setLayer(2, 'item');
   expect(current.forms[0].fields[1].layer).toBe('item');
+});
+
+// Why: the full-screen dialog shows the table and the buttons, so a message left outside it is never seen by the person who just
+// changed a setting there (the select falls back and nothing says why).
+test('the refusal and the missing-identifier message are shown inside the full-screen dialog', () => {
+  related();
+  click('展開全螢幕');
+  const box = screen.getByRole('dialog', { name: '欄位設定' });
+  setLayer(1, 'item', within(box));
+  expect(statuses(within(box))).toContain(REFUSED);
+  expect((within(box).getByLabelText('欄位 1 層') as HTMLSelectElement).value).toBe('record');
+  // Field 2 as item while field 1 is no longer the only identifier: take the identifier away first.
+  fireEvent.click(within(box).getByLabelText('欄位 1 識別欄位'));
+  setLayer(2, 'item', within(box));
+  expect(statuses(within(box))).toContain('至少有一個識別欄位是紀錄欄位');
+});
+
+// Why: a message that stays after its cause is gone, or that replaces another one, tells the person something false or hides what they
+// still have to fix.
+test('the refusal goes when the relation is removed and never hides another message of the form', () => {
+  related();
+  setLayer(1, 'item');
+  expect(statuses()).toContain(REFUSED);
+  // Field 2 named like field 1: the form's own message shows as before, next to the refusal.
+  fireEvent.change(screen.getByLabelText('欄位 2 名稱'), { target: { value: '批號' } });
+  expect(statuses()).toContain('欄位名稱不能重複');
+  expect(statuses()).toContain(REFUSED);
+  fireEvent.change(screen.getByLabelText('欄位 2 名稱'), { target: { value: '備註' } });
+  click(/^移除關聯 /); click('確認移除關聯');
+  expect(statuses()).not.toContain(REFUSED);
+});
+
+test('the layer messages do not sit above the table, so the select the person just used stays where it was', () => {
+  related();
+  const table = screen.getByRole('region', { name: '欄位設定' });
+  const above = (el: Element) => !!(table.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
+  const shown = (pattern: RegExp) => { const found = screen.queryAllByRole('status').filter(s => pattern.test(s.textContent ?? '')); expect(found).toHaveLength(1); return found[0]; };
+  setLayer(1, 'item');
+  expect(above(shown(/已被表單關聯使用/))).toBe(false);
+  fireEvent.click(screen.getByLabelText('欄位 1 識別欄位'));
+  setLayer(2, 'item');
+  expect(above(shown(/識別欄位是紀錄欄位/))).toBe(false);
+});
+
+// Why: only the select's `disabled` keeps an item field from being chosen by hand; the message of the refused relation comes later.
+test('an item field is listed in the manual relation menu but cannot be chosen', () => {
+  related();
+  setLayer(2, 'item');
+  fireEvent.change(screen.getByLabelText('上游表單'), { target: { value: 'form-1' } });
+  const options = [...(screen.getByLabelText('上游欄位') as HTMLSelectElement).options];
+  const item = options.find(o => o.textContent?.includes('備註'))!;
+  expect(item.disabled).toBe(true);
+  expect(item.textContent).toContain('明細欄位，不能用來關聯');
+  expect(options.find(o => o.textContent?.includes('批號'))!.disabled).toBe(false);
 });
