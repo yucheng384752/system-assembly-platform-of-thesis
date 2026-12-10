@@ -7,6 +7,7 @@ import { Icon } from './Icons';
 import { Modal } from './Modal';
 import { exampleHints } from './exampleHints';
 import { useExampleHints } from './ExampleHintSettings';
+import { useInspectionBindings } from './InspectionBindings';
 
 interface SampleHeld { formId: string; report: SampleReport }
 
@@ -77,10 +78,14 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
   // The field the person tried to set to item and was refused. What is shown is worked out from the document each time, so it goes
   // when the relation is removed, and it never stands in for another message of the form.
   const [refused, setRefused] = useState('');
+  const bindings = useInspectionBindings();
+  const bindingOf = (id: string) => bindings.find(b => b.formId === form.id && b.fieldId === id);
   const usedByRelation = (id: string) => value.relations.some(r => [r.from, r.to].some(end => end.formId === form.id && end.fieldId === id));
   const refusedField = form.fields.find(f => f.id === refused && f.layer !== 'item' && usedByRelation(f.id));
+  const refusedBinding = form.fields.find(f => f.id === refused && f.layer !== 'item' && bindingOf(f.id));
   const setLayer = (f: FormField, item: boolean) => {
-    if (item && usedByRelation(f.id)) { setRefused(f.id); return; }
+    // A field a relation or a product's inspection spec uses stays in the record layer (D255); the message says which, and goes with its cause.
+    if (item && (usedByRelation(f.id) || bindingOf(f.id))) { setRefused(f.id); return; }
     setRefused('');
     changeForm({ ...form, fields: form.fields.map(x => { if (x.id !== f.id) return x; const { layer: _layer, ...rest } = x; return item ? { ...rest, layer: 'item', isKey: false } : rest; }) });
   };
@@ -122,7 +127,7 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
   const renderActions = (form: FormDraft) => <><div className="actions"><button id={at('node-add-field')} disabled={form.fields.length >= 100} onClick={() => {
   const id = nextId('field', form.fields); focus.current = fieldId(id, 'name');
   changeForm({ ...form, fields: [...form.fields, { id, name: `新欄位 ${form.fields.length + 1}`, type: 'text', required: false, isKey: false }] });
-}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div><div className="layer-messages">{refusedField && <p role="status">欄位「{refusedField.name}」已被表單關聯使用，關聯只能用紀錄欄位，不能設為明細；請先移除使用它的關聯。</p>}{layerError(form) && <p role="status">{layerError(form)}</p>}{form.fields.some(f => f.layer === 'item') && <p role="note">這張表單有明細欄位：同一個識別欄位值的多列會合成一筆紀錄，明細欄位是每一列自己的值。發布後不能增減明細，請先確認這張表單同一個鍵是否會有多列。</p>}</div></>;
+}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div><div className="layer-messages">{refusedBinding && <p role="status">欄位「{refusedBinding.name}」已被產品「{bindingOf(refusedBinding.id)?.product || '（未命名）'}」的檢驗規格綁定，明細欄位不能綁定；請先到「參數設定」改綁其他欄位。</p>}{refusedField && <p role="status">欄位「{refusedField.name}」已被表單關聯使用，關聯只能用紀錄欄位，不能設為明細；請先移除使用它的關聯。</p>}{layerError(form) && <p role="status">{layerError(form)}</p>}{form.fields.some(f => f.layer === 'item') && <p role="note">這張表單有明細欄位：同一個識別欄位值的多列會合成一筆紀錄，明細欄位是每一列自己的值。發布後不能增減明細，請先確認這張表單同一個鍵是否會有多列。</p>}</div></>;
   const renderConfirm = (form: FormDraft) => <section aria-label="確認刪除表單內容"><h3>確認刪除</h3><p>{deleting === 'form' ? `表單「${form.name}」與全部欄位` : `欄位「${form.fields.find(f => f.id === deleting)?.name}」`}</p>
   <ul>{removedRelations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}</ul>
   <button className="danger" onClick={() => {

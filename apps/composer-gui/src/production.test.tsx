@@ -7,11 +7,12 @@ import { exportRecipe, importRecipe } from '../../../libs/ui-runtime/recipe';
 import { definitions, kits, sources } from './fixtures';
 import { addCanvasNode, addChildGraph, addFactory, addLogic, connectCanvasNodes, patchCanvasNode } from './canvasEditing';
 import { addIndustryTemplate, industryTemplates } from './industryTemplates';
-import { productionBindings } from './ProductionPage';
+import { ProductionPage, productionBindings } from './ProductionPage';
+import { OutputPage } from './OutputPage';
 import { emptySimulation, simulationFieldError, type SimulationSession } from './simulation';
 import { WorkflowSimulation } from './WorkflowSimulation';
 import { emptyGraph, exportAovGraph, integrityErrors, MAX_NODES, type AovGraphDocument } from './workflowGraph';
-import { App } from './App';
+import { App, initialRecipe } from './App';
 import { openFlow } from './testNav';
 import type { FormField } from './localData';
 import type { Recipe } from '../../../libs/ui-runtime/types';
@@ -297,5 +298,37 @@ describe('逐站模擬顯示含明細欄位的表單（D255）：紀錄欄位與
     render(<Harness graph={twoStations()} settings={good} />);
     fireEvent.click(screen.getByRole('button', { name: /2 檢驗/ }));
     expect(screen.queryAllByRole('heading', { level: 5 })).toHaveLength(0);
+  });
+});
+
+describe('產品檢驗規格不能綁明細欄位（D255）', () => {
+  const item = (patch: Partial<FormField> = {}) => ({ id: 'form-1', name: '檢驗', fields: [field({ layer: 'item', ...patch })] });
+  test('綁到明細層的數值欄位被指出，綁紀錄層的不受影響', () => {
+    const asItem = { ...emptyGraph, forms: [item()] } as AovGraphDocument;
+    expect(productionBindings(good, asItem)).toEqual(['「產品甲」的檢驗欄位是明細欄位，產品檢驗規格只能綁紀錄欄位的數值欄位，請重新指定。']);
+    expect(productionBindings(good, { ...emptyGraph, forms: [{ id: 'form-1', name: '檢驗', fields: [field({ layer: 'record' })] }] } as AovGraphDocument)).toEqual([]);
+  });
+
+  test('欄位不存在或不是數值時只報原本那一則，不重複報明細', () => {
+    const text = { ...emptyGraph, forms: [item({ type: 'text' })] } as AovGraphDocument;
+    expect(productionBindings(good, text)).toEqual(['「產品甲」的檢驗欄位不存在或不是數值欄位，請重新指定。']);
+  });
+
+  test('輸出步驟因此不能下載，並說明原因', () => {
+    const settings = { ...good };
+    render(<OutputPage recipe={{ ...initialRecipe, clientName: '示範客戶', productionSettings: settings }} workflow={{ ...emptyGraph, forms: [item()] } as AovGraphDocument} selectedFlows={[]} onChange={() => {}} onImport={() => {}} />);
+    expect(screen.getAllByRole('alert').map(a => a.textContent).join('')).toContain('是明細欄位');
+    expect((screen.getByRole('button', { name: /下載設定交付包/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('參數設定的欄位選單把明細欄位停用並說明（已綁定的那一個仍可看到）', () => {
+    const graph = { ...emptyGraph, forms: [{ id: 'form-1', name: '檢驗', fields: [field({ id: 'field-1', name: '厚度' }), field({ id: 'field-2', name: '卷重', layer: 'item' })] }] } as AovGraphDocument;
+    const recipe = { recipeVersion: '1', name: 'x', sourceManifest: 'x', database: { engine: 'sqlite' }, enabledKits: [], productionSettings: good } as unknown as Recipe;
+    render(<ProductionPage recipe={recipe} onChange={() => {}} graph={graph} />);
+    const options = [...(screen.getByLabelText('檢驗欄位') as HTMLSelectElement).options];
+    const roll = options.find(o => o.textContent?.includes('卷重'))!;
+    expect(roll.disabled).toBe(true);
+    expect(roll.textContent).toContain('明細欄位，不能綁定');
+    expect(options.find(o => o.textContent === '厚度')!.disabled).toBe(false);
   });
 });
