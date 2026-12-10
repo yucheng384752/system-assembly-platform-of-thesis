@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Composer generated integration test plan",
-  "description": "composer-test-plan v1: test cases derived only from declared data (AoV workflow document, recipe, Kit contracts, registry). Authorization cases test the deployed entry-permission settings, not Composer, which has no identity mechanism. The plan stores only facts that cannot be recomputed: coverage.denominator (the number of testable spec items; zero never passes) and the 0.95 threshold of the first gate, testable-item coverage. The numerator, the ratio, the uncovered count and the verdict are always recomputed from cases and uncovered by the report and the executors; unique case ids and unique uncovered declarations are enforced there, because this schema cannot express them. The second gate, generator code coverage of 95 percent (lines and branches), is not part of the plan: node --test enforces it with its coverage threshold options.",
+  "description": "composer-test-plan v1: test cases derived only from declared data (AoV workflow document, recipe, Kit contracts, registry). Authorization cases test the deployed entry-permission settings, not Composer, which has no identity mechanism. The plan stores only facts that cannot be recomputed: coverage.items (the list of testable spec items, at least one, so an empty list never passes) and the 0.95 threshold of the first gate, testable-item coverage. The denominator is the number of items; the numerator, the ratio, the uncovered count, the verdict and the list of testable items without a case are always recomputed by the report and the executors. Unique item ids, unique case ids, unique uncovered declarations, a case naming an item of the list and a case category equal to its item's category are enforced there, because this schema cannot express them. The second gate, generator code coverage of 95 percent (lines and branches), is not part of the plan: node --test enforces it with its coverage threshold options.",
   "type": "object", "additionalProperties": false,
   "required": ["format", "version", "source", "roles", "coverage", "cases", "uncovered"],
   "properties": {
@@ -27,10 +27,19 @@
     "roles": { "type": "array", "uniqueItems": true, "maxItems": 50, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 50 } },
     "coverage": {
       "type": "object", "additionalProperties": false,
-      "required": ["threshold", "denominator"],
+      "required": ["threshold", "items"],
       "properties": {
         "threshold": { "const": 0.95 },
-        "denominator": { "type": "integer", "minimum": 1 }
+        "items": {
+          "type": "array", "minItems": 1, "maxItems": 20000,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "category"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$", "maxLength": 200 },
+              "category": { "$ref": "#/$defs/category" }
+            }
+          }
+        }
       }
     },
     "cases": { "type": "array", "maxItems": 20000, "items": { "$ref": "#/$defs/case" } },
@@ -47,8 +56,8 @@
       "type": "object", "additionalProperties": false,
       "required": ["id", "item", "origin", "layer", "category", "expect"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._:/-]*$", "maxLength": 200 },
-        "item": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._:/-]*$", "maxLength": 200 },
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$", "maxLength": 200 },
+        "item": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$", "maxLength": 200 },
         "origin": { "type": "string", "minLength": 1, "maxLength": 300 },
         "layer": { "enum": ["static", "http"] },
         "category": { "$ref": "#/$defs/category" },

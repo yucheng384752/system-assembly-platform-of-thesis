@@ -40,9 +40,9 @@
 
 ### 4.1 測試計畫檔 `composer-test-plan` v1（新 schema：`schemas/composer-test-plan.schema.json`）
 
-最上層：`source`（流程文件與 Recipe 的 sha256、契約檔的雜湊、產生器版本）、`roles`（只列角色名稱，不含帳號密碼）、`coverage`（只存門檻 0.95 與分母，分母至少 1）、`cases`（每個案例有必填的 `item`，標明對應的規格項目）、`uncovered`（每項有 `reasonCode` 與理由）。分子、比例、uncovered 件數、是否通過，一律由報告與執行器從 `cases` 與 `uncovered` 重算，不存在計畫檔；案例 id 與 uncovered 的 declaration 不可重複，由重算程式擋下。
+最上層：`source`（流程文件與 Recipe 的 sha256、契約檔的雜湊、產生器版本）、`roles`（只列角色名稱，不含帳號密碼）、`coverage`（只存門檻 0.95 與可測項目清單 `items`，每項有 `id` 與 `category`，至少 1 項，id 不可重複；分母一律由 `items` 的件數重算）、`cases`（每個案例有必填的 `item`，標明對應的規格項目）、`uncovered`（每項有 `reasonCode` 與理由）。分子、比例、uncovered 件數、是否通過，一律由報告與執行器從 `cases` 與 `uncovered` 重算，不存在計畫檔；案例 id 與 uncovered 的 declaration 不可重複，由重算程式擋下。
 
-每個案例：`id`、`origin`（由哪個宣告資料推導：例如 `flow.node[n].action→kit-x.entryPoints[k]`）、`layer`（`static` 或 `http`）、`category`、`expect`。`uncovered` 每項記「哪個宣告、為什麼推導不出測試」，這就是論文要報告的涵蓋邊界。同樣的輸入產生的計畫逐位元相同（沿用消融測試的做法）。
+每個案例：`id`、`item`（對應的可測項目 id，必須在 `coverage.items` 內，且案例的 `category` 要等於該項目的 `category`）、`origin`（由哪個宣告資料推導：例如 `flow.node[n].action→kit-x.entryPoints[k]`）、`layer`（`static` 或 `http`）、`category`、`expect`。`uncovered` 每項記「哪個宣告、為什麼推導不出測試」，這就是論文要報告的涵蓋邊界。同樣的輸入產生的計畫逐位元相同（沿用消融測試的做法）。
 
 ### 4.2 兩種執行器
 
@@ -62,11 +62,11 @@
 6. 已確認的表單關聯（D256）：關聯檔內容與流程文件一致；HTTP 階段以合成資料驗證沿關聯可追溯。
 
 不涵蓋，一律進 `uncovered` 並寫原因：
-- 動作參數、子功能選項、生產設定（消融 v24 至 v28：組裝程式不讀，系統沒有對應行為，測不到）；
-- 畫面操作與授權效果（Composer 無身分機制；畫面操作有既有 Playwright 套件，不在本計畫）；
-- version 9 的產線、子流程、通過與不通過條件（等 D259）；
-- 「來源有、Kit 沒有的功能」（S4 差異的大宗，AoV 上沒有節點，產不出測試，這是方法的邊界，如實報告）；
-- 前端打包是否能建置、映像、安裝與升級（屬發行流程，消融第二階段已另有測試機驗證）。
+- 動作參數、子功能選項、生產設定（消融 v24 至 v28：組裝程式不讀，系統沒有對應行為，測不到）。reasonCode：`action-params`；
+- 畫面操作與授權效果（Composer 無身分機制；畫面操作有既有 Playwright 套件，不在本計畫）。reasonCode：`ui-or-auth-effect`；
+- version 9 的產線、子流程、通過與不通過條件（等 D259）。reasonCode：`flow-v9-pending`；
+- 「來源有、Kit 沒有的功能」（S4 差異的大宗，AoV 上沒有節點，產不出測試，這是方法的邊界，如實報告）。reasonCode：`source-only-feature`。第 1 段另把「動作需要的 capability 沒有已證實的單一實作者，或實作的 Kit 入口沒有這條路由」（例如 sign-in 的 auth.login 是公開路徑，不在入口目錄）也歸此類，並在 declaration 寫明哪一環缺；
+- 前端打包是否能建置、映像、安裝與升級（屬發行流程，消融第二階段已另有測試機驗證）。reasonCode：`release-pipeline`。
 
 ## 6. 分段
 
@@ -122,10 +122,10 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 
 第 1 至 4、6 至 8 題照建議。第 5 題改為：
 
-(a) 可測項目覆蓋率 >= 95%。分母只算第 5 節「涵蓋」的六類規格項目；分子是有案例的項目；未達即失敗。先天測不到的（動作參數、生產設定、S4 中來源有但 Kit 沒有的功能等）列在 `uncovered` 並寫原因，不計入分母；每一項都要有理由，不可為湊數字把可測項目搬進 `uncovered`。分子按規格項目算（有案例的項目數），不是按案例數。報告同時列出分子、分母與 `uncovered` 件數，這些數字由報告從 `cases` 與 `uncovered` 重算；計畫檔只存門檻與分母（分母為 0 不得通過）。每個 `uncovered` 要有 `reasonCode`（action-params、ui-or-auth-effect、flow-v9-pending、source-only-feature、release-pipeline 五類）與非空理由。重算程式的單元測試含「分母 0」與「門檻邊界 0.95」。
+(a) 可測項目覆蓋率 >= 95%。分母只算第 5 節「涵蓋」的六類規格項目；分子是有案例的項目；未達即失敗。先天測不到的（動作參數、生產設定、S4 中來源有但 Kit 沒有的功能等）列在 `uncovered` 並寫原因，不計入分母；每一項都要有理由，不可為湊數字把可測項目搬進 `uncovered`。分子按規格項目算（有案例的項目數），不是按案例數。報告同時列出分子、分母與 `uncovered` 件數，這些數字由報告從 `cases` 與 `uncovered` 重算；計畫檔只存門檻與可測項目清單（`coverage.items`，至少 1 項，所以空清單不得通過；分母是清單件數）；報告要列出「沒有案例的可測項目」清單。每個 `uncovered` 要有 `reasonCode`（action-params、ui-or-auth-effect、flow-v9-pending、source-only-feature、release-pipeline 五類）與非空理由。重算程式的單元測試含「空清單（分母 0）」「門檻邊界 0.95」「分子大於分母（項目不在清單內）」「案例與項目類別不一致」「id 或 declaration 重複」。
 (b) 產生器程式碼覆蓋率 >= 95%（行與分支）：`services/package/testgen` 的 .mjs 用 Node 內建覆蓋率（`node --test --experimental-test-coverage --test-coverage-include=services/package/testgen/** --test-coverage-lines=95 --test-coverage-branches=95`），不新增依賴。這個門檻由 node 的參數強制，不放進計畫檔或 schema。覆蓋率門檻參數需要 Node 22.8 以上，`engines` 裡的 20.x 不支援，所以這條指令只在 Node 22.8 以上執行。`run-http.py` 若要量需 coverage.py 這類新依賴，先回報協調者，待 user 核准，未核准前不量。
 
-其他規定：提交不加 Co-Authored-By 或任何署名；各段完成後回報協調者，獨立審查通過才併入；決議編號由協調者配，不寫 decision-log；第 0 段把兩個門檻寫進計畫與 schema，計畫檔隨第 0 段提交。
+其他規定：提交不加 Co-Authored-By 或任何署名；各段完成後回報協調者，獨立審查通過才併入；決議編號由協調者配，不寫 decision-log；門檻 (a) 寫進 schema，門檻 (b) 寫進計畫的指令；計畫檔隨第 0 段提交。
 
 ## 附錄 A. 前置盤點（2026-12-10 補，只讀，數字都是讀檔量到的）
 

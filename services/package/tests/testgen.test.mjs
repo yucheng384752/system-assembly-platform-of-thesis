@@ -1,0 +1,282 @@
+// Tests of the integration test generator (services/package/testgen). Each mutation test changes one declared fact and
+// expects the matching case to fail, so a test that cannot fail when the business rule changes does not pass review.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import os from 'node:os';
+import path from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { loadInputs, readJson, sha256 } from '../testgen/inputs.mjs';
+import { MAX_VERSION, MIN_VERSION, normalizeFlow } from '../testgen/flow.mjs';
+import { UNCOVERED_REASONS, derive, uncovered } from '../testgen/rules.mjs';
+import { GENERATOR, buildPlan, planProblems, planText, recompute } from '../testgen/plan.mjs';
+import { runStatic } from '../testgen/run-static.mjs';
+import { main } from '../testgen/index.mjs';
+
+const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '../../..');
+const work = mkdtempSync(path.join(os.tmpdir(), 'testgen-'));
+test.after(() => rmSync(work, { recursive: true, force: true }));
+
+const node = (id, actionId, extra = {}) => ({ id, kind: 'node', name: id, when: '', owner: '', actionId, params: {}, formIds: [], childGraphId: null, ...extra });
+const flowDoc = (actions = [], over = {}) => ({ format: 'composer-aov-list', version: 8, factories: [], graphs: [{ id: 'g', name: 'g', nodes: actions.map((id, i) => node(`n${i}`, id)), edges: [] }], layout: {}, forms: [], relations: [], ...over });
+const configs = readJson(path.join(repo, 'services/package/e2e/pages/configs.json')).configs;
+
+let counter = 0;
+/** Loads the real declared data of the repository for a synthetic flow and Recipe. */
+function inputsFor(flow, recipe) {
+  const dir = path.join(work, `case-${counter++}`);
+  mkdirSync(dir);
+  writeFileSync(path.join(dir, 'flow.json'), `﻿${JSON.stringify(flow)}`);
+  writeFileSync(path.join(dir, 'recipe.json'), JSON.stringify(recipe));
+  return { dir, inputs: loadInputs({ flowFile: path.join(dir, 'flow.json'), recipeFile: path.join(dir, 'recipe.json'), root: repo }) };
+}
+const recipeOf = (name, extra = {}) => ({ name: 'demo', enabledKits: configs[name].enabledKits, ...extra });
+
+/** Writes the system tree a correct assembler would produce for the plan's own expectations. */
+function systemFor(plan, mutate = () => {}) {
+  const dir = path.join(work, `system-${counter++}`);
+  mkdirSync(path.join(dir, 'permissions'), { recursive: true });
+  mkdirSync(path.join(dir, 'frontend/src'), { recursive: true });
+  const expectOf = kind => plan.cases.filter(testCase => testCase.expect.kind === kind).map(testCase => testCase.expect);
+  const state = {
+    kits: expectOf('kit-set-exact')[0].kits,
+    entries: expectOf('entry-directory').map(({ key, kitId, access, defaultRoles, routes }) => ({ key, kitId, access, defaultRoles, routes })),
+    tabs: [...(expectOf('page-order-prefix')[0]?.ids ?? []), ...expectOf('page-set')[0].ids.filter(id => !(expectOf('page-order-prefix')[0]?.ids ?? []).includes(id))],
+  };
+  mutate(state);
+  writeFileSync(path.join(dir, 'system-manifest.json'), JSON.stringify({ kits: state.kits.map(kit => ({ kit })) }));
+  writeFileSync(path.join(dir, 'permissions/entry_points.json'), JSON.stringify({ entryPoints: state.entries }));
+  writeFileSync(path.join(dir, 'frontend/src/App.tsx'), state.tabs.map(id => `    { id: "${id}", label: t("tabs.${id}") },`).join('\n'));
+  return dir;
+}
+const failing = (plan, dir) => runStatic(plan, dir).filter(result => result.status === 'fail').map(result => result.id);
+
+test('flow: versions 5 to 9 are read, others are refused', () => {
+  const v8 = normalizeFlow(flowDoc(['define-form', 'define-form', 'link-forms'], {
+    forms: [{ id: 'f1', name: 'F', fields: [{ id: 'a', name: 'A', type: 'text', required: true, isKey: true, layer: 'item', sourceName: 'src' }, { id: 'b', name: 'B', type: 'text' }] }],
+    relations: [{ id: 'r', from: { form: 'f1' }, to: { form: 'f2' } }],
+  }));
+  assert.equal(v8.version, 8);
+  assert.deepEqual(v8.actionIds, ['define-form', 'link-forms'], 'actions are unique and sorted');
+  assert.deepEqual(v8.forms[0].fields.map(f => [f.layer, f.required, f.isKey, f.sourceName]), [['item', true, true, 'src'], ['record', false, false, null]]);
+  assert.equal(v8.relations.length, 1);
+  assert.equal(normalizeFlow({ ...flowDoc(), version: MIN_VERSION }).version, MIN_VERSION);
+  for (const version of [MIN_VERSION - 1, MAX_VERSION + 1, 'x', undefined]) assert.throws(() => normalizeFlow({ ...flowDoc(), version }), /不支援的流程文件版本/);
+  assert.throws(() => normalizeFlow(null), /不是流程文件/);
+  assert.throws(() => normalizeFlow([]), /不是流程文件/);
+  assert.throws(() => normalizeFlow({ ...flowDoc(), format: 'x' }), /不是流程文件/);
+  assert.throws(() => normalizeFlow({ ...flowDoc(), graphs: null }), /缺少 graphs/);
+  assert.throws(() => normalizeFlow({ ...flowDoc(), forms: undefined }), /缺少 graphs/);
+});
+
+test('flow: parameters and version 9 production declarations are listed as unsupported, never dropped', () => {
+  const doc = flowDoc(['define-form'], { version: 9, lines: [{ code: 'L1', name: 'line' }] });
+  doc.graphs[0].nodes[0].params = { x: 1 };
+  doc.graphs[0].nodes.push(node('n9', null, { params: { ignored: 1 }, childGraphByLine: { L1: 'g2' } }));
+  doc.graphs[0].edges.push({ id: 'e1', from: 'n0', to: 'n9', condition: 'pass' }, { id: 'e2', from: 'n9', to: 'n0' });
+  const unsupported = normalizeFlow(doc).unsupported.map(entry => `${entry.declaration}|${entry.reasonCode}`).sort();
+  assert.deepEqual(unsupported, ['flow.lines|flow-v9-pending', 'graph[g].edge[e1].condition|flow-v9-pending', 'graph[g].node[n0].params|action-params', 'graph[g].node[n9].childGraphByLine|flow-v9-pending']);
+  const bare = flowDoc();
+  delete bare.graphs[0].nodes;
+  delete bare.graphs[0].edges;
+  assert.deepEqual(normalizeFlow({ ...bare, lines: [], version: 9 }).unsupported, []);
+  const noFields = normalizeFlow({ ...flowDoc(), forms: [{ id: 'f', name: 'F' }] });
+  assert.deepEqual(noFields.forms[0].fields, []);
+});
+
+test('inputs: BOM is stripped, hashes are of the bytes read, and the contracts of every registered Kit load', () => {
+  const { dir, inputs } = inputsFor(flowDoc(), recipeOf('base'));
+  assert.equal(inputs.flowSha256, sha256(readFileSync(path.join(dir, 'flow.json'))));
+  assert.equal(inputs.recipeSha256, sha256(readFileSync(path.join(dir, 'recipe.json'))));
+  assert.equal(inputs.flowDoc.format, 'composer-aov-list');
+  assert.ok(inputs.contracts.has('platform-core-kit') && inputs.registry.length >= 12);
+  assert.match(inputs.contracts.get('platform-core-kit').sha256, /^[0-9a-f]{64}$/);
+});
+
+test('rules: the Kit set derives from actions, required Kits and dependencies, and a derived Kit missing from the Recipe still gets a case', () => {
+  const { inputs } = inputsFor(flowDoc(['view-logs']), recipeOf('base'));
+  const spec = derive(inputs, normalizeFlow(inputs.flowDoc));
+  const present = spec.cases.filter(testCase => testCase.id.startsWith('kit-set:present:')).map(testCase => testCase.id.slice('kit-set:present:'.length));
+  assert.ok(present.includes('logs-ops-kit'), 'action view-logs needs logs-ops-kit although the Recipe lacks it');
+  assert.ok(spec.cases.find(testCase => testCase.id === 'kit-set:present:logs-ops-kit').origin.includes('not in recipe.enabledKits'));
+  assert.ok(spec.cases.find(testCase => testCase.id === 'kit-set:present:platform-core-kit').origin.includes('recipe.enabledKits'));
+  assert.deepEqual(spec.cases.find(testCase => testCase.id === 'kit-set:exact').expect.kits, [...configs.base.enabledKits].sort());
+});
+
+test('rules: bad Recipe, unknown action, unknown contract and Kits without entry points are handled', () => {
+  const run = (flow, recipe, patch = inputs => inputs) => { const { inputs } = inputsFor(flow, recipe); return derive(patch(inputs), normalizeFlow(inputs.flowDoc)); };
+  for (const enabledKits of [undefined, [], [1], 'platform-core-kit']) assert.throws(() => run(flowDoc(), { enabledKits }), /enabledKits 必須是非空的字串陣列/);
+  assert.throws(() => run(flowDoc(['no-such-action']), recipeOf('base')), /動作目錄沒有的動作/);
+  assert.throws(() => run(flowDoc(), { enabledKits: ['unknown-kit'] }), /沒有這個 Kit 的契約/);
+  const spec = run(flowDoc(), recipeOf('base'), inputs => ({ ...inputs, pages: {}, contracts: new Map([...inputs.contracts].map(([kit, entry]) => [kit, { ...entry, contract: { ...entry.contract, entryPoints: undefined } }])) }));
+  assert.equal(spec.cases.filter(testCase => testCase.category === 'entry-auth').length, 0);
+  assert.equal(spec.cases.filter(testCase => testCase.category === 'pages').length, 1, 'only the set case remains without pages');
+});
+
+test('rules: a capability with no verified or no single implementer, or no entry point route, is listed with a reason code', () => {
+  const { inputs } = inputsFor(flowDoc(['view-logs', 'sign-in', 'trace-records']), recipeOf('all'));
+  const plain = derive(inputs, normalizeFlow(inputs.flowDoc));
+  assert.ok(plain.uncovered.some(entry => entry.declaration.includes('action sign-in requires auth.login') && entry.reasonCode === 'source-only-feature'), 'a public route is no entry point');
+  const strip = patch => ({ ...inputs, registry: inputs.registry.map(entry => ({ ...entry, capabilities: entry.capabilities.map(patch) })) });
+  const unverified = derive(strip(cap => (cap.id === 'logs.list' ? { ...cap, verified: false } : cap)), normalizeFlow(inputs.flowDoc));
+  assert.ok(unverified.uncovered.some(entry => entry.declaration.includes('logs.list') && entry.declaration.includes('沒有已證實的實作者')));
+  const twice = { ...inputs, registry: [...inputs.registry, { kitId: 'x-kit', capabilities: [{ id: 'logs.list', verified: true, implementedBy: { kitId: 'x-kit' } }, { id: 'noimpl', verified: true }] }] };
+  const ambiguous = derive(twice, normalizeFlow(inputs.flowDoc));
+  assert.ok(ambiguous.uncovered.some(entry => entry.declaration.includes('logs.list') && entry.declaration.includes('多個實作者')));
+  assert.deepEqual(uncovered('release-pipeline', 'x'), { declaration: 'x', reasonCode: 'release-pipeline', uncoveredReason: UNCOVERED_REASONS['release-pipeline'] });
+  assert.equal(Object.keys(UNCOVERED_REASONS).length, 5);
+});
+
+test('rules: the chain action, capability, Kit and entry point is one case per required capability', () => {
+  const { inputs } = inputsFor(flowDoc(['view-logs']), recipeOf('logs'));
+  const spec = derive(inputs, normalizeFlow(inputs.flowDoc));
+  const chain = spec.cases.filter(testCase => testCase.category === 'action-chain');
+  assert.ok(chain.length >= 1);
+  assert.equal(chain[0].expect.kind, 'action-chain');
+  assert.equal(chain[0].expect.kit, 'logs-ops-kit');
+});
+
+test('plan: equal inputs give equal bytes, the plan passes its own checks, and the coverage is recomputed, not stored', () => {
+  const { inputs } = inputsFor(flowDoc(['view-logs', 'define-form']), recipeOf('logs', { frontendNavigation: [{ tab: 'logs', kit: 'logs-ops-kit', labelKey: 'tabs.logs' }] }));
+  const plan = buildPlan(inputs);
+  assert.equal(planText(plan), planText(buildPlan(inputs)));
+  assert.equal(plan.source.generator, GENERATOR);
+  assert.deepEqual(planProblems(plan), []);
+  assert.deepEqual(Object.keys(plan.coverage), ['threshold', 'items']);
+  assert.ok(plan.cases.some(testCase => testCase.id === 'pages:order'));
+  const verdict = recompute(plan);
+  assert.equal(verdict.denominator, plan.coverage.items.length);
+  assert.equal(verdict.numerator, verdict.denominator);
+  assert.equal(verdict.uncoveredCount, plan.uncovered.length);
+  assert.equal(verdict.ratio, 1);
+  assert.equal(verdict.passed, true);
+  assert.deepEqual(verdict.withoutCase, []);
+  assert.deepEqual(plan.roles, [...plan.roles].sort());
+});
+
+/** A plan with the given number of items, the first `covered` of which have a case. */
+function countedPlan(total, covered) {
+  const base = buildPlan(inputsFor(flowDoc(), recipeOf('base')).inputs);
+  const items = Array.from({ length: total }, (_, i) => ({ id: `kit:k${i}`, category: 'kit-set' }));
+  const template = base.cases.find(testCase => testCase.category === 'kit-set');
+  const cases = items.slice(0, covered).map((item, i) => ({ ...template, id: `c${i}`, item: item.id }));
+  return { ...base, coverage: { threshold: 0.95, items }, cases };
+}
+
+test('recompute: the 0.95 boundary is exact, and below it the plan does not pass', () => {
+  assert.equal(recompute(countedPlan(100, 95)).passed, true, '95 of 100 is exactly 95 percent');
+  assert.equal(recompute(countedPlan(100, 94)).passed, false);
+  assert.equal(recompute(countedPlan(20, 19)).passed, true);
+  assert.equal(recompute(countedPlan(21, 19)).passed, false);
+  const verdict = recompute(countedPlan(10, 7));
+  assert.deepEqual([verdict.numerator, verdict.denominator, verdict.withoutCase.map(item => item.id)], [7, 10, ['kit:k7', 'kit:k8', 'kit:k9']]);
+});
+
+test('recompute: an empty item list never passes, and an inconsistent plan is refused', () => {
+  const plan = countedPlan(3, 3);
+  assert.throws(() => recompute({ ...plan, coverage: { threshold: 0.95, items: [] }, cases: [] }), /計畫檔不合格/);
+  assert.throws(() => recompute({ ...plan, coverage: { threshold: 0.9, items: plan.coverage.items } }), /計畫檔不合格/);
+  const outside = { ...plan, cases: [...plan.cases, { ...plan.cases[0], id: 'extra', item: 'kit:not-listed' }] };
+  assert.match(planProblems(outside)[0], /不在可測項目清單/);
+  assert.throws(() => recompute(outside), /不在可測項目清單/);
+  const mismatch = { ...plan, cases: [{ ...plan.cases[0], category: 'pages' }, ...plan.cases.slice(1)] };
+  assert.match(planProblems(mismatch)[0], /類別 pages 與項目 kit:k0 的類別 kit-set 不同/);
+  assert.match(planProblems({ ...plan, cases: [...plan.cases, plan.cases[0]] }).join('|'), /案例編號重複/);
+  assert.match(planProblems({ ...plan, coverage: { threshold: 0.95, items: [...plan.coverage.items, plan.coverage.items[0]] } }).join('|'), /可測項目編號重複/);
+  const twin = [plan.uncovered[0], plan.uncovered[0]];
+  assert.match(planProblems({ ...plan, uncovered: twin }).join('|'), /uncovered 的 declaration 重複/);
+  assert.ok(planProblems({ ...plan, cases: [{ ...plan.cases[0], item: 'bad item' }] }).length);
+  assert.ok(planProblems({ ...plan, uncovered: [{ ...plan.uncovered[0], uncoveredReason: ' ' }] }).length);
+  assert.ok(planProblems({ ...plan, uncovered: [{ ...plan.uncovered[0], reasonCode: 'other' }] }).length);
+  assert.ok(planProblems({ ...plan, source: { ...plan.source, contracts: [{ kit: 'Bad', sha256: plan.source.flow.sha256 }] } }).length);
+});
+
+test('golden: for each of the 12 combinations of configs.json the generated page set and Kit set equal the hand-written expectation', () => {
+  assert.equal(Object.keys(configs).length, 12);
+  for (const [name, config] of Object.entries(configs)) {
+    const { inputs } = inputsFor(flowDoc(), recipeOf(name, config.navigation ? { frontendNavigation: config.navigation } : {}));
+    const plan = buildPlan(inputs);
+    const expectOf = id => plan.cases.find(testCase => testCase.id === id).expect;
+    assert.deepEqual(expectOf('pages:set').ids, [...config.pages].sort(), `${name}: pages`);
+    assert.deepEqual(expectOf('kit-set:exact').kits, [...config.enabledKits].sort(), `${name}: kits`);
+    if (config.navigation) assert.deepEqual(expectOf('pages:order').ids, config.navigation.map(entry => entry.tab), `${name}: order`);
+    assert.equal(recompute(plan).passed, true);
+  }
+});
+
+test('static executor: a system that matches the plan passes every case', () => {
+  const { inputs } = inputsFor(flowDoc(['view-logs']), recipeOf('logs', { frontendNavigation: configs.logs.navigation }));
+  const plan = buildPlan(inputs);
+  const results = runStatic(plan, systemFor(plan));
+  assert.equal(results.length, plan.cases.length);
+  assert.deepEqual(results.filter(result => result.status === 'fail'), []);
+});
+
+test('static executor mutations: each changed fact turns its own case red', () => {
+  const { inputs } = inputsFor(flowDoc(['view-logs']), recipeOf('logs', { frontendNavigation: configs.logs.navigation }));
+  const plan = buildPlan(inputs);
+  const failsWith = (mutate, id) => assert.ok(failing(plan, systemFor(plan, mutate)).includes(id), `expected ${id} to fail`);
+  failsWith(state => { state.kits = state.kits.filter(kit => kit !== 'logs-ops-kit'); }, 'kit-set:present:logs-ops-kit');
+  failsWith(state => { state.kits = [...state.kits, 'mod-subscription-kit']; }, 'kit-set:exact');
+  failsWith(state => { state.tabs = state.tabs.filter(id => id !== 'logs'); }, 'pages:present:logs');
+  failsWith(state => { state.tabs = [...state.tabs, 'extra']; }, 'pages:set');
+  failsWith(state => { state.tabs = [...state.tabs].reverse(); }, 'pages:order');
+  const key = plan.cases.find(testCase => testCase.expect.kind === 'entry-directory' && testCase.expect.access === 'read' && testCase.expect.defaultRoles.length > 1).expect.key;
+  const entryCase = `entry-auth:directory:${key}`;
+  failsWith(state => { state.entries = state.entries.filter(entry => entry.key !== key); }, entryCase);
+  failsWith(state => { state.entries.find(entry => entry.key === key).kitId = 'other-kit'; }, entryCase);
+  failsWith(state => { state.entries.find(entry => entry.key === key).access = 'write'; }, entryCase);
+  failsWith(state => { state.entries.find(entry => entry.key === key).defaultRoles = ['admin']; }, entryCase);
+  failsWith(state => { state.entries.find(entry => entry.key === key).routes = []; }, entryCase);
+  const chain = plan.cases.find(testCase => testCase.category === 'action-chain');
+  failsWith(state => { state.kits = state.kits.filter(kit => kit !== chain.expect.kit); }, chain.id);
+  failsWith(state => { state.entries = state.entries.filter(entry => entry.key !== chain.expect.entryKey); }, chain.id);
+});
+
+test('static executor: unreadable files and unknown expectations fail loudly', () => {
+  const { inputs } = inputsFor(flowDoc(['view-logs']), recipeOf('logs', { frontendNavigation: configs.logs.navigation }));
+  const plan = buildPlan(inputs);
+  const empty = path.join(work, 'empty');
+  mkdirSync(empty);
+  const results = runStatic(plan, empty);
+  assert.ok(results.every(result => result.status === 'fail' && /讀不到/.test(result.message)));
+  const unknown = { ...plan, cases: [{ ...plan.cases[0], expect: { kind: 'nope' } }] };
+  assert.match(runStatic(unknown, systemFor(plan))[0].message, /不認得的預期種類/);
+  assert.equal(runStatic({ cases: [{ layer: 'http', id: 'x', item: 'y', expect: {} }] }, empty).length, 0, 'http cases are not run here');
+});
+
+test('command line: generate writes a plan, run-static gates on cases and coverage, usage errors exit 2', () => {
+  const dir = path.join(work, 'cli');
+  mkdirSync(dir);
+  const flow = path.join(dir, 'flow.json'), recipe = path.join(dir, 'recipe.json'), out = path.join(dir, 'plan.json');
+  writeFileSync(flow, JSON.stringify(flowDoc(['view-logs'])));
+  writeFileSync(recipe, JSON.stringify(recipeOf('logs', { frontendNavigation: configs.logs.navigation })));
+  const run = args => { const lines = [], errors = []; const code = main(args, { out: line => lines.push(line), err: line => errors.push(line) }); return { code, lines, errors }; };
+  const generated = run(['generate', '--flow', flow, '--recipe', recipe, '--out', out]);
+  assert.equal(generated.code, 0);
+  assert.match(generated.lines[0], /^cases \d+, items covered (\d+)\/\1, uncovered \d+$/);
+  const plan = JSON.parse(readFileSync(out, 'utf8'));
+  const good = run(['run-static', '--plan', out, '--system', systemFor(plan)]);
+  assert.equal(good.code, 0);
+  assert.ok(good.lines.includes('RESULT pass'));
+  const bad = run(['run-static', '--plan', out, '--system', systemFor(plan, state => { state.kits = []; })]);
+  assert.equal(bad.code, 1);
+  assert.ok(bad.lines.some(line => line.startsWith('FAIL kit-set:')) && bad.lines.some(line => line.includes('cases failed')));
+  const thin = { ...plan, coverage: { ...plan.coverage, items: [...plan.coverage.items, ...Array.from({ length: 40 }, (_, i) => ({ id: `kit:ghost${i}`, category: 'kit-set' }))] } };
+  writeFileSync(path.join(dir, 'thin.json'), JSON.stringify(thin));
+  const lowCoverage = run(['run-static', '--plan', path.join(dir, 'thin.json'), '--system', systemFor(plan)]);
+  assert.equal(lowCoverage.code, 1);
+  assert.ok(lowCoverage.lines.some(line => line.startsWith('NO CASE kit:ghost')) && lowCoverage.lines.some(line => line.includes('coverage below 95%')));
+  for (const argv of [[], ['nope'], ['generate'], ['generate', '--flow', flow], ['generate', '--flow', flow, '--flow', flow, '--recipe', recipe, '--out', out], ['generate', '--bad', 'x', '--recipe', recipe, '--out', out], ['run-static', '--plan', out]]) {
+    const result = run(argv);
+    assert.equal(result.code, 2, argv.join(' '));
+    assert.match(result.errors[0], /usage/);
+  }
+  assert.equal(run(['generate', '--flow', path.join(dir, 'missing.json'), '--recipe', recipe, '--out', out]).code, 2);
+  const broken = path.join(dir, 'broken.json');
+  writeFileSync(broken, JSON.stringify({ ...flowDoc(), version: 3 }));
+  assert.match(run(['generate', '--flow', broken, '--recipe', recipe, '--out', out]).errors[0], /不支援的流程文件版本/);
+  const nonError = main(['run-static', '--plan', out, '--system', dir], { out() {}, err() {} });
+  assert.equal(nonError, 1, 'a directory without a system fails its cases');
+  const throwsString = main(['run-static', '--plan', out, '--system', dir], { out() { throw 'plain string'; }, err() {} });
+  assert.equal(throwsString, 2);
+});
