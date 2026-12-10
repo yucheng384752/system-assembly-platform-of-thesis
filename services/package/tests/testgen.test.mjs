@@ -17,7 +17,7 @@ import { deliveredForms, deliveredLinks } from '../delivered-forms.mjs';
 import { GENERATOR, buildPlan, itemListProblems, planProblems, planText, recompute } from '../testgen/plan.mjs';
 import { runStatic } from '../testgen/run-static.mjs';
 import { main } from '../testgen/index.mjs';
-import { mergeHttpResult } from '../testgen/http-result.mjs';
+import { mergeHttpResult, treeSha256 } from '../testgen/http-result.mjs';
 
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '../../..');
 const work = mkdtempSync(path.join(os.tmpdir(), 'testgen-'));
@@ -828,14 +828,16 @@ test('command line: the HTTP result file decides pass, fail or incomplete, and i
   const planBytes = readFileSync(planFile, 'utf8');
   const plan = JSON.parse(planBytes);
   const system = systemFor(plan);
+  const systemHash = treeSha256(system);
   const httpCases = plan.cases.filter(testCase => testCase.layer === 'http');
   assert.ok(httpCases.length > 0);
   const entries = statusOf => httpCases.map(testCase => ({ id: testCase.id, item: testCase.item, status: statusOf(testCase), detail: statusOf(testCase) === 'pass' ? '' : 'because' }));
-  const resultOf = (statusOf, over = {}) => ({ format: 'composer-http-result', version: 1, planSha256: sha256(planBytes), results: entries(statusOf), ...over });
+  const resultOf = (statusOf, over = {}) => ({ format: 'composer-http-result', version: 1, planSha256: sha256(planBytes), systemSha256: systemHash, base: 'http://test-machine:18090', startedAt: '2026-12-11T01:00:00Z', finishedAt: '2026-12-11T01:05:00Z', results: entries(statusOf), ...over });
   const go = result => run(['run-static', '--plan', planFile, '--system', system, '--http-result', write(`result-${counter++}.json`, result)]);
 
   const allPass = go(resultOf(() => 'pass'));
   assert.deepEqual([allPass.code, allPass.lines.at(-1)], [0, 'RESULT pass'], 'every http case ran and passed');
+  assert.ok(allPass.lines.includes(`HTTP result: base http://test-machine:18090, started 2026-12-11T01:00:00Z, finished 2026-12-11T01:05:00Z, system sha256 ${systemHash}, plan sha256 ${sha256(planBytes)}`), 'the report says which system, when and which plan');
   assert.ok(allPass.lines.some(line => line.startsWith(`HTTP cases ${httpCases.length}: passed ${httpCases.length}, failed 0, skipped 0, not in the result file 0`)));
 
   const oneFails = go(resultOf(testCase => testCase.id === httpCases[0].id ? 'fail' : 'pass'));
@@ -859,15 +861,23 @@ test('command line: the HTTP result file decides pass, fail or incomplete, and i
   const several = [...groups.entries()].find(([, group]) => group.length > 1);
   assert.ok(several, 'the generated plan has an item with more than one http case');
   const [item, group] = several;
-  const partly = mergeHttpResult(plan, planBytes, resultOf(testCase => testCase.id === group[1].id ? 'skipped' : 'pass'));
+  const partly = mergeHttpResult(plan, planBytes, resultOf(testCase => testCase.id === group[1].id ? 'skipped' : 'pass'), systemHash);
   assert.ok(!partly.verifiedItems.has(item), 'one skipped case leaves the item unverified');
   assert.ok([...groups.keys()].filter(other => other !== item).every(other => partly.verifiedItems.has(other)));
-  assert.equal(mergeHttpResult(plan, planBytes, resultOf(() => 'pass')).verifiedItems.size, groups.size);
+  assert.equal(mergeHttpResult(plan, planBytes, resultOf(() => 'pass'), systemHash).verifiedItems.size, groups.size);
 
   // Not a result of this plan: refused with exit 2, never trusted.
   const refused = go(resultOf(() => 'pass', { planSha256: '0'.repeat(64) }));
   assert.equal(refused.code, 2);
   assert.match(refused.errors[0], /不是這份計畫的結果/);
+  // The result of another system, or one that does not say where and when it ran, is refused too.
+  const otherSystem = go(resultOf(() => 'pass', { systemSha256: '1'.repeat(64) }));
+  assert.equal(otherSystem.code, 2);
+  assert.match(otherSystem.errors[0], /不是這個系統的結果/);
+  const changedTree = systemFor(plan, state => { state.kits = state.kits.slice(1); });
+  assert.equal(run(['run-static', '--plan', planFile, '--system', changedTree, '--http-result', write('same.json', resultOf(() => 'pass'))]).code, 2, 'the same result is not valid for a system tree that differs');
+  for (const key of ['base', 'startedAt', 'finishedAt']) assert.match(go(resultOf(() => 'pass', { [key]: '' })).errors[0], new RegExp(`缺少 ${key}`));
+  assert.match(go(resultOf(() => 'pass', { base: undefined })).errors[0], /缺少 base/);
   assert.match(go({ ...resultOf(() => 'pass'), format: 'other' }).errors[0], /格式不對/);
   assert.match(go({ ...resultOf(() => 'pass'), results: 'x' }).errors[0], /格式不對/);
   assert.match(go(null).errors[0], /格式不對/);
@@ -877,8 +887,27 @@ test('command line: the HTTP result file decides pass, fail or incomplete, and i
   assert.match(go(resultOf(() => 'pass', { results: [{ id: httpCases[0].id, status: 'maybe' }] })).errors[0], /狀態不認得：maybe/);
   const bare = go(resultOf(() => 'pass', { results: [{ id: httpCases[0].id, status: 'skipped' }, ...entries(() => 'pass').slice(1)] }));
   assert.ok(bare.lines.includes('SKIPPED 1 cases: '), 'a skip with no detail is still listed');
+  // The tree hash is the same for the same files wherever they lie, and changes with any file or path.
+  const hashDir = path.join(dir, 'hash');
+  mkdirSync(path.join(hashDir, 'a'), { recursive: true });
+  writeFileSync(path.join(hashDir, 'a', 'f.txt'), 'one');
+  writeFileSync(path.join(hashDir, 'g.txt'), 'two');
+  const copy = path.join(dir, 'hash-copy');
+  mkdirSync(path.join(copy, 'a'), { recursive: true });
+  writeFileSync(path.join(copy, 'a', 'f.txt'), 'one');
+  writeFileSync(path.join(copy, 'g.txt'), 'two');
+  assert.equal(treeSha256(hashDir), treeSha256(copy));
+  writeFileSync(path.join(copy, 'g.txt'), 'three');
+  assert.notEqual(treeSha256(hashDir), treeSha256(copy), 'a changed file changes the hash');
+  writeFileSync(path.join(copy, 'g.txt'), 'two');
+  writeFileSync(path.join(copy, 'h.txt'), '');
+  assert.notEqual(treeSha256(hashDir), treeSha256(copy), 'an added file changes the hash');
+  const printed = run(['tree-hash', '--system', hashDir]);
+  assert.deepEqual([printed.code, printed.lines], [0, [treeSha256(hashDir)]]);
+  assert.equal(run(['tree-hash']).code, 2);
   // A static case failing outranks everything in the result file.
-  assert.equal(run(['run-static', '--plan', planFile, '--system', systemFor(plan, state => { state.kits = []; }), '--http-result', write('ok.json', resultOf(() => 'pass'))]).code, 1);
+  const brokenSystem = systemFor(plan, state => { state.kits = []; });
+  assert.equal(run(['run-static', '--plan', planFile, '--system', brokenSystem, '--http-result', write('ok.json', resultOf(() => 'pass', { systemSha256: treeSha256(brokenSystem) }))]).code, 1);
   // A coverage shortfall alone fails with its own wording even when every http case passed.
   const extra = id => ({ id, category: 'kit-set', declaration: id, layer: 'static' });
   const thin = write('thin.json', { ...plan, coverage: { ...plan.coverage, items: [...plan.coverage.items, ...Array.from({ length: Math.ceil(plan.coverage.items.length / 10) }, (_, i) => extra(`extra:${i}`))] } });

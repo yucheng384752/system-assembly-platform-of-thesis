@@ -3,7 +3,7 @@
 Runs the `http` cases of a composer-test-plan against a deployed system and writes a result file that
 `node services/package/testgen/index.mjs run-static --http-result` merges into the report. Standard library only.
 
-    python run-http.py --plan plan.json --base http://127.0.0.1:8080 --out http-result.json
+    python run-http.py --plan plan.json --base http://127.0.0.1:8080 --system-sha256 <hash> --out http-result.json
 
 Credentials come from the environment, never from the command line and never into the result file:
     COMPOSER_TEST_TOKEN                          a ready bearer token, or
@@ -14,9 +14,13 @@ Exit codes: 0 every http case ran and passed; 1 a case failed; 2 usage or input 
 became ready); 3 incomplete (nothing failed, but a case was skipped and is listed with its reason).
 """
 import argparse
+import csv
+import datetime
 import hashlib
+import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -24,6 +28,16 @@ import urllib.request
 import uuid
 
 RESULT_FORMAT = "composer-http-result"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A 3xx answer is the answer: it is judged by its own status code, never followed to some other route."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
 NIL_UUID = "00000000-0000-0000-0000-000000000000"
 FILL_TEXT = "testgen"
 
@@ -53,7 +67,7 @@ def call(base, method, path, token=None, body=None, content_type=None, timeout=6
         headers["Content-Type"] = content_type
     request = urllib.request.Request(base + path, method=method, headers=headers, data=body)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with OPENER.open(request, timeout=timeout) as response:
             return response.status, response.read()
     except urllib.error.HTTPError as error:
         return error.code, error.read()
@@ -111,13 +125,17 @@ def scope_of(base, token, code):
     return first if isinstance(first, str) else None
 
 
-def error_rows(body):
-    """The row numbers an import refusal names, from {"detail": {"errors": [{"row": n, ...}]}}; empty when the body has another shape."""
+def errors_at(body, row):
+    """What the refusal says about one row: the texts of the entries of {"detail": {"errors": [{"row": n, "errors": [...]}]}} whose row is `row`.
+    None when the body has another shape or no entry names that row."""
     try:
         errors = json.loads(body).get("detail", {}).get("errors", [])
     except (ValueError, AttributeError):
-        return []
-    return [entry["row"] for entry in errors if isinstance(entry, dict) and isinstance(entry.get("row"), int)] if isinstance(errors, list) else []
+        return None
+    if not isinstance(errors, list):
+        return None
+    found = [entry for entry in errors if isinstance(entry, dict) and entry.get("row") == row]
+    return json.dumps([entry.get("errors") for entry in found], ensure_ascii=False) if found else None
 
 
 def run_no_token(case, base):
@@ -128,10 +146,21 @@ def run_no_token(case, base):
     return {"status": "pass" if ok else "fail", "detail": "" if ok else f"{expect['method']} {path} without credential: expected {expect['status']}, got {status} {body[:120].decode('utf-8', 'replace')}"}
 
 
+def expected_records(csv_text, definition):
+    """How many records the file makes: its rows, or for a form whose records carry items the distinct values of the record key columns."""
+    rows = list(csv.DictReader(io.StringIO(csv_text)))
+    if not definition or not definition["items"]:
+        return len(rows)
+    names = [definition["columns"].get(key, key) for key in definition["keys"]]
+    return len({tuple(row.get(name) for name in names) for row in rows})
+
+
 def run_csv(case, base, token, definitions, scopes):
     """One synthetic CSV through the upload route's check-only mode (dry_run: judged by the same code as an upload, nothing written).
-    An accept case must answer 200. A reject case must answer the planned status, name the planned row, and mention the planned field
-    (its key or its column name in the delivered definition): the three are reported separately."""
+    An accept case must answer 200, report as many records as the file makes (item forms count records, not rows) and leave
+    `stored_only` empty. A reject case must answer the planned status, name the planned row, and mention the planned field in the
+    errors of that row (its key or its column name in the delivered definition): the parts are reported separately.
+    This proves the judgement only: it proves nothing about what a real submit writes."""
     expect = case["expect"]
     code = expect["formCode"]
     if code not in scopes:
@@ -142,36 +171,60 @@ def run_csv(case, base, token, definitions, scopes):
     payload, content_type = multipart(fields, f"{code}.csv", expect["csv"].encode("utf-8"))
     status, body = call(base, "POST", f"/api/forms/{code}/upload", token, payload, content_type)
     text = body.decode("utf-8", "replace")
-    if expect["outcome"] == "accept":
-        return {"status": "pass" if status == 200 else "fail", "detail": "" if status == 200 else f"expected 200, got {status} {text[:160]}"}
+    definition = definitions.get(code)
     problems = []
-    if status != expect["status"]:
-        problems.append(f"status expected {expect['status']}, got {status}")
-    if expect["row"] not in error_rows(body):
-        problems.append(f"row {expect['row']} is not named")
-    names = [expect["field"], definitions.get(code, {}).get(expect["field"])]
-    if not any(name and name in text for name in names):
-        problems.append(f"field {expect['field']} is not mentioned")
+    if expect["outcome"] == "accept":
+        if status != 200:
+            problems.append(f"expected 200, got {status}")
+        else:
+            try:
+                answer = json.loads(body)
+            except ValueError:
+                answer = None
+            answer = answer if isinstance(answer, dict) else {}
+            want = expected_records(expect["csv"], definition)
+            if answer.get("imported_records") != want:
+                problems.append(f"imported_records expected {want}, got {answer.get('imported_records')}")
+            if "stored_only" not in answer or answer["stored_only"]:
+                problems.append(f"stored_only is not empty: {str(answer.get('stored_only', 'missing'))[:80]}")
+    else:
+        if status != expect["status"]:
+            problems.append(f"status expected {expect['status']}, got {status}")
+        said = errors_at(body, expect["row"])
+        if said is None:
+            problems.append(f"row {expect['row']} is not named")
+        else:
+            names = [expect["field"], (definition or {}).get("columns", {}).get(expect["field"])]
+            if not any(name and name in said for name in names):
+                problems.append(f"field {expect['field']} is not mentioned for row {expect['row']}")
     return {"status": "fail" if problems else "pass", "detail": "; ".join(problems) + (f" :: {text[:160]}" if problems else "")}
 
 
-def column_names(plan):
-    """code -> {field key -> column name} from the plan's form-definition cases, so a refusal that names the column still names the field."""
+def definitions_of(plan):
+    """code -> {columns: field key -> column name, keys: the record key field keys, items: whether records carry items}, from the plan's
+    form-definition cases, so a refusal that names the column still names the field and an item form is counted by records."""
     out = {}
     for case in plan["cases"]:
         expect = case["expect"]
         if expect.get("kind") == "form-definition":
             definition = expect["definition"]
-            out[expect["code"]] = {field["fieldKey"]: field["sourceName"] for field in (definition.get("recordFields") or []) + (definition.get("itemFields") or [])}
+            fields = (definition.get("recordFields") or []) + (definition.get("itemFields") or [])
+            out[expect["code"]] = {"columns": {field["fieldKey"]: field["sourceName"] for field in fields},
+                                   "keys": definition.get("uniqueKeyFields") or [], "items": bool(definition.get("itemFields"))}
     return out
 
 
-def run_plan(plan, plan_sha256, base, env, ready_timeout):
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def run_plan(plan, plan_sha256, system_sha256, base, env, ready_timeout, stamp=now):
     """Run every http case. Returns the result document, or None when the system never became ready."""
     if not wait_ready(base, ready_timeout):
         return None
+    started = stamp()
     token, why = get_token(base, env)
-    definitions = column_names(plan)
+    definitions = definitions_of(plan)
     scopes = {}
     results = []
     for case in plan["cases"]:
@@ -188,7 +241,8 @@ def run_plan(plan, plan_sha256, base, env, ready_timeout):
             outcome = {"status": "skipped", "detail": f"unknown http case kind {kind}"}
         results.append({"id": case["id"], "item": case["item"], **outcome})
     counts = {name: sum(1 for entry in results if entry["status"] == name) for name in ("pass", "fail", "skipped")}
-    return {"format": RESULT_FORMAT, "version": 1, "planSha256": plan_sha256, "results": results, "summary": counts}
+    return {"format": RESULT_FORMAT, "version": 1, "planSha256": plan_sha256, "systemSha256": system_sha256, "base": base,
+            "startedAt": started, "finishedAt": stamp(), "results": results, "summary": counts}
 
 
 def main(argv, env, out=print):
@@ -196,6 +250,7 @@ def main(argv, env, out=print):
     parser.add_argument("--plan", required=True)
     parser.add_argument("--base", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--system-sha256", required=True, help="sha256 of the system tree the plan was made for (index.mjs tree-hash --system <dir>); recorded, and checked by run-static")
     parser.add_argument("--ready-timeout", type=float, default=120.0)
     try:
         given = parser.parse_args(argv)
@@ -210,7 +265,10 @@ def main(argv, env, out=print):
     except (OSError, ValueError, AttributeError) as error:
         out(f"cannot read the plan: {error}")
         return 2
-    document = run_plan(plan, hashlib.sha256(raw).hexdigest(), given.base.rstrip("/"), env, given.ready_timeout)
+    if not re.fullmatch(r"[0-9a-f]{64}", given.system_sha256):
+        out("--system-sha256 must be 64 lower-case hex digits")
+        return 2
+    document = run_plan(plan, hashlib.sha256(raw).hexdigest(), given.system_sha256, given.base.rstrip("/"), env, given.ready_timeout)
     if document is None:
         out(f"the system at {given.base} did not answer 200 on /healthz within {given.ready_timeout:g} s: nothing was run")
         return 2

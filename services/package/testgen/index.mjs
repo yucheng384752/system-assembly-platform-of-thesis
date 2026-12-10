@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { loadInputs } from './inputs.mjs';
 import { buildPlan, planProblems, planText, recompute } from './plan.mjs';
 import { DECLARATION_LEVEL, runStatic } from './run-static.mjs';
-import { mergeHttpResult } from './http-result.mjs';
+import { mergeHttpResult, treeSha256 } from './http-result.mjs';
 
-const USAGE = 'usage: index.mjs generate --flow <file> --recipe <file> --out <file> | run-static --plan <file> --system <dir> [--http-result <file>]';
+const USAGE = 'usage: index.mjs generate --flow <file> --recipe <file> --out <file> | run-static --plan <file> --system <dir> [--http-result <file>] | tree-hash --system <dir>';
 
 /** @param {string[]} args @param {string[]} allowed the flags that must be given @param {string[]} [optional] @returns {Record<string, string>} */
 function flags(args, allowed, optional = []) {
@@ -62,12 +62,13 @@ export function main(argv, io) {
       for (const result of failed) io.out(`FAIL ${result.id}: ${result.message}`);
       for (const item of verdict.withoutCase) io.out(`NO CASE ${item.id} (${item.category})`);
       // The HTTP executor's result, when given: the items whose cases all ran and passed are verified; a failed case fails the run.
-      const http = given['--http-result'] ? mergeHttpResult(plan, planBytes, JSON.parse(readFileSync(given['--http-result'], 'utf8'))) : null;
+      const http = given['--http-result'] ? mergeHttpResult(plan, planBytes, JSON.parse(readFileSync(given['--http-result'], 'utf8')), treeSha256(given['--system'])) : null;
       const pending = http ? verdict.pendingHttp.filter(item => !http.verifiedItems.has(item.id)) : verdict.pendingHttp;
       for (const result of http?.failed ?? []) io.out(`FAIL ${result.id}: ${result.detail}`);
       io.out(`items with a case ${verdict.numerator}, of which ${http ? 'not verified by the HTTP run' : 'pending an HTTP run (not verified by this run)'} ${pending.length}`);
       io.out(`static cases ${results.length}, failed ${failed.length}; items covered ${verdict.numerator}/${verdict.denominator} (${(verdict.ratio * 100).toFixed(1)}%), uncovered ${verdict.uncoveredCount}`);
       if (http) {
+        io.out(`HTTP result: base ${http.run.base}, started ${http.run.startedAt}, finished ${http.run.finishedAt}, system sha256 ${http.run.systemSha256}, plan sha256 ${http.run.planSha256}`);
         io.out(`HTTP cases ${http.passed + http.failed.length + http.skipped.length + http.notRun.length}: passed ${http.passed}, failed ${http.failed.length}, skipped ${http.skipped.length}, not in the result file ${http.notRun.length}`);
         // Every skip is listed with its reason, once per reason.
         for (const reason of new Set(http.skipped.map(result => result.detail))) io.out(`SKIPPED ${http.skipped.filter(result => result.detail === reason).length} cases: ${reason}`);
@@ -85,6 +86,10 @@ export function main(argv, io) {
         return 3;
       }
       io.out('RESULT pass');
+      return 0;
+    }
+    if (command === 'tree-hash') {
+      io.out(treeSha256(flags(rest, ['--system'])['--system']));
       return 0;
     }
     throw new Error(USAGE);

@@ -46,6 +46,12 @@ class Fake(BaseHTTPRequestHandler):
         if self.path == "/api/auth/login":
             ok = json.loads(body or b"{}") == {"username": "tester", "password": "pw"}
             return self.reply(200 if ok else 401, {"access_token": TOKEN} if ok else {"detail": "no"})
+        if self.path == "/api/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/api/public-read")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.path == "/api/public-read" and method == "GET":
             return self.reply(200, {"ok": True})
         if self.path == "/api/public-write" and method == "POST":
@@ -69,16 +75,16 @@ class Fake(BaseHTTPRequestHandler):
 
 
 def refusal(text):
-    """A file with the word BAD is refused at row 2 and the answer names the column; anything else is accepted."""
+    """A file with the word BAD is refused at row 2 and the answer names the column; anything else is accepted as one record."""
     if "BAD" in text:
         return 422, {"detail": {"message": "1 row", "errors": [{"row": 2, "errors": ["'Qty' is not a number"]}]}}
-    return 200, {"imported_records": 1}
+    return 200, {"imported_records": 1, "stored_only": []}
 
 
 class System:
     def __init__(self, health=0, scopes=None, upload=refusal):
         self.server = HTTPServer(("127.0.0.1", 0), Fake)
-        self.server.state = {"health": health, "seen": [], "scopes": scopes if scopes is not None else [{"code": "S1"}], "upload": upload}
+        self.server.state = {"health": health, "seen": [], "scopes": scopes if scopes is not None else {"scopes": ["S1"]}, "upload": upload}
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
     def __enter__(self):
@@ -103,8 +109,8 @@ def csv(outcome, **more):
     return {**base, **more}
 
 
-DEFINITION = {"kind": "form-definition", "code": "f1", "definition": {"code": "f1", "recordFields": [{"fieldKey": "qty", "sourceName": "Qty"}], "itemFields": None}}
-WITH_ITEMS = {"kind": "form-definition", "code": "f2", "definition": {"code": "f2", "recordFields": [], "itemFields": [{"fieldKey": "n", "sourceName": "N"}]}}
+DEFINITION = {"kind": "form-definition", "code": "f1", "definition": {"code": "f1", "recordFields": [{"fieldKey": "qty", "sourceName": "Qty"}], "itemFields": None, "uniqueKeyFields": []}}
+WITH_ITEMS = {"kind": "form-definition", "code": "f2", "definition": {"code": "f2", "recordFields": [{"fieldKey": "k", "sourceName": "K"}], "itemFields": [{"fieldKey": "n", "sourceName": "N"}], "uniqueKeyFields": ["k"]}}
 
 
 def plan_of(*cases):
@@ -165,22 +171,31 @@ class Helpers(unittest.TestCase):
         finally:
             run_http.call = original
 
-    def test_error_rows_reads_only_the_documented_shape(self):
-        self.assertEqual(run_http.error_rows(json.dumps({"detail": {"errors": [{"row": 2}, {"row": "x"}, 7, {"errors": []}]}}).encode()), [2])
-        self.assertEqual(run_http.error_rows(b"not json"), [])
-        self.assertEqual(run_http.error_rows(b"[1]"), [])
-        self.assertEqual(run_http.error_rows(json.dumps({"detail": {"errors": "x"}}).encode()), [])
-        self.assertEqual(run_http.error_rows(json.dumps({"detail": "text"}).encode()), [])
+    def test_errors_at_reads_only_the_entries_of_that_row(self):
+        body = json.dumps({"detail": {"errors": [{"row": 1, "errors": ["a"]}, {"row": 2, "errors": ["b"]}, {"row": "x"}, 7]}}).encode()
+        self.assertEqual(run_http.errors_at(body, 2), '[["b"]]')
+        self.assertIsNone(run_http.errors_at(body, 3))
+        self.assertIsNone(run_http.errors_at(b"not json", 1))
+        self.assertIsNone(run_http.errors_at(b"[1]", 1))
+        self.assertIsNone(run_http.errors_at(json.dumps({"detail": {"errors": "x"}}).encode(), 1))
+        self.assertIsNone(run_http.errors_at(json.dumps({"detail": "text"}).encode(), 1))
 
-    def test_column_names_cover_record_and_item_fields_of_every_form(self):
-        self.assertEqual(run_http.column_names(plan_of()), {"f1": {"qty": "Qty"}, "f2": {"n": "N"}})
+    def test_definitions_cover_record_and_item_fields_keys_and_item_forms(self):
+        self.assertEqual(run_http.definitions_of(plan_of()), {"f1": {"columns": {"qty": "Qty"}, "keys": [], "items": False},
+                                                              "f2": {"columns": {"k": "K", "n": "N"}, "keys": ["k"], "items": True}})
+
+    def test_an_item_form_is_counted_by_its_records_and_a_plain_form_by_its_rows(self):
+        definitions = run_http.definitions_of(plan_of())
+        self.assertEqual(run_http.expected_records("K,N\na,1\na,2\nb,1\n", definitions["f2"]), 2)
+        self.assertEqual(run_http.expected_records("Qty\n1\n2\n3\n", definitions["f1"]), 3)
+        self.assertEqual(run_http.expected_records("Qty\n1\n2\n", None), 2, "a form with no definition case is counted by rows")
 
 
 class Run(unittest.TestCase):
     ENV = {"COMPOSER_TEST_TOKEN": TOKEN}
 
     def run_plan(self, system, plan, env=None):
-        return run_http.run_plan(plan, "abc", system.base, self.ENV if env is None else env, 5)
+        return run_http.run_plan(plan, "abc", "d" * 64, system.base, self.ENV if env is None else env, 5)
 
     def statuses(self, document):
         return {entry["id"]: entry["status"] for entry in document["results"]}
@@ -191,7 +206,8 @@ class Run(unittest.TestCase):
             case("pub-post", "public:b", {"kind": "no-token", "kit": "k", "method": "POST", "path": "/api/public-write", "request": {}, "status": 422}),
             case("contrast", "token-required:k", {"kind": "no-token", "kit": "k", "method": "GET", "path": "/api/things/{thing_id}", "request": {}, "status": 401}))
         with System() as system:
-            document = self.run_plan(system, plan, env={})
+            # The environment carries a token on purpose: a bare request must stay bare however much credential the run holds.
+            document = self.run_plan(system, plan)
             self.assertEqual(self.statuses(document), {"pub-get": "pass", "pub-post": "pass", "contrast": "pass"})
             self.assertEqual(document["summary"], {"pass": 3, "fail": 0, "skipped": 0})
             for request in [s for s in system.seen if s["path"].startswith("/api/") and "forms" not in s["path"]]:
@@ -254,8 +270,56 @@ class Run(unittest.TestCase):
 
     def test_a_system_that_never_becomes_ready_runs_nothing(self):
         with System(health=999) as system:
-            self.assertIsNone(run_http.run_plan(plan_of(), "abc", system.base, self.ENV, 0))
+            self.assertIsNone(run_http.run_plan(plan_of(), "abc", "d" * 64, system.base, self.ENV, 0))
             self.assertEqual([s["path"] for s in system.seen], ["/healthz"])
+
+
+    def test_an_accept_case_must_report_the_records_it_makes_and_nothing_stored_only(self):
+        item_form = case("items", "i", {"kind": "csv-import", "formCode": "f2", "outcome": "accept", "rule": "item-layer", "csv": "K,N\na,1\na,2\nb,1\n"})
+        plain = case("plain", "i2", csv("accept", csv="Qty\n1\n2\n"))
+        answers = {
+            "right": ({"imported_records": 2, "stored_only": []}, {"items": "pass", "plain": "pass"}),
+            "rows-not-records": ({"imported_records": 3, "stored_only": []}, {"items": "fail", "plain": "fail"}),
+            "stored-only": ({"imported_records": 2, "stored_only": ["extra column"]}, {"items": "fail", "plain": "fail"}),
+            "stored-only-missing": ({"imported_records": 2}, {"items": "fail", "plain": "fail"}),
+        }
+        for name, (answer, expected) in answers.items():
+            with System(upload=lambda text, _a=answer: (200, _a)) as system:
+                document = self.run_plan(system, plan_of(item_form, plain))
+            # The item form has 3 rows but 2 records; the plain form has 2 rows and 2 records.
+            self.assertEqual(self.statuses(document), expected if name != "right" else {"items": "pass", "plain": "pass"}, name)
+        with System(upload=lambda text: (200, {"imported_records": 2, "stored_only": ["x"]})) as system:
+            detail = self.run_plan(system, plan_of(plain))["results"][0]["detail"]
+        self.assertIn("stored_only is not empty", detail)
+        for body in (b"not json", b"[1]"):
+            with System(upload=lambda text, _b=body: (200, _b)) as system:
+                result = self.run_plan(system, plan_of(plain))["results"][0]
+            self.assertEqual(result["status"], "fail", body)
+            self.assertIn("imported_records expected 2, got None", result["detail"])
+
+    def test_the_field_must_be_named_in_the_errors_of_the_planned_row(self):
+        # Row 1 mentions the field, row 2 (the planned row) does not: a mention elsewhere in the body is not enough.
+        elsewhere = lambda text: (422, {"detail": {"errors": [{"row": 1, "errors": ["qty is wrong"]}, {"row": 2, "errors": ["something else"]}]}})
+        with System(upload=elsewhere) as system:
+            result = self.run_plan(system, plan_of(case("bad", "i", csv("reject"))))["results"][0]
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("field qty is not mentioned for row 2", result["detail"])
+
+    def test_a_redirect_is_judged_by_its_own_status_and_never_followed(self):
+        plan = plan_of(case("c", "i", {"kind": "no-token", "kit": "k", "method": "GET", "path": "/api/redirect", "request": {}, "status": 200}))
+        with System() as system:
+            result = self.run_plan(system, plan)["results"][0]
+            self.assertEqual(result["status"], "fail")
+            self.assertIn("expected 200, got 302", result["detail"])
+            self.assertNotIn("/api/public-read", [s["path"] for s in system.seen])
+
+    def test_the_result_names_the_system_the_address_and_the_time(self):
+        stamps = iter(["2026-12-11T01:00:00Z", "2026-12-11T01:00:09Z"])
+        with System() as system:
+            document = run_http.run_plan(plan_of(), "p" * 64, "s" * 64, system.base, self.ENV, 5, stamp=lambda: next(stamps))
+            self.assertEqual({key: document[key] for key in ("planSha256", "systemSha256", "base", "startedAt", "finishedAt")},
+                             {"planSha256": "p" * 64, "systemSha256": "s" * 64, "base": system.base, "startedAt": "2026-12-11T01:00:00Z", "finishedAt": "2026-12-11T01:00:09Z"})
+        self.assertRegex(run_http.now(), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 
 
 class Main(unittest.TestCase):
@@ -265,7 +329,7 @@ class Main(unittest.TestCase):
             if plan_text is not None:
                 Path(plan_file).write_text(plan_text, encoding="utf-8")
             lines = []
-            code = run_http.main(["--plan", plan_file, "--base", system.base + "/", "--out", out_file, *extra], {"COMPOSER_TEST_TOKEN": TOKEN} if env is None else env, lines.append)
+            code = run_http.main(["--plan", plan_file, "--base", system.base + "/", "--out", out_file, "--system-sha256", "a" * 64, *extra], {"COMPOSER_TEST_TOKEN": TOKEN} if env is None else env, lines.append)
             written = Path(out_file).read_text(encoding="utf-8") if os.path.exists(out_file) else None
             return code, lines, written
 
@@ -279,6 +343,8 @@ class Main(unittest.TestCase):
             document = json.loads(written)
             self.assertEqual(document["format"], "composer-http-result")
             self.assertEqual(len(document["planSha256"]), 64)
+            self.assertEqual((document["systemSha256"], document["base"]), ("a" * 64, system.base))
+            self.assertTrue(document["startedAt"] <= document["finishedAt"])
             self.assertNotIn(TOKEN, written)
             code, lines, _ = self.go(failing, system)
             self.assertEqual(code, 1)
@@ -294,6 +360,9 @@ class Main(unittest.TestCase):
             self.assertEqual(self.go("[]", system)[0], 2)
             self.assertEqual(self.go('{"cases": 3}', system)[0], 2)
             self.assertEqual(run_http.main(["--nonsense"], {}, lambda line: None), 2)
+            bad = self.go(json.dumps(plan_of()), system, extra=("--system-sha256", "xyz"))
+            self.assertEqual(bad[0], 2)
+            self.assertIn("64 lower-case hex digits", bad[1][0])
         with System(health=999) as system:
             code, lines, written = self.go(json.dumps(plan_of()), system, extra=("--ready-timeout", "0"))
             self.assertEqual((code, written), (2, None))
