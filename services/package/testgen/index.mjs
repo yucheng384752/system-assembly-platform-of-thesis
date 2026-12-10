@@ -40,6 +40,10 @@ export function main(argv, io) {
       if (problems.length) throw new Error(`產生的計畫不合格：${problems[0]}`);
       writeFileSync(given['--out'], planText(plan));
       const verdict = recompute(plan);
+      if (!plan.deliverable) {
+        io.out(`cases ${plan.cases.length}, undeliverable, coverage not applicable, uncovered ${verdict.uncoveredCount}`);
+        return 0;
+      }
       io.out(`cases ${plan.cases.length}, items covered ${verdict.numerator}/${verdict.denominator}, uncovered ${verdict.uncoveredCount}`);
       return 0;
     }

@@ -72,7 +72,7 @@
       "required": ["declaration", "reasonCode", "uncoveredReason"],
       "properties": {
         "declaration": { "type": "string", "minLength": 1, "maxLength": 300 },
-        "reasonCode": { "enum": ["action-params", "ui-or-auth-effect", "flow-v9-pending", "source-only-feature", "release-pipeline", "refused-at-delivery"] },
+        "reasonCode": { "enum": ["action-params", "ui-or-auth-effect", "flow-v9-pending", "source-only-feature", "release-pipeline", "refused-at-delivery", "setting-not-carried"] },
         "uncoveredReason": { "type": "string", "pattern": "\\S", "minLength": 2, "maxLength": 500 }
       }
     }

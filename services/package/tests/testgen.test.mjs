@@ -12,8 +12,9 @@ import { assemblyOrder, closure, mergeCatalog, pageOrder } from '../testgen/kits
 import { implementers, listItems } from '../testgen/items.mjs';
 import { behaviorsOf, csvCases, expectedDefinition, expectedLink, fieldKey } from '../testgen/forms.mjs';
 import { flowRefusals, linkRefusals } from '../testgen/refusals.mjs';
+import { settingDeclarations } from '../testgen/settings.mjs';
 import { deliveredForms, deliveredLinks } from '../delivered-forms.mjs';
-import { GENERATOR, buildPlan, planProblems, planText, recompute } from '../testgen/plan.mjs';
+import { GENERATOR, buildPlan, itemListProblems, planProblems, planText, recompute } from '../testgen/plan.mjs';
 import { runStatic } from '../testgen/run-static.mjs';
 import { main } from '../testgen/index.mjs';
 
@@ -150,7 +151,7 @@ test('rules: an unresolvable capability leaves its item without a case, and a pr
   const bare = { ...inputs, contracts: new Map([...inputs.contracts].map(([kit, entry]) => [kit, { ...entry, contract: { ...entry.contract, entryPoints: [], provides: undefined } }])) };
   assert.equal(derive(bare, flow).cases.filter(testCase => testCase.category === 'action-chain').length, 0, 'neither entry point nor provides: no case');
   assert.deepEqual(uncovered('release-pipeline', 'x'), { declaration: 'x', reasonCode: 'release-pipeline', uncoveredReason: UNCOVERED_REASONS['release-pipeline'] });
-  assert.equal(Object.keys(UNCOVERED_REASONS).length, 6);
+  assert.equal(Object.keys(UNCOVERED_REASONS).length, 7);
   assert.ok(plain.uncovered.every(entry => !plain.items.some(item => item.id === entry.declaration)), 'uncovered holds no item');
 });
 
@@ -505,6 +506,8 @@ const REFUSED_FLOWS = {
   'no fields': { forms: [formOf('f1', [])] },
   'unknown type': { forms: [keyed('f1', [flowField('g', { type: 'money' })])] },
   'unknown layer': { forms: [keyed('f1', [flowField('g', { layer: 'both' })])] },
+  'field id starting with a digit': { forms: [keyed('f1', [flowField('9lives')])] },
+  'field id of more than 48 characters': { forms: [keyed('f1', [flowField(`a${'b'.repeat(48)}`)])] },
   'code too long': { forms: [keyed('a-form-code-of-more-than-twenty')] },
   'upper-case code': { forms: [keyed('Upper')] },
   'maximum length': { forms: [keyed('f1', [flowField('g', { validation: { maxLength: 5 } })])] },
@@ -590,6 +593,8 @@ test('refusals: one refused declaration makes the whole plan undeliverable: no f
   const out = path.join(dir, 'plan.json');
   assert.equal(main(['generate', '--flow', path.join(dir, 'flow.json'), '--recipe', path.join(dir, 'recipe.json'), '--out', out], { out: line => lines.push(line), err() {} }), 0);
   assert.ok(lines.some(line => line.startsWith('WARNING: 這份流程做不出交付包：1 項') && line.includes('deliverable false')));
+  assert.ok(lines.some(line => /^cases \d+, undeliverable, coverage not applicable, uncovered \d+$/.test(line)), 'no items covered x/x for a flow that cannot be delivered');
+  assert.ok(!lines.some(line => line.includes('items covered')));
   const ran = [];
   const system = path.join(work, `no-system-${counter++}`);
   assert.equal(main(['run-static', '--plan', out, '--system', system], { out: line => ran.push(line), err: line => { throw new Error(line); } }), 4, 'a system directory that is not there is never opened');
@@ -698,4 +703,52 @@ test('command line: declaration-level cases are labelled in the report', () => {
   assert.ok(lines.some(line => line.startsWith('declaration-level cases 1 (capability-provided)')));
   const results = runStatic(plan, systemFor(plan));
   assert.deepEqual([...new Set(results.map(result => result.level))].sort(), ['declaration', 'system']);
+});
+
+test('settings: every declared subfeature, option, override and production setting is listed as not carried, none gets a case', () => {
+  const recipe = {
+    ...recipeOf('base'),
+    selectedSubfeatures: { 'logs-ops-kit': ['log-list', 'cleanup-and-download'], 'entry-permission-kit': [], 'query-traceability-kit': ['lot-query', 'lot-query'] },
+    selectedSubfeatureOptions: { 'query-traceability-kit::lot-query': { 'lot-label': 'x' } },
+    uiOverrides: { 'query-traceability-kit::lot-query': { kitVersion: '1', schema_version: '1.0.0' } },
+    productionSettings: { version: 1, formats: [{ id: 'fmt-1', name: 'n', pattern: 'p' }], defaultFormatId: 'fmt-1', products: [{ id: 'PR04' }, { id: 'PR04' }] },
+  };
+  assert.deepEqual(settingDeclarations(recipe), [
+    'recipe.selectedSubfeatures[logs-ops-kit::log-list]', 'recipe.selectedSubfeatures[logs-ops-kit::cleanup-and-download]', 'recipe.selectedSubfeatures[query-traceability-kit::lot-query]',
+    'recipe.selectedSubfeatureOptions[query-traceability-kit::lot-query]', 'recipe.uiOverrides[query-traceability-kit::lot-query]',
+    'recipe.productionSettings.formats[fmt-1]', 'recipe.productionSettings.products[PR04]', 'recipe.productionSettings.defaultFormatId',
+  ], 'one per declared entry, a repeated one once');
+  assert.deepEqual(settingDeclarations({}), []);
+  assert.deepEqual(settingDeclarations({ selectedSubfeatures: { k: 'not-a-list' }, selectedSubfeatureOptions: [], uiOverrides: null, productionSettings: { formats: 'x', products: null } }), []);
+  const { inputs } = inputsFor(flowDoc(), recipe);
+  const plan = buildPlan(inputs);
+  const carried = plan.uncovered.filter(entry => entry.reasonCode === 'setting-not-carried');
+  assert.equal(carried.length, 8);
+  assert.ok(carried.every(entry => entry.uncoveredReason === UNCOVERED_REASONS['setting-not-carried'] && entry.uncoveredReason.includes('不讀')));
+  assert.deepEqual(planProblems(plan), []);
+  assert.ok(plan.cases.every(testCase => !JSON.stringify(testCase).includes('selectedSubfeature')), 'a setting is listed, not tested');
+  const plain = buildPlan(inputsFor(flowDoc(), { ...recipe, selectedSubfeatureOptions: {}, uiOverrides: {}, productionSettings: undefined, selectedSubfeatures: {} }).inputs);
+  assert.equal(plain.uncovered.filter(entry => entry.reasonCode === 'setting-not-carried').length, 0);
+});
+
+test('the item list is re-listed from the declarations: a deleted item moved to uncovered, an added or changed item, and other inputs are named', () => {
+  const { inputs } = inputsFor(flowDoc([], { forms: [keyed('f1')] }), recipeOf('base'));
+  const plan = buildPlan(inputs);
+  assert.deepEqual(itemListProblems(JSON.parse(JSON.stringify(plan)), inputs), []);
+  const dropped = structuredClone(plan);
+  const victim = dropped.coverage.items.find(item => item.id === 'form:f1:valid-file');
+  dropped.coverage.items = dropped.coverage.items.filter(item => item !== victim);
+  dropped.cases = dropped.cases.filter(testCase => testCase.item !== victim.id);
+  dropped.uncovered.push({ declaration: 'moved away', reasonCode: 'release-pipeline', uncoveredReason: 'moved from the items' });
+  assert.deepEqual(planProblems(dropped), [], 'the plan alone cannot tell');
+  assert.deepEqual(itemListProblems(dropped, inputs), ['宣告列得出項目 form:f1:valid-file，計畫的項目清單沒有它']);
+  const extra = structuredClone(plan);
+  extra.coverage.items.push({ id: 'kit:ghost', category: 'kit-set', declaration: 'ghost', layer: 'static' });
+  assert.deepEqual(itemListProblems(extra, inputs), ['計畫的項目清單有宣告列不出的項目 kit:ghost']);
+  const changed = structuredClone(plan);
+  changed.coverage.items.find(item => item.id === 'forms:set').declaration = 'something else';
+  assert.deepEqual(itemListProblems(changed, inputs), ['項目 forms:set 的內容與宣告列出的不同']);
+  const other = inputsFor(flowDoc([], { forms: [keyed('f2')] }), recipeOf('base')).inputs;
+  assert.deepEqual(itemListProblems(plan, other), ['計畫記的流程文件雜湊與給的流程文件不同']);
+  assert.deepEqual(itemListProblems(plan, { ...inputs, recipeSha256: 'x' }), ['計畫記的 Recipe 雜湊與給的 Recipe 不同']);
 });
