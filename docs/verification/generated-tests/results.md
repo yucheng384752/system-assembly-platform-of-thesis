@@ -61,5 +61,6 @@
 公開路徑改由 Kit 契約的 `publicRoutes` 宣告（D261），產生器跟著多出公開路徑的項目。這一節是 D261 新增、事後加入的，不屬於 `expect.json`（fc507fd）的預期；`expect.json` 沒有改。
 
 - **新變體 `d261-public-path-wrong`**：預期另寫在 `expect-d261.json`，在跑這個變體之前先提交（2bd01cf）。做法是複製基準系統，把入口目錄 `publicPaths` 的 `/api/auth/login` 改成 `/api/auth/me`，模擬組裝程式彙整公開路徑時寫錯一條。結果：模式 A 只有 `entry-auth:public:auth.login` 失敗，與預期相符（`results.json` 的 `addedAfterD261`）。這不是盲測：同一種變形已先在產生器的單元測試跑過，這裡是對真實組裝出的基準系統再跑一次。多出的 `/api/auth/me` 本身沒有靜態案例抓得到（只查宣告的路徑在不在），要靠 HTTP 層的對照案例或執行期 `directory.py` 的上限檢查。
+- **限制（審查後補記，`expect-d261.json` 已提交不改）**：契約漏宣告公開路由時，產生器與組裝程式同時漏掉，靜態與消融都抓不到；目前只靠 package.test.mjs:193 對兩個組合寫死的下限。
 - **原 29 個變體重跑**：模式 A 的真陽性 16、零失敗 11、偽陽性 0、漏掉 0、允許清單以外 0，與第 1 節相同；模式 B 的判定也相同。改變的只有計畫的項目數：基準由 437 變 443（公開路徑靜態 2、HTTP 2、對照 2），只有 HTTP 案例的項目由 316 變 320；可交付變體的項目數為 421 至 454，v19 為 110。
 - 工作目錄是重新跑 `docs/verification/aov-ablation/run.mjs --only <全部 29 個>` 做出的（在 repo 以外）。

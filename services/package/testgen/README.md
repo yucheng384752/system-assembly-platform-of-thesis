@@ -20,7 +20,7 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 | kit-set | Recipe 選入的每個 Kit、動作推導出的 Kit、整組集合 | 系統清單含該 Kit；集合與預期相同 |
 | pages | 所選 Kit 的每個分頁、整組集合、分頁順序 | `frontend/src/App.tsx` 的分頁；順序 = Recipe 的 `frontendNavigation` 在前，其餘依 Kit 資料夾名稱與 `pages.json` 的順序 |
 | entry-auth | 所選 Kit 契約的每個入口 | `permissions/entry_points.json` 的入口、角色、路由與契約相同 |
-| entry-auth（公開路徑，D261） | 所選 Kit 契約 `publicRoutes` 的每條路由（靜態一項、HTTP 一項），加每個有公開路由的 Kit 一項對照（HTTP） | 靜態：`permissions/entry_points.json` 的 `publicPaths` 含該路徑。HTTP：不帶 token 呼叫，不回 401 或 403；對照：同一 Kit 入口中一條非公開路由（GET 優先、沒有路徑參數者優先）不帶 token 回 401 |
+| entry-auth（公開路徑，D261） | 所選 Kit 契約 `publicRoutes` 的每條路由（靜態一項、HTTP 一項），加每個有公開路由的 Kit 一項對照（HTTP） | 靜態：`permissions/entry_points.json` 的 `publicPaths` 含該路徑。HTTP：送出光禿的請求（不帶 body、不帶任何憑證，包括 token 與 `X-Mod-Webhook-Secret`），預期依方法決定、不寫死路徑：GET 回 200，POST 回 422（缺 body 的驗證在處理函式之前，回 422 表示 token 檢查已放行；webhook 的秘密值檢查在處理函式裡，輪不到）；其他方法不產生案例，項目留著。對照：同一 Kit 入口中一條非公開路由（GET 優先、沒有路徑參數者優先），同樣的光禿請求回 401。兩個 Kit 宣告同一個 capability 時產生器報錯（項目編號會重複） |
 | action-chain | 流程用到的動作與它需要的每個 capability 的配對 | 動作 → capability → 唯一的實作 Kit → 入口目錄的路由；契約只「提供」而不是入口的（login 等公開路徑）則驗 Kit 在系統內且系統內的契約提供它 |
 | form | 每張表單，加每條宣告規則與行為各一項 | 靜態：系統的表單定義檔與流程文件相同。行為項目（`form:<id>:<欄位>:required`、`:type`、`:minimum`、`:maximum`、`:allowed`、`valid-file`、`item-layer-accept`、`item-layer-mismatch`、`duplicate-key`）只能由 HTTP 案例（合成 CSV）覆蓋；reject 案例寫狀態碼 422、違規欄位鍵與資料列號 |
 | forms:set、relations:set | 系統的表單定義檔與關聯的集合 | 反向檢查：多出一張定義檔或一條連結就失敗 |
@@ -73,6 +73,7 @@ node docs/verification/generated-tests/run-ablation.mjs <工作目錄> [--write]
 - HTTP 層（含 316 個基準的 CSV 與行為項目）尚未執行；「有案例」不是「已驗證」，結束碼 3 就是這個意思。
 - 授權測的是部署後的入口權限設定，不是 Composer 的授權（Composer 沒有身分機制）；「角色只是提示」。
 - 公開路徑（login、healthz、webhook）的預期取自契約 `publicRoutes`（D261），靜態層只證明入口目錄把它列為公開；不帶 token 能不能呼叫要 HTTP 層才證明。
+- 契約漏宣告公開路由時，產生器與組裝程式同時漏掉，靜態與消融都抓不到；目前只靠 package.test.mjs:193 對兩個組合寫死的下限。
 - 預期照同一份規格獨立重寫，抓不到「規格本身讀錯」；規格以外的偏離（Python 依賴、資料庫結構版本、Kit 後端檔案內容）沒有案例。
 - capability 的後端路由是否存在，靜態層只證明契約副本在系統裡（宣告層），要 HTTP 層才證明。
 - 流程文件第 9 版的產線與動作參數、子功能選項、生產設定只列為 uncovered，不產生案例。

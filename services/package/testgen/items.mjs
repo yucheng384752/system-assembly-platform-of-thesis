@@ -86,6 +86,9 @@ export function listItems(inputs, flow) {
   for (const kit of assemblyOrder(enabled)) {
     const routes = contracts.get(kit).contract.publicRoutes ?? [];
     for (const route of routes) {
+      // The item ids carry the capability: two Kits declaring the same one would give two items with one id, so it is refused here.
+      const twin = publics.find(other => other.route.capability === route.capability);
+      if (twin) throw new Error(`公開路由的 capability 重複：${route.capability}（${twin.kit} 與 ${kit} 都宣告）`);
       publics.push({ kit, route });
       items.push({ id: `public:${route.capability}`, category: 'entry-auth', declaration: `${kit}.publicRoutes[${route.capability}]` });
       items.push({ id: `public:${route.capability}:no-token`, category: 'entry-auth', declaration: `${kit}.publicRoutes[${route.capability}] called without a token`, layer: 'http' });

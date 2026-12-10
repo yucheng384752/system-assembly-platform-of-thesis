@@ -771,15 +771,20 @@ test('public routes (D261): the expectation comes from the contract publicRoutes
   const caseOf = id => plan.cases.find(testCase => testCase.id === id);
   assert.deepEqual(caseOf('entry-auth:public:auth.login').expect, { kind: 'public-path', kit: 'entry-permission-kit', capability: 'auth.login', method: 'POST', path: '/api/auth/login' });
   assert.equal(caseOf('entry-auth:public:auth.login').layer, 'static');
-  assert.deepEqual(caseOf('entry-auth:public-no-token:platform.health').expect, { kind: 'no-token', kit: 'platform-core-kit', method: 'GET', path: '/healthz', refused: false, notStatus: [401, 403] });
+  // A bare request (no body, no credential): the status follows the method. GET answers 200; POST answers 422, the missing body,
+  // which only a request the token check let through can reach.
+  const bare = { body: 'none', credentials: 'none' };
+  assert.deepEqual(caseOf('entry-auth:public-no-token:platform.health').expect, { kind: 'no-token', kit: 'platform-core-kit', method: 'GET', path: '/healthz', request: bare, status: 200 });
+  assert.deepEqual(caseOf('entry-auth:public-no-token:auth.login').expect, { kind: 'no-token', kit: 'entry-permission-kit', method: 'POST', path: '/api/auth/login', request: bare, status: 422 });
   assert.equal(caseOf('entry-auth:public-no-token:platform.health').layer, 'http');
-  assert.deepEqual(caseOf('entry-auth:token-required:entry-permission-kit').expect, { kind: 'no-token', kit: 'entry-permission-kit', method: 'GET', path: '/api/users', refused: true, status: 401 }, 'a GET of its own entry points, never a public one');
+  assert.deepEqual(caseOf('entry-auth:token-required:entry-permission-kit').expect, { kind: 'no-token', kit: 'entry-permission-kit', method: 'GET', path: '/api/users', request: { body: 'none', credentials: 'none' }, status: 401 }, 'a GET of its own entry points, never a public one');
   assert.deepEqual(planProblems(plan), []);
 
   const withMod = buildPlan(inputsFor(flowDoc(), { name: 'demo', enabledKits: [...configs.base.enabledKits, 'mod-subscription-kit'] }).inputs);
   const mod = withMod.cases.find(testCase => testCase.id === 'entry-auth:token-required:mod-subscription-kit').expect;
   assert.deepEqual([mod.method, mod.path], ['GET', '/api/mod/subscriptions/{external_subscription_id}'], 'a GET with a parameter ranks before a POST without one');
   assert.ok(withMod.cases.some(testCase => testCase.id === 'entry-auth:public:subscriptions.webhook'));
+  assert.equal(withMod.cases.find(testCase => testCase.id === 'entry-auth:public-no-token:subscriptions.webhook').expect.status, 422, 'POST, decided by the method: no secret header is sent');
 
   // The declaration drives the expectation: drop login from the contract and its items go; declare a second public route in a Kit
   // and the Kit still gets one contrast case.
@@ -789,6 +794,13 @@ test('public routes (D261): the expectation comes from the contract publicRoutes
   const twice = derive(patch('platform-core-kit', contract => ({ ...contract, publicRoutes: [...contract.publicRoutes, { capability: 'kit.contracts.list', method: 'GET', path: '/api/kit/contracts' }] })), normalizeFlow(base.flowDoc));
   assert.equal(twice.cases.filter(testCase => testCase.id === 'entry-auth:token-required:platform-core-kit').length, 1);
   assert.notEqual(twice.cases.find(testCase => testCase.id === 'entry-auth:token-required:platform-core-kit').expect.path, '/api/kit/contracts', 'a route declared public is never the contrast');
+  // A method with no known answer to a bare request: the item stays, without a case, so the report shows it.
+  const put = derive(patch('platform-core-kit', contract => ({ ...contract, publicRoutes: [{ capability: 'platform.health', method: 'PUT', path: '/healthz' }] })), normalizeFlow(base.flowDoc));
+  assert.ok(put.items.some(item => item.id === 'public:platform.health:no-token'));
+  assert.ok(!put.cases.some(testCase => testCase.item === 'public:platform.health:no-token'));
+  // Two Kits declaring one capability would give two items with one id: refused with the two Kits named.
+  assert.throws(() => derive(patch('entry-permission-kit', contract => ({ ...contract, publicRoutes: [...contract.publicRoutes, { capability: 'platform.health', method: 'GET', path: '/healthz' }] })), normalizeFlow(base.flowDoc)),
+    /公開路由的 capability 重複：platform.health（entry-permission-kit 與 platform-core-kit 都宣告）/);
 
   assert.deepEqual(failing(plan, systemFor(plan)), []);
   const fails = (mutate, id, message) => {

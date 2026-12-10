@@ -37,3 +37,13 @@ kits/ 只允許以下三處改動，只新增欄位，不改既有欄位與 Pyth
 1. 宣告的 publicRoute 是否必須同時出現在該 Kit 的 `provides.api` 或 registry？目前沒有這條規則。現況：healthz、login 在契約 `provides.api`；webhook 只在 registry（`config/registry/mod-subscription-kit.json`），不在 mod-subscription-kit 契約的 `provides.api`。
 2. 靜態案例只查宣告的路徑在不在 publicPaths，不查多出的路徑（沒有 publicPaths 的集合案例）。不加的原因：v11 加 mod-subscription-kit 會讓集合案例失敗，落在 fc507fd 的允許清單外，會改變既有判定。
 3. project-spec.md 沒有公開例外的段落，沒有同步。
+
+## 審查修正（2026-12-10，依協調者決定的做法）
+
+- P2-1：entry-points.test.mjs 加測試，從原始碼讀 deployment.mjs 的 PUBLIC_LIMIT 與 directory.py 的 PUBLIC，路徑與方法集合相等（忽略擁有者），且所有 Kit 契約的 publicRoutes 都在 PUBLIC 內；沒有 export PUBLIC_LIMIT。已驗證把 healthz 方法改成 POST 時這條測試會失敗。注意：entry-points、deployment、package 三個測試檔都不在 `npm test` 內（package.json 沒改，待協調者決定是否加入）。
+- P2-2：公開路由的 HTTP 預期改為光禿請求（不帶 body、不帶任何憑證，含 X-Mod-Webhook-Secret），狀態依方法：GET 200、POST 422；其他方法不產生案例。對照案例同樣的請求形狀，回 401。
+- P2-3：盲點「契約漏宣告公開路由時，產生器與組裝程式同時漏掉；只靠 package.test.mjs:193 的寫死下限」寫進 testgen README、results.md 第 6 節、thesis-numbers.md 第 5 節；expect-d261.json 未改。
+- P3-1：PUBLIC_LIMIT 每條加擁有者 Kit，非擁有者宣告即拒絕組裝（deployment.test.mjs 加 public-owner 案例）；testgen 遇兩個 Kit 宣告同一 capability 時報錯（加測試）。directory.py 未改。
+- P3-3：thesis-numbers.md 註明 /healthz 不在 /api 下、middleware 一律放行，證據力弱。
+- P3-4：deployment.mjs 的 \u 跳脫中文改回 UTF-8 中文（原因不明，疑為編輯工具轉碼；其他檔已檢查沒有）。
+- 重跑：248 組入口目錄位元組仍全部相同；typecheck 通過；npm test 結束碼 0（vitest 1383 通過、1 略過；test:testgen 36 項，行 100%、分支 96.48%、函式 99.29%）；三個 package 測試檔 23 項通過；消融重跑摘要與 results.json 相同。
