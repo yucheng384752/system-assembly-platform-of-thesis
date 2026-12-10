@@ -238,3 +238,16 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 - 證據：結果檔存為 `docs/verification/generated-tests/http-result-baseline.json`，各校驗碼記在 thesis-numbers 第 6 節；計畫檔 706 KB 不存，可由基準交付包重現。
 - 清理：`deploy.sh down abl` 完成，status 無 pt- 堆疊與資料夾；測試機 ~/pt-abl-http 已刪；本機 PT_WORK（含拋棄式金鑰與送上測試機的系統樹）已刪。
 
+
+
+## D262 派工（2026-12-11）
+
+協調者 composer-refactor-28 追加派工全文：D262 上傳失敗情況宣告。user 2026-12-11 核准（原話「1 到 5 核准，開始實作」）。在 feature/testgen-http 上、等修完 5 項審查問題後接著做，新增提交（不 amend）。
+
+1. schemas/kit-registry.schema.json：API 能力項目加選填 `outcomes`：陣列，每筆 { case, status, reports }；case 列舉只開 `row-invalid`、`key-taken`；status 整數；reports 陣列，元素列舉 `row`、`field`。若有 configConsistency 類測試要求登記，照規則登記。
+2. config/registry/generic-forms-kit.json：補登 capability `forms.upload`（POST /api/forms/{code}/upload；它在 kits/generic-forms-kit 契約 entryPoints 裡但 registry 漏登），implementedBy 與 declared、verified 依既有項目慣例與 schema 必填（若需補 mService 或 function 項目也補，failure 文字與 outcomes 一致），outcomes：row-invalid → 422、reports [row, field]；key-taken → 409、reports [row]（依據 D216、表單資料契約決定 7、routes_generic_forms.py:1205）。兩者同時出現以 row-invalid（422）為準，寫進 note。kits/ 不改。
+3. services/package/testgen/forms.mjs：reject 案例的 status 與要檢查的項目改從 registry 的 outcomes 讀（獨立讀檔，可共用 readCatalogSources/repository，不 import 交付程式）；duplicate-key 用 key-taken，其餘 reject 用 row-invalid；找不到 forms.upload 或缺對應 case 時產生器報錯，不退回 422。覆蓋率兩個 95% 門檻維持。
+4. run-http.py：依案例的 reports 判斷：有 field 才比對欄位（限定在該列 errors 內），否則只比對列號。加測試，含變形能被抓到。
+5. 測試與文件：產生器與執行器單元測試；docs/decision-log.md 新增 D262（2026-12-11；registry outcomes 宣告上傳失敗情況，user 核准）；testgen README；thesis-numbers 寫明「預期值來源是已決議的設計（人依 D216 與契約寫成宣告），不是由程式推出；第一次執行時計畫預期與決議不一致，修正宣告後重跑」。
+
+完成後與 P2 修正一起在測試機重跑一次（派工範圍內），回報：提交、測試數字（含 run-http.py 覆蓋率）、重跑計數、清理確認。提交訊息不可含 co-authored、claude、anthropic 字樣（含檔名）。不 merge、不 push。
