@@ -83,7 +83,7 @@
 ## 4. 還沒有數字的
 
 - HTTP 案例的通過率、CSV 案例對測試機的接受與拒絕、授權狀態碼（401、各角色、403）：第 3 段。
-- Python 的程式碼覆蓋率：等 coverage.py 的核准。
+- Python 的程式碼覆蓋率：見第 6 節。
 - 消融第 4 段的測試機部分：等 user。
 - login 的 HTTP 結果：預期已由 D261 的契約 `publicRoutes` 產生（見第 5 節），HTTP 案例尚未執行。
 
@@ -109,3 +109,14 @@ D261 讓產生器從契約 `publicRoutes` 產生公開路徑的項目，上面�
 - 新變體是事後加入的，而且同一種變形已在單元測試跑過，不算盲測；不併入 fc507fd 預期的模式 A 指標。
 - 契約漏宣告公開路由時，產生器與組裝程式同時漏掉，靜態與消融都抓不到；目前只靠 package.test.mjs:193 對兩個組合寫死的下限。（審查後補記；`expect-d261.json` 的 knownBlindSpots 已先提交，不改。）
 - `/healthz` 不在 `/api` 底下，入口權限 middleware 對 `/api` 以外的路徑一律放行，不看公開清單；所以 healthz 的公開項目（靜態與 HTTP）就算清單漏掉它也會通過執行期，證據力弱，論文不宜拿它當「公開例外生效」的證據。
+
+## 6. HTTP 執行器（第 3 段，2026-12-10）
+
+| 數字 | 值 | 來源與指令 |
+|---|---|---|
+| run-http.py 單元測試 | 19 項通過（對標準庫寫的假系統，不需要測試機） | `cd services/package/testgen`，`<venv>/Scripts/python -m coverage run --branch --include=run-http.py -m unittest test_run_http` |
+| run-http.py 行覆蓋率 | 167 / 167（100%） | `coverage json` 的 `totals.covered_lines`、`num_statements`；coverage.py 7.18.0，Python 3.13.15，只裝在測試用 venv，不進 `package.json` |
+| run-http.py 分支覆蓋率 | 54 / 54（100%） | 同上的 `covered_branches`、`num_branches` |
+| 報告端（Node）測試 | 37 項；產生器程式碼覆蓋率行 100%、分支 96.73% | `npm.cmd run test:testgen` |
+
+限制：以上證明執行器照計畫的規則行事，不證明真系統的回應與預期一致；對測試機的執行結果與 HTTP 通過計數待測試機跑過後補上。

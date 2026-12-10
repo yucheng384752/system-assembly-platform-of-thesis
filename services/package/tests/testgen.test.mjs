@@ -17,6 +17,7 @@ import { deliveredForms, deliveredLinks } from '../delivered-forms.mjs';
 import { GENERATOR, buildPlan, itemListProblems, planProblems, planText, recompute } from '../testgen/plan.mjs';
 import { runStatic } from '../testgen/run-static.mjs';
 import { main } from '../testgen/index.mjs';
+import { mergeHttpResult } from '../testgen/http-result.mjs';
 
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '../../..');
 const work = mkdtempSync(path.join(os.tmpdir(), 'testgen-'));
@@ -811,4 +812,76 @@ test('public routes (D261): the expectation comes from the contract publicRoutes
   fails(state => { state.publicPaths = state.publicPaths.filter(route => route !== '/api/auth/login'); }, 'entry-auth:public:auth.login', /公開路徑沒有 \/api\/auth\/login/);
   fails(state => { state.publicPaths = state.publicPaths.map(route => (route === '/healthz' ? '/health' : route)); }, 'entry-auth:public:platform.health', /公開路徑沒有 \/healthz/);
   fails(state => { state.publicPaths = undefined; }, 'entry-auth:public:auth.login', /publicPaths 讀不到/);
+});
+
+// D260 stage 3. Why: a pass may only appear when the HTTP cases have actually run, so the report has to take the executor's result
+// file apart carefully: a failed case fails the run, a skipped case is listed with its reason and keeps the run incomplete, a case the
+// file does not mention was not run, and a result of another plan is refused instead of trusted.
+test('command line: the HTTP result file decides pass, fail or incomplete, and is only trusted for the plan it names', () => {
+  const dir = path.join(work, `http-${counter++}`);
+  mkdirSync(dir);
+  const run = args => { const lines = [], errors = []; const code = main(args, { out: line => lines.push(line), err: line => errors.push(line) }); return { code, lines, errors }; };
+  const write = (name, doc) => { const file = path.join(dir, name); writeFileSync(file, typeof doc === 'string' ? doc : JSON.stringify(doc)); return file; };
+  const recipe = write('recipe.json', recipeOf('base'));
+  const planFile = path.join(dir, 'plan.json');
+  run(['generate', '--flow', write('flow.json', docOf({ forms: [keyed('f1', [flowField('v', { type: 'integer', validation: { minimum: 1 } })])] })), '--recipe', recipe, '--out', planFile]);
+  const planBytes = readFileSync(planFile, 'utf8');
+  const plan = JSON.parse(planBytes);
+  const system = systemFor(plan);
+  const httpCases = plan.cases.filter(testCase => testCase.layer === 'http');
+  assert.ok(httpCases.length > 0);
+  const entries = statusOf => httpCases.map(testCase => ({ id: testCase.id, item: testCase.item, status: statusOf(testCase), detail: statusOf(testCase) === 'pass' ? '' : 'because' }));
+  const resultOf = (statusOf, over = {}) => ({ format: 'composer-http-result', version: 1, planSha256: sha256(planBytes), results: entries(statusOf), ...over });
+  const go = result => run(['run-static', '--plan', planFile, '--system', system, '--http-result', write(`result-${counter++}.json`, result)]);
+
+  const allPass = go(resultOf(() => 'pass'));
+  assert.deepEqual([allPass.code, allPass.lines.at(-1)], [0, 'RESULT pass'], 'every http case ran and passed');
+  assert.ok(allPass.lines.some(line => line.startsWith(`HTTP cases ${httpCases.length}: passed ${httpCases.length}, failed 0, skipped 0, not in the result file 0`)));
+
+  const oneFails = go(resultOf(testCase => testCase.id === httpCases[0].id ? 'fail' : 'pass'));
+  assert.equal(oneFails.code, 1);
+  assert.ok(oneFails.lines.includes(`FAIL ${httpCases[0].id}: because`));
+  assert.equal(oneFails.lines.at(-1), 'RESULT fail (cases failed)');
+
+  const oneSkipped = go(resultOf(testCase => testCase.id === httpCases[0].id ? 'skipped' : 'pass'));
+  assert.equal(oneSkipped.code, 3, 'a skipped case is not a pass');
+  assert.ok(oneSkipped.lines.includes('SKIPPED 1 cases: because'), 'the reason is listed');
+  assert.match(oneSkipped.lines.at(-1), /^RESULT incomplete: static cases passed, \d+ HTTP items not verified$/);
+
+  const missing = go(resultOf(() => 'pass', { results: entries(() => 'pass').slice(1) }));
+  assert.equal(missing.code, 3, 'a case the file does not mention was not run');
+  assert.ok(missing.lines.some(line => line.startsWith('NOT RUN 1 cases: ')));
+  const nothing = go(resultOf(() => 'pass', { results: [] }));
+  assert.ok(nothing.lines.some(line => /^NOT RUN \d+ cases: .*, \.\.\.$/.test(line)), 'a long list is cut short');
+
+  // An item is verified only when every one of its http cases ran and passed.
+  const groups = Map.groupBy(httpCases, testCase => testCase.item);
+  const several = [...groups.entries()].find(([, group]) => group.length > 1);
+  assert.ok(several, 'the generated plan has an item with more than one http case');
+  const [item, group] = several;
+  const partly = mergeHttpResult(plan, planBytes, resultOf(testCase => testCase.id === group[1].id ? 'skipped' : 'pass'));
+  assert.ok(!partly.verifiedItems.has(item), 'one skipped case leaves the item unverified');
+  assert.ok([...groups.keys()].filter(other => other !== item).every(other => partly.verifiedItems.has(other)));
+  assert.equal(mergeHttpResult(plan, planBytes, resultOf(() => 'pass')).verifiedItems.size, groups.size);
+
+  // Not a result of this plan: refused with exit 2, never trusted.
+  const refused = go(resultOf(() => 'pass', { planSha256: '0'.repeat(64) }));
+  assert.equal(refused.code, 2);
+  assert.match(refused.errors[0], /不是這份計畫的結果/);
+  assert.match(go({ ...resultOf(() => 'pass'), format: 'other' }).errors[0], /格式不對/);
+  assert.match(go({ ...resultOf(() => 'pass'), results: 'x' }).errors[0], /格式不對/);
+  assert.match(go(null).errors[0], /格式不對/);
+  assert.match(go(resultOf(() => 'pass', { results: [{ id: 'not-a-case', status: 'pass' }] })).errors[0], /計畫裡沒有的 HTTP 案例/);
+  assert.match(go(resultOf(() => 'pass', { results: [null] })).errors[0], /計畫裡沒有的 HTTP 案例：undefined/);
+  assert.match(go(resultOf(() => 'pass', { results: [entries(() => 'pass')[0], entries(() => 'pass')[0]] })).errors[0], /重複列出/);
+  assert.match(go(resultOf(() => 'pass', { results: [{ id: httpCases[0].id, status: 'maybe' }] })).errors[0], /狀態不認得：maybe/);
+  const bare = go(resultOf(() => 'pass', { results: [{ id: httpCases[0].id, status: 'skipped' }, ...entries(() => 'pass').slice(1)] }));
+  assert.ok(bare.lines.includes('SKIPPED 1 cases: '), 'a skip with no detail is still listed');
+  // A static case failing outranks everything in the result file.
+  assert.equal(run(['run-static', '--plan', planFile, '--system', systemFor(plan, state => { state.kits = []; }), '--http-result', write('ok.json', resultOf(() => 'pass'))]).code, 1);
+  // A coverage shortfall alone fails with its own wording even when every http case passed.
+  const extra = id => ({ id, category: 'kit-set', declaration: id, layer: 'static' });
+  const thin = write('thin.json', { ...plan, coverage: { ...plan.coverage, items: [...plan.coverage.items, ...Array.from({ length: Math.ceil(plan.coverage.items.length / 10) }, (_, i) => extra(`extra:${i}`))] } });
+  const lowCoverage = run(['run-static', '--plan', thin, '--system', system, '--http-result', write('thin-result.json', { ...resultOf(() => 'pass'), planSha256: sha256(readFileSync(thin, 'utf8')) })]);
+  assert.deepEqual([lowCoverage.code, lowCoverage.lines.at(-1)], [1, 'RESULT fail (coverage below 95%)']);
 });

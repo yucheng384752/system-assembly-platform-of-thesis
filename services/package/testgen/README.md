@@ -6,12 +6,12 @@
 
 ```
 node services/package/testgen/index.mjs generate --flow <workflow.aov.json> --recipe <system.recipe.json> --out <plan.json>
-node services/package/testgen/index.mjs run-static --plan <plan.json> --system <assembleSystem 輸出的目錄>
+node services/package/testgen/index.mjs run-static --plan <plan.json> --system <assembleSystem 輸出的目錄> [--http-result <http-result.json>]
 ```
 
 `generate` 讀流程文件（版本 5 至 9）、Recipe、`kits/*/kit.contract.json`、`config/registry/`、`config/actions.json`、`config/kits/pages.json`，不呼叫組裝程式。同樣的輸入產生逐位元相同的計畫。
 
-`run-static` 對系統樹跑計畫中 `layer` 為 `static` 的案例，列出失敗的案例與「沒有案例的可測項目」，結束碼：0 表示全部靜態案例通過、可測項目覆蓋率 >= 95%，且沒有「只有 HTTP 案例而尚未執行」的項目；1 表示未通過；2 表示用法或輸入錯誤；3 表示未完成（RESULT incomplete：靜態案例通過，但仍有 HTTP 項目未執行，不能當作通過；第 3 段的 HTTP 執行器把結果交給報告後，才可能出現 0）；4 表示做不出交付包（RESULT undeliverable：計畫的 deliverable 為 false，不執行任何案例）。
+`run-static` 對系統樹跑計畫中 `layer` 為 `static` 的案例，列出失敗的案例與「沒有案例的可測項目」，結束碼：0 表示全部靜態案例通過、可測項目覆蓋率 >= 95%，且沒有「只有 HTTP 案例而尚未執行」的項目；1 表示未通過；2 表示用法或輸入錯誤；3 表示未完成（RESULT incomplete：靜態案例通過，但仍有 HTTP 項目未執行，不能當作通過；加上 `--http-result` 把 HTTP 執行器 `run-http.py` 的結果檔交給報告後，所有 HTTP 項目都執行且通過才可能出現 0；結果檔有失敗案例為 1，有跳過或沒跑的案例仍是 3，並逐筆列出原因；結果檔必須是這份計畫的結果，否則結束碼 2。用法見 `services/package/e2e/testgen-http/README.md`）；4 表示做不出交付包（RESULT undeliverable：計畫的 deliverable 為 false，不執行任何案例）。
 
 ## 涵蓋什麼
 
@@ -54,7 +54,7 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 |---|---|---|
 | 0、1 | 計畫 schema、項目與規則兩步產生、靜態執行器 | 完成，已併入 main |
 | 2 | 表單定義、關聯、合成 CSV 案例、拒絕條件、設定未帶入 | 完成，已併入 main |
-| 3 | HTTP 執行器 `run-http.py`（測試機）、login 預期值、Python 覆蓋率 | login 等公開路徑的預期已由 D261 的契約 `publicRoutes` 產生；HTTP 執行器未開始，coverage.py 等 user 決定 |
+| 3 | HTTP 執行器 `run-http.py`（測試機）、login 預期值、Python 覆蓋率 | 執行器、報告端的結果合併、使用說明與 Python 覆蓋率（行與分支各 100%，coverage.py 7.18.0，只在測試用環境）完成，本機以假系統驗證；對測試機的執行等 user 確認後進行 |
 | 4 | 消融驗證的本機靜態部分（模式 A、B）與 S4 分類 | 完成，已併入 main；測試機部分等 user |
 | 5 | 文件收尾與論文數字表 | `docs/verification/generated-tests/thesis-numbers.md` |
 
