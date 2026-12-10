@@ -58,7 +58,7 @@ describe('WP2 整合包的候選驗證', () => {
     // A version 5 document has no dataflow lines: saying "5" while carrying one is a broken file, not a version 6 file.
     const mislabelled = structuredClone(sixth); Object.assign(mislabelled.platform, { version: 5 }); await seal(mislabelled);
     expect((await validateAovBundle(JSON.stringify(mislabelled))).ok).toBe(false);
-    for (const version of [4, 8]) {
+    for (const version of [4, 9]) {
       const other = fresh(); Object.assign(other.platform, { version });
       await rejected(JSON.stringify(other), '/platform/version', 'version');
     }

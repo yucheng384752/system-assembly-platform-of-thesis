@@ -146,3 +146,16 @@ test('D25 and D27: each file is inferred independently, failures are listed, and
   const big = file('big.csv', 'a'); Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 });
   await expect(inferForms([big, big], 0)).rejects.toThrow('合計不可超過 20 MB');
 });
+
+test('D255: a relation on an item field is refused and named, and an item field is never offered as a candidate', () => {
+  const doc = graph();
+  const linked = addRelation(doc, { from: { formId: 'form-1', fieldId: 'field-1' }, to: { formId: 'form-2', fieldId: 'field-1' } }, 'user');
+  expect(relationErrors(linked)).toEqual([]);
+  const item = structuredClone(linked); item.forms[1].fields[0].layer = 'item';
+  expect(relationErrors(item).join()).toContain('是明細欄位，關聯只能用紀錄欄位');
+  expect(() => exportAovGraph(item)).toThrow('明細欄位');
+  const candidates = structuredClone(doc); candidates.forms[1].fields[0].layer = 'item';
+  const onLot = (d: AovGraphDocument) => inferCandidates(d).filter(c => c.from.formId === 'form-1' && c.from.fieldId === 'field-1' && c.to.formId === 'form-2' && c.to.fieldId === 'field-1');
+  expect(onLot(doc)).toHaveLength(1);
+  expect(onLot(candidates)).toEqual([]);
+});

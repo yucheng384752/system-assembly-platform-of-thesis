@@ -73,6 +73,15 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
   // Nothing left to show full screen once the last field is gone.
   useEffect(() => { if (expanded && !form.fields.length) setExpanded(false); }, [expanded, form.fields.length]);
   const changeForm = (next: FormDraft) => onChange({ ...value, forms: value.forms.map(f => f.id === next.id ? next : f) });
+  // A field a relation uses stays in the record layer (D255): the relation compares records, and an item field has no value of its own for the record.
+  const [layerBlock, setLayerBlock] = useState('');
+  const setLayer = (f: FormField, item: boolean) => {
+    if (item && value.relations.some(r => [r.from, r.to].some(end => end.formId === form.id && end.fieldId === f.id))) {
+      setLayerBlock(`欄位「${f.name}」已被表單關聯使用，關聯只能用紀錄欄位，不能設為明細；請先移除使用它的關聯。`); return;
+    }
+    setLayerBlock('');
+    changeForm({ ...form, fields: form.fields.map(x => { if (x.id !== f.id) return x; const { layer: _layer, ...rest } = x; return item ? { ...rest, layer: 'item', isKey: false } : rest; }) });
+  };
   const field = (id: string, patch: Partial<FormField>) => changeForm({ ...form, fields: form.fields.map(f => f.id === id ? { ...f, ...patch } : f) });
   const removedRelations = value.relations.filter(r => [r.from, r.to].some(end => end.formId === form.id && (deleting === 'form' || end.fieldId === deleting)));
   // Shown wherever the fields are being edited, the full-screen dialog included: a warning behind a dialog is not read.
@@ -90,7 +99,11 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
         <select id={fieldId(f.id, 'type')} aria-label={`欄位 ${i + 1} 型別`} value={f.type} onChange={e => field(f.id, { type: e.target.value as FieldType, validation: undefined })}>{Object.entries(fieldTypes).map(([type, name]) => <option key={type} value={type}>{name}</option>)}</select>
       </td>)}</tr>
       <tr><th scope="row">必填</th>{form.fields.map((f, i) => <td key={f.id} className="check-cell"><input type="checkbox" aria-label={`欄位 ${i + 1} 必填`} checked={f.required} onChange={e => field(f.id, { required: e.target.checked })} /></td>)}</tr>
-      <tr><th scope="row">識別欄位</th>{form.fields.map((f, i) => <td key={f.id} className="check-cell"><input type="checkbox" aria-label={`欄位 ${i + 1} 識別欄位`} checked={f.isKey} onChange={e => field(f.id, { isKey: e.target.checked })} /></td>)}</tr>
+      <tr><th scope="row">識別欄位</th>{form.fields.map((f, i) => <td key={f.id} className="check-cell"><input type="checkbox" aria-label={`欄位 ${i + 1} 識別欄位`} checked={f.isKey} disabled={f.layer === 'item'} onChange={e => field(f.id, { isKey: e.target.checked })} /></td>)}</tr>
+      {/* Record or item (D255): an item field is one of the rows under a record, so it cannot identify the record. */}
+      <tr><th scope="row">層</th>{form.fields.map((f, i) => <td key={f.id}>
+        <select aria-label={`欄位 ${i + 1} 層`} value={f.layer ?? 'record'} onChange={e => setLayer(f, e.target.value === 'item')}><option value="record">紀錄</option><option value="item">明細</option></select>
+      </td>)}</tr>
       {/* Empty means the files use the field name. Not trimmed: the spaces are the reason to write one (D228). */}
       <tr><th scope="row">檔案中的欄名</th>{form.fields.map((f, i) => <td key={f.id}>
         <input aria-label={`欄位 ${i + 1} 檔案中的欄名`} placeholder="與欄位名稱相同" maxLength={MAX_SOURCE_NAME} value={f.sourceName ?? ''} onChange={e => field(f.id, { sourceName: e.target.value === '' ? undefined : e.target.value })} />
@@ -101,10 +114,11 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
     </tbody>
   </table>
 </div>;
-  const renderActions = (form: FormDraft) => <div className="actions"><button id={at('node-add-field')} disabled={form.fields.length >= 100} onClick={() => {
+  // Below the buttons the person works with, so that the note appearing moves neither the table nor those buttons (D239).
+  const renderActions = (form: FormDraft) => <><div className="actions"><button id={at('node-add-field')} disabled={form.fields.length >= 100} onClick={() => {
   const id = nextId('field', form.fields); focus.current = fieldId(id, 'name');
   changeForm({ ...form, fields: [...form.fields, { id, name: `新欄位 ${form.fields.length + 1}`, type: 'text', required: false, isKey: false }] });
-}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div>;
+}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div>{form.fields.some(f => f.layer === 'item') && <p role="note">這張表單有明細欄位：同一個識別欄位值的多列會合成一筆紀錄，明細欄位是每一列自己的值。發布後不能增減明細，請先確認這張表單同一個鍵是否會有多列。</p>}</>;
   const renderConfirm = (form: FormDraft) => <section aria-label="確認刪除表單內容"><h3>確認刪除</h3><p>{deleting === 'form' ? `表單「${form.name}」與全部欄位` : `欄位「${form.fields.find(f => f.id === deleting)?.name}」`}</p>
   <ul>{removedRelations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}</ul>
   <button className="danger" onClick={() => {
@@ -123,7 +137,7 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
       <button aria-label={`第 ${index + 1} 張表單提前填寫`} disabled={index === 0} onClick={() => onMove(form.id, -1)}>提前</button>
       <button aria-label={`第 ${index + 1} 張表單延後填寫`} disabled={index === count - 1} onClick={() => onMove(form.id, 1)}>延後</button></div>}
     <label htmlFor={at('node-form-name')}>表單名稱</label><input id={at('node-form-name')} placeholder={hints ? exampleHints.form : undefined} maxLength={100} value={form.name} onChange={e => changeForm({ ...form, name: e.target.value })} />
-    <p role="status">{!form.fields.length ? '尚未建立欄位。' : formError(form)}</p>
+    <p role="status">{!form.fields.length ? '尚未建立欄位。' : layerBlock || formError(form)}</p>
     {form.fields.length > 0 && <div className="actions"><button ref={openButton} aria-haspopup="dialog" aria-expanded={expanded} onClick={() => setExpanded(true)}><Icon name="expand" />展開全螢幕</button></div>}
     {!expanded && <>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</>}
     {expanded && form.fields.length > 0 && <Modal title="欄位設定" onClose={() => setExpanded(false)} returnFocusTo={openButton}>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</Modal>}
@@ -137,7 +151,7 @@ function SampleNotes({ form, report }: { form: FormDraft; report: SampleReport }
   const weak = keys.filter(f => report.repeated.includes(f.id));
   return <section aria-labelledby="sample-notes-title"><h4 id="sample-notes-title">樣本提醒</h4>
     <ul>{sampleNotes(report, form.fields).map(note => <li key={note}>{note}</li>)}
-      {weak.length > 0 && weak.length === keys.length && <li>識別欄位{weak.map(f => `「${f.name}」`).join('、')}在樣本中有重複的值。如果一筆紀錄要靠另一個欄位一起才分得出來（例如同一批號下的每一卷），請把那個欄位也勾為識別欄位。</li>}
+      {weak.length > 0 && weak.length === keys.length && <li>識別欄位{weak.map(f => `「${f.name}」`).join('、')}在樣本中有重複的值。如果一筆紀錄要靠另一個欄位一起才分得出來（例如同一批號下的每一卷），請把那個欄位也勾為識別欄位；如果同一個鍵下的多列是同一筆紀錄的明細（例如一卷一列），請把那些欄位的「層」設為明細，並先確認，因為發布後不能增減明細。</li>}
     </ul></section>;
 }
 

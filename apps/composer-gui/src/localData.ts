@@ -5,7 +5,9 @@ export type FieldType = keyof typeof fieldTypes;
 export interface FieldValidation { minimum?: number; maximum?: number; maxLength?: number; allowedValues?: string[]; minimumDate?: string; maximumDate?: string }
 // sourceName (D228): the column title as the files write it, only when it is not the name. The name is what people
 // read; the title is what an upload is matched by, spaces at either end included.
-export interface FormField { id: string; name: string; type: FieldType; required: boolean; isKey: boolean; sourceName?: string; validation?: FieldValidation }
+// layer absent means the record (D255, document version 8); 'item' is a field of the rows under a record, for a form whose rows are one record.
+export type FieldLayer = 'record' | 'item';
+export interface FormField { id: string; name: string; type: FieldType; required: boolean; isKey: boolean; layer?: FieldLayer; sourceName?: string; validation?: FieldValidation }
 export const MAX_SOURCE_NAME = 200;
 // What the schema accepts as a column title: something, no line breaks or other control characters. Length in
 // characters as the schema counts them (code points), not UTF-16 units.
@@ -133,6 +135,13 @@ export function formError(form: FormDraft): string {
   if (form.fields.some(f => f.sourceName !== undefined && !sourceNameOk(f.sourceName))) return `檔案中的欄名最多 ${MAX_SOURCE_NAME} 字，不可換行。`;
   // Two fields matched by one column of a file would both take its value.
   if (new Set(form.fields.map(sourceOf)).size !== form.fields.length) return '兩個欄位對應到檔案中的同一個欄名。';
+  // The layer rules of the document (D255): the schema only knows the two values; these cross-field rules are checked here.
+  if (form.fields.some(f => f.layer === 'item' && f.isKey)) return '唯一鍵必須是紀錄欄位，不能放在明細層。';
+  if (form.fields.some(f => f.layer === 'item')) {
+    const record = form.fields.filter(f => f.layer !== 'item');
+    if (!record.length) return '欄位全部是明細欄位，須至少有一個紀錄欄位。';
+    if (!record.some(f => f.isKey)) return '有明細欄位時，須至少有一個唯一鍵的紀錄欄位，系統才能把同一個鍵值的多列合成一筆紀錄。';
+  }
   return '';
 }
 

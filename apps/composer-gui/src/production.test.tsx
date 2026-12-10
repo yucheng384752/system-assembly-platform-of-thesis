@@ -266,3 +266,24 @@ describe('產業紀錄範本：只提供表單欄位起點，加入後仍是通�
     expect(JSON.stringify(full)).toBe(before);
   });
 });
+
+describe('逐站模擬顯示含明細欄位的表單（D255）：紀錄欄位與明細欄位分兩區，沒有明細的表單照舊', () => {
+  test('有明細欄位時分成兩區，各欄位落在自己的區', () => {
+    const graph = twoStations();
+    const withItems = { ...graph, forms: [{ id: 'form-1', name: '檢驗紀錄', fields: [field({ id: 'field-1', name: '批號' }), field({ id: 'field-2', name: '卷號', layer: 'item' })] }] } as AovGraphDocument;
+    render(<Harness graph={withItems} settings={good} />);
+    fireEvent.click(screen.getByRole('button', { name: /2 檢驗/ }));
+    const headings = screen.getAllByRole('heading', { level: 5 }).map(h => h.textContent);
+    expect(headings).toEqual(['紀錄欄位', '明細欄位（每一列各填一次）']);
+    const text = screen.getByRole('heading', { name: '檢驗' }).parentElement!.textContent!;
+    expect(text.indexOf('紀錄欄位')).toBeLessThan(text.indexOf('批號'));
+    expect(text.indexOf('批號')).toBeLessThan(text.indexOf('明細欄位'));
+    expect(text.indexOf('明細欄位')).toBeLessThan(text.indexOf('卷號'));
+  });
+
+  test('沒有明細欄位的表單不出現分區標題', () => {
+    render(<Harness graph={twoStations()} settings={good} />);
+    fireEvent.click(screen.getByRole('button', { name: /2 檢驗/ }));
+    expect(screen.queryAllByRole('heading', { level: 5 })).toHaveLength(0);
+  });
+});

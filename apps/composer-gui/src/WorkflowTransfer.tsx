@@ -26,7 +26,7 @@ export function WorkflowTransfer({ onChange, nodeSettings = 0 }: {
     if (result.details && result.forms) onChange(result.value, { details: result.details, forms: result.forms });
     else onChange(result.value);
     const version: unknown = JSON.parse(input.replace(/^﻿/, '')).version;
-    const legacy = !bundle && !result.details && version !== 5 && version !== 6; // versions 5 and 6 are already canvases; a bundle carries one of them
+    const legacy = !bundle && !result.details && !(typeof version === 'number' && version >= 5); // version 5 and later are already canvases (D248, D255 added 7 and 8); a bundle carries one of them
     const dropped = !result.details && held.current > 0
       ? [`節點細項裡原本 ${held.current} 個節點的物料流設定已清除：設定是依節點對應的，不能沿用到匯入的流程，請重新設定。物料型別與表單庫保留。`] : [];
     setNotices(['流程匯入成功，已替換流程、表單與關聯。', ...(legacy ? ['舊版流程已轉換為畫布，請確認節點與表單設定。'] : []), ...dropped, ...result.notices]); setError('');

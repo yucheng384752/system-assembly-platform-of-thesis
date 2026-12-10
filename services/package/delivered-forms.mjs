@@ -55,7 +55,9 @@ const limitText = value => (typeof value === 'number' && Number.isFinite(value) 
 
 /**
  * The forms of a Composer flow document (composer-aov-list, `forms`) as the system's form definitions, one file per
- * form in the shape of the definitions a Kit ships with: {code, name, recordFields, itemFields: null, uniqueKeyFields}.
+ * form in the shape of the definitions a Kit ships with: {code, name, recordFields, itemFields, uniqueKeyFields}.
+ * A field is on the record unless it says `layer: "item"` (D255); a form with no item field has `itemFields: null`, as
+ * before. The unique key is made of record fields only.
  * Every problem of every form is listed before anything is returned, so a package is never built with some forms only.
  * A flow document without forms gives no file at all.
  * @param {Buffer | string} workflowBytes the flow document as the delivery package carries it
@@ -74,6 +76,16 @@ export function deliveredForms(workflowBytes, kitForms = new Map()) {
   if (forms.length && !flowSchema()(workflow)) {
     throw new Error(`流程規格不符合格式，表單無法帶進系統：${(flowSchema().errors ?? []).slice(0, 5).map(e => `${e.instancePath || '/'} ${e.message}`).join('；')}`);
   }
+  return formDefinitions(forms, kitForms);
+}
+
+/**
+ * The definitions of already-read forms (the part of deliveredForms after the document is parsed and checked against
+ * the schema). Exported so the layer rules can be tested before the schema allows `layer` (D255 stage 2).
+ * @param {any[]} forms `forms` of a flow document
+ * @param {Map<string, string>} [kitForms] see deliveredForms
+ */
+export function formDefinitions(forms, kitForms = new Map()) {
   /** @type {string[]} */
   const problems = [];
   /** @type {Map<string, Buffer>} */
@@ -95,6 +107,8 @@ export function deliveredForms(workflowBytes, kitForms = new Map()) {
     if (kitForms.has(code)) problems.push(`${at}的識別碼與所選功能內附的表單「${kitForms.get(code)}」相同，安裝時兩者會互相覆蓋`);
     /** @type {Record<string, unknown>[]} */
     const recordFields = [];
+    /** @type {Record<string, unknown>[]} */
+    const itemFields = [];
     /** @type {string[]} */
     const keys = [];
     const seen = new Set();
@@ -134,11 +148,18 @@ export function deliveredForms(workflowBytes, kitForms = new Map()) {
           problems.push(`${where}的可選的值須為至少一個、不重複、不是空白的文字`);
         } else out.options = values;
       }
-      if (field?.isKey === true) keys.push(fieldKey);
-      recordFields.push(out);
+      const layer = field?.layer ?? 'record';
+      if (layer !== 'record' && layer !== 'item') problems.push(`${where}的層（${layer}）不是紀錄（record）或明細（item）`);
+      if (layer === 'item' && field?.isKey === true) problems.push(`${where}是唯一鍵，唯一鍵必須在紀錄層，不能是明細欄位`);
+      if (field?.isKey === true && layer !== 'item') keys.push(fieldKey);
+      (layer === 'item' ? itemFields : recordFields).push(out);
     }
-    if (!recordFields.length) problems.push(`${at}沒有欄位`);
-    const definition = { code, name: form?.name, recordFields, itemFields: null, uniqueKeyFields: keys };
+    if (!recordFields.length && !itemFields.length) problems.push(`${at}沒有欄位`);
+    else if (itemFields.length) {
+      if (!recordFields.length) problems.push(`${at}的欄位全部是明細欄位，須至少有一個紀錄欄位`);
+      else if (!keys.length) problems.push(`${at}有明細欄位，須至少有一個唯一鍵的紀錄欄位，系統才能把同一個鍵值的多列合成一筆紀錄`);
+    }
+    const definition = { code, name: form?.name, recordFields, itemFields: itemFields.length ? itemFields : null, uniqueKeyFields: keys };
     const bytes = Buffer.from(JSON.stringify(definition, null, 2) + '\n');
     entries.set(`${DELIVERED_DIR}/${code}.json`, bytes);
     listed.push({ code, sha256: createHash('sha256').update(bytes).digest('hex') });
@@ -189,6 +210,10 @@ export function deliveredLinks(workflowBytes) {
       problems.push(end.form ? `${at}用到表單「${end.form.name}」（${end.formId}）沒有的欄位（${end.fieldId}）` : `${at}用到流程規格裡沒有的表單（${end.formId}）`);
     }
     if (missing.length) continue;
+    // D255: a relation compares the record layer only; an item field has no value of its own for the record.
+    const items = ends.filter(end => end.field?.layer === 'item');
+    for (const end of items) problems.push(`${at}用到表單「${end.form.name}」的明細欄位「${end.field.name}」，關聯只能用紀錄欄位`);
+    if (items.length) continue;
     const [from, to] = ends;
     const said = `${at}（「${from.form.name}」的「${from.field.name}」到「${to.form.name}」的「${to.field.name}」）`;
     if (from.formId === to.formId) { problems.push(`${said}的兩端是同一張表單`); continue; }

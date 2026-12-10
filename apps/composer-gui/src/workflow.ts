@@ -41,6 +41,8 @@ export function relationErrors(doc: FormsAndRelations): string[] {
   for (const relation of doc.relations) {
     const from = endpoint(doc, relation.from); const to = endpoint(doc, relation.to);
     if (!from.field || !to.field) { errors.push('有關聯引用已刪除的表單或欄位，請刪除該關聯。'); continue; }
+    // D255: an item field is one of the rows under a record, so it cannot be the key that links two records.
+    for (const side of [relation.from, relation.to]) if (endpoint(doc, side).field?.layer === 'item') errors.push(`${describeEndpoint(doc, side)}是明細欄位，關聯只能用紀錄欄位；請改選紀錄欄位，或把這個欄位改回紀錄層。`);
     if (relation.from.formId === relation.to.formId) errors.push(`${describeEndpoint(doc, relation.from)}不能與同一張表單建立關聯。`);
     else if (from.field.type !== to.field.type) errors.push(`${describeEndpoint(doc, relation.from)}（${fieldTypes[from.field.type]}）與${describeEndpoint(doc, relation.to)}（${fieldTypes[to.field.type]}）型別不同，無法作為關聯鍵。`);
     const pair = [relation.from.formId, relation.to.formId].sort().join('|');
