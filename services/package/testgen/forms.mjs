@@ -11,6 +11,17 @@ export const fieldKey = id => id.replaceAll('-', '_');
 const limitText = value => (typeof value === 'number' && Number.isFinite(value) ? String(value) : undefined);
 const isNumeric = (/** @type {string} */ type) => type === 'integer' || type === 'decimal';
 
+/** The failures of the upload route that the registry declares (D262): the status of each case and what the answer reports. They are read
+ * from the registry entry of `forms.upload`, written by a person from the decided design; nothing falls back to a built-in status.
+ * @param {any[]} registry @returns {Record<'row-invalid' | 'key-taken', {status: number, reports: string[]}>} @throws {Error} when forms.upload or a case is not declared */
+export function uploadOutcomes(registry) {
+  const capability = registry.flatMap(entry => entry.capabilities ?? []).find(/** @param {{id: string}} candidate */ candidate => candidate.id === 'forms.upload');
+  if (!capability) throw new Error('registry 沒有登錄 forms.upload，產生器無法知道上傳失敗時應回的狀態碼');
+  const found = Object.fromEntries((capability.outcomes ?? []).map(/** @param {{case: string}} outcome */ outcome => [outcome.case, outcome]));
+  for (const name of ['row-invalid', 'key-taken']) if (!found[name]) throw new Error(`registry 的 forms.upload 沒有宣告 outcomes 的 ${name}`);
+  return { 'row-invalid': found['row-invalid'], 'key-taken': found['key-taken'] };
+}
+
 /** The definition file the system should carry for a form. @param {import('./flow.mjs').FlowForm} form */
 export function expectedDefinition(form) {
   /** @type {Record<string, unknown>[]} */
@@ -89,22 +100,28 @@ function validValue(field, n = 0) {
   return 'true';
 }
 
-/** @typedef {{kind: 'csv-import', formCode: string, outcome: 'accept' | 'reject', rule: string, csv: string, status?: number, field?: string, row?: number}} CsvExpect */
+/** @typedef {{kind: 'csv-import', formCode: string, outcome: 'accept' | 'reject', rule: string, csv: string, status?: number, reports?: string[], field?: string, row?: number}} CsvExpect */
 
-/** The synthetic CSV cases of a form that can be delivered (see refusals). A reject case names the status, the field key and the
- * data row (1 is the first row after the header) the error must point at. Each case belongs to the behaviour item it covers.
- * @param {import('./flow.mjs').FlowForm} form @returns {{id: string, item: string, expect: CsvExpect}[]} */
-export function csvCases(form) {
+/** The synthetic CSV cases of a form that can be delivered (see refusals). A reject case names the status the registry declares for
+ * its failure (D262: a repeated key is `key-taken`, every other refusal `row-invalid`), what the answer must report (`reports`: the data
+ * row, 1 is the first row after the header, and the field key where the declaration says so). Each case belongs to the behaviour item it covers.
+ * @param {import('./flow.mjs').FlowForm} form @param {ReturnType<typeof uploadOutcomes>} outcomes @returns {{id: string, item: string, expect: CsvExpect}[]} */
+export function csvCases(form, outcomes) {
   const order = [...form.fields.filter(field => field.layer === 'record'), ...form.fields.filter(field => field.layer === 'item')];
   const header = order.map(field => cell(field.sourceName ?? field.name)).join(',');
   /** Record fields always take the first value so rows under one key agree; only detail fields change with `n`. @param {Record<string, string>} [over] @param {number} [n] */
   const row = (over = {}, n = 0) => order.map(field => cell(field.id in over ? over[field.id] : validValue(field, field.layer === 'item' ? n : 0))).join(',');
   /** @type {{id: string, item: string, expect: CsvExpect}[]} */
   const out = [];
+  /** @param {string} rule @param {{field: string, row: number}} at */
+  const failure = (rule, at) => {
+    const declared = outcomes[rule === 'duplicate-key' ? 'key-taken' : 'row-invalid'];
+    return { status: declared.status, reports: [...declared.reports], ...(declared.reports.includes('row') ? { row: at.row } : {}), ...(declared.reports.includes('field') ? { field: fieldKey(at.field) } : {}) };
+  };
   /** @param {string} behavior @param {string} name @param {'accept' | 'reject'} outcome @param {string} rule @param {string[]} rows @param {{field: string, row: number}} [at] */
   const add = (behavior, name, outcome, rule, rows, at) => out.push({
     id: `form-csv:${form.id}:${name}`, item: `form:${form.id}:${behavior}`,
-    expect: { kind: 'csv-import', formCode: form.id, outcome, rule, csv: `${[header, ...rows].join('\n')}\n`, ...(at ? { status: 422, field: fieldKey(at.field), row: at.row } : {}) },
+    expect: { kind: 'csv-import', formCode: form.id, outcome, rule, csv: `${[header, ...rows].join('\n')}\n`, ...(at ? failure(rule, at) : {}) },
   });
   add('valid-file', 'valid', 'accept', 'valid', [row()]);
   if (form.fields.some(field => field.layer === 'item')) {

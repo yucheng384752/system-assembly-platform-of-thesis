@@ -10,13 +10,14 @@ import { MAX_VERSION, MIN_VERSION, normalizeFlow } from '../testgen/flow.mjs';
 import { UNCOVERED_REASONS, derive, uncovered } from '../testgen/rules.mjs';
 import { assemblyOrder, closure, mergeCatalog, pageOrder } from '../testgen/kits.mjs';
 import { implementers, listItems } from '../testgen/items.mjs';
-import { behaviorsOf, csvCases, expectedDefinition, expectedLink, fieldKey } from '../testgen/forms.mjs';
+import { behaviorsOf, csvCases, expectedDefinition, expectedLink, fieldKey, uploadOutcomes } from '../testgen/forms.mjs';
 import { flowRefusals, linkRefusals } from '../testgen/refusals.mjs';
 import { settingDeclarations } from '../testgen/settings.mjs';
 import { deliveredForms, deliveredLinks } from '../delivered-forms.mjs';
 import { GENERATOR, buildPlan, itemListProblems, planProblems, planText, recompute } from '../testgen/plan.mjs';
 import { runStatic } from '../testgen/run-static.mjs';
 import { main } from '../testgen/index.mjs';
+import { mergeHttpResult, treeSha256 } from '../testgen/http-result.mjs';
 
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '../../..');
 const work = mkdtempSync(path.join(os.tmpdir(), 'testgen-'));
@@ -439,13 +440,13 @@ test('forms: the synthetic CSV files cover valid, required, type, limits at and 
     flowField('roll', { layer: 'item', required: true }),
     flowField('qty', { layer: 'item', type: 'integer', validation: { maximum: 1 } }),
   ])] })).forms[0];
-  const cases = csvCases(form);
+  const cases = csvCases(form, OUTCOMES);
   const byId = Object.fromEntries(cases.map(c => [c.id.slice('form-csv:f1:'.length), c]));
   assert.equal(byId.valid.expect.outcome, 'accept');
   assert.equal(byId.valid.item, 'form:f1:valid-file');
   assert.equal(byId.valid.expect.csv, 'N lot,N free,N thick,N count,N when,N grade,N flag,N roll,N qty\nvalue-1,value-1,2,3,2026-01-15,A,true,value-1,1\n');
   assert.deepEqual(['lot:required', 'thick:required', 'roll:required'].map(k => byId[k].expect.outcome), ['reject', 'reject', 'reject']);
-  assert.deepEqual(byId['lot:required'].expect, { kind: 'csv-import', formCode: 'f1', outcome: 'reject', rule: 'required', csv: byId['lot:required'].expect.csv, status: 422, field: 'lot', row: 1 });
+  assert.deepEqual(byId['lot:required'].expect, { kind: 'csv-import', formCode: 'f1', outcome: 'reject', rule: 'required', csv: byId['lot:required'].expect.csv, status: 422, reports: ['row', 'field'], field: 'lot', row: 1 });
   assert.equal(byId['free:required'], undefined, 'an optional field has no required case');
   assert.deepEqual(['at-minimum', 'below-minimum', 'at-maximum', 'above-maximum'].map(k => byId[`thick:${k}`].expect.outcome), ['accept', 'reject', 'accept', 'reject']);
   assert.deepEqual([byId['thick:below-minimum'].item, byId['thick:at-minimum'].item, byId['thick:above-maximum'].item, byId['thick:at-maximum'].item], ['form:f1:thick:minimum', 'form:f1:thick:minimum', 'form:f1:thick:maximum', 'form:f1:thick:maximum']);
@@ -471,20 +472,63 @@ test('forms: the synthetic CSV files cover valid, required, type, limits at and 
 
 test('forms: the duplicate key on a form without detail rows is rejected, quoting, a missing loose field, and the valid value of a maximum-only field', () => {
   const flat = normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('a', { sourceName: 'A, "B"', isKey: true }), flowField('b', { type: 'integer', validation: { maximum: 7 } })])] })).forms[0];
-  const cases = csvCases(flat);
+  const cases = csvCases(flat, OUTCOMES);
   const quoted = ['"', 'A, ', '""', 'B', '""', '"', ',N b\n'].join('');
   assert.ok(cases[0].expect.csv.startsWith(quoted), 'a title with a comma and quotes is quoted');
   const dup = cases.find(c => c.id.endsWith(':duplicate-key'));
-  assert.deepEqual([dup.expect.outcome, dup.expect.status, dup.expect.field, dup.expect.row, dup.item], ['reject', 422, 'a', 2, 'form:f1:duplicate-key']);
+  assert.deepEqual([dup.expect.outcome, dup.expect.status, dup.expect.reports, dup.expect.field, dup.expect.row, dup.item], ['reject', 409, ['row'], undefined, 2, 'form:f1:duplicate-key'], 'a repeated key is key-taken: 409, and only the row is reported');
   assert.equal(dup.expect.csv.trim().split('\n')[1], dup.expect.csv.trim().split('\n')[2], 'the same key twice');
   assert.equal(cases[0].expect.csv.split('\n')[1], 'value-1,7', 'with only a maximum the valid value is the maximum');
   const tricky = normalizeFlow(flowDoc([], { forms: [formOf('f2', [flowField('a', { isKey: true }), flowField('b', { layer: 'item', type: 'integer' })])] })).forms[0];
-  assert.equal(csvCases(tricky).some(c => c.id.endsWith('item-record-mismatch')), false, 'the only record field is the key: nothing to make differ');
+  assert.equal(csvCases(tricky, OUTCOMES).some(c => c.id.endsWith('item-record-mismatch')), false, 'the only record field is the key: nothing to make differ');
   assert.ok(behaviorsOf(tricky).some(entry => entry.key === 'item-layer-mismatch'), 'but the behaviour stays an item, so the report lists it without a case');
   const { inputs } = inputsFor(flowDoc([], { forms: [rawForm(tricky)] }), recipeOf('base'));
   assert.deepEqual(recompute(buildPlan(inputs)).withoutCase.map(item => item.id), ['form:f2:item-layer-mismatch']);
-  const plain = csvCases(normalizeFlow(flowDoc([], { forms: [formOf('h', [flowField('x', { type: 'decimal' }), flowField('y', { validation: { allowedValues: ['only'] } })])] })).forms[0]);
+  const plain = csvCases(normalizeFlow(flowDoc([], { forms: [formOf('h', [flowField('x', { type: 'decimal' }), flowField('y', { validation: { allowedValues: ['only'] } })])] })).forms[0], OUTCOMES);
   assert.equal(plain[0].expect.csv.split('\n')[1], '1,only');
+});
+
+/** What the registry declares for the failures of the upload route (D262), written out here by hand so the tests do not read the file they check. */
+const OUTCOMES = { 'row-invalid': { status: 422, reports: ['row', 'field'] }, 'key-taken': { status: 409, reports: ['row'] } };
+
+// D262. Why: the status a refused file must get is a decided design (D216, contract decision 7), not something the code can be asked:
+// a person declares it in the registry and the generator reads it, so a wrong declaration shows as a plan the system disagrees with.
+test('forms: a reject case takes its status and what it reports from the declaration, never from a built-in value', () => {
+  const flat = normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('a', { isKey: true, required: true }), flowField('b', { type: 'integer' })])] })).forms[0];
+  const odd = { 'row-invalid': { status: 418, reports: ['row'] }, 'key-taken': { status: 412, reports: ['row', 'field'] } };
+  const byId = Object.fromEntries(csvCases(flat, odd).map(c => [c.id.slice('form-csv:f1:'.length), c.expect]));
+  assert.deepEqual([byId['a:required'].status, byId['a:required'].reports, 'field' in byId['a:required']], [418, ['row'], false], 'row-invalid as declared: no field is claimed');
+  assert.deepEqual([byId['duplicate-key'].status, byId['duplicate-key'].reports, byId['duplicate-key'].field, byId['duplicate-key'].row], [412, ['row', 'field'], 'a', 2], 'key-taken as declared, with the field it now reports');
+  const noRow = csvCases(flat, { ...odd, 'row-invalid': { status: 422, reports: ['field'] } }).find(c => c.id.endsWith('b:type')).expect;
+  assert.deepEqual([noRow.status, noRow.reports, noRow.field, 'row' in noRow], [422, ['field'], 'b', false]);
+  const copied = csvCases(flat, OUTCOMES).find(c => c.id.endsWith('a:required')).expect;
+  assert.notEqual(copied.reports, OUTCOMES['row-invalid'].reports, 'the plan gets its own copy of the declaration');
+});
+
+test('forms: the generator reads the failures of the upload route from the real registry and fails loudly when they are not declared', () => {
+  const real = readJson(path.join(repo, 'config/registry/generic-forms-kit.json'));
+  const upload = real.capabilities.find(capability => capability.id === 'forms.upload');
+  assert.deepEqual(uploadOutcomes([real]), { 'row-invalid': { case: 'row-invalid', status: 422, reports: ['row', 'field'] }, 'key-taken': { case: 'key-taken', status: 409, reports: ['row'] } });
+  assert.deepEqual(upload.outcomes.map(outcome => outcome.case), ['row-invalid', 'key-taken']);
+  assert.throws(() => uploadOutcomes([]), /沒有登錄 forms\.upload/);
+  assert.throws(() => uploadOutcomes([{ capabilities: [{ id: 'forms.upload' }] }]), /沒有宣告 outcomes 的 row-invalid/);
+  assert.throws(() => uploadOutcomes([{ capabilities: [{ id: 'forms.upload', outcomes: [{ case: 'row-invalid', status: 422, reports: ['row'] }] }] }]), /沒有宣告 outcomes 的 key-taken/);
+  // The failure text of the capability's mService names the declared statuses, so the prose and the declaration cannot drift apart unseen.
+  const service = real.mServices.find(entry => entry.provides.includes('forms.upload'));
+  assert.ok(service && real.functions.some(entry => entry.id === service.functions[0] && entry.source.symbol === 'upload_csv'));
+  for (const outcome of upload.outcomes) assert.ok(service.failure.includes(String(outcome.status)), `the failure text names ${outcome.status}`);
+  assert.match(service.failure, /同時出現時以 422 為準/);
+  // The plan built for a flow with a form carries the declared statuses; a registry without them stops the generator, with no fallback to 422.
+  const flow = flowDoc([], { forms: [rawForm(normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('k', { isKey: true }), flowField('v', { type: 'integer', required: true })])] })).forms[0])] });
+  const { inputs } = inputsFor(flow, recipeOf('base'));
+  const plan = buildPlan(inputs);
+  const statusOf = suffix => plan.cases.find(testCase => testCase.id === `form-csv:f1:${suffix}`).expect.status;
+  assert.deepEqual([statusOf('duplicate-key'), statusOf('v:required')], [409, 422]);
+  const without = { ...inputs, registry: inputs.registry.map(entry => ({ ...entry, capabilities: entry.capabilities.map(capability => capability.id === 'forms.upload' ? { ...capability, outcomes: undefined } : capability) })) };
+  assert.throws(() => buildPlan(without), /沒有宣告 outcomes/);
+  assert.throws(() => buildPlan({ ...inputs, registry: inputs.registry.map(entry => ({ ...entry, capabilities: entry.capabilities.filter(capability => capability.id !== 'forms.upload') })) }), /沒有登錄 forms\.upload/);
+  const noForms = inputsFor(flowDoc(['sign-in']), recipeOf('base')).inputs;
+  assert.doesNotThrow(() => buildPlan({ ...noForms, registry: [] }), 'a flow with no form needs no upload declaration');
 });
 
 const kitFormsOf = (...codes) => new Map(codes.map(code => [code, `Kit form ${code}`]));
@@ -811,4 +855,105 @@ test('public routes (D261): the expectation comes from the contract publicRoutes
   fails(state => { state.publicPaths = state.publicPaths.filter(route => route !== '/api/auth/login'); }, 'entry-auth:public:auth.login', /公開路徑沒有 \/api\/auth\/login/);
   fails(state => { state.publicPaths = state.publicPaths.map(route => (route === '/healthz' ? '/health' : route)); }, 'entry-auth:public:platform.health', /公開路徑沒有 \/healthz/);
   fails(state => { state.publicPaths = undefined; }, 'entry-auth:public:auth.login', /publicPaths 讀不到/);
+});
+
+// D260 stage 3. Why: a pass may only appear when the HTTP cases have actually run, so the report has to take the executor's result
+// file apart carefully: a failed case fails the run, a skipped case is listed with its reason and keeps the run incomplete, a case the
+// file does not mention was not run, and a result of another plan is refused instead of trusted.
+test('command line: the HTTP result file decides pass, fail or incomplete, and is only trusted for the plan it names', () => {
+  const dir = path.join(work, `http-${counter++}`);
+  mkdirSync(dir);
+  const run = args => { const lines = [], errors = []; const code = main(args, { out: line => lines.push(line), err: line => errors.push(line) }); return { code, lines, errors }; };
+  const write = (name, doc) => { const file = path.join(dir, name); writeFileSync(file, typeof doc === 'string' ? doc : JSON.stringify(doc)); return file; };
+  const recipe = write('recipe.json', recipeOf('base'));
+  const planFile = path.join(dir, 'plan.json');
+  run(['generate', '--flow', write('flow.json', docOf({ forms: [keyed('f1', [flowField('v', { type: 'integer', validation: { minimum: 1 } })])] })), '--recipe', recipe, '--out', planFile]);
+  const planBytes = readFileSync(planFile, 'utf8');
+  const plan = JSON.parse(planBytes);
+  const system = systemFor(plan);
+  const systemHash = treeSha256(system);
+  const httpCases = plan.cases.filter(testCase => testCase.layer === 'http');
+  assert.ok(httpCases.length > 0);
+  const entries = statusOf => httpCases.map(testCase => ({ id: testCase.id, item: testCase.item, status: statusOf(testCase), detail: statusOf(testCase) === 'pass' ? '' : 'because' }));
+  const resultOf = (statusOf, over = {}) => ({ format: 'composer-http-result', version: 1, planSha256: sha256(planBytes), systemSha256: systemHash, base: 'http://test-machine:18090', startedAt: '2026-12-11T01:00:00Z', finishedAt: '2026-12-11T01:05:00Z', results: entries(statusOf), ...over });
+  const go = result => run(['run-static', '--plan', planFile, '--system', system, '--http-result', write(`result-${counter++}.json`, result)]);
+
+  const allPass = go(resultOf(() => 'pass'));
+  assert.deepEqual([allPass.code, allPass.lines.at(-1)], [0, 'RESULT pass'], 'every http case ran and passed');
+  assert.ok(allPass.lines.includes(`HTTP result: base http://test-machine:18090, started 2026-12-11T01:00:00Z, finished 2026-12-11T01:05:00Z, system sha256 ${systemHash}, plan sha256 ${sha256(planBytes)}`), 'the report says which system, when and which plan');
+  assert.ok(allPass.lines.some(line => line.startsWith(`HTTP cases ${httpCases.length}: passed ${httpCases.length}, failed 0, skipped 0, not in the result file 0`)));
+
+  const oneFails = go(resultOf(testCase => testCase.id === httpCases[0].id ? 'fail' : 'pass'));
+  assert.equal(oneFails.code, 1);
+  assert.ok(oneFails.lines.includes(`FAIL ${httpCases[0].id}: because`));
+  assert.equal(oneFails.lines.at(-1), 'RESULT fail (cases failed)');
+
+  const oneSkipped = go(resultOf(testCase => testCase.id === httpCases[0].id ? 'skipped' : 'pass'));
+  assert.equal(oneSkipped.code, 3, 'a skipped case is not a pass');
+  assert.ok(oneSkipped.lines.includes('SKIPPED 1 cases: because'), 'the reason is listed');
+  assert.match(oneSkipped.lines.at(-1), /^RESULT incomplete: static cases passed, \d+ HTTP items not verified$/);
+
+  const missing = go(resultOf(() => 'pass', { results: entries(() => 'pass').slice(1) }));
+  assert.equal(missing.code, 3, 'a case the file does not mention was not run');
+  assert.ok(missing.lines.some(line => line.startsWith('NOT RUN 1 cases: ')));
+  const nothing = go(resultOf(() => 'pass', { results: [] }));
+  assert.ok(nothing.lines.some(line => /^NOT RUN \d+ cases: .*, \.\.\.$/.test(line)), 'a long list is cut short');
+
+  // An item is verified only when every one of its http cases ran and passed.
+  const groups = Map.groupBy(httpCases, testCase => testCase.item);
+  const several = [...groups.entries()].find(([, group]) => group.length > 1);
+  assert.ok(several, 'the generated plan has an item with more than one http case');
+  const [item, group] = several;
+  const partly = mergeHttpResult(plan, planBytes, resultOf(testCase => testCase.id === group[1].id ? 'skipped' : 'pass'), systemHash);
+  assert.ok(!partly.verifiedItems.has(item), 'one skipped case leaves the item unverified');
+  assert.ok([...groups.keys()].filter(other => other !== item).every(other => partly.verifiedItems.has(other)));
+  assert.equal(mergeHttpResult(plan, planBytes, resultOf(() => 'pass'), systemHash).verifiedItems.size, groups.size);
+
+  // Not a result of this plan: refused with exit 2, never trusted.
+  const refused = go(resultOf(() => 'pass', { planSha256: '0'.repeat(64) }));
+  assert.equal(refused.code, 2);
+  assert.match(refused.errors[0], /不是這份計畫的結果/);
+  // The result of another system, or one that does not say where and when it ran, is refused too.
+  const otherSystem = go(resultOf(() => 'pass', { systemSha256: '1'.repeat(64) }));
+  assert.equal(otherSystem.code, 2);
+  assert.match(otherSystem.errors[0], /不是這個系統的結果/);
+  const changedTree = systemFor(plan, state => { state.kits = state.kits.slice(1); });
+  assert.equal(run(['run-static', '--plan', planFile, '--system', changedTree, '--http-result', write('same.json', resultOf(() => 'pass'))]).code, 2, 'the same result is not valid for a system tree that differs');
+  for (const key of ['base', 'startedAt', 'finishedAt']) assert.match(go(resultOf(() => 'pass', { [key]: '' })).errors[0], new RegExp(`缺少 ${key}`));
+  assert.match(go(resultOf(() => 'pass', { base: undefined })).errors[0], /缺少 base/);
+  assert.match(go({ ...resultOf(() => 'pass'), format: 'other' }).errors[0], /格式不對/);
+  assert.match(go({ ...resultOf(() => 'pass'), results: 'x' }).errors[0], /格式不對/);
+  assert.match(go(null).errors[0], /格式不對/);
+  assert.match(go(resultOf(() => 'pass', { results: [{ id: 'not-a-case', status: 'pass' }] })).errors[0], /計畫裡沒有的 HTTP 案例/);
+  assert.match(go(resultOf(() => 'pass', { results: [null] })).errors[0], /計畫裡沒有的 HTTP 案例：undefined/);
+  assert.match(go(resultOf(() => 'pass', { results: [entries(() => 'pass')[0], entries(() => 'pass')[0]] })).errors[0], /重複列出/);
+  assert.match(go(resultOf(() => 'pass', { results: [{ id: httpCases[0].id, status: 'maybe' }] })).errors[0], /狀態不認得：maybe/);
+  const bare = go(resultOf(() => 'pass', { results: [{ id: httpCases[0].id, status: 'skipped' }, ...entries(() => 'pass').slice(1)] }));
+  assert.ok(bare.lines.includes('SKIPPED 1 cases: '), 'a skip with no detail is still listed');
+  // The tree hash is the same for the same files wherever they lie, and changes with any file or path.
+  const hashDir = path.join(dir, 'hash');
+  mkdirSync(path.join(hashDir, 'a'), { recursive: true });
+  writeFileSync(path.join(hashDir, 'a', 'f.txt'), 'one');
+  writeFileSync(path.join(hashDir, 'g.txt'), 'two');
+  const copy = path.join(dir, 'hash-copy');
+  mkdirSync(path.join(copy, 'a'), { recursive: true });
+  writeFileSync(path.join(copy, 'a', 'f.txt'), 'one');
+  writeFileSync(path.join(copy, 'g.txt'), 'two');
+  assert.equal(treeSha256(hashDir), treeSha256(copy));
+  writeFileSync(path.join(copy, 'g.txt'), 'three');
+  assert.notEqual(treeSha256(hashDir), treeSha256(copy), 'a changed file changes the hash');
+  writeFileSync(path.join(copy, 'g.txt'), 'two');
+  writeFileSync(path.join(copy, 'h.txt'), '');
+  assert.notEqual(treeSha256(hashDir), treeSha256(copy), 'an added file changes the hash');
+  const printed = run(['tree-hash', '--system', hashDir]);
+  assert.deepEqual([printed.code, printed.lines], [0, [treeSha256(hashDir)]]);
+  assert.equal(run(['tree-hash']).code, 2);
+  // A static case failing outranks everything in the result file.
+  const brokenSystem = systemFor(plan, state => { state.kits = []; });
+  assert.equal(run(['run-static', '--plan', planFile, '--system', brokenSystem, '--http-result', write('ok.json', resultOf(() => 'pass', { systemSha256: treeSha256(brokenSystem) }))]).code, 1);
+  // A coverage shortfall alone fails with its own wording even when every http case passed.
+  const extra = id => ({ id, category: 'kit-set', declaration: id, layer: 'static' });
+  const thin = write('thin.json', { ...plan, coverage: { ...plan.coverage, items: [...plan.coverage.items, ...Array.from({ length: Math.ceil(plan.coverage.items.length / 10) }, (_, i) => extra(`extra:${i}`))] } });
+  const lowCoverage = run(['run-static', '--plan', thin, '--system', system, '--http-result', write('thin-result.json', { ...resultOf(() => 'pass'), planSha256: sha256(readFileSync(thin, 'utf8')) })]);
+  assert.deepEqual([lowCoverage.code, lowCoverage.lines.at(-1)], [1, 'RESULT fail (coverage below 95%)']);
 });

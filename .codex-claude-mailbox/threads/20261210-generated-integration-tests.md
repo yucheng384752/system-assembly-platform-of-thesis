@@ -203,3 +203,60 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 ## 10. 目前沒有做的事
 
 沒有建 worktree、沒有寫任何程式、沒有跑測試、沒有讀被禁止的資料夾；只讀了 repo 內的設計文件、消融測試與 e2e 的 README 和程式標頭、契約與決議記錄。
+
+## 第 3 段派工（2026-12-10）
+
+協調者 composer-refactor-28 派工全文：D260 第 3 段 HTTP 執行器，現在可以開工。前提已完成：本機 main 在 0b1650e（未推送），已含 D261（公開路徑改由 Kit 契約 publicRoutes 宣告，testgen 已產生公開路徑項目）與三個 package 測試檔加入 npm test。
+
+1. 從 main 0b1650e 開分支 feature/testgen-http，worktree 放 `C:\Users\gslab\Desktop\composer-refactor-worktrees\testgen-http`（node_modules 用 junction）。先讀本 thread 第 52、80 行與 9.1 節、20261210-kit-public-routes.md 全文、services/package/testgen/README.md，然後把本派工全文記進本 thread 的新小節「第 3 段派工（2026-12-10）」。
+2. user 決定：(a)「登入是公開路徑」的預期值依據選 A，已由 D261 實作完成；(b) 核准加 coverage.py 量 run-http.py 的覆蓋率。coverage.py 只裝在測試用環境（venv 或測試機），不進 package.json；開工時先回報版本、安裝位置與理由。門檻比照 9.1：行與分支 >= 95%，未達要照實報。
+3. HTTP 預期依計畫檔：公開路由不帶 body、不帶任何憑證（含 X-Mod-Webhook-Secret），GET 預期 200、POST 預期 422；對照路由同樣請求預期 401；帶路徑參數的對照路由由執行器填值，規則寫進使用說明。測試機必須使用預設的 endpoint_permissions.json（空設定），GET /healthz 前要先等系統就緒（避免 503 誤判）。CSV 案例照第 2 段的規格（422、欄位鍵、資料列號）。
+4. 結果規則：HTTP 項目全部執行後，run-static 加上 HTTP 結果才可能出現 pass；沒跑完就是 incomplete（結束碼 3），不可顯示通過。任何跳過都要列出原因。
+5. 測試機：依 thesis 計畫第 80 行，用測試機（192.168.200.63）對基準系統跑一次；同時只能一個堆疊。動用前先回報要裝的系統與預計時間，協調者轉 user 確認後再上機。測試金鑰現場產生、用完刪除；秘密值不落地。
+6. 限制：只用 mock 或去識別化資料（去識別化資料只報計數）；不讀 Desktop\侑特資料*、Analytical-Four、ut-direct-compare、ut-aov-compare、daihui_project 原始資料夾；不動既有容器 composer-preview、daihui_project-*、client-deploy-gui-*、form-analysis-*；不加 package.json 依賴；kits/ 不改；提交不可含 Co-Authored-By、claude、anthropic 任何字樣（含檔名），提交後 grep 確認 0；不 merge、不 push。
+7. 回報節點：(i) 開工與 coverage.py 安裝計畫；(ii) 上測試機前；(iii) 完成時附提交、測試數字、HTTP 結果計數、run-http.py 覆蓋率。
+
+### 開工記錄
+
+- 分支 feature/testgen-http 從 0b1650e 開出，worktree testgen-http，node_modules 為 junction（合併前要解除）。
+- coverage.py 7.18.0（含 C 擴充），裝在 repo 以外的測試用 venv（scratchpad 的 covenv），Python 3.13.15；不進 package.json、不進 repo。理由：量 run-http.py 的行與分支覆蓋率，Node 內建覆蓋率量不到 Python。
+
+### 第 3 段測試機執行記錄（2026-12-10）
+
+- user 核准（經協調者轉達）：照 (ii) 的計畫上機。status 確認沒有其他 pt- 堆疊；`PT_DELIVERY=<消融基準交付包> deploy.sh up abl` 安裝 1053 秒；run-http.py 與計畫檔送上測試機，憑證在遠端 shell 內由 deploy.sh 建立的管理者帳號讀入環境變數，不印出、不寫入結果檔；結果檔拉回。
+- 第一輪 316 個 CSV 案例全部失敗：執行器的錯，`upload-scopes` 回 `{"scopes": [...]}`，沒讀到範圍。修正執行器與測試後重跑（只用 dry_run，不留資料）：320 個 HTTP 案例通過 318、失敗 2、跳過 0。
+- 失敗 2 個：form-1 與 form-3 的 duplicate-key，系統回 409（計畫預期 422），回應名了資料列號 2、沒有欄位名稱。預期沒有改，交協調者決定。
+- 合併報告：`RESULT fail (cases failed)`，結束碼 1；靜態 123 全過、項目覆蓋 443/443、HTTP 項目未驗證 2。
+- 清理：`deploy.sh down abl` 完成，`status` 顯示沒有 pt- 堆疊與資料夾；測試機上的 ~/pt-abl-http（執行器、計畫、結果、log）已刪；本機拋棄式金鑰資料夾（PT_WORK）已刪。
+
+### 第 3 段審查修正與重跑（2026-12-11，依協調者審查 P2-1 至 P2-5、P3）
+
+- 程式（12f22e6）：結果檔加 `base`、`startedAt`、`finishedAt`、`systemSha256`，run-static 比對系統樹校驗碼（新子命令 `tree-hash`）並印出這些值；accept 案例要求 `imported_records` 等於紀錄數、`stored_only` 為空；欄位必須出現在計畫資料列那一筆的錯誤裡；不跟隨 3xx；光禿請求的測試改在帶 token 的環境執行；假系統預設 `{"scopes": [...]}`。
+- 變形：M1（光禿請求帶 token）、M4（欄位名在整個回應任何地方就算）、M5、M6、M7（跟隨 3xx）都被 run-http.py 的測試抓到。run-http.py 24 項，行 207/207、分支 68/68；test:testgen 37 項，行 100%、分支 96.77%。
+- 重跑（測試機，同樣的上機與清理程序）：HTTP 案例 320，通過 318、失敗 2（兩個 duplicate-key，預期未改）、跳過 0；報告 `RESULT fail (cases failed)`，結束碼 1。
+- 重跑時發現：第一次有效執行的 `--system` 用的是 D261 之前組裝的舊系統樹，與實際送上測試機的樹不同；舊版結果檔沒有綁定系統所以沒被發現。改用 `deploy.sh up` 實際送上的系統樹（`out`）。
+- 證據：結果檔存為 `docs/verification/generated-tests/http-result-baseline.json`，各校驗碼記在 thesis-numbers 第 6 節；計畫檔 706 KB 不存，可由基準交付包重現。
+- 清理：`deploy.sh down abl` 完成，status 無 pt- 堆疊與資料夾；測試機 ~/pt-abl-http 已刪；本機 PT_WORK（含拋棄式金鑰與送上測試機的系統樹）已刪。
+
+
+
+## D262 派工（2026-12-11）
+
+協調者 composer-refactor-28 追加派工全文：D262 上傳失敗情況宣告。user 2026-12-11 核准（原話「1 到 5 核准，開始實作」）。在 feature/testgen-http 上、等修完 5 項審查問題後接著做，新增提交（不 amend）。
+
+1. schemas/kit-registry.schema.json：API 能力項目加選填 `outcomes`：陣列，每筆 { case, status, reports }；case 列舉只開 `row-invalid`、`key-taken`；status 整數；reports 陣列，元素列舉 `row`、`field`。若有 configConsistency 類測試要求登記，照規則登記。
+2. config/registry/generic-forms-kit.json：補登 capability `forms.upload`（POST /api/forms/{code}/upload；它在 kits/generic-forms-kit 契約 entryPoints 裡但 registry 漏登），implementedBy 與 declared、verified 依既有項目慣例與 schema 必填（若需補 mService 或 function 項目也補，failure 文字與 outcomes 一致），outcomes：row-invalid → 422、reports [row, field]；key-taken → 409、reports [row]（依據 D216、表單資料契約決定 7、routes_generic_forms.py:1205）。兩者同時出現以 row-invalid（422）為準，寫進 note。kits/ 不改。
+3. services/package/testgen/forms.mjs：reject 案例的 status 與要檢查的項目改從 registry 的 outcomes 讀（獨立讀檔，可共用 readCatalogSources/repository，不 import 交付程式）；duplicate-key 用 key-taken，其餘 reject 用 row-invalid；找不到 forms.upload 或缺對應 case 時產生器報錯，不退回 422。覆蓋率兩個 95% 門檻維持。
+4. run-http.py：依案例的 reports 判斷：有 field 才比對欄位（限定在該列 errors 內），否則只比對列號。加測試，含變形能被抓到。
+5. 測試與文件：產生器與執行器單元測試；docs/decision-log.md 新增 D262（2026-12-11；registry outcomes 宣告上傳失敗情況，user 核准）；testgen README；thesis-numbers 寫明「預期值來源是已決議的設計（人依 D216 與契約寫成宣告），不是由程式推出；第一次執行時計畫預期與決議不一致，修正宣告後重跑」。
+
+完成後與 P2 修正一起在測試機重跑一次（派工範圍內），回報：提交、測試數字（含 run-http.py 覆蓋率）、重跑計數、清理確認。提交訊息不可含 co-authored、claude、anthropic 字樣（含檔名）。不 merge、不 push。
+
+### D262 實作與重跑（2026-12-11）
+
+- 提交 04a256d：schema 的 `outcomes`（只給 api 能力、case 兩種、狀態碼 4xx 或 5xx、reports 為 row 與 field 的非空集合）；`config/registry/generic-forms-kit.json` 補登 `forms.upload`、mService `forms-upload`、function `forms-upload`，宣告 row-invalid 為 422（列號與欄位）、key-taken 為 409（列號），兩者同時出現以 422 為準，scope 文字同步（原本寫「未登錄 CSV 直接上傳」）；`forms.mjs` 的 `uploadOutcomes` 讀宣告，缺時報錯；`run-http.py` 依 `reports` 判斷；`libs/ui-runtime/registry.ts` 加型別；decision-log 加 D262。`kits/` 沒改；configConsistency 沒有要求額外登記（C1 id 與路由一致，測試通過）。
+- 測試：run-http.py 25 項，行 213/213、分支 74/74；變形 M1、M4 至 M10 都被抓到；test:testgen 39 項，行 100%、分支 96.74%；npm test 結束碼 0（vitest 1384 通過 1 略過）；typecheck 通過。
+- 測試機重跑（P2 修正與 D262 一起，同樣的上機與清理程序）：HTTP 案例 320，通過 320、失敗 0、跳過 0；報告 `RESULT pass`，結束碼 0；duplicate-key 的兩案依 key-taken 宣告（409、回報列號）通過。
+- 證據：結果檔更新為 `docs/verification/generated-tests/http-result-baseline.json`（sha256 dac92513…eeee），計畫檔 sha256 aaf95d7f…9fa7（726,239 位元組，不存）。
+- 清理：`deploy.sh down abl` 完成，status 無 pt- 堆疊與資料夾；測試機 ~/pt-abl-http 已刪；本機 PT_WORK 已刪。
+
