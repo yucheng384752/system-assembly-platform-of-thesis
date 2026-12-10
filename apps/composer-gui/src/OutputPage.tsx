@@ -102,14 +102,16 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
       <p id="client-note" className="muted">使用去識別化代稱，勿包含個資或秘密值。</p>
       <p id="client-error">{!recipe.clientName?.trim() ? '請填寫客戶代稱後下載。' : ''}</p>
       {onSiteChange && <SiteTransfer current={site} referenced={Boolean(recipe.siteRef)} onChange={onSiteChange} />}
-      <p id="site-conflict" role={siteConflict ? 'alert' : undefined}>{siteConflict ? `場域設定衝突：${siteConflict} 修正前無法下載設定。` : ''}</p>
       <p id="manual-status" role="status">{manualStatus.description}</p>
-      {settingsErrors.length > 0 && <p role="alert">{settingsErrors.join(' ')} 請至「參數設定」修正。</p>}
-      {issues.length > 0 && <section aria-label="待修正流程"><h3>流程待修正</h3><ul>{issues.map((issue, i) => <li key={i}>{issue.message}{onLocate && <button onClick={() => onLocate(issue)}>前往修改{issue.nodeId ? '節點' : '流程'}</button>}</li>)}</ul></section>}
-      <p id="workflow-error" role={exported.error ? 'alert' : undefined}>{exported.error}</p>
-      <button className="primary" disabled={packing || settingsErrors.length > 0 || !sha256 || !recipe.clientName?.trim() || Boolean(siteConflict)} aria-describedby={`package-error manual-status site-conflict workflow-error${relationNote ? ' relation-delivery' : ''}`} onClick={downloadPackage}><Icon name="download" />下載設定交付包</button>
+      {/* 參數設定錯誤、場域衝突、流程規格錯誤與待修正清單放在按鈕下方，按鈕位置不受其多寡推動（D239）；停用原因以 aria-describedby 關聯到按鈕。
+          上方的 client-error 與場域匯入區仍會改變高度，是既有狀況，待 user 決定。 */}
+      <button className="primary" disabled={packing || settingsErrors.length > 0 || !sha256 || !recipe.clientName?.trim() || Boolean(siteConflict)} aria-describedby={`package-error client-error settings-errors manual-status site-conflict workflow-error${relationNote ? ' relation-delivery' : ''}`} onClick={downloadPackage}><Icon name="download" />下載設定交付包</button>
       <p id="package-error" role={packageError ? 'alert' : undefined}>{packageError}</p>
       <p role="status">{packageNotice}</p>
+      <p id="settings-errors" role={settingsErrors.length ? 'alert' : undefined}>{settingsErrors.length ? `${settingsErrors.join(' ')} 請至「參數設定」修正。` : ''}</p>
+      <p id="site-conflict" role={siteConflict ? 'alert' : undefined}>{siteConflict ? `場域設定衝突：${siteConflict} 修正前無法下載設定。` : ''}</p>
+      <p id="workflow-error" role={exported.error ? 'alert' : undefined}>{exported.error}</p>
+      {issues.length > 0 && <section aria-label="待修正流程"><h3>流程待修正</h3><ul>{issues.map((issue, i) => <li key={i}>{issue.message}{onLocate && <button onClick={() => onLocate(issue)}>前往修改{issue.nodeId ? '節點' : '流程'}</button>}</li>)}</ul></section>}
       {relationNote && (relationsDelivered
         ? <p id="relation-delivery" role="status">{relationNote}</p>
         : <p id="relation-delivery" role="status" className="note note-warning"><Icon name="warning" /><span>{relationNote}</span></p>)}
