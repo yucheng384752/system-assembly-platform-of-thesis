@@ -17,6 +17,11 @@ export const UNCOVERED_REASONS = /** @type {const} */ ({
   'refused-at-delivery': '交付器遇到這條宣告就拒絕產生交付包（D229），這份流程做不出交付包，沒有系統行為可測',
 });
 
+/** The request of the no-token cases (D261): nothing but the method and the path. */
+const BARE_REQUEST = Object.freeze({ body: 'none', credentials: 'none' });
+/** The status a bare request to a public route answers, by method. @type {Record<string, number>} */
+const BARE_STATUS = { GET: 200, POST: 422 };
+
 /** @typedef {import('./items.mjs').Item} Item */
 /** @typedef {{id: string, item: string, origin: string, layer: 'static' | 'http', category: string, expect: Record<string, unknown>}} PlanCase */
 /** @typedef {{declaration: string, reasonCode: keyof typeof UNCOVERED_REASONS, uncoveredReason: string}} Uncovered */
@@ -27,7 +32,7 @@ export const uncovered = (code, declaration) => ({ declaration, reasonCode: /** 
 /** @param {any} inputs @param {import('./flow.mjs').Flow} flow
  * @returns {{items: Item[], cases: PlanCase[], uncovered: Uncovered[], roles: string[], contractKits: string[], deliverable: boolean}} */
 export function derive(inputs, flow) {
-  const { items, refused, linkKit, enabled, kitIds, expectedOrder, entries, chains } = listItems(inputs, flow);
+  const { items, refused, linkKit, enabled, kitIds, expectedOrder, entries, chains, publics } = listItems(inputs, flow);
   const { contracts, registry } = inputs;
   const itemById = new Map(items.map(item => [item.id, item]));
   /** @type {PlanCase[]} */
@@ -51,6 +56,34 @@ export function derive(inputs, flow) {
       .sort((a, b) => `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`));
     add(`entry:${entry.key}`, `entry-auth:directory:${entry.key}`,
       { kind: 'entry-directory', key: entry.key, kitId: kit, access: entry.access, defaultRoles: [...entry.defaultRoles].sort(), routes });
+  }
+
+  // D261: a declared public route is listed as public in the entry directory (static) and answers a bare request (HTTP): no body and
+  // no credential at all (no token, no X-Mod-Webhook-Secret). The status follows the method, never the path: a GET answers 200; a POST
+  // answers 422, because the body it requires is missing and that check runs before the handler, which is where a refusal for a
+  // missing secret would come from; 422 rather than 401 or 403 shows that the token check let the request through. A public route
+  // of another method gets no case and its item stays without one. For the contrast, one route of the same Kit's entry points that is not public must answer 401 without a
+  // token: a GET first (no write happens if the check is missing), then one without path parameters, then by method and path.
+  // A path parameter stays a pattern; the HTTP executor fills it in. A Kit with no such route gets no contrast case.
+  /** @param {{method: string, path: string}} route */
+  const rank = route => `${route.method === 'GET' ? 0 : 1}${route.path.includes('{') ? 1 : 0} ${route.method} ${route.path}`;
+  const contrasted = new Set();
+  for (const { kit, route } of publics) {
+    const { capability, method, path } = route;
+    add(`public:${capability}`, `entry-auth:public:${capability}`, { kind: 'public-path', kit, capability, method, path });
+    const status = BARE_STATUS[method];
+    if (status) {
+      cases.push({ id: `entry-auth:public-no-token:${capability}`, item: `public:${capability}:no-token`, origin: /** @type {Item} */ (itemById.get(`public:${capability}:no-token`)).declaration,
+        layer: 'http', category: 'entry-auth', expect: { kind: 'no-token', kit, method, path, request: BARE_REQUEST, status } });
+    }
+    if (contrasted.has(kit)) continue;
+    contrasted.add(kit);
+    const own = entries.filter(found => found.kit === kit).flatMap(found => found.entry.routes)
+      .filter(/** @param {any} candidate */ candidate => !publics.some(other => other.route.method === candidate.method && other.route.path === candidate.path))
+      .sort(/** @param {any} a @param {any} b */ (a, b) => (rank(a) < rank(b) ? -1 : 1));
+    if (!own.length) continue;
+    cases.push({ id: `entry-auth:token-required:${kit}`, item: `token-required:${kit}`, origin: /** @type {Item} */ (itemById.get(`token-required:${kit}`)).declaration,
+      layer: 'http', category: 'entry-auth', expect: { kind: 'no-token', kit, method: own[0].method, path: own[0].path, request: BARE_REQUEST, status: 401 } });
   }
 
   // Action chain: action -> capability -> the one Kit that implements it -> a route of that Kit. Where the Kit exposes the route as

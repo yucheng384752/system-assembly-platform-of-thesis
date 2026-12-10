@@ -155,5 +155,12 @@
         }
       ]
     }
+  ],
+  "publicRoutes": [
+    {
+      "capability": "platform.health",
+      "method": "GET",
+      "path": "/healthz"
+    }
   ]
 }

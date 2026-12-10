@@ -46,6 +46,7 @@ function systemFor(plan, mutate = () => {}) {
   const state = {
     kits: expectOf('kit-set-exact')[0].kits,
     entries: expectOf('entry-directory').map(({ key, kitId, access, defaultRoles, routes }) => ({ key, kitId, access, defaultRoles, routes })),
+    publicPaths: expectOf('public-path').map(({ path: route }) => route),
     tabs: [...expectOf('page-order')[0].ids],
     contracts: {},
     forms: structuredClone(Object.fromEntries(expectOf('form-definition').map(({ code, definition }) => [code, definition]))),
@@ -54,7 +55,7 @@ function systemFor(plan, mutate = () => {}) {
   for (const { kit, capability, method, path: route } of expectOf('capability-provided')) (state.contracts[kit] ??= { provides: { api: [] } }).provides.api.push({ capability, method, path: route });
   mutate(state);
   writeFileSync(path.join(dir, 'system-manifest.json'), JSON.stringify({ kits: state.kits.map(kit => ({ kit })) }));
-  writeFileSync(path.join(dir, 'permissions/entry_points.json'), JSON.stringify({ entryPoints: state.entries }));
+  writeFileSync(path.join(dir, 'permissions/entry_points.json'), JSON.stringify({ entryPoints: state.entries, publicPaths: state.publicPaths }));
   if (Object.keys(state.forms).length) mkdirSync(path.join(dir, 'backend/app/form_definitions_delivered'), { recursive: true });
   for (const [code, definition] of Object.entries(state.forms)) writeFileSync(path.join(dir, `backend/app/form_definitions_delivered/${code}.json`), JSON.stringify(definition));
   if (state.links) {
@@ -128,7 +129,9 @@ test('rules: bad Recipe, unknown action, unknown contract and Kits without entry
   assert.throws(() => run(flowDoc(['no-such-action']), recipeOf('base')), /動作目錄沒有的動作/);
   assert.throws(() => run(flowDoc(), { enabledKits: ['unknown-kit'] }), /沒有這個 Kit 的契約/);
   const spec = run(flowDoc(), recipeOf('base'), inputs => ({ ...inputs, pages: {}, contracts: new Map([...inputs.contracts].map(([kit, entry]) => [kit, { ...entry, contract: { ...entry.contract, entryPoints: undefined } }])) }));
-  assert.equal(spec.cases.filter(testCase => testCase.category === 'entry-auth').length, 0);
+  assert.equal(spec.cases.filter(testCase => testCase.expect.kind === 'entry-directory').length, 0);
+  assert.equal(spec.cases.filter(testCase => testCase.id.startsWith('entry-auth:token-required:')).length, 0, 'no entry point route of its own: no contrast case');
+  assert.ok(spec.items.some(item => item.id === 'token-required:entry-permission-kit'), 'but the item is still listed');
   assert.equal(spec.cases.filter(testCase => testCase.category === 'pages').length, 2, 'the set and the order remain without pages');
 });
 
@@ -279,7 +282,7 @@ test('static executor: a system that matches the plan passes every case', () => 
   const { inputs } = inputsFor(flowDoc(['view-logs']), recipeOf('logs', { frontendNavigation: configs.logs.navigation }));
   const plan = buildPlan(inputs);
   const results = runStatic(plan, systemFor(plan));
-  assert.equal(results.length, plan.cases.length);
+  assert.equal(results.length, plan.cases.filter(testCase => testCase.layer === 'static').length);
   assert.deepEqual(results.filter(result => result.status === 'fail'), []);
 });
 
@@ -342,8 +345,8 @@ test('command line: generate writes a plan, run-static gates on cases and covera
   assert.match(generated.lines[0], /^cases \d+, items covered (\d+)\/\1, uncovered \d+$/);
   const plan = JSON.parse(readFileSync(out, 'utf8'));
   const good = run(['run-static', '--plan', out, '--system', systemFor(plan)]);
-  assert.equal(good.code, 0);
-  assert.ok(good.lines.includes('RESULT pass'));
+  assert.equal(good.code, 3, 'the public route items (D261) are HTTP items, so no real plan passes before stage 3');
+  assert.ok(good.lines.at(-1).startsWith('RESULT incomplete'));
   const bad = run(['run-static', '--plan', out, '--system', systemFor(plan, state => { state.kits = []; })]);
   assert.equal(bad.code, 1);
   assert.ok(bad.lines.some(line => line.startsWith('FAIL kit-set:')) && bad.lines.some(line => line.includes('cases failed')));
@@ -420,7 +423,7 @@ test('forms: behaviours are items only an HTTP case can cover: one per declared 
   assert.equal(plan.coverage.items.find(item => item.id === 'form:f1').layer, 'static');
   assert.equal(plan.coverage.items.find(item => item.id === 'forms:set').layer, 'static');
   const verdict = recompute(plan);
-  assert.equal(verdict.pendingHttp.length, 9, 'with a case but only an HTTP case: counted, not verified');
+  assert.equal(verdict.pendingHttp.filter(item => item.category === 'form').length, 9, 'with a case but only an HTTP case: counted, not verified');
   assert.deepEqual(verdict.withoutCase.map(item => item.id), ['form:f1:item-layer-mismatch'], 'no loose record field to make differ: the behaviour has no case');
   const staticOnHttp = { ...plan, cases: [...plan.cases, { ...plan.cases.find(testCase => testCase.layer === 'static' && testCase.category === 'form'), id: 'sneaky', item: 'form:f1:valid-file' }] };
   assert.match(planProblems(staticOnHttp).join('|'), /只能由 http 案例覆蓋/);
@@ -651,8 +654,12 @@ test('command line: pass is exit 0 only when no http item is left unexecuted; in
   assert.ok(!incomplete.lines.includes('RESULT pass'));
   const failed = run(['run-static', '--plan', withForms, '--system', systemFor(plan, state => { state.kits = []; })]);
   assert.equal(failed.code, 1, 'a failing case outranks incomplete');
-  const noHttp = path.join(dir, 'no-http.json');
-  run(['generate', '--flow', write('plain.json', flowDoc()), '--recipe', recipe, '--out', noHttp]);
+  // Every real plan carries the HTTP items of the public routes (D261), so the plan without HTTP items is made by removing them.
+  const generated = path.join(dir, 'plain-plan.json');
+  run(['generate', '--flow', write('plain.json', flowDoc()), '--recipe', recipe, '--out', generated]);
+  const plain = JSON.parse(readFileSync(generated, 'utf8'));
+  const noHttp = write('no-http.json', { ...plain, coverage: { ...plain.coverage, items: plain.coverage.items.filter(item => item.layer === 'static') }, cases: plain.cases.filter(testCase => testCase.layer === 'static') });
+  assert.equal(run(['run-static', '--plan', generated, '--system', systemFor(plain)]).code, 3, 'with them it is incomplete');
   const done = run(['run-static', '--plan', noHttp, '--system', systemFor(JSON.parse(readFileSync(noHttp, 'utf8')))]);
   assert.deepEqual([done.code, done.lines.at(-1)], [0, 'RESULT pass']);
 });
@@ -699,7 +706,7 @@ test('command line: declaration-level cases are labelled in the report', () => {
   const lines = [];
   assert.equal(main(['generate', '--flow', flow, '--recipe', recipe, '--out', out], { out() {}, err() {} }), 0);
   const plan = JSON.parse(readFileSync(out, 'utf8'));
-  assert.equal(main(['run-static', '--plan', out, '--system', systemFor(plan)], { out: line => lines.push(line), err() {} }), 0);
+  assert.equal(main(['run-static', '--plan', out, '--system', systemFor(plan)], { out: line => lines.push(line), err() {} }), 3, 'incomplete: the public route HTTP items (D261) are not run here');
   assert.ok(lines.some(line => line.startsWith('declaration-level cases 1 (capability-provided)')));
   const results = runStatic(plan, systemFor(plan));
   assert.deepEqual([...new Set(results.map(result => result.level))].sort(), ['declaration', 'system']);
@@ -751,4 +758,57 @@ test('the item list is re-listed from the declarations: a deleted item moved to 
   const other = inputsFor(flowDoc([], { forms: [keyed('f2')] }), recipeOf('base')).inputs;
   assert.deepEqual(itemListProblems(plan, other), ['計畫記的流程文件雜湊與給的流程文件不同']);
   assert.deepEqual(itemListProblems(plan, { ...inputs, recipeSha256: 'x' }), ['計畫記的 Recipe 雜湊與給的 Recipe 不同']);
+});
+
+test('public routes (D261): the expectation comes from the contract publicRoutes of the selected Kits, not from a list in the generator', () => {
+  // 為什麼重要：login 與 healthz 不帶 token 也能呼叫，是 D128 開的例外；預期若寫死在產生器，就和組裝程式同出一源，
+  // 寫錯時兩邊一起錯。這裡改契約的宣告，預期就要跟著變；改系統的公開路徑，靜態案例就要變紅。
+  const base = inputsFor(flowDoc(), recipeOf('base')).inputs;
+  const plan = buildPlan(base);
+  const ids = plan.cases.filter(testCase => testCase.id.startsWith('entry-auth:public') || testCase.id.startsWith('entry-auth:token-required')).map(testCase => testCase.id).sort();
+  assert.deepEqual(ids, ['entry-auth:public-no-token:auth.login', 'entry-auth:public-no-token:platform.health', 'entry-auth:public:auth.login', 'entry-auth:public:platform.health',
+    'entry-auth:token-required:entry-permission-kit', 'entry-auth:token-required:platform-core-kit'], 'mod-subscription-kit is not selected: no webhook');
+  const caseOf = id => plan.cases.find(testCase => testCase.id === id);
+  assert.deepEqual(caseOf('entry-auth:public:auth.login').expect, { kind: 'public-path', kit: 'entry-permission-kit', capability: 'auth.login', method: 'POST', path: '/api/auth/login' });
+  assert.equal(caseOf('entry-auth:public:auth.login').layer, 'static');
+  // A bare request (no body, no credential): the status follows the method. GET answers 200; POST answers 422, the missing body,
+  // which only a request the token check let through can reach.
+  const bare = { body: 'none', credentials: 'none' };
+  assert.deepEqual(caseOf('entry-auth:public-no-token:platform.health').expect, { kind: 'no-token', kit: 'platform-core-kit', method: 'GET', path: '/healthz', request: bare, status: 200 });
+  assert.deepEqual(caseOf('entry-auth:public-no-token:auth.login').expect, { kind: 'no-token', kit: 'entry-permission-kit', method: 'POST', path: '/api/auth/login', request: bare, status: 422 });
+  assert.equal(caseOf('entry-auth:public-no-token:platform.health').layer, 'http');
+  assert.deepEqual(caseOf('entry-auth:token-required:entry-permission-kit').expect, { kind: 'no-token', kit: 'entry-permission-kit', method: 'GET', path: '/api/users', request: { body: 'none', credentials: 'none' }, status: 401 }, 'a GET of its own entry points, never a public one');
+  assert.deepEqual(planProblems(plan), []);
+
+  const withMod = buildPlan(inputsFor(flowDoc(), { name: 'demo', enabledKits: [...configs.base.enabledKits, 'mod-subscription-kit'] }).inputs);
+  const mod = withMod.cases.find(testCase => testCase.id === 'entry-auth:token-required:mod-subscription-kit').expect;
+  assert.deepEqual([mod.method, mod.path], ['GET', '/api/mod/subscriptions/{external_subscription_id}'], 'a GET with a parameter ranks before a POST without one');
+  assert.ok(withMod.cases.some(testCase => testCase.id === 'entry-auth:public:subscriptions.webhook'));
+  assert.equal(withMod.cases.find(testCase => testCase.id === 'entry-auth:public-no-token:subscriptions.webhook').expect.status, 422, 'POST, decided by the method: no secret header is sent');
+
+  // The declaration drives the expectation: drop login from the contract and its items go; declare a second public route in a Kit
+  // and the Kit still gets one contrast case.
+  const patch = (kit, change) => ({ ...base, contracts: new Map([...base.contracts].map(([id, entry]) => [id, id === kit ? { ...entry, contract: change(structuredClone(entry.contract)) } : entry])) });
+  const noLogin = derive(patch('entry-permission-kit', contract => ({ ...contract, publicRoutes: undefined })), normalizeFlow(base.flowDoc));
+  assert.ok(!noLogin.items.some(item => item.id.startsWith('public:auth.login') || item.id === 'token-required:entry-permission-kit'));
+  const twice = derive(patch('platform-core-kit', contract => ({ ...contract, publicRoutes: [...contract.publicRoutes, { capability: 'kit.contracts.list', method: 'GET', path: '/api/kit/contracts' }] })), normalizeFlow(base.flowDoc));
+  assert.equal(twice.cases.filter(testCase => testCase.id === 'entry-auth:token-required:platform-core-kit').length, 1);
+  assert.notEqual(twice.cases.find(testCase => testCase.id === 'entry-auth:token-required:platform-core-kit').expect.path, '/api/kit/contracts', 'a route declared public is never the contrast');
+  // A method with no known answer to a bare request: the item stays, without a case, so the report shows it.
+  const put = derive(patch('platform-core-kit', contract => ({ ...contract, publicRoutes: [{ capability: 'platform.health', method: 'PUT', path: '/healthz' }] })), normalizeFlow(base.flowDoc));
+  assert.ok(put.items.some(item => item.id === 'public:platform.health:no-token'));
+  assert.ok(!put.cases.some(testCase => testCase.item === 'public:platform.health:no-token'));
+  // Two Kits declaring one capability would give two items with one id: refused with the two Kits named.
+  assert.throws(() => derive(patch('entry-permission-kit', contract => ({ ...contract, publicRoutes: [...contract.publicRoutes, { capability: 'platform.health', method: 'GET', path: '/healthz' }] })), normalizeFlow(base.flowDoc)),
+    /公開路由的 capability 重複：platform.health（entry-permission-kit 與 platform-core-kit 都宣告）/);
+
+  assert.deepEqual(failing(plan, systemFor(plan)), []);
+  const fails = (mutate, id, message) => {
+    const result = runStatic(plan, systemFor(plan, mutate)).find(found => found.id === id);
+    assert.equal(result.status, 'fail', id);
+    assert.match(result.message, message);
+  };
+  fails(state => { state.publicPaths = state.publicPaths.filter(route => route !== '/api/auth/login'); }, 'entry-auth:public:auth.login', /公開路徑沒有 \/api\/auth\/login/);
+  fails(state => { state.publicPaths = state.publicPaths.map(route => (route === '/healthz' ? '/health' : route)); }, 'entry-auth:public:platform.health', /公開路徑沒有 \/healthz/);
+  fails(state => { state.publicPaths = undefined; }, 'entry-auth:public:auth.login', /publicPaths 讀不到/);
 });

@@ -5,15 +5,29 @@ import { prefixes, tenantFree, repository, directory as preview } from '../previ
 
 /** @param {string} name */
 const readJson = async name => JSON.parse((await readFile(name, 'utf8')).replace(/^\uFEFF/, ''));
+// D128 的公開例外上限，與 entry_permission/directory.py 的 PUBLIC 一致（路徑與方法；擁有者 Kit 是 D261 加的，PUBLIC 沒有）。
+// D261：Kit 以契約 publicRoutes 宣告，只能宣告自己擁有的那一條；publicPaths 依這裡的順序輸出，不依 Kit 排序。
+const PUBLIC_LIMIT = [
+  ['/healthz', 'GET', 'platform-core-kit'],
+  ['/api/auth/login', 'POST', 'entry-permission-kit'],
+  ['/api/mod/subscriptions/webhook', 'POST', 'mod-subscription-kit'],
+];
 /** @param {string} kits @param {string[]} selected */
 export async function entryDirectory(kits, selected) {
   const entryPoints = [];
+  const declared = new Set();
   for (const kitId of [...selected].sort()) {
     const contract = await readJson(path.join(kits, kitId, 'kit.contract.json'));
     for (const entry of contract.entryPoints ?? []) entryPoints.push({ ...entry, kitId });
+    for (const route of contract.publicRoutes ?? []) {
+      const limit = PUBLIC_LIMIT.find(([p, m]) => p === route.path && m === route.method);
+      if (!limit) throw new Error(`${kitId} 宣告的公開路徑不在固定的公開例外內：${route.method} ${route.path}`);
+      if (limit[2] !== kitId) throw new Error(`${kitId} 不是公開路徑 ${route.method} ${route.path} 的擁有者（應由 ${limit[2]} 宣告）`);
+      declared.add(route.path);
+    }
   }
   const document = { format: 'composer-entry-points', version: 1, entryPoints,
-    publicPaths: ['/healthz', '/api/auth/login', ...(selected.includes('mod-subscription-kit') ? ['/api/mod/subscriptions/webhook'] : [])] };
+    publicPaths: PUBLIC_LIMIT.map(([p]) => p).filter(p => declared.has(p)) };
   const ajv = new Ajv2020({ allErrors: true });
   const validate = ajv.compile(await readJson(path.join(repository, 'schemas/entry-points.schema.json')));
   if (!validate(document)) throw new Error(`入口目錄格式錯誤：${ajv.errorsText(validate.errors)}`);

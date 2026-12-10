@@ -1,0 +1,22 @@
+{
+  "format": "composer-testgen-ablation-expectation-addendum",
+  "version": 1,
+  "status": "D261 新增、事後加入。expect.json（fc507fd）與 results.json 的 29 個變體之後才寫；expect.json 不改。本檔在跑這個變體之前先提交，提交後不改；更正另開新檔。",
+  "caveat": "不是盲測：同一種變形（publicPaths 少一條或寫錯一條）已在 services/package/tests/testgen.test.mjs 的 D261 測試跑過，這裡是對真實組裝出的基準系統再跑一次，證明模式 A 在真實系統上也抓得到。結果另列，不併入 fc507fd 預期的模式 A 指標。",
+  "modeA": {
+    "question": "基準計畫跑「公開路徑寫錯」的系統：入口目錄的公開路徑寫錯一條時，靜態案例會不會變紅？",
+    "rule": "同 expect.json：mustFail 的案例全部失敗，allowFail 以外沒有案例失敗（以冒號結尾的項目是前綴，其餘是完整 id）。",
+    "variants": {
+      "d261-public-path-wrong": {
+        "how": "複製基準系統（<work>/baseline/system），把 permissions/entry_points.json 的 publicPaths 中 /api/auth/login 改成 /api/auth/me，模擬組裝程式彙整公開路徑時寫錯一條（login 不再公開、本該要 token 的 /api/auth/me 變成公開）。其餘檔案不動。",
+        "replace": { "from": "/api/auth/login", "to": "/api/auth/me" },
+        "mustFail": ["entry-auth:public:auth.login"],
+        "allowFail": ["entry-auth:public:auth.login"]
+      }
+    },
+    "knownBlindSpots": [
+      "靜態案例只查宣告的路徑在不在 publicPaths，不查多出來的路徑：多出的 /api/auth/me 本身不會讓任何靜態案例失敗，要靠 HTTP 層的對照案例（token-required）或執行期的 directory.py（PUBLIC 以外的路徑會被拒絕載入）。",
+      "publicPaths 只記路徑，不記方法；方法錯誤只有組裝程式（deployment.mjs 的上限檢查）與 HTTP 層測得到。"
+    ]
+  }
+}

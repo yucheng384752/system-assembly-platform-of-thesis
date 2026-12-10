@@ -20,9 +20,9 @@ const same = (a, b) => a.length === b.length && a.every((value, index) => JSON.s
 /** @param {{method: string, path: string}[]} routes */
 const routeKeys = routes => routes.map(route => `${route.method} ${route.path}`).sort();
 
-/** @param {any} expect @param {{kits: string[] | null, tabs: string[] | null, entries: any[] | null, contracts: Record<string, any>, root: string}} system @returns {string | null} null when it holds, else why not */
+/** @param {any} expect @param {{kits: string[] | null, tabs: string[] | null, entries: any[] | null, publicPaths: string[] | null, contracts: Record<string, any>, root: string}} system @returns {string | null} null when it holds, else why not */
 function check(expect, system) {
-  const { kits, tabs, entries, contracts, root } = system;
+  const { kits, tabs, entries, publicPaths, contracts, root } = system;
   switch (expect.kind) {
     case 'kit-present':
       if (!kits) return 'system-manifest.json 讀不到';
@@ -59,6 +59,9 @@ function check(expect, system) {
       const found = entry?.routes.some(/** @param {any} route */ route => route.capability === expect.capability && route.method === expect.method && route.path === expect.path);
       return found ? null : `入口目錄沒有 ${expect.entryKey} 的 ${expect.capability} 路由`;
     }
+    case 'public-path':
+      if (!publicPaths) return 'permissions/entry_points.json 的 publicPaths 讀不到';
+      return publicPaths.includes(expect.path) ? null : `入口目錄的公開路徑沒有 ${expect.path}（${expect.kit} 宣告的 ${expect.capability}）`;
     case 'capability-provided': {
       if (!kits) return 'system-manifest.json 讀不到';
       if (!kits.includes(expect.kit)) return `Kit ${expect.kit} 不在系統`;
@@ -114,7 +117,7 @@ export function runStatic(plan, systemDir) {
   /** @type {Record<string, any>} */
   const contracts = {};
   for (const kit of kits ?? []) contracts[kit] = readJson(systemDir, `kits/${kit}/kit.contract.json`);
-  const system = { kits, tabs: tabsOf(systemDir), entries: directory ? directory.entryPoints : null, contracts, root: systemDir };
+  const system = { kits, tabs: tabsOf(systemDir), entries: directory ? directory.entryPoints : null, publicPaths: Array.isArray(directory?.publicPaths) ? directory.publicPaths : null, contracts, root: systemDir };
   return plan.cases.filter(/** @param {{layer: string}} testCase */ testCase => testCase.layer === 'static').map(/** @param {{id: string, item: string, expect: any}} testCase */ testCase => {
     const problem = check(testCase.expect, system);
     return { id: testCase.id, item: testCase.item, level: DECLARATION_LEVEL.has(testCase.expect.kind) ? 'declaration' : 'system', status: problem ? 'fail' : 'pass', message: problem ?? '' };

@@ -78,6 +78,24 @@ export function listItems(inputs, flow) {
     }
   }
 
+  // D261: the public routes the selected Kits declare (contract publicRoutes). Each is a static item (the entry directory lists the
+  // path as public) and an HTTP item (called without a token it is not refused). A Kit with a public route also gets one HTTP item
+  // for a route of its own that needs a token, so a system that drops the token check everywhere cannot pass on the public items.
+  /** @type {{kit: string, route: {capability: string, method: string, path: string}}[]} */
+  const publics = [];
+  for (const kit of assemblyOrder(enabled)) {
+    const routes = contracts.get(kit).contract.publicRoutes ?? [];
+    for (const route of routes) {
+      // The item ids carry the capability: two Kits declaring the same one would give two items with one id, so it is refused here.
+      const twin = publics.find(other => other.route.capability === route.capability);
+      if (twin) throw new Error(`公開路由的 capability 重複：${route.capability}（${twin.kit} 與 ${kit} 都宣告）`);
+      publics.push({ kit, route });
+      items.push({ id: `public:${route.capability}`, category: 'entry-auth', declaration: `${kit}.publicRoutes[${route.capability}]` });
+      items.push({ id: `public:${route.capability}:no-token`, category: 'entry-auth', declaration: `${kit}.publicRoutes[${route.capability}] called without a token`, layer: 'http' });
+    }
+    if (routes.length) items.push({ id: `token-required:${kit}`, category: 'entry-auth', declaration: `${kit}.entryPoints: a route outside ${kit}.publicRoutes called without a token`, layer: 'http' });
+  }
+
   // Action chain: every pair of an action in the flow and a capability it requires, resolvable or not.
   const chains = [];
   for (const id of flow.actionIds) {
@@ -96,5 +114,5 @@ export function listItems(inputs, flow) {
   for (const relation of refused.length ? [] : flow.relations) items.push({ id: `relation:${relation.id}`, category: 'relation', declaration: `relations[${relation.id}]` });
   if (!refused.length) items.push({ id: 'relations:set', category: 'relation', declaration: 'the relations of the flow document' });
 
-  return { items: items.map(item => ({ layer: 'static', ...item })), refused, linkKit, enabled, kitIds, expectedOrder, entries, chains };
+  return { items: items.map(item => ({ layer: 'static', ...item })), refused, linkKit, enabled, kitIds, expectedOrder, entries, chains, publics };
 }

@@ -70,7 +70,7 @@ status: 設計草稿，依 D127 實作；實作前以本文為資料與介面定
 - `key` 全系統唯一，格式 `<領域>.<動作>`；重複則拒絕組裝。
 - 組裝輸出 `permissions/entry_points.json`，格式見 `schemas/entry-points.schema.json`，進 `system-manifest.json` 的 `files`。
 - **預設拒絕：** 不在任何入口、也不在公開例外的 `/api` 路徑，只有內建 `admin` 可通過，並記錄日誌。
-- **公開例外（D128）：** `/healthz`（GET）、`/api/auth/login`（POST），以及 `/api/mod/subscriptions/webhook`（POST）。webhook 由外部 MOD 服務呼叫、沒有使用者 token，端點以 `X-Mod-Webhook-Secret` 自行驗證；但基線程式只在 `MOD_WEBHOOK_SECRET` 有設定時才檢查，所以選入 mod-subscription-kit 的系統包，**組裝與啟動都必須要求該環境變數存在且非空**，缺少就失敗。公開例外集合固定在程式裡，目錄的 `publicPaths` 只能是它的子集。
+- **公開例外（D128）：** `/healthz`（GET）、`/api/auth/login`（POST），以及 `/api/mod/subscriptions/webhook`（POST）。webhook 由外部 MOD 服務呼叫、沒有使用者 token，端點以 `X-Mod-Webhook-Secret` 自行驗證；但基線程式只在 `MOD_WEBHOOK_SECRET` 有設定時才檢查，所以選入 mod-subscription-kit 的系統包，**組裝與啟動都必須要求該環境變數存在且非空**，缺少就失敗。公開例外集合固定在程式裡，目錄的 `publicPaths` 只能是它的子集。D261 起，`publicPaths` 由所選 Kit 契約的 `publicRoutes` 彙整（platform-core-kit 宣告 `/healthz`、entry-permission-kit 宣告 `/api/auth/login`、mod-subscription-kit 宣告 webhook），固定集合是上限，且每條只准擁有者 Kit 宣告：宣告超出（路徑或方法不符）或由別的 Kit 宣告即拒絕組裝；輸出順序照固定集合。
 - **通用代理 `POST /api/kit/call/{capability}`：** 會執行 6 個資料庫讀取能力（已核對全為讀取），不經各 Kit 的入口，所以預設角色取較窄的 `admin`、`manager`（入口 `platform.kit_call`）。
 - 入口可見性（前端選單）與 API 存取使用同一份解析結果：`GET /api/entry-points/me` 回傳目前使用者可用的入口鍵。
 
