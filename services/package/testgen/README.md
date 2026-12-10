@@ -46,3 +46,32 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 - 設定欄位：Recipe 的 `selectedSubfeatures`（每個 Kit 的每個子功能）、`selectedSubfeatureOptions`、`uiOverrides`、`productionSettings`（格式、產品、預設格式）組裝程式與交付器都不讀；有宣告的每一項各列一筆 `uncovered`（`setting-not-carried`），不產生案例，避免這些設定被靜默略過。
 - 判斷依據：是否有「關聯功能」（station-data-link-kit）與所選 Kit 內附哪些表單，產生器讀的是 Kit 閉包與各 Kit 原始碼目錄；交付器看的是組裝出來的系統檔（`form_link.py`、`app/form_definitions`）。組裝程式把所選 Kit 的檔案整份帶入時兩者一致；不是這樣組出來的系統，兩者可能判斷不同。
 - 「表單代碼和所選 Kit 內附的表單相同」這條拒絕，現實中不會碰上（Kit 內附表單的代碼是大寫，流程文件的識別碼只能是小寫），只能用人工注入觸發；論文不把它算成實證。
+
+## 目前狀態與重現（收尾）
+
+| 段 | 內容 | 狀態 |
+|---|---|---|
+| 0、1 | 計畫 schema、項目與規則兩步產生、靜態執行器 | 完成，已併入 main |
+| 2 | 表單定義、關聯、合成 CSV 案例、拒絕條件、設定未帶入 | 完成，已併入 main |
+| 3 | HTTP 執行器 `run-http.py`（測試機）、login 預期值、Python 覆蓋率 | 未開始，等 user 決定 login 預期值的依據與是否新增 coverage.py |
+| 4 | 消融驗證的本機靜態部分（模式 A、B）與 S4 分類 | 完成，已併入 main；測試機部分等 user |
+| 5 | 文件收尾與論文數字表 | `docs/verification/generated-tests/thesis-numbers.md` |
+
+重現：
+
+```
+npm.cmd run test:testgen
+PREVIEW_PYTHON=<有 jsonschema 的 Python> node docs/verification/aov-ablation/run.mjs <工作目錄> --only <29 個變體識別碼>
+node docs/verification/generated-tests/run-ablation.mjs <工作目錄> [--write]
+```
+
+與基線版（Form System Kit Composer）的差異，論文可以這樣寫：我在基線版副本（`kits/`）沒有找到依所選 Kit 自動產生整合測試的機制（未逐檔查證，協調者會在論文定稿前請 user 確認）；這個產生器只讀宣告資料（流程文件、Recipe、Kit 契約、registry），預期值在 `forms.mjs`、`kits.mjs`、`refusals.mjs` 獨立寫成，不 import 組裝程式與交付器（只共用讀檔與 schema），兩個門檻（項目覆蓋率、產生器程式碼覆蓋率）都在報告裡重算，不信任計畫檔內存的數字。
+
+尚未涵蓋、論文要如實寫明：
+
+- HTTP 層（含 316 個基準的 CSV 與行為項目）尚未執行；「有案例」不是「已驗證」，結束碼 3 就是這個意思。
+- 授權測的是部署後的入口權限設定，不是 Composer 的授權（Composer 沒有身分機制）；「角色只是提示」。
+- login 是公開路徑，寫死在 `deployment.mjs` 的 `publicPaths`，沒有宣告來源，所以不產生 login 的預期。
+- 預期照同一份規格獨立重寫，抓不到「規格本身讀錯」；規格以外的偏離（Python 依賴、資料庫結構版本、Kit 後端檔案內容）沒有案例。
+- capability 的後端路由是否存在，靜態層只證明契約副本在系統裡（宣告層），要 HTTP 層才證明。
+- 流程文件第 9 版的產線與動作參數、子功能選項、生產設定只列為 uncovered，不產生案例。
