@@ -85,6 +85,9 @@ export function declarationsOf(kit: string, contract: { settingTemplates?: { typ
     const form = readForm(template.schemaRef) as object;
     const validate = ajv.compile(form);
     const fields = collectFields(form);
+    // The same two faults kit-check refuses: a Kit that got past it some other way must not be used with marks that do not mean what they say.
+    if (fields.inconsistent.length) throw new Error(`${kit} 的設定樣板「${template.type}」的欄位（${fields.inconsistent.join('、')}）在 oneOf／anyOf 的各支裡有的標了 x-nodeList 有的沒標，各支必須一致`);
+    if (fields.stray.length) throw new Error(`${kit} 的設定樣板「${template.type}」的 x-nodeList 標記（${fields.stray.join('、')}）放在讀不到的位置，沒有作用`);
     return { kit, type: template.type, scope: template.scope, nodeListPaths: fields.nodeList.map(f => f.path), check: value => validate(value) ? [] : [ajv.errorsText(validate.errors, { separator: '；' })] };
   });
 }

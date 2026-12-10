@@ -255,6 +255,10 @@ test('a node-list field: a unique array of strings passes (the keyword compiles)
     'templates/stray-prefix.json': { type: 'array', prefixItems: [list] },
     'templates/stray-defs.json': { type: 'object', $defs: { unused: list } },
     'templates/stray-root.json': { ...list },
+    'templates/recursive.json': { type: 'object', properties: { tree: { $ref: '#/$defs/t' } }, $defs: { t: { type: 'object', properties: { applies: list, kids: { type: 'array', items: { $ref: '#/$defs/t' } } } } } },
+    'templates/mutual.json': { type: 'object', properties: { a: { $ref: '#/$defs/a' } }, $defs: { a: { type: 'object', properties: { applies: list, b: { $ref: '#/$defs/b' } } }, b: { type: 'object', properties: { a: { $ref: '#/$defs/a' } } } } },
+    'templates/named.json': { type: 'object', properties: { 'x-nodeList': true } },
+    'templates/in-data.json': { type: 'object', properties: { m: { type: 'string', default: { 'x-nodeList': true }, examples: [{ 'x-nodeList': true }] } } },
   });
   try {
     const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: file }] }, dir);
@@ -265,6 +269,7 @@ test('a node-list field: a unique array of strings passes (the keyword compiles)
     assert.match(order, /站別順序用名/);
     assert.deepEqual(at('templates/ref.json'), [], 'a local $ref is followed');
     assert.deepEqual(at('templates/oneof-both.json'), []);
+    for (const name of ['recursive', 'mutual', 'named', 'in-data']) assert.deepEqual(at(`templates/${name}.json`), [], `${name}: a result, not a crash or a false report`);
     assert.match(at('templates/oneof-split.json').join(), /各支必須一致/, 'the exemption is by path, so the branches must agree');
     for (const stray of ['if', 'pattern', 'additional', 'prefix', 'defs', 'root']) assert.match(at(`templates/stray-${stray}.json`).join(), /放在讀不到的位置/, stray);
   } finally { rmSync(dir, { recursive: true, force: true }); }

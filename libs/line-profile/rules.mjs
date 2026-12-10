@@ -96,16 +96,17 @@ export const collectFields = schema => {
   const reached = new Set();
   const occurrences = []; // { path, marked, choices: ['<choice>:<branch>', ...] }
   let choiceCount = 0;
+  // Follows a local $ref; `seen` is the chain of refs followed on the way down, so a form that refers back to itself (a tree) stops at the second visit.
   const resolve = (node, seen) => {
     if (node && typeof node.$ref === 'string' && node.$ref.startsWith('#/') && !seen.has(node.$ref)) {
       let target = schema;
       for (const part of node.$ref.slice(2).split('/')) target = target?.[part.replace(/~1/g, '/').replace(/~0/g, '~')];
       if (target && typeof target === 'object') return resolve(target, new Set([...seen, node.$ref]));
     }
-    return node;
+    return { node, seen };
   };
-  const walk = (raw, path, seen, choices, field) => {
-    const node = resolve(raw, seen);
+  const walk = (raw, path, from, choices, field) => {
+    const { node, seen } = resolve(raw, from);
     if (!node || typeof node !== 'object' || Array.isArray(node)) return;
     const marked = node[NODE_LIST_KEYWORD] === true;
     if (marked && path !== '') { nodeList.push({ path, node }); reached.add(node); } // a mark on the root is a mark on the whole value, which is an object: it stays stray
@@ -128,15 +129,17 @@ export const collectFields = schema => {
   }
   // Every mark in the document, found by reading all of it (keywords whose content is data are skipped), against those the walk reached.
   const stray = [];
-  const scan = (node, pointer) => {
+  const SCHEMA_MAPS = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas']);
+  const scan = (node, pointer, isMap) => {
     if (!node || typeof node !== 'object') return;
-    if (!Array.isArray(node) && node[NODE_LIST_KEYWORD] === true && !reached.has(node)) stray.push(pointer || '（根）');
+    if (!isMap && !Array.isArray(node) && node[NODE_LIST_KEYWORD] === true && !reached.has(node)) stray.push(pointer || '（根）');
     for (const [key, inner] of Object.entries(node)) {
-      if (!Array.isArray(node) && ['enum', 'const', 'default', 'examples', 'example'].includes(key)) continue;
-      scan(inner, `${pointer}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`);
+      if (!Array.isArray(node) && !isMap && ['enum', 'const', 'default', 'examples', 'example'].includes(key)) continue;
+      // The names inside these are the author's own (a property may be called x-nodeList), so the map is not itself a schema.
+      scan(inner, `${pointer}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`, !isMap && SCHEMA_MAPS.has(key));
     }
   };
-  scan(schema, '');
+  scan(schema, '', false);
   return { nodeList, inconsistent: [...inconsistent], stray };
 };
 

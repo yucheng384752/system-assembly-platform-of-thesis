@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { collectFields } from './rules.mjs';
 import { checkLineProfile, declarationsOf, type LineContext, type LineProfile } from './index';
 
 // Fictional Kit and values throughout (M01): nothing here is a real line's setting.
@@ -236,6 +237,33 @@ describe('適用節點清單（D259 3.3.1）', () => {
       const run = checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value: { applies: ['open', 'inspect'] } }]), context({ templates: d })).map(i => i.code);
       expect(run, name).toEqual([]);
     }
+  });
+
+  it('遞迴與互相引用的本地 $ref 不會無限遞迴，標記照樣認得；有問題的格式在使用時與 kit-check 一樣被拒（審查 G1、G2）', () => {
+    const list = { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true };
+    const tree = { type: 'object', properties: { tree: { $ref: '#/$defs/t' } }, $defs: { t: { type: 'object', properties: { applies: list, kids: { type: 'array', items: { $ref: '#/$defs/t' } } } } } };
+    const mutual = { type: 'object', properties: { a: { $ref: '#/$defs/a' } }, $defs: { a: { type: 'object', properties: { applies: list, b: { $ref: '#/$defs/b' } } }, b: { type: 'object', properties: { a: { $ref: '#/$defs/a' } } } } };
+    for (const [name, schema, value] of [['tree', tree, { tree: { applies: ['open', 'inspect'], kids: [] } }], ['mutual', mutual, { a: { applies: ['open', 'inspect'] } }]] as const) {
+      const d = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] }, () => schema);
+      expect(d[0].nodeListPaths.length, name).toBeGreaterThan(0);
+      expect(checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value }]), context({ templates: d })).map(i => i.code), name).toEqual([]);
+    }
+    // The walk stops where a form meets a ref it is already inside, so a mark one level deeper than that is not seen: refused, never let through.
+    const deeper = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'scope-rule', scope: 'line', schemaRef: 'x.json' }] }, () => tree);
+    expect(checkLineProfile(profile([{ kit: 'demo-flow-kit', template: 'scope-rule', nodeId: null, value: { tree: { kids: [{ applies: ['open', 'inspect'] }] } } }]), context({ templates: deeper })).map(i => i.code)).toEqual(['order-info']);
+    const list2 = { type: 'array', items: { type: 'string' } };
+    const split = { type: 'object', oneOf: [{ properties: { applies: list } }, { properties: { applies: list2 } }] };
+    const stray = { type: 'object', if: { properties: { applies: list } }, then: {} };
+    for (const schema of [split, stray]) expect(() => declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'a', scope: 'line', schemaRef: 'x.json' }] }, () => schema)).toThrow(/x-nodeList/);
+  });
+
+  it('屬性剛好叫 x-nodeList、或 default／enum／const 的資料裡帶 x-nodeList，不算放錯位置（審查 G3、G4）', () => {
+    const forms = [
+      { type: 'object', properties: { 'x-nodeList': true } },
+      { type: 'object', properties: { mode: { type: 'string', default: 'a', examples: [{ 'x-nodeList': true }] }, other: { default: { 'x-nodeList': true } } } },
+      { type: 'object', properties: { m: { enum: [{ 'x-nodeList': true }] } } },
+    ];
+    for (const schema of forms) expect(collectFields(schema).stray).toEqual([]);
   });
 
   it('關鍵字要註冊：值格式帶 x-nodeList 時 declarationsOf 能編譯（沒註冊 Ajv 嚴格模式會丟例外）', () => {
