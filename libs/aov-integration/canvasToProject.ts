@@ -28,6 +28,13 @@ export function convertCanvas(input: ConvertInput): ConvertResult {
   const graph: Graph | undefined = factory?.logicGraphIds.includes(graphId) ? doc.graphs.find(g => g.id === graphId) : undefined;
   if (!graph) return { ok: false, issues: [{ message: '找不到要轉換的生產邏輯。' }] };
 
+  // D249: a branch that says pass or fail would be read as two parallel lines here, which is the opposite meaning. Until the judge mapping exists, say so.
+  const branching = graph.edges.filter(e => e.condition !== undefined).map(e => e.from);
+  if (branching.length) {
+    const byId = new Map(graph.nodes.map(n => [n.id, n] as const));
+    return { ok: false, issues: [...new Set(branching)].map(id => ({ message: `${shown(byId.get(id)!)}有「通過」與「不通過」的條件分支；轉成專案的功能還不支援條件分支，所以不會轉換（不會把它當成並行的兩條線）。`, nodeId: id })) };
+  }
+
   const names = new Map(doc.graphs.flatMap(g => g.nodes.map(n => [n.id, n.name.trim()] as const)));
   const issues: ConvertIssue[] = checkProjectDetails(details, names).map(i => ({ message: i.message, nodeId: i.nodeId }));
   if (issues.length) return { ok: false, issues };

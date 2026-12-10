@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compile, type FormDef, type ProjectMeta } from '../aov-core';
-import { emptyGraph, type AovGraphDocument, type GraphNode } from '../../apps/composer-gui/src/workflowGraph';
+import { emptyGraph, type AovGraphDocument, type GraphEdge, type GraphNode } from '../../apps/composer-gui/src/workflowGraph';
 import { convertCanvas, reportLogics, type ConvertResult } from './canvasToProject';
 import { buildExecutablePlan, validateExecutablePlan, verifyPlanId, type CapabilityMap } from './executablePlan';
 import { checkFormBundle, makeFormBundle } from './formBundle';
@@ -9,7 +9,7 @@ import { checkProjectDetails, emptyProjectDetails, type NodeBehavior, type Proje
 const node = (id: string, name: string, kind: GraphNode['kind'] = 'node', childGraphId: string | null = null): GraphNode =>
   ({ id, kind, name, when: '', owner: '', actionId: null, params: {}, formIds: [], childGraphId });
 const edge = (from: string, to: string) => ({ id: `${from}-${to}`, from, to });
-const canvas = (nodes: GraphNode[], edges: { id: string; from: string; to: string }[], extra: AovGraphDocument['graphs'] = []): AovGraphDocument => ({
+const canvas = (nodes: GraphNode[], edges: GraphEdge[], extra: AovGraphDocument['graphs'] = []): AovGraphDocument => ({
   ...emptyGraph,
   factories: [{ id: 'f1', name: '工廠', logicGraphIds: ['g1'] }],
   graphs: [{ id: 'g1', name: '生產邏輯', nodes: [node('start', '開始', 'start'), ...nodes, node('end', '結束', 'end')], edges }, ...extra],
@@ -39,6 +39,18 @@ describe('畫布轉成 aov-core 專案檔（領料、入庫、出庫）', () => 
     ]);
     expect(result.project.flows).toEqual([{ id: 'n1-n2', from: { node: 'n1', port: 'out' }, to: { node: 'n2', port: 'in' } }]);
     expect(compile(result.project).ok).toBe(true);
+  });
+
+  // Why it matters (D249): a pass/fail branch read as two plain lines is two parallel lines, the opposite of "one or the other".
+  it('有通過與不通過條件分支的生產邏輯不轉換，並指出分支的節點；不會當成並行的兩條線悄悄轉過去', () => {
+    const doc = canvas([node('n1', '領料'), node('n2', '入庫'), node('n3', '出庫')], [
+      edge('start', 'n1'), { ...edge('n1', 'n2'), condition: 'pass' as const }, { ...edge('n1', 'n3'), condition: 'fail' as const }, edge('n2', 'end'), edge('n3', 'end')]);
+    const result = run(doc, { n1: pick, n2: stockIn, n3: stockIn });
+    expect(result.ok).toBe(false);
+    expect(messages(result)).toHaveLength(1);
+    expect(messages(result)[0]).toContain('節點「領料」');
+    expect(messages(result)[0]).toContain('條件分支');
+    expect(run(simple, { n1: pick, n2: stockIn }).ok, '沒有條件的流程照常轉換').toBe(true);
   });
 
   it('入庫、出庫給客戶、出庫到外部是同一種終點，只有邊界種類不同', () => {

@@ -1,5 +1,5 @@
 import { actionCatalog, nextId } from './workflow';
-import { graphDepths, isSequence, MAX_DEPTH, MAX_FACTORIES, MAX_GRAPHS, MAX_LOGICS, newGraphParts, type AovGraphDocument, type GraphEdge, type GraphNode, type Position } from './workflowGraph';
+import { childGraphIdsOf, graphDepths, isSequence, MAX_DEPTH, MAX_FACTORIES, MAX_GRAPHS, MAX_LOGICS, newGraphParts, sequenceEdges, type AovGraphDocument, type GraphEdge, type GraphNode, type Position } from './workflowGraph';
 
 const allEdges = (doc: AovGraphDocument) => doc.graphs.flatMap(g => g.edges);
 const clip = (name: string) => name.trim().slice(0, 100);
@@ -22,19 +22,33 @@ export function patchCanvasNode(doc: AovGraphDocument, nodeId: string, patch: Pa
   return { ...doc, graphs: doc.graphs.map(g => ({ ...g, nodes: g.nodes.map(n => n.id === nodeId && n.kind === 'node' ? { ...n, ...patch } : n) })) };
 }
 
+// A node's outgoing lines carry no condition or exactly one 'pass' and one 'fail' (D249). When a removal or a move leaves a node with only part of
+// that pair, the lone condition means nothing, so it is cleared: the line stays, as an ordinary one, and the person chooses the branch again.
+function settleConditions(doc: AovGraphDocument): AovGraphDocument {
+  return { ...doc, graphs: doc.graphs.map(g => {
+    const broken = new Set(g.nodes.filter(n => {
+      const out = sequenceEdges(g).filter(e => e.from === n.id);
+      return out.some(e => e.condition !== undefined) && out.map(e => e.condition).sort().join() !== 'fail,pass';
+    }).map(n => n.id));
+    if (!broken.size) return g;
+    return { ...g, edges: g.edges.map(e => { if (e.condition === undefined || !broken.has(e.from)) return e; const { condition: _cleared, ...ordinary } = e; return ordinary; }) };
+  }) };
+}
+
 // One pair of nodes may have a sequence line and a dataflow line (D208): adding or removing one kind never touches the other.
 // A new dataflow line starts without a chosen form.
 export function connectCanvasNodes(doc: AovGraphDocument, graphId: string, from: string, to: string, connected: boolean, kind?: GraphEdge['kind']): AovGraphDocument {
   const edge: GraphEdge = { id: nextId('edge', allEdges(doc)), from, to, ...(kind ? { kind, formIds: [] } : {}) };
-  return { ...doc, graphs: doc.graphs.map(g => g.id !== graphId ? g : { ...g,
+  const next = { ...doc, graphs: doc.graphs.map(g => g.id !== graphId ? g : { ...g,
     edges: connected ? [...g.edges, edge] : g.edges.filter(e => e.from !== from || e.to !== to || e.kind !== kind) }) };
+  return connected ? next : settleConditions(next);
 }
 
 // Replace atomically so the canvas can reject invalid connections without losing the original edge. Only the ends change:
 // the line keeps its id, its kind and, for a dataflow line, its form.
 export function reconnectCanvasEdge(doc: AovGraphDocument, graphId: string, edgeId: string, from: string, to: string): AovGraphDocument {
-  return { ...doc, graphs: doc.graphs.map(g => g.id !== graphId ? g : { ...g,
-    edges: g.edges.map(e => e.id === edgeId ? { ...e, from, to } : e) }) };
+  return settleConditions({ ...doc, graphs: doc.graphs.map(g => g.id !== graphId ? g : { ...g,
+    edges: g.edges.map(e => e.id === edgeId ? { ...e, from, to } : e) }) });
 }
 
 // Transfer time lives on a sequence line; clearing it (undefined) removes the key so an unfilled value is never read as 0.
@@ -92,7 +106,7 @@ function withDescendants(doc: AovGraphDocument, rootIds: string[]): Set<string> 
   for (let i = 0; i < queue.length; i++) {
     if (found.has(queue[i])) continue;
     found.add(queue[i]);
-    for (const node of doc.graphs.find(g => g.id === queue[i])?.nodes ?? []) if (node.childGraphId) queue.push(node.childGraphId);
+    for (const node of doc.graphs.find(g => g.id === queue[i])?.nodes ?? []) queue.push(...childGraphIdsOf(node));
   }
   return found;
 }
@@ -103,12 +117,12 @@ function removal(doc: AovGraphDocument, graphIds: Set<string>, nodeIds: Set<stri
   const gone = new Set(removedNodes.map(n => n.id));
   const formIds = new Set(removedNodes.flatMap(n => n.formIds));
   const relations = doc.relations.filter(r => formIds.has(r.from.formId) || formIds.has(r.to.formId));
-  const value: AovGraphDocument = clearEdgeForms({ ...doc,
+  const value: AovGraphDocument = settleConditions(clearEdgeForms({ ...doc,
     factories: doc.factories.filter(f => !factoryIds.has(f.id)).map(f => ({ ...f, logicGraphIds: f.logicGraphIds.filter(id => !graphIds.has(id)) })),
     graphs: doc.graphs.filter(g => !graphIds.has(g.id)).map(g => ({ ...g, nodes: g.nodes.filter(n => !gone.has(n.id)), edges: g.edges.filter(e => !gone.has(e.from) && !gone.has(e.to)) })),
     layout: Object.fromEntries(Object.entries(doc.layout).filter(([id]) => !graphIds.has(id)).map(([id, positions]) => [id, Object.fromEntries(Object.entries(positions).filter(([n]) => !gone.has(n)))])),
     forms: doc.forms.filter(f => !formIds.has(f.id)), relations: doc.relations.filter(r => !relations.includes(r)),
-  }, formIds);
+  }, formIds));
   // Start and end nodes are bookkeeping, not something the user made, so the preview lists only real nodes.
   return { value, nodes: removedNodes.filter(n => n.kind === 'node'), graphs: doc.graphs.filter(g => graphIds.has(g.id)), forms: doc.forms.filter(f => formIds.has(f.id)), relations };
 }
@@ -117,7 +131,7 @@ function removal(doc: AovGraphDocument, graphIds: Set<string>, nodeIds: Set<stri
 export function deleteCanvasNode(doc: AovGraphDocument, nodeId: string) {
   const node = doc.graphs.flatMap(g => g.nodes).find(n => n.id === nodeId);
   if (!node || node.kind !== 'node') return { value: doc, nodes: [], graphs: [], forms: [], relations: [] };
-  return removal(doc, withDescendants(doc, node.childGraphId ? [node.childGraphId] : []), new Set([nodeId]));
+  return removal(doc, withDescendants(doc, childGraphIdsOf(node)), new Set([nodeId]));
 }
 export function deleteLogic(doc: AovGraphDocument, graphId: string) {
   return removal(doc, withDescendants(doc, [graphId]), new Set());
