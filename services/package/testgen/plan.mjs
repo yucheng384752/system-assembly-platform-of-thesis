@@ -24,6 +24,7 @@ export function buildPlan(inputs) {
       recipe: { sha256: inputs.recipeSha256 },
       contracts: spec.contractKits.map(kit => ({ kit, sha256: inputs.contracts.get(kit).sha256 })),
     },
+    deliverable: spec.deliverable,
     roles: spec.roles,
     coverage: { threshold: THRESHOLD, items: spec.items.map(item => ({ id: item.id, category: item.category, declaration: item.declaration, layer: item.layer })).sort(byKey) },
     cases: [...spec.cases].sort(byKey),
@@ -51,6 +52,13 @@ export function planProblems(plan) {
   for (const entry of plan.uncovered) {
     if (seen.has(entry.declaration)) problems.push(`uncovered 的 declaration 重複：${entry.declaration}`);
     seen.add(entry.declaration);
+  }
+  const refusedEntries = plan.uncovered.filter(/** @param {{reasonCode: string}} entry */ entry => entry.reasonCode === 'refused-at-delivery');
+  if (plan.deliverable && refusedEntries.length) problems.push('計畫標為做得出交付包，卻列有 refused-at-delivery 的宣告');
+  if (!plan.deliverable && !refusedEntries.length) problems.push('計畫標為做不出交付包，卻沒有 refused-at-delivery 的宣告說明原因');
+  if (!plan.deliverable) {
+    for (const item of plan.coverage.items) if (item.category === 'form' || item.category === 'relation') problems.push(`做不出交付包的計畫不應列表單或關聯項目：${item.id}`);
+    for (const testCase of plan.cases) if (testCase.category === 'form' || testCase.category === 'relation') problems.push(`做不出交付包的計畫不應有表單或關聯案例：${testCase.id}`);
   }
   /** @type {Map<string, string>} */
   const categoryOf = new Map();

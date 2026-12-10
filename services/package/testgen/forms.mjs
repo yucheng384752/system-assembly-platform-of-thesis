@@ -4,9 +4,6 @@
 
 /** Composer field type to the type of the system's field definition. */
 const TYPES = /** @type {Record<string, string>} */ ({ text: 'string', integer: 'integer', decimal: 'decimal', date: 'date', boolean: 'boolean' });
-/** Rules a Composer field may carry that the system's field definition has no place for (D229: the delivery is refused). */
-const NOT_CARRIED = /** @type {const} */ (['maxLength', 'minimumDate', 'maximumDate']);
-const CODE_MAX = 20;
 
 /** A Composer field id as the system's field key: hyphens become underscores. @param {string} id */
 export const fieldKey = id => id.replaceAll('-', '_');
@@ -38,35 +35,6 @@ export function expectedDefinition(form) {
     }
   }
   return { code: form.id, name: form.name, recordFields, itemFields: itemFields.length ? itemFields : null, uniqueKeyFields: keys };
-}
-
-/** What makes the delivery refuse a form (D229): such a flow cannot be turned into a delivery package, so no case is made for the form.
- * @param {import('./flow.mjs').FlowForm} form @returns {{declaration: string, message: string}[]} */
-export function refusals(form) {
-  /** @type {{declaration: string, message: string}[]} */
-  const found = [];
-  const at = `forms[${form.id}]`;
-  if (!form.id || form.id.length > CODE_MAX || !/^[a-z0-9-]+$/.test(form.id)) found.push({ declaration: `${at} (code)`, message: `表單識別碼須為 1 到 ${CODE_MAX} 個小寫英文字母、數字或連字號` });
-  const keyed = form.fields.some(field => field.isKey && field.layer === 'record');
-  if (form.fields.some(field => field.layer === 'item')) {
-    if (form.fields.every(field => field.layer === 'item')) found.push({ declaration: `${at} (layers)`, message: '欄位全部是明細欄位' });
-    else if (!keyed) found.push({ declaration: `${at} (unique key)`, message: '有明細欄位的表單須至少有一個紀錄層的唯一鍵欄位' });
-  }
-  for (const field of form.fields) {
-    const where = `${at}.fields[${field.id}]`;
-    if (!/^[a-z][a-z0-9_]{0,47}$/.test(fieldKey(field.id))) found.push({ declaration: `${where} (field key)`, message: '欄位識別碼轉成的欄位鍵不合規則' });
-    if (field.layer === 'item' && field.isKey) found.push({ declaration: `${where} (key layer)`, message: '唯一鍵不能在明細層' });
-    for (const rule of NOT_CARRIED) if (field.validation[rule] !== undefined) found.push({ declaration: `${where}.validation.${rule}`, message: `系統的欄位定義沒有 ${rule} 這種規則` });
-    const { minimum, maximum, allowedValues } = field.validation;
-    for (const [rule, value] of [['minimum', minimum], ['maximum', maximum]]) {
-      if (value === undefined) continue;
-      if (!isNumeric(field.type)) found.push({ declaration: `${where}.validation.${rule} (not a number field)`, message: `${rule} 只能用在數字欄位` });
-      else if (field.type === 'integer' && !Number.isInteger(value)) found.push({ declaration: `${where}.validation.${rule} (not an integer)`, message: `整數欄位的 ${rule} 須為整數` });
-    }
-    if (typeof minimum === 'number' && typeof maximum === 'number' && minimum > maximum) found.push({ declaration: `${where}.validation (minimum greater than maximum)`, message: '下限大於上限' });
-    if (allowedValues !== undefined && field.type !== 'text') found.push({ declaration: `${where}.validation.allowedValues (not a text field)`, message: '可選的值只能用在文字欄位' });
-  }
-  return found;
 }
 
 /** The link the system should carry for a relation, or null when an end is missing or on the detail layer.

@@ -11,7 +11,7 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 
 `generate` 讀流程文件（版本 5 至 9）、Recipe、`kits/*/kit.contract.json`、`config/registry/`、`config/actions.json`、`config/kits/pages.json`，不呼叫組裝程式。同樣的輸入產生逐位元相同的計畫。
 
-`run-static` 對系統樹跑計畫中 `layer` 為 `static` 的案例，列出失敗的案例與「沒有案例的可測項目」，結束碼 0 表示全部案例通過且可測項目覆蓋率 >= 95%，1 表示未通過，2 表示用法或輸入錯誤。
+`run-static` 對系統樹跑計畫中 `layer` 為 `static` 的案例，列出失敗的案例與「沒有案例的可測項目」，結束碼：0 表示全部靜態案例通過、可測項目覆蓋率 >= 95%，且沒有「只有 HTTP 案例而尚未執行」的項目；1 表示未通過；2 表示用法或輸入錯誤；3 表示未完成（RESULT incomplete：靜態案例通過，但仍有 HTTP 項目未執行，不能當作通過；第 3 段的 HTTP 執行器把結果交給報告後，才可能出現 0）；4 表示做不出交付包（RESULT undeliverable：計畫的 deliverable 為 false，不執行任何案例）。
 
 ## 涵蓋什麼
 
@@ -36,7 +36,7 @@ node services/package/testgen/index.mjs run-static --plan <plan.json> --system <
 
 - 項目與案例分兩步：`items.mjs` 從宣告資料逐項列出規格項目，不判斷能不能測；`rules.mjs` 產生案例。推不出案例的項目留在項目清單，報告以「沒有案例的可測項目」列出，`uncovered` 只放不在項目清單內的宣告。
 - 基準（15 張表單、無關聯）：項目 437，全部有案例；靜態 121 案例全過，其中只有 HTTP 案例的行為項目 316 項「有案例但尚未執行」，不計入已驗證（報告另列），等第 3 段對測試機跑過。uncovered 12。
-- 交付器會拒絕的宣告（最大長度、最早與最晚日期、下限大於上限等，見計畫第 5 節）：`generate` 輸出「這份流程做不出交付包」警告，列入 `uncovered`（`refused-at-delivery`），該表單沒有任何案例。
+- 交付器會拒絕的宣告（最大長度、最早與最晚日期、下限大於上限等，見計畫第 5 節）：交付器對整包作用（D229），只要有一項被拒絕就沒有系統可測：`generate` 輸出「這份流程做不出交付包」警告，計畫的 `deliverable` 為 false，拒絕的宣告列入 `uncovered`（`refused-at-delivery`），不列表單與關聯項目、不產生這兩類案例（其他表單也不產生）。拒絕條件寫在 `refusals.mjs`（先用 `schemas/aov.schema.json` 驗流程，再逐條：保留字、重複的表單代碼與欄位鍵、可選值含空白或重複、與所選 Kit 內附表單同代碼、沒有欄位、型別或層不合法、關聯自連、兩端型別不同、同一對表單兩條關聯、循環、關聯端點不存在或在明細層等），不 import 交付器；測試用一批變形流程對照「產生器拒絕」與「交付器丟錯」。所選 Kit 沒有 station-data-link-kit 時，關聯不被交付，預期關聯檔不存在（D256）。
 - 報告把只證明契約副本的案例（capability-provided）標為宣告層：它證明契約複製進了系統，不證明後端真的有這條路由。
 - 「公開或任一登入角色」這類狀態碼性質要到第 3 段（HTTP）才測得到；login 是公開路徑目前寫死在 `deployment.mjs` 的 publicPaths，沒有宣告來源。
 - 預設分頁順序規則（Kit 依資料夾名稱排序、Kit 內照 `pages.json`）由產生器在 `kits.mjs` 自己重寫，跟組裝程式的規則要保持一致；一致性由對基準系統的跑測與 configs.json 的 12 組比對保證。

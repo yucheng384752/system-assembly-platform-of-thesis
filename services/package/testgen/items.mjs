@@ -2,6 +2,7 @@
 // tested. Whatever this lists is the denominator of the coverage gate; rules.mjs then produces cases, and an item it
 // cannot produce a case for stays in the list as an item without a case. That keeps the gate from being circular.
 import { behaviorsOf } from './forms.mjs';
+import { flowRefusals } from './refusals.mjs';
 import { assemblyOrder, closure, mergeCatalog, pageOrder } from './kits.mjs';
 
 /** @typedef {{id: string, category: string, declaration: string, layer: 'static' | 'http'}} Item */
@@ -48,6 +49,12 @@ export function listItems(inputs, flow) {
     items.push({ id: `kit:${kit}`, category: 'kit-set', declaration: enabled.includes(kit) ? `recipe.enabledKits[${kit}]` : `${needed.get(kit)} (not in recipe.enabledKits)` });
   }
   items.push({ id: 'kit-set:exact', category: 'kit-set', declaration: 'recipe.enabledKits' });
+  // What the delivery refuses: then there is no system, so there are no form or relation items to list.
+  /** @type {Map<string, string>} */
+  const kitForms = new Map();
+  for (const kit of kitIds) for (const [code, name] of inputs.kitForms?.get(kit) ?? []) kitForms.set(code, name);
+  const linkKit = kitIds.includes('station-data-link-kit');
+  const refused = flowRefusals(inputs.flowDoc, { kitForms, linkKit });
 
   // Pages: every page of the selected Kits, the set, and the order (always: the default order is a rule, not an accident).
   const navigation = Array.isArray(recipe.frontendNavigation) ? recipe.frontendNavigation.map(/** @param {any} entry */ entry => entry.tab) : [];
@@ -76,14 +83,14 @@ export function listItems(inputs, flow) {
     }
   }
 
-  for (const form of flow.forms) {
+  for (const form of refused.length ? [] : flow.forms) {
     items.push({ id: `form:${form.id}`, category: 'form', declaration: `forms[${form.id}]` });
     // The behaviours of the form: only an HTTP case (a synthetic file imported on a deployed system) can cover them.
     for (const behavior of behaviorsOf(form)) items.push({ id: `form:${form.id}:${behavior.key}`, category: 'form', declaration: behavior.declaration, layer: 'http' });
   }
-  items.push({ id: 'forms:set', category: 'form', declaration: 'the forms of the flow document' });
-  for (const relation of flow.relations) items.push({ id: `relation:${relation.id}`, category: 'relation', declaration: `relations[${relation.id}]` });
-  items.push({ id: 'relations:set', category: 'relation', declaration: 'the relations of the flow document' });
+  if (!refused.length) items.push({ id: 'forms:set', category: 'form', declaration: 'the forms of the flow document' });
+  for (const relation of refused.length ? [] : flow.relations) items.push({ id: `relation:${relation.id}`, category: 'relation', declaration: `relations[${relation.id}]` });
+  if (!refused.length) items.push({ id: 'relations:set', category: 'relation', declaration: 'the relations of the flow document' });
 
-  return { items: items.map(item => ({ layer: 'static', ...item })), enabled, kitIds, expectedOrder, entries, chains };
+  return { items: items.map(item => ({ layer: 'static', ...item })), refused, linkKit, enabled, kitIds, expectedOrder, entries, chains };
 }

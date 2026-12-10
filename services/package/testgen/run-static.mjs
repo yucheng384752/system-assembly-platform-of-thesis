@@ -72,6 +72,10 @@ function check(expect, system) {
       if (!actual) return `系統沒有表單定義檔 ${expect.code}`;
       return isDeepStrictEqual(actual, expect.definition) ? null : `表單 ${expect.code} 的定義與流程文件不同`;
     }
+    case 'relation-absent': {
+      const links = readJson(root, 'backend/app/form_links_delivered/form-links.json');
+      return !links || !(links.links ?? []).some(/** @param {{relationId: string}} link */ link => link.relationId === expect.relationId) ? null : `系統沒有站點資料串聯功能，關聯 ${expect.relationId} 不應出現在關聯檔`;
+    }
     case 'relation-link': {
       const links = readJson(root, 'backend/app/form_links_delivered/form-links.json');
       if (!links) return '表單關聯檔 form-links.json 讀不到';
@@ -88,6 +92,7 @@ function check(expect, system) {
     }
     case 'relation-set': {
       const links = readJson(root, 'backend/app/form_links_delivered/form-links.json');
+      if (expect.absent) return links ? '系統沒有站點資料串聯功能，不應有關聯檔 form-links.json' : null;
       if (!links) return '表單關聯檔 form-links.json 讀不到';
       const actual = (links.links ?? []).map(/** @param {{relationId: string}} link */ link => link.relationId).sort();
       return same(actual, expect.ids) ? null : `關聯的集合不同：預期 ${expect.ids.join(',')}，實際 ${actual.join(',')}`;
