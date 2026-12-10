@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { normalizeFlow } from './flow.mjs';
+import { listItems } from './items.mjs';
 import { derive } from './rules.mjs';
 
 export const GENERATOR = 'testgen-1';
@@ -96,4 +97,25 @@ export function recompute(plan) {
   // Items only an HTTP case can cover and that have one: counted in the numerator, but not verified until an HTTP run has executed them.
   const pendingHttp = plan.coverage.items.filter(/** @param {{id: string, layer: string}} item */ item => item.layer === 'http' && covered.has(item.id));
   return { numerator, denominator, uncoveredCount: plan.uncovered.length, ratio: numerator / denominator, passed: numerator * 100 >= denominator * Math.round(THRESHOLD * 100), withoutCase, pendingHttp };
+}
+
+/** Lists the items again from the declared data the plan names (by hash) and compares them with the plan's own list, so an item
+ * cannot be deleted from the plan and moved to `uncovered` without showing. @param {any} plan @param {any} inputs the result of loadInputs
+ * @returns {string[]} problems, empty when the plan's items are what the declarations give */
+export function itemListProblems(plan, inputs) {
+  /** @type {string[]} */
+  const problems = [];
+  if (plan.source.flow.sha256 !== inputs.flowSha256) problems.push('計畫記的流程文件雜湊與給的流程文件不同');
+  if (plan.source.recipe.sha256 !== inputs.recipeSha256) problems.push('計畫記的 Recipe 雜湊與給的 Recipe 不同');
+  if (problems.length) return problems;
+  /** @param {any} item */
+  const shape = item => JSON.stringify({ category: item.category, declaration: item.declaration, layer: item.layer });
+  const fresh = new Map(listItems(inputs, normalizeFlow(inputs.flowDoc)).items.map(/** @param {any} item */ item => [item.id, shape(item)]));
+  const stored = new Map(plan.coverage.items.map(/** @param {any} item */ item => [item.id, shape(item)]));
+  for (const [id, value] of fresh) {
+    if (!stored.has(id)) problems.push(`宣告列得出項目 ${id}，計畫的項目清單沒有它`);
+    else if (stored.get(id) !== value) problems.push(`項目 ${id} 的內容與宣告列出的不同`);
+  }
+  for (const id of stored.keys()) if (!fresh.has(id)) problems.push(`計畫的項目清單有宣告列不出的項目 ${id}`);
+  return problems;
 }

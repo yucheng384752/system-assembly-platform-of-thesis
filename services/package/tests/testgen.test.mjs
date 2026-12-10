@@ -14,7 +14,7 @@ import { behaviorsOf, csvCases, expectedDefinition, expectedLink, fieldKey } fro
 import { flowRefusals, linkRefusals } from '../testgen/refusals.mjs';
 import { settingDeclarations } from '../testgen/settings.mjs';
 import { deliveredForms, deliveredLinks } from '../delivered-forms.mjs';
-import { GENERATOR, buildPlan, planProblems, planText, recompute } from '../testgen/plan.mjs';
+import { GENERATOR, buildPlan, itemListProblems, planProblems, planText, recompute } from '../testgen/plan.mjs';
 import { runStatic } from '../testgen/run-static.mjs';
 import { main } from '../testgen/index.mjs';
 
@@ -729,4 +729,26 @@ test('settings: every declared subfeature, option, override and production setti
   assert.ok(plan.cases.every(testCase => !JSON.stringify(testCase).includes('selectedSubfeature')), 'a setting is listed, not tested');
   const plain = buildPlan(inputsFor(flowDoc(), { ...recipe, selectedSubfeatureOptions: {}, uiOverrides: {}, productionSettings: undefined, selectedSubfeatures: {} }).inputs);
   assert.equal(plain.uncovered.filter(entry => entry.reasonCode === 'setting-not-carried').length, 0);
+});
+
+test('the item list is re-listed from the declarations: a deleted item moved to uncovered, an added or changed item, and other inputs are named', () => {
+  const { inputs } = inputsFor(flowDoc([], { forms: [keyed('f1')] }), recipeOf('base'));
+  const plan = buildPlan(inputs);
+  assert.deepEqual(itemListProblems(JSON.parse(JSON.stringify(plan)), inputs), []);
+  const dropped = structuredClone(plan);
+  const victim = dropped.coverage.items.find(item => item.id === 'form:f1:valid-file');
+  dropped.coverage.items = dropped.coverage.items.filter(item => item !== victim);
+  dropped.cases = dropped.cases.filter(testCase => testCase.item !== victim.id);
+  dropped.uncovered.push({ declaration: 'moved away', reasonCode: 'release-pipeline', uncoveredReason: 'moved from the items' });
+  assert.deepEqual(planProblems(dropped), [], 'the plan alone cannot tell');
+  assert.deepEqual(itemListProblems(dropped, inputs), ['宣告列得出項目 form:f1:valid-file，計畫的項目清單沒有它']);
+  const extra = structuredClone(plan);
+  extra.coverage.items.push({ id: 'kit:ghost', category: 'kit-set', declaration: 'ghost', layer: 'static' });
+  assert.deepEqual(itemListProblems(extra, inputs), ['計畫的項目清單有宣告列不出的項目 kit:ghost']);
+  const changed = structuredClone(plan);
+  changed.coverage.items.find(item => item.id === 'forms:set').declaration = 'something else';
+  assert.deepEqual(itemListProblems(changed, inputs), ['項目 forms:set 的內容與宣告列出的不同']);
+  const other = inputsFor(flowDoc([], { forms: [keyed('f2')] }), recipeOf('base')).inputs;
+  assert.deepEqual(itemListProblems(plan, other), ['計畫記的流程文件雜湊與給的流程文件不同']);
+  assert.deepEqual(itemListProblems(plan, { ...inputs, recipeSha256: 'x' }), ['計畫記的 Recipe 雜湊與給的 Recipe 不同']);
 });

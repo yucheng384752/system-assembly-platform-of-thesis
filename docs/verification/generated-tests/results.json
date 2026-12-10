@@ -1,0 +1,912 @@
+{
+  "format": "composer-testgen-ablation-results",
+  "version": 1,
+  "expectation": "expect.json (commit fc507fd)",
+  "staticOnly": true,
+  "modeA": {
+    "variantsRun": 27,
+    "truePositive": [
+      "v07-action-change-removes-kit",
+      "v08-action-change-adds-kit",
+      "v09-actions-drop-analytical-four",
+      "v10-node-add-new-kit",
+      "v11-manual-optional-kit",
+      "v12-form-rename",
+      "v13-field-rename",
+      "v14-field-add-optional",
+      "v15-field-required",
+      "v16-field-type",
+      "v17-field-key",
+      "v18-field-range",
+      "v20-form-add",
+      "v22-node-delete-with-form",
+      "v23-relation-add",
+      "v29-tab-order"
+    ],
+    "falsePositive": [],
+    "missed": [],
+    "outsideAllow": [],
+    "identicalAndPassing": [
+      "v01-node-rename",
+      "v02-node-when-owner",
+      "v03-edge-reorder",
+      "v04-node-delete",
+      "v05-node-add-existing-action",
+      "v06-subflow-add",
+      "v24-param-number",
+      "v25-param-boolean",
+      "v26-subfeature-deselect",
+      "v27-subfeature-option",
+      "v28-production-settings"
+    ]
+  },
+  "modeB": {
+    "passing": [
+      "v01-node-rename",
+      "v02-node-when-owner",
+      "v03-edge-reorder",
+      "v04-node-delete",
+      "v05-node-add-existing-action",
+      "v06-subflow-add",
+      "v07-action-change-removes-kit",
+      "v08-action-change-adds-kit",
+      "v09-actions-drop-analytical-four",
+      "v10-node-add-new-kit",
+      "v11-manual-optional-kit",
+      "v12-form-rename",
+      "v13-field-rename",
+      "v14-field-add-optional",
+      "v15-field-required",
+      "v16-field-type",
+      "v17-field-key",
+      "v18-field-range",
+      "v20-form-add",
+      "v22-node-delete-with-form",
+      "v23-relation-add",
+      "v24-param-number",
+      "v25-param-boolean",
+      "v26-subfeature-deselect",
+      "v27-subfeature-option",
+      "v28-production-settings",
+      "v29-tab-order"
+    ],
+    "other": [
+      {
+        "id": "v19-field-maxlength",
+        "verdict": "as expected (undeliverable)"
+      },
+      {
+        "id": "v21-form-delete-only",
+        "verdict": "not applicable"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "what": "baseline lists 41 selectedSubfeatures entries",
+      "ok": true,
+      "detail": "41 setting-not-carried entries"
+    },
+    {
+      "what": "v26 loses only recipe.selectedSubfeatures[logs-ops-kit::cleanup-and-download]",
+      "ok": true,
+      "detail": "[\"recipe.selectedSubfeatures[logs-ops-kit::cleanup-and-download]\"]"
+    },
+    {
+      "what": "v27 adds the option key and the override key",
+      "ok": true,
+      "detail": "[\"recipe.selectedSubfeatureOptions[query-traceability-kit::lot-query]\",\"recipe.uiOverrides[query-traceability-kit::lot-query]\"]"
+    },
+    {
+      "what": "v28 adds format, product and default format",
+      "ok": true,
+      "detail": "[\"recipe.productionSettings.defaultFormatId\",\"recipe.productionSettings.formats[fmt-1]\",\"recipe.productionSettings.products[PR04]\"]"
+    },
+    {
+      "what": "v24 and v25 list an action-params entry (counts against the baseline)",
+      "ok": true,
+      "detail": "baseline 9, v24 9, v25 10"
+    },
+    {
+      "what": "every plan lists the same items again from its declarations",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "what": "v19 is undeliverable in mode B",
+      "ok": true,
+      "detail": "[\"forms[form-7].fields[field-24].validation.maxLength\"]"
+    },
+    {
+      "what": "setting entries equal the baseline for every variant except v26, v27, v28 (sentence of expect.json)",
+      "ok": false,
+      "detail": "differ: v07-action-change-removes-kit, v08-action-change-adds-kit, v09-actions-drop-analytical-four, v11-manual-optional-kit (Kit variants: 4)"
+    }
+  ],
+  "rows": [
+    {
+      "id": "v01-node-rename",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v02-node-when-owner",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v03-edge-reorder",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v04-node-delete",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v05-node-add-existing-action",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v06-subflow-add",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v07-action-change-removes-kit",
+      "modeA": {
+        "failed": 13,
+        "failedFirst": [
+          "action-chain:manage-log-files:logs.files.cleanup",
+          "action-chain:manage-log-files:logs.files.download",
+          "action-chain:manage-log-files:logs.files.list",
+          "action-chain:manage-log-files:logs.files.search",
+          "action-chain:manage-log-files:logs.files.stats",
+          "action-chain:manage-log-files:logs.files.view",
+          "entry-auth:directory:logs.cleanup",
+          "entry-auth:directory:logs.read"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 427,
+        "items": 427,
+        "pendingHttp": 316,
+        "uncovered": 49,
+        "itemListProblems": [],
+        "settingNotCarried": 37,
+        "settingAdded": [],
+        "settingRemoved": [
+          "recipe.selectedSubfeatures[logs-ops-kit::cleanup-and-download]",
+          "recipe.selectedSubfeatures[logs-ops-kit::log-list]",
+          "recipe.selectedSubfeatures[logs-ops-kit::log-search]",
+          "recipe.selectedSubfeatures[logs-ops-kit::log-statistics]"
+        ],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v08-action-change-adds-kit",
+      "modeA": {
+        "failed": 3,
+        "failedFirst": [
+          "kit-set:exact",
+          "pages:order",
+          "pages:set"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 441,
+        "items": 441,
+        "pendingHttp": 316,
+        "uncovered": 56,
+        "itemListProblems": [],
+        "settingNotCarried": 44,
+        "settingAdded": [
+          "recipe.selectedSubfeatures[analytics-kit::record-summary]",
+          "recipe.selectedSubfeatures[analytics-kit::trend-analysis]",
+          "recipe.selectedSubfeatures[analytics-kit::upload-history]"
+        ],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v09-actions-drop-analytical-four",
+      "modeA": {
+        "failed": 25,
+        "failedFirst": [
+          "action-chain:analyze-imported-records:analytical-four.records.analyze",
+          "action-chain:export-flattened-records:analytical-four.flatten.health",
+          "action-chain:export-flattened-records:analytical-four.flatten.monthly",
+          "action-chain:export-flattened-records:analytical-four.flatten.products",
+          "action-chain:review-analysis-artifacts:analytical-four.artifacts.detail",
+          "action-chain:review-analysis-artifacts:analytical-four.artifacts.get",
+          "action-chain:review-analysis-artifacts:analytical-four.artifacts.items",
+          "action-chain:review-analysis-artifacts:analytical-four.artifacts.list"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 415,
+        "items": 415,
+        "pendingHttp": 316,
+        "uncovered": 51,
+        "itemListProblems": [],
+        "settingNotCarried": 39,
+        "settingAdded": [],
+        "settingRemoved": [
+          "recipe.selectedSubfeatures[analytical-four-kit::layer-a]",
+          "recipe.selectedSubfeatures[analytical-four-kit::layer-b]"
+        ],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v10-node-add-new-kit",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "kit-set:exact"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 448,
+        "items": 448,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v11-manual-optional-kit",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "kit-set:exact"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 440,
+        "items": 440,
+        "pendingHttp": 316,
+        "uncovered": 57,
+        "itemListProblems": [],
+        "settingNotCarried": 45,
+        "settingAdded": [
+          "recipe.selectedSubfeatures[mod-subscription-kit::plan-entitlement-mapping]",
+          "recipe.selectedSubfeatures[mod-subscription-kit::subscription-audit-log]",
+          "recipe.selectedSubfeatures[mod-subscription-kit::subscription-status-sync]",
+          "recipe.selectedSubfeatures[mod-subscription-kit::subscription-webhook-receiver]"
+        ],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v12-form-rename",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "form:definition:form-1"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v13-field-rename",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "form:definition:form-7"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v14-field-add-optional",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "form:definition:form-7"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v15-field-required",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "form:definition:form-7"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 438,
+        "items": 438,
+        "pendingHttp": 317,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v16-field-type",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "form:definition:form-7"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 436,
+        "items": 436,
+        "pendingHttp": 315,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v17-field-key",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "form:definition:form-7"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 438,
+        "items": 438,
+        "pendingHttp": 317,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v18-field-range",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "form:definition:form-7"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 439,
+        "items": 439,
+        "pendingHttp": 318,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v19-field-maxlength",
+      "modeA": {
+        "verdict": "not applicable",
+        "reason": "no system package: the delivery refuses the package (recorded as stopped before the system)"
+      },
+      "modeB": {
+        "deliverable": false,
+        "itemsWithCase": 104,
+        "items": 104,
+        "pendingHttp": 0,
+        "uncovered": 54,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "refusals": [
+          "forms[form-7].fields[field-24].validation.maxLength"
+        ],
+        "verdict": "as expected (undeliverable)"
+      }
+    },
+    {
+      "id": "v20-form-add",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "forms:set"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 440,
+        "items": 440,
+        "pendingHttp": 318,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v21-form-delete-only",
+      "modeA": {
+        "verdict": "not applicable",
+        "reason": "no system package: the Composer stops the flow"
+      },
+      "modeB": {
+        "verdict": "not applicable",
+        "reason": "the Composer stops the flow before a flow document exists"
+      }
+    },
+    {
+      "id": "v22-node-delete-with-form",
+      "modeA": {
+        "failed": 2,
+        "failedFirst": [
+          "form:definition:form-13",
+          "forms:set"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 417,
+        "items": 417,
+        "pendingHttp": 298,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v23-relation-add",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "relations:set"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 438,
+        "items": 438,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v24-param-number",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v25-param-boolean",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 54,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 10,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v26-subfeature-deselect",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 52,
+        "itemListProblems": [],
+        "settingNotCarried": 40,
+        "settingAdded": [],
+        "settingRemoved": [
+          "recipe.selectedSubfeatures[logs-ops-kit::cleanup-and-download]"
+        ],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v27-subfeature-option",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 55,
+        "itemListProblems": [],
+        "settingNotCarried": 43,
+        "settingAdded": [
+          "recipe.selectedSubfeatureOptions[query-traceability-kit::lot-query]",
+          "recipe.uiOverrides[query-traceability-kit::lot-query]"
+        ],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v28-production-settings",
+      "modeA": {
+        "failed": 0,
+        "failedFirst": [],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": false,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 56,
+        "itemListProblems": [],
+        "settingNotCarried": 44,
+        "settingAdded": [
+          "recipe.productionSettings.defaultFormatId",
+          "recipe.productionSettings.formats[fmt-1]",
+          "recipe.productionSettings.products[PR04]"
+        ],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    },
+    {
+      "id": "v29-tab-order",
+      "modeA": {
+        "failed": 1,
+        "failedFirst": [
+          "pages:order"
+        ],
+        "mustFailMissing": [],
+        "failedOutsideAllow": [],
+        "expectDetected": true,
+        "verdict": "as expected"
+      },
+      "modeB": {
+        "deliverable": true,
+        "itemsWithCase": 437,
+        "items": 437,
+        "pendingHttp": 316,
+        "uncovered": 53,
+        "itemListProblems": [],
+        "settingNotCarried": 41,
+        "settingAdded": [],
+        "settingRemoved": [],
+        "actionParams": 9,
+        "failed": [],
+        "verdict": "as expected"
+      }
+    }
+  ]
+}
