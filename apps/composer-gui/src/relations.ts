@@ -12,16 +12,18 @@ const sameFactory = (doc: Workflow) => { const of = formFactories(doc); return (
 const linked = (doc: Workflow, a: string, b: string) => doc.relations.some(r =>
   (r.from.formId === a && r.to.formId === b) || (r.from.formId === b && r.to.formId === a));
 
+// D259: forms of different lines never meet, and the order is a line's order, so a document with per-line sub-flows is read once per line
+// (and once with the default sub-flows, for forms no line uses any more).
+const readingsOf = (doc: Workflow): Workflow[] => [...lineCodesOf(doc).map(code => resolveLine(doc, code)), { ...doc, graphs: doc.graphs.map(g => ({ ...g, nodes: g.nodes.map(({ childGraphByLine: _perLine, ...n }) => n) })) }];
+const placedForms = (reading: Workflow) => new Set(orderedNodes(reading).flatMap(x => x.node.formIds));
+
 // D19: same name ignoring whitespace, same type, and at least one side marked isKey. Deterministic, never auto-applied.
 // Direction follows workflow order (the earlier node is upstream); pairs already linked or that would close a cycle are skipped (D22).
 export function inferCandidates(doc: Workflow): Candidate[] {
   if (!hasLineSubflows(doc)) return candidatesOf(doc, doc);
-  // D259: forms of different lines never meet, and the order is a line's order, so each line is read on its own (and the flow with the
-  // default sub-flows, for forms no line uses any more). A pair proposed by several readings keeps the first direction.
-  const readings = [...lineCodesOf(doc).map(code => resolveLine(doc, code)), { ...doc, graphs: doc.graphs.map(g => ({ ...g, nodes: g.nodes.map(({ childGraphByLine: _perLine, ...n }) => n) })) }];
   const found = new Map<string, Candidate>();
-  for (const reading of readings) {
-    const placed = new Set(orderedNodes(reading).flatMap(x => x.node.formIds));
+  for (const reading of readingsOf(doc)) {
+    const placed = placedForms(reading);
     for (const candidate of candidatesOf(reading, doc)) {
       if (!placed.has(candidate.from.formId) || !placed.has(candidate.to.formId)) continue;
       const pair = [`${candidate.from.formId}.${candidate.from.fieldId}`, `${candidate.to.formId}.${candidate.to.fieldId}`].sort().join('|');
@@ -63,8 +65,11 @@ export function explainMissedCandidates(doc: Workflow): string[] {
   const seen = new Set<string>();
   const reasons: string[] = [];
   const together = sameFactory(doc);
+  // Forms that no one reading holds are never filled in on the same line: renaming them would not make a candidate appear, so no hint is given.
+  const placed = hasLineSubflows(doc) ? readingsOf(doc).map(placedForms) : undefined;
+  const meet = (a: string, b: string) => !placed || placed.some(forms => forms.has(a) && forms.has(b));
   doc.forms.forEach((a, index) => doc.forms.slice(index + 1).forEach(b => {
-    if (!together(a.id, b.id) || linked(doc, a.id, b.id) || candidatePairs.has(`${a.id}|${b.id}`)) return;
+    if (!together(a.id, b.id) || !meet(a.id, b.id) || linked(doc, a.id, b.id) || candidatePairs.has(`${a.id}|${b.id}`)) return;
     for (const [own, other] of [[a, b], [b, a]] as const) for (const field of own.fields.filter(f => f.isKey)) {
       const same = other.fields.find(f => key(f.name) === key(field.name));
       const near = same ? undefined : other.fields.find(f => similar(f.name, field.name));

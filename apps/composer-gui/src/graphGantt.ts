@@ -101,7 +101,10 @@ export function estimateGraphGantt(graph: Graph, choices: BranchChoices = {}): G
     // The picture says which way it assumed, the default 'pass' included (a branch the run never reaches is not listed).
     ...Object.entries(taken).filter(([nodeId]) => active.has(nodeId)).map(([nodeId, edgeId]) => {
       const edge = edges.find(e => e.id === edgeId)!;
-      return `「${label(byId.get(nodeId)!.name)}」只走「${label(byId.get(edge.to)?.name ?? '')}」`;
+      const from = label(byId.get(nodeId)!.name), to = label(byId.get(edge.to)?.name ?? '');
+      // The downloaded drawing is read on its own, so a pass/fail pair says which side it is and whether anyone chose it.
+      if (!edge.condition) return `「${from}」只走「${to}」`;
+      return `「${from}」走「${edge.condition === 'pass' ? '通過' : '不通過'}」到「${to}」${choices[nodeId] === undefined ? '（未指定，預設走通過）' : ''}`;
     }),
     ...(assumedZero ? ['未填的移轉時間以 0 分鐘計'] : []),
   ];

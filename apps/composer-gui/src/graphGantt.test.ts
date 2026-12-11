@@ -78,9 +78,13 @@ describe('條件分支', () => {
     expect(ids(estimateGraphGantt(judged(), { a: 'e3' }))).toEqual(['c']);
   });
 
-  it('圖上寫明走的是哪一邊（預設的也寫）', () => {
-    const result = estimateGraphGantt(judged());
-    expect(result.ok && result.conditions).toContain('「a」只走「b」');
+  // Why: the downloaded SVG is read on its own; "only b" does not say it is the pass side, nor that nobody chose it.
+  it('下載的圖上寫明是通過或不通過那一邊，沒有人指定時寫出是預設', () => {
+    const drawn = (choices: Record<string, string>) => { const r = estimateGraphGantt(judged(), choices); if (!r.ok) throw new Error('預期可估算'); return renderGanttSvg(r); };
+    expect(drawn({})).toContain('「a」走「通過」到「b」（未指定，預設走通過）');
+    expect(drawn({ a: 'e3' })).toContain('「a」走「不通過」到「c」');
+    expect(drawn({ a: 'e3' })).not.toContain('預設走通過');
+    expect(drawn({ a: 'e2' })).not.toContain('預設走通過');
   });
 
   it('沒走到的那一邊不要求工時', () => {
