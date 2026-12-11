@@ -68,3 +68,9 @@ user 2026-12-11 決定：上表第 3、5、6 項三處既有位移要處理，�
 絕對值比改前少約 49.6px，是 importer 之外的場域狀態一行與 client-error 空段落不再佔位。匯入場域後結果區 top 741.9、bottom 869.1，在 911 高的畫面內，不需捲動即可看到。aria-describedby 六個 id 皆存在，錯誤出現時有文字的都有文字。
 
 測試：新增元件測試（客戶代稱空白、場域載入含三則待確認語意與場域參照、匯入失敗三種情況按鈕前 DOM 不變，結果元素在按鈕之後）；typecheck 通過；`npm.cmd test` 結束碼 0（vitest 96 檔 1423 通過 1 略過，test:testgen 46 與 18 項通過）。dev server 已關閉。
+
+### 審查修正（2026-12-11）
+
+- P2：DESIGN.md 的輸出按鈕段落改成新的放置規則（client-error 與 `#site-result` 在按鈕下方；按鈕前只剩客戶代稱輸入框、說明、場域匯入控制、manual-status，manual-status 文字隨已選 Kit 與手冊狀態變動、本頁操作不會改到它），新量測 top 681.9、六種情況差值 0。
+- P3：`#site-result` 離開 fieldset 後失去 `fieldset > * + *` 的 margin-top。量改前（44262bf）與改後的場域結果區各部分間距：改前 p 到清單 16、清單到移除按鈕 24、按鈕到錯誤段落 8；補規則前改後為 16、16、16（按鈕前後間距變了）。補一條只作用於 `#site-result` 的規則（`#site-result > * + * { margin-top: var(--space-sm); }`）後為 16、24、8，與改前相同；六種情況按鈕 top 仍都是 681.938。截圖在 scratchpad，不提交。
+- 驗證：typecheck 通過，`npm.cmd test` 結束碼 0（vitest 96 檔 1423 通過 1 略過）；dev server 已關閉。
