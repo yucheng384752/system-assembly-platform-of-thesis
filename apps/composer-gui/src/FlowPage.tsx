@@ -1,3 +1,4 @@
+import { resolveLine } from './lines';
 import { WorkflowSimulation } from './WorkflowSimulation';
 import type { SimulationSession } from './simulation';
 import { useState } from 'react';
@@ -20,9 +21,9 @@ const descriptions: Record<string, string> = {
   'generic-forms': '自訂表單欄位，管理不同種類的紀錄。',
   governance: '管理站點、修正紀錄，查看操作歷程。',
 };
-export function FlowPage({ recipe, onChange, requested, manual, onSelect, session, graph, derived, site, simulation, onSimulationChange }: {
+export function FlowPage({ recipe, onChange, requested, manual, onSelect, session, graph, line = '', derived, site, simulation, onSimulationChange }: {
   simulation: SimulationSession; onSimulationChange: (s: SimulationSession) => void; recipe: Recipe; onChange: (r: Recipe) => void; requested: string[]; manual: string[];
-  onSelect: (flows: string[], kits: string[]) => void; session: number; graph: AovGraphDocument; derived: Derivation; site?: SiteProfile;
+  onSelect: (flows: string[], kits: string[]) => void; session: number; graph: AovGraphDocument; line?: string; derived: Derivation; site?: SiteProfile;
 }) {
   const [pendingKit, setPendingKit] = useState('');
   const [search, setSearch] = useState('');
@@ -30,6 +31,9 @@ export function FlowPage({ recipe, onChange, requested, manual, onSelect, sessio
   const selection = selectKits(catalog.kits, requested, manual, flows, ids);
   const fixed = selectKits(catalog.kits, requested, [], flows, ids).enabledKits;
   const kitName = (id: string) => catalog.kits.find(k => k.id === id)?.displayName ?? '尚未提供的功能';
+  // D259: the simulation walks the line the canvas shows; everything else on this page is about the whole document.
+  const lineName = graph.lines?.find(l => l.code === line)?.name ?? '';
+  const walked = lineName ? resolveLine(graph, line) : graph;
   return <>
     <p className="visually-hidden">此處為設定與模擬預覽，尚未執行資料匯入或組裝部署。</p>
     <div className="columns integrated-columns">
@@ -72,7 +76,7 @@ export function FlowPage({ recipe, onChange, requested, manual, onSelect, sessio
       <p>必要或相依功能不能直接取消；請先取消需要它的流程或功能。</p>
     </details>
     </Column>
-    <KitPreview simulation={<WorkflowSimulation graph={graph} recipe={recipe} session={simulation} onChange={onSimulationChange} />} key={session} split site={site} recipe={recipe} onChange={onChange} catalog={catalog} session={session} />
+    <KitPreview simulation={<WorkflowSimulation graph={walked} lineName={lineName} recipe={recipe} session={simulation} onChange={onSimulationChange} />} key={session} split site={site} recipe={recipe} onChange={onChange} catalog={catalog} session={session} />
     </div>
   </>;
 }

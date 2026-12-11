@@ -116,6 +116,7 @@ function flowParts(view: CanvasView | LayeredView, selected: string, gaps?: Map<
   // A dataflow line is dashed (D208); both kinds are single straight segments with the same arrow.
   const edges: Edge[] = view.edges.map(e => ({ id: e.id, source: endpoint(e.from), target: endpoint(e.to),
     type: !isSequence(e) && sequencePairs.has(pairKey(e)) ? 'dataflowBeside' : 'straight', ...(isSequence(e) ? {} : { className: 'canvas-dataflow-edge' }),
+    ...(e.condition ? { label: e.condition === 'pass' ? '通過' : '不通過' } : {}),
     reconnectable: true, animated: false, focusable: false, markerEnd: arrow }));
   if ('bands' in view) {
     const left = Math.min(0, ...view.nodes.map(n => n.position.x), ...view.frames.map(f => f.position.x)) - 32;

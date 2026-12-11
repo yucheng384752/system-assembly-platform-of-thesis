@@ -11,7 +11,7 @@ function fieldZones(fields: FormField[]): [string, FormField[]][] {
   if (!fields.some(f => f.layer === 'item')) return [['', fields]];
   return [['紀錄欄位', fields.filter(f => f.layer !== 'item')], ['明細欄位（每一列各填一次）', fields.filter(f => f.layer === 'item')]];
 }
-export function WorkflowSimulation({ graph, recipe, session, onChange }: { graph: AovGraphDocument; recipe: Recipe; session: SimulationSession; onChange: (s: SimulationSession) => void }) {
+export function WorkflowSimulation({ graph, lineName = '', recipe, session, onChange }: { graph: AovGraphDocument; lineName?: string; recipe: Recipe; session: SimulationSession; onChange: (s: SimulationSession) => void }) {
   const [notice, setNotice] = useState('');
   const settings = recipe.productionSettings ?? emptyProduction;
   const signature = JSON.stringify([graph, settings]);
@@ -28,7 +28,7 @@ export function WorkflowSimulation({ graph, recipe, session, onChange }: { graph
   // Stations follow sequence lines only: a dataflow line neither makes a later station stale nor counts as a station to finish first.
   const sequence = sequenceEdges(current);
   const update = (formId: string, field: FormField, value: string) => { const id = valueKey(node, formId, field.id); const stale = new Set([node.id]); for (const id of stale) { sequence.filter(e => e.from === id).forEach(e => stale.add(e.to)); } onChange({ ...session, values: { ...session.values, [node.id]: { ...values, [id]: value } }, contracts: { ...session.contracts, [node.id]: { ...session.contracts[node.id], [id]: fieldContract(formId, field) } }, completed: session.completed.filter(id => !stale.has(id)) }); setNotice('輸入已更新，此站與後續作業需重新確認。'); };
-  return <section aria-label="逐站模擬" className="workflow-simulation"><h3>逐站模擬</h3><p>讀取正式流程表單與驗證規則。僅演練填寫，不執行 AoV 或寫入生產資料。</p>
+  return <section aria-label="逐站模擬" className="workflow-simulation"><h3>逐站模擬</h3><p>讀取正式流程表單與驗證規則。僅演練填寫，不執行 AoV 或寫入生產資料。</p>{lineName && <p>模擬的是產線「{lineName}」的流程（在流程畫布切換）。</p>}
     {settings.products.length > 0 && <label>模擬產品<select value={product?.id ?? ''} onChange={e => { onChange({ ...session, product: e.target.value, completed: [], values: {}, contracts: {} }); setNotice('產品已切換，模擬資料已重設。'); }}>{settings.products.map((p, i) => <option key={i} value={p.id}>{p.name || '未命名產品'}</option>)}</select></label>}
     {format && <p>批號樣本：{sampleBatch(format.pattern, product?.id ?? 'PRODUCT')}</p>}
     <div className="simulation-tabs" aria-label="作業站">{stages.map(({ node: n, graph: g }, i) => <button key={n.id} aria-pressed={n.id === node.id} onClick={() => { onChange({ ...session, active: n.id }); setNotice(''); }}>{i + 1} {n.name}<small>{g.name} · {session.completed.includes(n.id) ? '已完成' : n.id === node.id ? '填寫中' : '待填寫'}</small></button>)}</div>

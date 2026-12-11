@@ -1,11 +1,14 @@
 import { addIndustryTemplate, industryTemplates } from './industryTemplates';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lineCodesOf, resolveLine } from './lines';
+import { BranchSettings } from './BranchSettings';
+import { LineSwitch } from './LineSwitch';
 import { coveredFrom, revealShift } from './canvasReveal';
 import { ReactFlow, ReactFlowProvider, Handle, Position, ConnectionLineType, useReactFlow, type NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { actionCatalog, describeEndpoint } from './workflow';
 import { BRANCH_RULE, graphDepths, graphPlaces, integrityErrors, isSequence, MAX_DEPTH, MAX_GRAPHS, MAX_NODES, suggestActions, type AovGraphDocument, type GraphNode } from './workflowGraph';
-import { addCanvasNode, addChildGraph, clearedConditions, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setEdgeForms } from './canvasEditing';
+import { addCanvasNode, addChildGraph, clearedConditions, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, losesLineData, setBranch, setEdgeForms } from './canvasEditing';
 import { parentContext, expandedView, layeredView, toLayoutPosition, frameAt, type CanvasView } from './canvasView';
 import { CanvasViewSwitch, CanvasEdgeKindSwitch, FrameNode, BandNode, FrameGapList, edgeTypes, flowElements, frameGapSummaries, viewConnection, type BusinessNode, type EdgeKindChoice, type NodeSize, type ViewFlowNode, type ViewMode } from './CanvasViewElements';
 import { Column } from './Column';
@@ -31,7 +34,9 @@ const nodeTypes = { business: CircleNode, frame: FrameNode, band: BandNode };
 // path: the opened graphs, kept by the caller so leaving the step and coming back returns to the same flow; empty means the factory list (D79).
 interface CanvasProps { value: AovGraphDocument; onChange: (value: AovGraphDocument) => void; path: string[]; onPathChange: (path: string[]) => void; toolbarExtra?: ReactNode; resetKey?: number; locate?: { nodeId: string; fieldId?: string; request: number }; lifecycle?: Lifecycle;
   // Keyed by node identifier: the nodes that hold settings in the node details step. Only read to say, before a node is deleted, that its settings go with it.
-  nodeSettings?: Readonly<Record<string, unknown>> }
+  nodeSettings?: Readonly<Record<string, unknown>>;
+  // D259: the production line on screen ('' is the default flow). Held by the caller when another step reads it too, otherwise here.
+  line?: string; onLineChange?: (code: string) => void }
 export function WorkflowCanvas(props: CanvasProps) {
   return <ExampleHintProvider><ReactFlowProvider><Canvas {...props} /></ReactFlowProvider></ExampleHintProvider>;
 }
@@ -42,7 +47,17 @@ const toolGroups: [string, { id: string; name: string }[]][] = (() => {
   groups.set('一般', [...(groups.get('一般') ?? []), { id: '', name: '業務節點' }]);
   return [...groups];
 })();
-function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, resetKey = 0, locate, lifecycle, nodeSettings }: CanvasProps) {
+// The locate requests already acted on, kept outside the component because it is remounted between steps.
+const handledLocates = new WeakSet<object>();
+function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, resetKey = 0, locate, lifecycle, nodeSettings, line, onLineChange }: CanvasProps) {
+  const [ownLine, setOwnLine] = useState('');
+  const chooseLine = onLineChange ?? setOwnLine;
+  const asked = onLineChange ? line ?? '' : ownLine;
+  // A line the document no longer declares is the default flow again.
+  const activeLine = lineCodesOf(value).includes(asked) ? asked : '';
+  const lineName = value.lines?.find(l => l.code === activeLine)?.name ?? '';
+  // What is on screen: one line's flow, or the document itself. A line's flow is read only, since an edit there would change the shared steps.
+  const shown = activeLine ? resolveLine(value, activeLine) : value;
   const unavailable = (id: string | null) => {
     const state = lifecycle?.nodes.find(n => n.node_id === id);
     return state?.state === 'deprecated' ? `已淘汰：${state.reason}` : state?.state === 'merged'
@@ -72,18 +87,21 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   }, [selected, value]);
   const flow = useReactFlow<ViewFlowNode>();
   // A new import replaces the document: clear the selection (the caller resets the path; the toolbar, with its import notices, stays mounted).
-  useEffect(() => { setSelected(''); setDeleting(false); setError(''); }, [resetKey]);
-  const graph = value.graphs.find(g => g.id === path.at(-1));
+  useEffect(() => { setSelected(''); setDeleting(false); setError(''); setOwnLine(''); }, [resetKey]);
+  const graph = shown.graphs.find(g => g.id === path.at(-1));
   useEffect(() => { setMode('single'); setEdgeKind('sequence'); setDragView(null); dragNodes.current = null; }, [resetKey, graph?.id]);
-  const view = dragView ?? (graph ? mode === 'expanded' ? expandedView(value, graph.id) : mode === 'layered' ? layeredView(value, graph.id) : {
-    nodes: graph.nodes.map((node, i) => ({ id: node.id, graphId: graph.id, node, position: value.layout[graph.id]?.[node.id] ?? { x: i * 180, y: 0 }, offset: { x: 0, y: 0 } })),
+  const view = dragView ?? (graph ? mode === 'expanded' ? expandedView(shown, graph.id) : mode === 'layered' ? layeredView(shown, graph.id) : {
+    nodes: graph.nodes.map((node, i) => ({ id: node.id, graphId: graph.id, node, position: shown.layout[graph.id]?.[node.id] ?? { x: i * 180, y: 0 }, offset: { x: 0, y: 0 } })),
     frames: [], edges: graph.edges.map(e => ({ ...e, graphId: graph.id })), issues: [],
   } satisfies CanvasView : undefined);
   const selectedView = view?.nodes.find(n => n.id === selected);
-  const editGraph = value.graphs.find(g => g.id === selectedView?.graphId) ?? graph;
+  const editGraph = shown.graphs.find(g => g.id === selectedView?.graphId) ?? graph;
   const node = selectedView?.node;
   const centerRequest = useRef(false);
   const canvasBox = useRef<HTMLDivElement>(null);
+  // A message that points at a node means the node of the document, so it is shown in the default flow.
+  // Only a new request: the canvas is mounted again on every return to this step while the caller still holds the last request.
+  useEffect(() => { if (locate && !handledLocates.has(locate)) { handledLocates.add(locate); chooseLine(''); } }, [locate]);
   useEffect(() => { if (locate && graph?.nodes.some(n => n.id === locate.nodeId)) { setSelected(locate.nodeId); setDeleting(false); centerRequest.current = true; } }, [locate, graph?.id]);
   useEffect(() => {
     if (!graph || !selected) return;
@@ -114,25 +132,40 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
     frame = requestAnimationFrame(center); return () => { stopped = true; cancelAnimationFrame(frame); };
   }, [selected, graph?.id, locate, flow]);
 
+  const readOnlyReason = `正在檢視產線「${lineName}」的流程，不能修改；要修改請切回「預設流程」。`;
   function commit(next: AovGraphDocument) {
+    if (activeLine) { setError(readOnlyReason); return false; }
+    // Second guard: what is on screen for a line is a computed copy (the details panel reads it), and writing one back would lose the other lines.
+    if (losesLineData(value, next)) { setError('這次修改會讓產線與各產線的子流程消失，沒有寫入。請切回「預設流程」再改。'); return false; }
     const problems = integrityErrors(next);
     if (problems.length) {
-      // Conditions come from an imported file and are not drawn yet (D249), so a refusal that is about them says where they come from.
-      setError(`${problems.join(' ')}${problems.some(p => p.endsWith(BRANCH_RULE)) ? ' 這個節點的「通過／不通過」分支來自匯入的流程檔，畫面目前還不能顯示或編輯條件。' : ''}`);
+      // The refusal about a pass/fail pair says where to undo it (D249).
+      setError(`${problems.join(' ')}${problems.some(p => p.endsWith(BRANCH_RULE)) ? ' 要再接別條線，請先在那個節點的「分支條件」改成不設條件。' : ''}`);
       return false;
     }
     const cleared = clearedConditions(value, next);
     onChange(next);
-    setError(cleared.length ? `分支只剩一邊，已解除這些連線的「通過／不通過」條件：${cleared.join('、')}。畫面目前不能重新設定條件，需要保留請改用原本的流程檔。` : '');
+    setError(cleared.length ? `分支只剩一邊，已解除這些連線的「通過／不通過」條件：${cleared.join('、')}。需要時請到來源節點的「分支條件」重新設定。` : '');
     return true;
   }
   if (!graph || !editGraph || !view) return <div className="workflow-page"><div className="canvas-toolbar">{null}<div><ExampleHintSwitch />{toolbarExtra}</div>{null}</div><FactoryPage value={value} commit={commit} onOpen={id => { setPath([id]); setSelected(''); setDeleting(false); }} /></div>;
-  const place = graphPlaces(value).get(graph.id);
-  const parent = parentContext(value, graph.id);
-  const depth = graphDepths(value).get(editGraph.id) ?? 1;
-  const elements = flowElements(view, selected, frameGapSummaries(value, view), measured);
+  const place = graphPlaces(shown).get(graph.id);
+  const parent = parentContext(shown, graph.id);
+  const depth = graphDepths(shown).get(editGraph.id) ?? 1;
+  const elements = flowElements(view, selected, frameGapSummaries(shown, view), measured);
+  // Switching keeps as much of the opened path as the other flow has: a sub-flow only one line uses is left behind.
+  const switchLine = (code: string) => {
+    const next = code ? resolveLine(value, code) : value;
+    const kept: string[] = [];
+    for (const id of path) {
+      const above = next.graphs.find(g => g.id === kept.at(-1));
+      if (!next.graphs.some(g => g.id === id) || (above && !above.nodes.some(n => n.childGraphId === id))) break;
+      kept.push(id);
+    }
+    chooseLine(code); setPath(kept); setSelected(''); setDeleting(false); setError('');
+  };
   // Dataflow lines exist in sub-flows only (D208), so their controls appear only where a sub-flow is on the canvas.
-  const subFlowShown = (graphDepths(value).get(graph.id) ?? 1) > 1 || view.frames.length > 0;
+  const subFlowShown = (graphDepths(shown).get(graph.id) ?? 1) > 1 || view.frames.length > 0;
   const drawnKind = subFlowShown && edgeKind === 'dataflow' ? 'dataflow' : undefined;
   const add = (actionId: string | null, position?: { x: number; y: number }) => {
     const frame = position && mode !== 'single' ? frameAt(view, position) : undefined;
@@ -145,7 +178,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
     const next = addCanvasNode(value, target.id, actionId, layoutPosition);
     if (commit(next)) { focus.current = true; selectName.current = true; setSelected(next.graphs.find(g => g.id === target.id)!.nodes.at(-1)!.id); setDeleting(false); }
   };
-  const removal = node && deleting ? deleteCanvasNode(value, node.id) : undefined;
+  const removal = node && deleting && !activeLine ? deleteCanvasNode(value, node.id) : undefined;
   // Details exist only while a node is selected, so the canvas keeps the whole width otherwise.
   const closeDetails = () => {
     setSelected(''); setDeleting(false);
@@ -160,9 +193,11 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
       return <div key={n.id}>
         <label><input type="checkbox" checked={Boolean(line)} onChange={e => commit(connectCanvasNodes(value, editGraph.id, n.id, target.id, e.target.checked, 'dataflow'))} /><span className="visually-hidden">資料來自：</span>{name}</label>
         {line && <fieldset className="dataflow-forms"><legend>「{name}」傳遞的表單{line.formIds?.length ? '' : '（尚未指定）'}</legend>
-          {value.forms.map(f => <label key={f.id}><input type="checkbox" checked={Boolean(line.formIds?.includes(f.id))} onChange={e => commit(setEdgeForms(value, line.id, e.target.checked ? [...(line.formIds ?? []), f.id] : (line.formIds ?? []).filter(id => id !== f.id)))} />{f.name.trim() || '（未命名表單）'}</label>)}</fieldset>}
+          {shown.forms.map(f => <label key={f.id}><input type="checkbox" checked={Boolean(line.formIds?.includes(f.id))} onChange={e => commit(setEdgeForms(value, line.id, e.target.checked ? [...(line.formIds ?? []), f.id] : (line.formIds ?? []).filter(id => id !== f.id)))} />{f.name.trim() || '（未命名表單）'}</label>)}</fieldset>}
       </div>;
     })}</fieldset>}</>;
+  // On a line's flow the settings are shown but cannot be changed; moving into a sub-flow stays possible.
+  const locked = (content: ReactNode) => activeLine ? <fieldset disabled className="read-only-scope">{content}</fieldset> : content;
   const selectNode = (id: string) => {
     if (!view.nodes.some(n => n.id === id)) return;
     setSelected(id); setDeleting(false);
@@ -175,9 +210,9 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   };
   const childPath = (child: string) => {
     const ancestors = [editGraph.id];
-    let context = parentContext(value, editGraph.id);
+    let context = parentContext(shown, editGraph.id);
     while (context && !ancestors.includes(context.parentGraphId)) {
-      ancestors.unshift(context.parentGraphId); context = parentContext(value, context.parentGraphId);
+      ancestors.unshift(context.parentGraphId); context = parentContext(shown, context.parentGraphId);
     }
     return [...ancestors, child];
   };
@@ -185,9 +220,9 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   // The toolbar sits in the same slot for the factory list and the canvas, so the import button keeps its panel and notices when the view changes.
   const suggestions = suggestActions(value);
   return <div className="workflow-page">
-    <div className="canvas-toolbar"><nav aria-label="流程層級" className="actions"><button onClick={() => { setPath([]); setSelected(''); setDeleting(false); }}>工廠</button><span className="crumb">{place?.factory.name || '（未命名工廠）'}</span>{path.filter(id => value.graphs.some(g => g.id === id)).map((id, index) => <button key={id} aria-current={id === graph.id ? 'location' : undefined} onClick={() => { setPath(path.slice(0, index + 1)); setSelected(''); setDeleting(false); }}>{value.graphs.find(g => g.id === id)!.name}</button>)}</nav>
-      <div><ExampleHintSwitch />{toolbarExtra}<button onClick={() => setGanttOpen(true)}>甘特圖</button></div>
-      {ganttOpen && <GanttPanel graph={graph} onLocate={nodeId => { centerRequest.current = true; setSelected(nodeId); setDeleting(false); }} onClose={() => setGanttOpen(false)} />}
+    <div className="canvas-toolbar"><nav aria-label="流程層級" className="actions"><button onClick={() => { chooseLine(''); setPath([]); setSelected(''); setDeleting(false); }}>工廠</button><span className="crumb">{place?.factory.name || '（未命名工廠）'}</span>{path.filter(id => value.graphs.some(g => g.id === id)).map((id, index) => <button key={id} aria-current={id === graph.id ? 'location' : undefined} onClick={() => { setPath(path.slice(0, index + 1)); setSelected(''); setDeleting(false); }}>{value.graphs.find(g => g.id === id)!.name}</button>)}</nav>
+      <div>{value.lines?.length ? <div className="toolbar-first-row"><ExampleHintSwitch /><LineSwitch lines={value.lines} value={activeLine} onChange={switchLine} /></div> : <ExampleHintSwitch />}{toolbarExtra}<button onClick={() => setGanttOpen(true)}>甘特圖</button></div>
+      {ganttOpen && <GanttPanel graph={graph} lineName={lineName} onLocate={nodeId => { centerRequest.current = true; setSelected(nodeId); setDeleting(false); }} onClose={() => setGanttOpen(false)} />}
       <div className="actions canvas-zoom"><button onClick={() => void flow.zoomIn({ duration: 0 })}>放大</button><button onClick={() => void flow.zoomOut({ duration: 0 })}>縮小</button><button onClick={() => void flow.fitView({ duration: 0 })}>適合畫面</button></div>
       <CanvasViewSwitch value={mode} onChange={next => { setMode(next); setDragView(null); dragNodes.current = null; setSelected(''); setDeleting(false); setError(''); }} />
       {subFlowShown && <CanvasEdgeKindSwitch value={edgeKind} onChange={setEdgeKind} />}
@@ -205,7 +240,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
         <label>搜尋產業節點<input type="search" value={toolSearch} onChange={e => setToolSearch(e.target.value)} /></label>
         <label>產業分類<select value={industry} onChange={e => setIndustry(e.target.value)}><option value="">全部</option>{[...new Set(industryTemplates.map(t => t.industry))].map(i => <option key={i}>{i}</option>)}</select></label>
         {unavailable('define-form') && <p role="status">{unavailable('define-form')}</p>}
-        {industryTemplates.filter(t => (!industry || t.industry === industry) && t.name.includes(toolSearch)).map(t => <div className="tool-card" key={t.id}><span>{t.name}</span><button disabled={Boolean(unavailable('define-form'))} aria-label={`加入產業節點：${t.name}`} onClick={() => { if (unavailable('define-form')) return; try { const next = addIndustryTemplate(value, editGraph.id, t.id); if (commit(next)) { setSelected(next.graphs.find(g => g.id === editGraph.id)!.nodes.at(-1)!.id); centerRequest.current = true; } } catch (error) { setError(error instanceof Error ? error.message : '無法新增範本'); } }}>＋</button></div>)}
+        {industryTemplates.filter(t => (!industry || t.industry === industry) && t.name.includes(toolSearch)).map(t => <div className="tool-card" key={t.id}><span>{t.name}</span><button disabled={Boolean(activeLine) || Boolean(unavailable('define-form'))} aria-label={`加入產業節點：${t.name}`} onClick={() => { if (unavailable('define-form')) return; try { const next = addIndustryTemplate(value, editGraph.id, t.id); if (commit(next)) { setSelected(next.graphs.find(g => g.id === editGraph.id)!.nodes.at(-1)!.id); centerRequest.current = true; } } catch (error) { setError(error instanceof Error ? error.message : '無法新增範本'); } }}>＋</button></div>)}
       </details>
       {toolGroups.map(([group, tools], index) => {
         const open = openGroups.includes(group);
@@ -213,21 +248,21 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
           <h3><button aria-expanded={open} aria-controls={`tool-group-${index}`} onClick={() => setOpenGroups(open ? openGroups.filter(g => g !== group) : [...openGroups, group])}><Icon name="chevron" className="group-icon" />{group}</button></h3>
           <div id={`tool-group-${index}`} hidden={!open}>
             {tools.map(action => <section className="flow-card tool-card" key={action.id}
-              draggable={!unavailable(action.id)} onDragStart={e => { if (unavailable(action.id)) { e.preventDefault(); return; } e.dataTransfer.setData('application/x-workflow-action', action.id || 'business'); e.dataTransfer.effectAllowed = 'copy'; }}>
+              draggable={!activeLine && !unavailable(action.id)} onDragStart={e => { if (unavailable(action.id)) { e.preventDefault(); return; } e.dataTransfer.setData('application/x-workflow-action', action.id || 'business'); e.dataTransfer.effectAllowed = 'copy'; }}>
               {unavailable(action.id) ? <div><h4>{action.name}</h4><p role="status" id={`case-tool-${action.id}`}>{unavailable(action.id)}</p></div> : <h4>{action.name}</h4>}
-              <button className="icon-button" title={`加入到畫布：${action.name}`} aria-describedby={unavailable(action.id) ? `case-tool-${action.id}` : undefined} disabled={editGraph.nodes.length >= MAX_NODES || Boolean(unavailable(action.id))} onClick={() => add(action.id || null)}><Icon name="plus" /><span className="visually-hidden">加入到畫布：{action.name}</span></button>
+              <button className="icon-button" title={`加入到畫布：${action.name}`} aria-describedby={unavailable(action.id) ? `case-tool-${action.id}` : undefined} disabled={Boolean(activeLine) || editGraph.nodes.length >= MAX_NODES || Boolean(unavailable(action.id))} onClick={() => add(action.id || null)}><Icon name="plus" /><span className="visually-hidden">加入到畫布：{action.name}</span></button>
             </section>)}
           </div>
         </section>;
       })}
-      <h3>選取節點</h3>{mode === 'single' ? selectionList(graph.id) : [...new Set(view.nodes.map(n => n.graphId))].map(id => <section key={id} aria-label={value.graphs.find(g => g.id === id)!.name}><h4>{value.graphs.find(g => g.id === id)!.name}</h4>{selectionList(id)}</section>)}
+      <h3>選取節點</h3>{mode === 'single' ? selectionList(graph.id) : [...new Set(view.nodes.map(n => n.graphId))].map(id => <section key={id} aria-label={shown.graphs.find(g => g.id === id)!.name}><h4>{shown.graphs.find(g => g.id === id)!.name}</h4>{selectionList(id)}</section>)}
     </Column>
     <Column id="canvas" title="流程畫布" lead="連線表示先後順序，多條出線表示平行作業。" className="workflow-canvas-column">
       <div className="workflow-canvas" ref={canvasBox} onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }} onDrop={e => {
         e.preventDefault(); const action = e.dataTransfer.getData('application/x-workflow-action');
         if (action) add(action === 'business' ? null : action, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}>
-        <ReactFlow<ViewFlowNode> key={`${resetKey}:${graph.id}:${mode}`} nodes={elements.nodes} edges={elements.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+        <ReactFlow<ViewFlowNode> key={`${resetKey}:${graph.id}:${mode}:${activeLine}`} nodes={elements.nodes} edges={elements.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
           deleteKeyCode={null} connectOnClick={false} selectNodesOnDrag={false} nodeDragThreshold={DRAG_PX} nodeClickDistance={DRAG_PX} nodesFocusable edgesFocusable={false} autoPanOnNodeFocus={false}
           ariaLabelConfig={{ 'node.a11yDescription.default': '按 Enter 或空白鍵選取節點，方向鍵移動；先後順序與刪除請使用節點細項。', 'node.a11yDescription.keyboardDisabled': '請使用工具箱選取節點。', 'node.a11yDescription.ariaLiveMessage': ({ x, y }) => `節點已移至橫向 ${x}、縱向 ${y}。`, 'edge.a11yDescription.default': '請在節點細項調整先後順序。', 'handle.ariaLabel': '連線接點' }}
           onNodeDragStart={() => { dragged.current = true; dragNodes.current = view.nodes; if (mode !== 'single') setDragView(view); }}
@@ -252,31 +287,40 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
             const picked = changes.find(c => c.type === 'select' && c.selected);
             if (picked?.type === 'select' && !dragged.current) { selectNode(picked.id); }
           }}
-          edgesReconnectable reconnectRadius={28} connectionLineType={ConnectionLineType.Straight}
+          edgesReconnectable={!activeLine} nodesDraggable={!activeLine} nodesConnectable={!activeLine} reconnectRadius={28} connectionLineType={ConnectionLineType.Straight}
           onReconnect={(edge, connection) => connect(connection.source, connection.target, edge.id)}
           onConnect={c => connect(c.source, c.target)}
           onPaneClick={() => { setSelected(''); setDeleting(false); }}
           fitView fitViewOptions={{ duration: 0 }} />
         {/* Laid over the canvas, not above or below it, so they come and go without moving it (D239). */}
-        {mode === 'layered' && <p role="status" className="canvas-corner canvas-corner-top">系統邏輯疊層：公司需要，待開發。僅供檢視與編輯流程，不影響計畫與工單。</p>}
-        {suggestions.length > 0 && <div className="canvas-corner canvas-corner-bottom">{suggestions.map(s => <div key={s.actionId} className="canvas-suggestion note" role="status"><div><p>{s.reason}</p>{unavailable(s.actionId) && <p>{unavailable(s.actionId)}</p>}<button disabled={editGraph.nodes.length >= MAX_NODES || Boolean(unavailable(s.actionId))} onClick={() => add(s.actionId)}>加入「{actionCatalog.actions.find(a => a.id === s.actionId)!.name}」節點</button></div></div>)}</div>}
+        {activeLine && <p role="status" className="canvas-corner canvas-corner-top">{readOnlyReason}</p>}
+        {!activeLine && mode === 'layered' && <p role="status" className="canvas-corner canvas-corner-top">系統邏輯疊層：公司需要，待開發。僅供檢視與編輯流程，不影響計畫與工單。</p>}
+        {!activeLine && suggestions.length > 0 && <div className="canvas-corner canvas-corner-bottom">{suggestions.map(s => <div key={s.actionId} className="canvas-suggestion note" role="status"><div><p>{s.reason}</p>{unavailable(s.actionId) && <p>{unavailable(s.actionId)}</p>}<button disabled={editGraph.nodes.length >= MAX_NODES || Boolean(unavailable(s.actionId))} onClick={() => add(s.actionId)}>加入「{actionCatalog.actions.find(a => a.id === s.actionId)!.name}」節點</button></div></div>)}</div>}
       </div>
       {view.issues.length > 0 && <div className="note" role="status"><ul>{view.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></div>}
-      <FrameGapList doc={value} view={view} />
+      <FrameGapList doc={shown} view={view} />
       <p role={error ? 'alert' : undefined}>{error}</p>
     </Column>
     {node && <Column id="node-details" title="節點細項" lead="設定內容、先後順序與子流程。" className="workflow-details" scroll aside={<button onClick={closeDetails}>關閉細項</button>}>
       <>
-        {node.kind !== 'node' ? <><p>「{node.name}」由系統建立，每個流程各有一個，不能修改或刪除。</p>{node.kind === 'end' && predecessors(node)}</> : <>
-        <NodeDetails key={node.id} value={value} node={node} onChange={commit} />
-        {predecessors(node)}
+        {activeLine && <p role="status">{readOnlyReason}</p>}
+        {node.kind !== 'node' ? <><p>「{node.name}」由系統建立，每個流程各有一個，不能修改或刪除。</p>{node.kind === 'end' && locked(predecessors(node))}</> : <>
+        {locked(<>
+          <NodeDetails key={node.id} value={shown} node={node} onChange={commit} />
+          {predecessors(node)}
+          <BranchSettings graph={editGraph} node={node} // Taking the condition off here is what the person asked for, so it is not reported as something that got lost.
+            onChoose={passEdgeId => { if (commit(setBranch(value, node.id, passEdgeId))) setError(''); }} />
+        </>)}
+        {!activeLine && node.childGraphByLine && <p>其他產線另有子流程：{Object.keys(node.childGraphByLine).map(code => value.lines?.find(l => l.code === code)?.name ?? code).join('、')}。</p>}
         {node.childGraphId ? <button onClick={() => { setPath(childPath(node.childGraphId!)); setSelected(''); setDeleting(false); }}>進入子流程</button>
-          : <><button disabled={depth >= MAX_DEPTH || value.graphs.length >= MAX_GRAPHS} aria-describedby="depth-note" onClick={() => { const next = addChildGraph(value, node.id); if (commit(next)) { const child = next.graphs.find(g => g.id === editGraph.id)!.nodes.find(n => n.id === node.id)!.childGraphId; if (child) { setPath(childPath(child)); setSelected(''); setDeleting(false); } } }}>建立子流程</button><p id="depth-note">{depth >= MAX_DEPTH ? '已達第 3 層，不可再建立子流程。' : value.graphs.length >= MAX_GRAPHS ? `整份流程最多 ${MAX_GRAPHS} 張圖。` : '流程最多 3 層。'}</p></>}
+          : !activeLine && <><button disabled={depth >= MAX_DEPTH || value.graphs.length >= MAX_GRAPHS} aria-describedby="depth-note" onClick={() => { const next = addChildGraph(value, node.id); if (commit(next)) { const child = next.graphs.find(g => g.id === editGraph.id)!.nodes.find(n => n.id === node.id)!.childGraphId; if (child) { setPath(childPath(child)); setSelected(''); setDeleting(false); } } }}>建立子流程</button><p id="depth-note">{depth >= MAX_DEPTH ? '已達第 3 層，不可再建立子流程。' : value.graphs.length >= MAX_GRAPHS ? `整份流程最多 ${MAX_GRAPHS} 張圖。` : '流程最多 3 層。'}</p></>}
+        {!activeLine && <>
         <button className="danger" onClick={() => setDeleting(true)}>刪除節點</button>
         {removal && <section role="region" aria-label="確認刪除節點"><h3>確認刪除以下內容</h3><ul>
           {removal.nodes.map(n => <li key={n.id}>節點：{n.name}</li>)}{removal.graphs.map(g => <li key={g.id}>子流程：{g.name}</li>)}{removal.forms.map(f => <li key={f.id}>表單：{f.name}</li>)}
           {removal.relations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}
         </ul><p>相關的流程連線也會移除。</p>{nodeSettings && removal.nodes.some(n => Object.hasOwn(nodeSettings, n.id)) && <p>這些節點在「節點細項」步驟的物料流設定也會移除。</p>}<div className="actions"><button className="danger" onClick={() => { if (commit(removal.value)) { setSelected(''); setDeleting(false); } }}>確認刪除</button><button onClick={() => setDeleting(false)}>取消</button></div></section>}
+        </>}
         </>}
       </>
     </Column>}

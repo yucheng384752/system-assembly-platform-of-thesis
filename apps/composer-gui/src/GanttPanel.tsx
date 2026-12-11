@@ -7,16 +7,17 @@ import { sequenceEdges, type Graph } from './workflowGraph';
 
 // Gantt estimate of the open graph. The picture is shown as an image from a data URI, never injected as HTML, and is only
 // downloaded: it is not written into the delivery package. 可改善項目見 docs/decision-log.md。
-export function GanttPanel({ graph, onLocate, onClose }: { graph: Graph; onLocate: (nodeId: string) => void; onClose: () => void }) {
+export function GanttPanel({ graph, lineName = '', onLocate, onClose }: { graph: Graph; lineName?: string; onLocate: (nodeId: string) => void; onClose: () => void }) {
   const [choices, setChoices] = useState<BranchChoices>({});
   // A choice whose line was deleted since is dropped here, so the estimate never fails on a stale choice. Only a sequence line
   // can be a branch: a dataflow line is not a way the work can go next.
   const valid = useMemo(() => Object.fromEntries(Object.entries(choices).filter(([nodeId, edgeId]) => sequenceEdges(graph).some(e => e.id === edgeId && e.from === nodeId))), [choices, graph]);
   const result = useMemo(() => estimateGraphGantt(graph, valid), [graph, valid]);
   const points = useMemo(() => branchPoints(graph, valid), [graph, valid]);
-  const svg = result.ok ? renderGanttSvg(result) : '';
+  // The downloaded drawing says which production line it is of (D259).
+  const svg = result.ok ? renderGanttSvg(lineName ? { ...result, conditions: [`產線：${lineName}`, ...result.conditions] } : result) : '';
   const choose = (nodeId: string, edgeId: string) => setChoices(edgeId === '' ? Object.fromEntries(Object.entries(valid).filter(([id]) => id !== nodeId)) : { ...valid, [nodeId]: edgeId });
-  return <Modal title={`甘特圖：${graph.name.trim() || '流程'}`} onClose={onClose}>
+  return <Modal title={`甘特圖：${graph.name.trim() || '流程'}${lineName ? `（${lineName}）` : ''}`} onClose={onClose}>
     <p>依節點的標準工時與連線的移轉時間估算，只供參考，不是排程。多條出線預設視為平行；可在下方指定只走其中一條。「通過」與「不通過」的分支只會走一邊，預設走「通過」。</p>
     {points.length > 0 && <fieldset><legend>分支選擇</legend>{points.map(p => <div key={p.nodeId}>
       <label htmlFor={`branch-${p.nodeId}`}>「{p.name}」之後</label>

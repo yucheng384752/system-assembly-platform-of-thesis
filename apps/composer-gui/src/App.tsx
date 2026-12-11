@@ -45,6 +45,9 @@ export function App() {
   const [details, setDetails] = useState(emptyProjectDetails);
   const [formLibrary, setFormLibrary] = useState(emptyFormLibrary);
   const [graphSession, setGraphSession] = useState(0);
+  // D259: the production line the canvas shows; the step-by-step simulation walks the same one. A replaced flow starts from the default.
+  const [line, setLine] = useState('');
+  useEffect(() => { setLine(''); }, [graphSession]);
   const [canvasPath, setCanvasPath] = useState<string[]>([]);
   const [session, setSession] = useState(0);
   const [site, setSite] = useState<SiteSession>();
@@ -71,9 +74,9 @@ export function App() {
   // for different meanings. Edits made on the canvas keep the values whose field is unchanged (keepMatchingValues).
   // The step flow stays mounted (only hidden) so switching pages never loses the confirmed steps.
   const inspectionBindings = useMemo(() => (recipe.productionSettings?.products ?? []).filter(p => p.formId && p.fieldId).map(p => ({ formId: p.formId, fieldId: p.fieldId, product: p.name, productId: p.id })), [recipe.productionSettings]);
-  const steps = <StepShell stepError={stepError} renderStep={(step, navigate) => step === 0 ? <WorkflowCanvas lifecycle={caseLifecycle} nodeSettings={details.nodes} locate={locate} resetKey={graphSession} value={graph} onChange={next => { setDetails(held => withoutRemovedNodes(held, nodeIdsOf(graph), nodeIdsOf(next))); setGraph(next); }} path={canvasPath} onPathChange={setCanvasPath} toolbarExtra={<><WorkflowTransfer nodeSettings={Object.keys(details.nodes).length} onChange={(next, extra) => { if (extra) { setDetails(extra.details); setFormLibrary(extra.forms); } else setDetails(withoutNodeSettings); setGraph(next); setSimulation(emptySimulation); setCanvasPath([]); setGraphSession(s => s + 1); }} /><ExampleLibrary current={graph} nodeSettings={Object.keys(details.nodes).length} onLoad={next => { setDetails(withoutNodeSettings); setGraph(next); setSimulation(emptySimulation); setCanvasPath([]); setGraphSession(s => s + 1); }} /></>} />
+  const steps = <StepShell stepError={stepError} renderStep={(step, navigate) => step === 0 ? <WorkflowCanvas line={line} onLineChange={setLine} lifecycle={caseLifecycle} nodeSettings={details.nodes} locate={locate} resetKey={graphSession} value={graph} onChange={next => { setDetails(held => withoutRemovedNodes(held, nodeIdsOf(graph), nodeIdsOf(next))); setGraph(next); }} path={canvasPath} onPathChange={setCanvasPath} toolbarExtra={<><WorkflowTransfer nodeSettings={Object.keys(details.nodes).length} onChange={(next, extra) => { if (extra) { setDetails(extra.details); setFormLibrary(extra.forms); } else setDetails(withoutNodeSettings); setGraph(next); setSimulation(emptySimulation); setCanvasPath([]); setGraphSession(s => s + 1); }} /><ExampleLibrary current={graph} nodeSettings={Object.keys(details.nodes).length} onLoad={next => { setDetails(withoutNodeSettings); setGraph(next); setSimulation(emptySimulation); setCanvasPath([]); setGraphSession(s => s + 1); }} /></>} />
     : step === 1 ? <NodeDetailsStep graph={graph} details={details} forms={formLibrary} onChange={setDetails} onFormsChange={setFormLibrary} />
-    : step === 2 ? <FlowPage simulation={simulation} onSimulationChange={setSimulation} graph={graph} derived={derived} site={site?.site} recipe={recipe} onChange={setRecipe} requested={requested} manual={manual} session={session} onSelect={(nextFlows, nextKits) => {
+    : step === 2 ? <FlowPage line={line} simulation={simulation} onSimulationChange={setSimulation} graph={graph} derived={derived} site={site?.site} recipe={recipe} onChange={setRecipe} requested={requested} manual={manual} session={session} onSelect={(nextFlows, nextKits) => {
       setRequested(nextFlows); setManual(nextKits);
     }} />
       : step === 3 ? <ProductionPage recipe={recipe} onChange={setRecipe} graph={graph} /> : <OutputPage onLocate={issue => { const g = graph.graphs.find(g => g.id === issue.graphId || g.nodes.some(n => n.id === issue.nodeId)); setCanvasPath(g ? graphPath(graph, g.id) : []); setLocate(issue.nodeId ? { nodeId: issue.nodeId, fieldId: issue.fieldId, request: Date.now() } : undefined); navigate(0); }} site={site} siteConflict={conflict} onSiteChange={next => {
