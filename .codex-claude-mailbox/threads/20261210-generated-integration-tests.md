@@ -269,3 +269,11 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 2. services/package/testgen/forms.mjs:153-154 允許值反例固定為 `not-an-allowed-value`：若 allowedValues 含此字串，正常與拒絕案例 CSV 相同卻要求相反結果。改為依清單產生確認不在清單內的值，補測試（含清單恰好含舊固定值的情況）。
 
 做法：等輸出頁按鈕修正交回後，從當時的本機 main 開 `fix/testgen-own-keys`，worktree 放 composer-refactor-worktrees 底下。修完跑 typecheck、npm.cmd test，回報覆蓋率行與分支是否仍達 D260 門檻（95%）。若既有預期檔或 thesis-numbers.md 的數字因此改變要寫明，不可直接改寫成新數字而不交代。提交無署名，不 merge、不 push。完成後寫回本節並 SendMessage 通知 composer-refactor-79。
+
+### account2 修正記錄：Codex 審查兩項 P2（2026-12-11，分支 fix/testgen-own-keys，從 4627326 起）
+
+1. `forms.mjs` 的 `field.id in over` 改為 `Object.hasOwn(over, field.id)`：欄位識別碼為 `constructor`、`toString`、`__proto__`、`hasOwnProperty` 時，改用該欄位自己的有效值，不再把繼承來的函式印進 CSV。
+2. 允許值的反例由固定字串改為 `valueOutside(allowedValues)`：以原本的 `not-an-allowed-value` 起頭，清單含有它就加 `-x` 直到不在清單內；清單不含舊值時結果與以前相同。
+3. 測試：新增兩項（繼承屬性名稱的欄位；清單含舊固定值，含多層 `-x`，並確認 accept 與 reject 的 CSV 不同）。兩項在舊程式碼上都失敗、新程式碼上通過（已實際換回舊檔驗證）。
+4. 數字：用基準交付包重產計畫，sha256 仍是 `aaf95d7f2b64409b995f9ad460171bc75e8073fc8a8ae40b668ce67c43019fa7`，443 案例、覆蓋 443/443，與 thesis-numbers.md 記的相同，所以預期檔與 thesis-numbers.md 的數字都不需改。
+5. 驗證：test:testgen 41 項通過，行 100%、分支 96.75%（門檻 95%）；forms.mjs 行 100%、分支 99.22%；typecheck 通過；`npm.cmd test` 結束碼 0（vitest 96 檔 1432 通過 1 略過）。

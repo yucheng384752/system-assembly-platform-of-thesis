@@ -505,6 +505,39 @@ test('forms: a reject case takes its status and what it reports from the declara
   assert.notEqual(copied.reports, OUTCOMES['row-invalid'].reports, 'the plan gets its own copy of the declaration');
 });
 
+// Codex review 2026-12-11. Why: a field id comes from the person's flow, so it can be any word; one that is also the name of something every
+// object inherits (`constructor`, `toString`) must still get its own valid value, not the inherited function printed into the CSV.
+test('forms: a field id that is an inherited object property still gets its valid value in the cases', () => {
+  const form = normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('k', { isKey: true, required: true }), flowField('constructor', { required: true }), flowField('toString', { type: 'integer' }), flowField('__proto__'), flowField('hasOwnProperty')])] })).forms[0];
+  const cases = csvCases(form, OUTCOMES);
+  assert.ok(cases.length > 0);
+  for (const testCase of cases) assert.doesNotMatch(testCase.expect.csv, /native code|\[object|function/, `${testCase.id} carries only data values`);
+  const accept = cases.find(testCase => testCase.expect.outcome === 'accept');
+  assert.ok(accept.expect.csv.split('\n')[1].split(',').every(value => value.length > 0 && !value.includes('(')), 'every column of the valid row has a plain value');
+  // The case that changes one field changes only that field: the same row with the value of `constructor` replaced.
+  const missing = cases.find(testCase => testCase.id.endsWith('constructor:required'));
+  assert.equal(missing.expect.csv.split('\n')[1].split(',')[form.fields.findIndex(field => field.id === 'constructor')], '', 'the required field is the empty one');
+});
+
+// Codex review 2026-12-11. Why: the refusal case for allowed values must really be outside the list; a list that holds the old fixed
+// stand-in made the accept and the refuse case the same file with opposite expectations.
+test('forms: the value that must be refused is never one of the allowed values, even when the list holds the usual stand-in', () => {
+  const byList = list => {
+    const form = normalizeFlow(flowDoc([], { forms: [formOf('f1', [flowField('k', { isKey: true, required: true }), flowField('g', { validation: { allowedValues: list } })])] })).forms[0];
+    return csvCases(form, OUTCOMES);
+  };
+  const valueOf = testCase => testCase.expect.csv.split('\n')[1].split(',')[1];
+  for (const list of [['A', 'B'], ['not-an-allowed-value'], ['not-an-allowed-value', 'not-an-allowed-value-x', 'not-an-allowed-value-x-x']]) {
+    const cases = byList(list);
+    const refused = valueOf(cases.find(testCase => testCase.id.endsWith('g:not-allowed')));
+    assert.ok(!list.includes(refused), `${refused} is outside ${JSON.stringify(list)}`);
+    const accepted = valueOf(cases.find(testCase => testCase.expect.outcome === 'accept'));
+    assert.ok(list.includes(accepted), 'the accept case uses a value of the list');
+    assert.notEqual(accepted, refused, 'the accept and the refuse case are not the same file');
+  }
+  assert.equal(valueOf(byList(['A', 'B']).find(testCase => testCase.id.endsWith('g:not-allowed'))), 'not-an-allowed-value', 'a list without the stand-in keeps the usual value, so existing plans do not change');
+});
+
 test('forms: the generator reads the failures of the upload route from the real registry and fails loudly when they are not declared', () => {
   const real = readJson(path.join(repo, 'config/registry/generic-forms-kit.json'));
   const upload = real.capabilities.find(capability => capability.id === 'forms.upload');
