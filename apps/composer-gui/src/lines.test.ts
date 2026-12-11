@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { schemas } from '../../../libs/ui-runtime/schema';
 import { asVersion8 } from './oldVersion.fixture';
 import { hasLineSubflows, lineCodesOf, resolveLine } from './lines';
-import { inferCandidates } from './relations';
+import { explainMissedCandidates, inferCandidates } from './relations';
 import { clearedConditions, connectCanvasNodes, deleteCanvasNode, reconnectCanvasEdge } from './canvasEditing';
 import {
   exportAovGraph, graphErrors, importAovGraph, importWorkflow, integrityErrors, newGraphParts, orderedNodes,
@@ -303,6 +303,20 @@ describe('D259: 候選關聯依產線各自推算', () => {
       { id: 'rel-2', kind: 'shared-key', from: { formId: 'form-look-b', fieldId: 'f1' }, to: { formId: 'form-receive', fieldId: 'f1' }, origin: 'user', confirmed: true },
     ];
     expect(pairs(doc)).not.toContain('form-receive>form-pack');
+  });
+
+  // Why it matters: a hint to rename two forms that never meet sends the person to change them, and still nothing is suggested.
+  test('不同產線的表單不給改名或改型別的提示；同一條產線上的照給', () => {
+    const doc = twoLines(); doc.relations = [];
+    const named = (id: string) => doc.forms.find(f => f.id === id)!;
+    named('form-look').fields.push({ id: 'f2', name: '爐號編號', type: 'text', required: true, isKey: true });
+    named('form-look-b').fields.push({ id: 'f2', name: '爐號', type: 'text', required: true, isKey: true });
+    expect(explainMissedCandidates(doc).filter(r => r.includes('爐號'))).toEqual([]);
+    named('form-pack').fields[0].name = '箱號'; // a pair that already has a candidate gets no hint, so the packing form must have none
+    named('form-pack').fields.push({ id: 'f2', name: '爐號', type: 'integer', required: true, isKey: false });
+    const hints = explainMissedCandidates(doc).filter(r => r.includes('爐號'));
+    expect(hints.some(r => r.includes('「B 線外觀單」') && r.includes('「包裝單」'))).toBe(true);
+    expect(hints.some(r => r.includes('「外觀單」') && r.includes('「B 線外觀單」'))).toBe(false);
   });
 
   test('已有關聯的組合不再建議；沒有各產線子流程的文件照舊', () => {
