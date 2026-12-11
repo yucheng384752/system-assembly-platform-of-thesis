@@ -21,6 +21,8 @@ export interface ActionParameter { id: string; name: string; type: 'number' | 't
 export interface ActionType {
   id: string; name: string; category: string; description: string; requires: string[];
   parameters: ActionParameter[]; needs: ('form' | 'relation')[]; requiresKits?: { kitId: string; reason: string }[];
+  /** D265: the line setting templates a node with this action needs a value for. */
+  requiresTemplates?: { kitId: string; type: string }[];
 }
 export interface ActionCatalog { format: 'composer-action-catalog'; version: 1; actions: ActionType[] }
 

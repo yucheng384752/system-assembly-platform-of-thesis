@@ -371,6 +371,7 @@ const KIT_ID_PATTERN = '^[a-z][a-z0-9-]*-kit$';
 /** schema 中放 Kit 識別字的位置（JSON Pointer）。新增放 Kit 識別字的欄位時要加在這裡。 */
 const KIT_ID_SCHEMA_LOCATIONS: [string, string][] = [
   ['schemas/kit.schema.json', '/properties/kits/items/properties/id'],
+  ['schemas/action-catalog.schema.json', '/properties/actions/items/properties/requiresTemplates/items/properties/kitId'],
   ['schemas/kit-contract.schema.json', '/properties/kit'],
   ['schemas/kit-install-manifest.schema.json', '/properties/kit'],
   ['schemas/kit-registry.schema.json', '/properties/kitId'],
@@ -459,5 +460,70 @@ describe('C7 Kit 識別字 pattern 一致', () => {
     expect(kitIdProperties(schema)).toEqual(['/properties/kitId', '/properties/enabledKits']);
     const locations = ['/properties/kitId', '/properties/enabledKits', '/properties/name'].map((pointer): [string, string | undefined] => [pointer, effectivePattern(schema, pointer)]);
     expect(checkKitIdPatterns(locations).map(f => [f.key, f.current])).toEqual([['C7:/properties/kitId', '^[a-z0-9-]+$'], ['C7:/properties/name', '（沒有 pattern）']]);
+  });
+});
+
+// D265：動作目錄的 requiresTemplates（動作要哪些設定樣板的值）要與 requiresKits、Kit 契約對得上。
+// 為什麼重要：缺口清單是由它算出來的。寫錯 Kit 或樣板名，缺口就永遠補不上，或該有的缺口悄悄沒有。
+interface TemplateAction { id: string; requiresKits?: { kitId: string }[]; requiresTemplates?: { kitId: string; type: string }[] }
+function checkRequiresTemplates(actions: TemplateAction[], declared: Map<string, Set<string>>): { findings: Finding[]; skipped: string[] } {
+  const findings: Finding[] = [];
+  const skipped = new Set<string>();
+  for (const action of actions) {
+    const seen = new Set<string>();
+    for (const need of action.requiresTemplates ?? []) {
+      const key = `C8:${action.id}:${need.kitId}:${need.type}`;
+      const add = (detail: string) => findings.push({ key, current: `${need.kitId} ${need.type}`, detail: `動作 ${action.id}：${detail}` });
+      if (!(action.requiresKits ?? []).some(k => k.kitId === need.kitId)) add(`requiresTemplates 的 ${need.kitId} 不在這個動作的 requiresKits（節點的 Kit 由 requiresKits 推出，缺了它這個設定永遠對不上節點）`);
+      if (seen.has(`${need.kitId} ${need.type}`)) add(`requiresTemplates 重複列了 ${need.kitId} 的 ${need.type}`);
+      seen.add(`${need.kitId} ${need.type}`);
+      const templates = declared.get(need.kitId);
+      // A Kit that declares no template at all is skipped, not failed: the catalogue may be ahead of a Kit whose contract change still waits for approval (kits/ is read-only).
+      if (!templates?.size) skipped.add(need.kitId);
+      else if (!templates.has(need.type)) add(`${need.kitId} 沒有宣告設定樣板「${need.type}」（它宣告的是 ${[...templates].join('、')}）`);
+    }
+  }
+  return { findings, skipped: [...skipped] };
+}
+
+describe('C8 動作目錄的 requiresTemplates 對得上 requiresKits 與 Kit 契約', () => {
+  const declaredByKit = new Map(kitFolders.map(kit => {
+    const contract = existsSync(path.join(kitsDir, kit, 'kit.contract.json')) ? readJson(path.join(kitsDir, kit, 'kit.contract.json')) : {};
+    return [kit, new Set<string>((contract.settingTemplates ?? []).map((t: { type: string }) => t.type))] as const;
+  }));
+
+  it('目錄裡每個 requiresTemplates 都對得上（清單外的不一致會失敗）；沒有宣告任何樣板的 Kit 略過並列出', () => {
+    const { findings, skipped } = checkRequiresTemplates(readJson(at('config', 'actions.json')).actions, declaredByKit);
+    expectOnlyKnown('C8', findings);
+    // 現在沒有任何 Kit 宣告設定樣板，所以第二條只對「有宣告的 Kit」生效；這裡把被略過的 Kit 印出來，有人看得到。
+    const declaring = [...declaredByKit].filter(([, set]) => set.size).map(([kit]) => kit);
+    console.info(`C8：宣告設定樣板的 Kit：${declaring.join('、') || '（沒有）'}；requiresTemplates 指向但因沒有宣告而略過的 Kit：${skipped.join('、') || '（沒有）'}`);
+  });
+
+  it('檢查抓得到：Kit 不在 requiresKits、重複、Kit 有宣告但沒有這個樣板；沒宣告任何樣板的 Kit 略過', () => {
+    const actions: TemplateAction[] = [
+      { id: 'a', requiresKits: [{ kitId: 'x-kit' }], requiresTemplates: [{ kitId: 'y-kit', type: 't' }] },
+      { id: 'b', requiresKits: [{ kitId: 'x-kit' }], requiresTemplates: [{ kitId: 'x-kit', type: 't' }, { kitId: 'x-kit', type: 't' }] },
+      { id: 'c', requiresKits: [{ kitId: 'x-kit' }], requiresTemplates: [{ kitId: 'x-kit', type: 'missing' }] },
+      { id: 'd', requiresKits: [{ kitId: 'z-kit' }], requiresTemplates: [{ kitId: 'z-kit', type: 'any' }] },
+      { id: 'e' },
+    ];
+    const { findings, skipped } = checkRequiresTemplates(actions, new Map([['x-kit', new Set(['t'])], ['z-kit', new Set<string>()]]));
+    expect(findings.map(f => f.key)).toEqual(['C8:a:y-kit:t', 'C8:b:x-kit:t', 'C8:c:x-kit:missing']);
+    expect(findings[0].detail).toMatch(/不在這個動作的 requiresKits/);
+    expect(findings[1].detail).toMatch(/重複/);
+    expect(findings[2].detail).toMatch(/沒有宣告設定樣板「missing」.*它宣告的是 t/);
+    expect(skipped.sort()).toEqual(['y-kit', 'z-kit']);
+  });
+
+  it('動作目錄的格式接受合法的 requiresTemplates，擋下不像 Kit 識別字的 kitId、多餘欄位與重複', async () => {
+    const { parseActionCatalog } = await import('../../../libs/ui-runtime/registry');
+    const base = readJson(at('config', 'actions.json'));
+    const withNeeds = (requiresTemplates: unknown) => ({ ...base, actions: [{ ...base.actions[0], requiresTemplates }, ...base.actions.slice(1)] });
+    expect(() => parseActionCatalog(withNeeds([{ kitId: 'demo-flow-kit', type: 'gate-rule' }]))).not.toThrow();
+    expect(() => parseActionCatalog(withNeeds([{ kitId: 'demo', type: 'gate-rule' }]))).toThrow();
+    expect(() => parseActionCatalog(withNeeds([{ kitId: 'demo-flow-kit', type: 'Gate Rule' }]))).toThrow();
+    expect(() => parseActionCatalog(withNeeds([{ kitId: 'demo-flow-kit', type: 'gate-rule', scope: 'node' }]))).toThrow();
+    expect(() => parseActionCatalog(withNeeds([{ kitId: 'demo-flow-kit', type: 'g' }, { kitId: 'demo-flow-kit', type: 'g' }]))).toThrow();
   });
 });
