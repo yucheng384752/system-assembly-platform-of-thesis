@@ -116,6 +116,18 @@ describe('D259: 模擬某條產線時，只用這條產線適用的產品檢驗�
     expect(finishFirst()).toContain('檢驗欄位不存在');
   });
 
+  // Why it matters: a broken binding is broken whichever line is practised; leaving it to "another line" would let it pass unseen.
+  test.each([['欄位已刪除', 'f9'], ['欄位改成非數值', 'f2']])('別的流程表單上的綁定本身錯了（%s）仍要擋', (_name, fieldId) => {
+    function Broken() {
+      const [state, setState] = useState<SimulationSession>(emptySimulation);
+      const doc = made();
+      doc.forms.find(f => f.id === 'form-size')!.fields.push({ id: 'f2', name: '備註', type: 'text', required: false, isKey: false });
+      return <WorkflowSimulation graph={resolveLine(doc, 'LINE-B')} whole={doc} lineName="B 線" recipe={recipe('form-size', fieldId)} session={state} onChange={setState} />;
+    }
+    render(<Broken />);
+    expect(finishFirst()).toContain('檢驗欄位不存在或不是數值欄位');
+  });
+
   test('綁到整份流程都沒有的表單仍要擋', () => {
     render(<Run settings={recipe('form-gone')} />);
     expect(finishFirst()).toContain('檢驗欄位不存在');
