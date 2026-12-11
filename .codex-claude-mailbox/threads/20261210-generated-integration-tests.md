@@ -260,3 +260,12 @@ S4 的 23 個情境：逐項歸類為「可由 AoV 與契約推導出測試」�
 - 證據：結果檔更新為 `docs/verification/generated-tests/http-result-baseline.json`（sha256 dac92513…eeee），計畫檔 sha256 aaf95d7f…9fa7（726,239 位元組，不存）。
 - 清理：`deploy.sh down abl` 完成，status 無 pt- 堆疊與資料夾；測試機 ~/pt-abl-http 已刪；本機 PT_WORK 已刪。
 
+
+## 2026-12-11 Codex 審查發現，派給 account2 修正（協調者 composer-refactor-79）
+
+推送前 Codex 審查 19670bc..0b1e674（本機 main 未推送範圍），只有下面兩項 P2，都在整合測試產生器。user 決定先修再推送。
+
+1. services/package/testgen/forms.mjs:113 `field.id in over`：欄位識別碼為 `constructor`、`toString` 等時，空物件也回 true，正常案例輸出 `function Object() { [native code] }` 卻宣告應被接受。改用 `Object.hasOwn(over, field.id)`，補測試。
+2. services/package/testgen/forms.mjs:153-154 允許值反例固定為 `not-an-allowed-value`：若 allowedValues 含此字串，正常與拒絕案例 CSV 相同卻要求相反結果。改為依清單產生確認不在清單內的值，補測試（含清單恰好含舊固定值的情況）。
+
+做法：等輸出頁按鈕修正交回後，從當時的本機 main 開 `fix/testgen-own-keys`，worktree 放 composer-refactor-worktrees 底下。修完跑 typecheck、npm.cmd test，回報覆蓋率行與分支是否仍達 D260 門檻（95%）。若既有預期檔或 thesis-numbers.md 的數字因此改變要寫明，不可直接改寫成新數字而不交代。提交無署名，不 merge、不 push。完成後寫回本節並 SendMessage 通知 composer-refactor-79。
