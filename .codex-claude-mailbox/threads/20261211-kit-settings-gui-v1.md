@@ -162,3 +162,16 @@ c. 66 同時在做 D263（流程文件升 version 10、模擬、條件開關）�
 - 值格式檔在 Kit 資料夾內任意相對路徑（`schemaRef`）。`kits/` 的 JSON 共 55 個，都不大（沒有超過 200 KB 的）。做法：契約用 eager glob（小），值格式用「非 eager 的 glob」`kits/*/**/*.json`（`?raw`），只在某 Kit 的契約宣告了樣板時才依 `schemaRef` 取，不會把全部 JSON 放進主 bundle。
 - 現況：沒有任何 Kit 宣告 `settingTemplates`，所以載入器現在回傳空清單；真實運作要等第一個宣告樣板的 Kit（另案請 user 核准 `kits/` 改動）。S3 的畫面與測試用虛構 Kit 的契約與值格式，經一個可注入的來源（載入器介面），測試不依賴 `kits/`。
 - 風險：`kits/` 路徑的 glob 在 Vite 的 build 階段要掃描資料夾，Kit 增加時 build 時間略增；非 eager 時每個值格式檔會成為獨立 chunk。可接受，若量測有問題再回報。
+
+## S1 審查修正（account2，依協調者 2026-12-11 的審查結果，加提交於 feature/kit-settings-gui）
+
+做了 P2-1 至 P2-4 與 P3 的 1 至 7，全部照協調者的決定：
+- P2-1：`$ref` 旁只准 `title`、`description`，其他一律擋（三個反例各有測試：`minimum`、`enum`、`type`）。
+- P2-2：`object` 與 `oneOf` 各支共用 `body()`：`required` 必須是不重複的陣列，且只列 `properties` 裡有的欄位；`additionalProperties` 同一份規則。
+- P2-3：欄位寫成 null 或非物件時指出位置；`declarationsOf` 先 compile 再跑子集，compile 失敗補上 Kit 與樣板名稱。
+- P2-4：移除 `declarationsWithoutSubset`。`index.test.ts` 的表單改成合子集（有 `title`、`description`、至少一個欄位的開放物件）；`collectFields` 的 `allOf`、`anyOf`、`if`、遞迴案例改直接測 `collectFields`，另用真正的 `declarationsOf` 斷言以子集理由拒絕；`format` 嚴格度改成斷言 `declarationsOf` 拋 `TemplateFormError`。
+- P3-1：`declarationsOf` 先 compile（擋 `minimum:'abc'`、壞的 `pattern`、`x-nodeList:'yes'`）；子集擋 `x-nodeList` 的元素不是字串；`buildFieldModel` 文件註明前置條件。
+- P3-2：object 與 array 一律禁止 `default`。P3-3：`oneOf` 的 `type` 只准省略或 `object`；整數 enum 用 `Number.isInteger`。P3-4：沒有被引用的 `$defs` 一律擋，刪掉只讀第一層的那段。P3-5：深度訊息與文件改為「巢狀（含清單）超過 4 層」。
+- P3-6：新增有型別的錯誤 `TemplateFormError { kit, template, reason, problems }`（`reason` 為 `not-a-schema`、`outside-subset`、`node-list-marks`）；`message` 只有業務語言（「X 的設定樣板「Y」的值格式不能使用，這種設定目前無法填寫。請通知這個 Kit 的開發者修正。」），技術細節在 `problems`，畫面（S3）放在可展開處。
+- P3-7：補了會讓突變失敗的測試。子集的 14 個突變（`$ref` 旁關鍵字、`secret_ref` 分流、oneOf 深度、陣列深度、物件欄位深度、`additionalProperties`、環偵測、整數 enum、未引用的 `$defs`、object 的 `default`、節點清單元素、`required` 重複、null 欄位防護、oneOf 的 `type`）與欄位模型的 6 個突變（`exclusiveMinimum`、`multipleOf`、`pattern`、`maxLength`、`uniqueItems`、`secret_ref` 的 `maxLength`）全部被測試抓到。
+- `docs/kit-authoring.md` 同步改寫。

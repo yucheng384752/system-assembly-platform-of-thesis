@@ -321,3 +321,14 @@ test('subset: a recursive value form is refused rather than left to loop when th
     assert.match(checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: 'templates/r.json' }] }, dir).join('\n'), /遞迴/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('subset: a $ref with a keyword of its own beside it, and a definition nobody refers to, are each refused', () => {
+  const sibling = { ...words('根'), type: 'object', properties: { n: { ...words('n'), $ref: '#/$defs/d', minimum: 0 } }, $defs: { d: { type: 'number', minimum: 10 } } };
+  const spare = { ...drawable(), $defs: { spare: { type: 'string' } } };
+  const { dir } = withTemplates([], { 'templates/s.json': sibling, 'templates/u.json': spare });
+  try {
+    const at = file => checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: file }] }, dir).join('\n');
+    assert.match(at('templates/s.json'), /\$ref 旁邊只能有 title 與 description，不能有「minimum」/);
+    assert.match(at('templates/u.json'), /\$defs\.spare：沒有被引用的定義/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

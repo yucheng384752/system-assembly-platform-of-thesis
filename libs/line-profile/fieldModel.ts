@@ -24,6 +24,8 @@ export type Field = Common & (
 type Node = Record<string, unknown>;
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
+/** Precondition: a form that has passed declarationsOf (a valid schema, inside the part a screen can draw). The shape is checked again here and refused with a plain Error, so a form
+ * that was not checked cannot yield a model that draws something other than what the form says. */
 export function buildFieldModel(form: unknown): Field {
   const problems = checkFormSubset(form);
   if (problems.length) throw new Error(`值格式超出表單能畫的範圍：${problems.join('；')}`);

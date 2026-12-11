@@ -40,6 +40,27 @@ describe('值格式到欄位模型（D264）', () => {
     expect(connection.kind === 'variant' && connection.branches.map(b => [b.value, b.label, names(b.fields)])).toEqual([['direct', '直連', ['alias:text']], ['proxy', '經代理', ['secret_ref:secretRef']]]);
   });
 
+  it('限制原樣帶進欄位：下限、倍數、格式、長度、不重複、筆數，畫面與檢查讀的是同一份', () => {
+    const m = buildFieldModel({ ...words('根'), type: 'object', properties: {
+      n: { ...words('n'), type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 100, multipleOf: 0.5 },
+      s: { ...words('s'), type: 'string', minLength: 1, maxLength: 9, pattern: '^[a-z]+$', default: 'ab' },
+      l: { ...words('l'), type: 'array', minItems: 1, maxItems: 3, uniqueItems: true, items: { type: 'string' } },
+      u: { ...words('u'), type: 'array', items: { type: 'string' } },
+      k: { ...words('k'), type: 'array', minItems: 2, maxItems: 4, uniqueItems: true, items: { type: 'string' }, 'x-nodeList': true },
+      r: { ...words('r'), type: 'object', required: ['x'], properties: { x: { ...words('x'), type: 'integer', minimum: 1, maximum: 2 } } },
+      secret_ref: { ...words('引用'), type: 'string', maxLength: 40 },
+    } });
+    if (m.kind !== 'group') throw new Error('group expected');
+    const [n, s, l, u, k, r, ref] = m.fields;
+    expect(n).toMatchObject({ kind: 'number', integer: false, exclusiveMinimum: 0, exclusiveMaximum: 100, multipleOf: 0.5, minimum: undefined });
+    expect(s).toMatchObject({ kind: 'text', minLength: 1, maxLength: 9, pattern: '^[a-z]+$', default: 'ab' });
+    expect(l).toMatchObject({ kind: 'list', minItems: 1, maxItems: 3, uniqueItems: true });
+    expect(u).toMatchObject({ kind: 'list', uniqueItems: false });
+    expect(k).toMatchObject({ kind: 'nodes', minItems: 2, maxItems: 4 });
+    expect(r.kind === 'group' && r.fields[0]).toMatchObject({ kind: 'number', integer: true, minimum: 1, maximum: 2, required: true, path: 'r.x' });
+    expect(ref).toMatchObject({ kind: 'secretRef', maxLength: 40 });
+  });
+
   it('子集外的值格式不產生模型：畫不出來的格式不可能上線', () => {
     expect(() => buildFieldModel({ ...form, allOf: [] })).toThrow(/超出表單能畫的範圍/);
   });

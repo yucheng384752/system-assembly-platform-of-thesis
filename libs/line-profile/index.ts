@@ -78,27 +78,35 @@ const validTimestamp = (text: string): boolean => {
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d && h < 24 && mi < 60 && se < 60;
 };
 
-/** Builds the declarations of one Kit from its contract, compiling each value form with `readForm` (the Kit's own file, read by the caller). */
+/** A setting template whose value form cannot be used: it is not a valid schema, or it is outside the part a screen can draw (subset.mjs), or its node-list marks do
+ * not mean what they say. `message` is for the user; `problems` are for the Kit's developer (the screen puts them where they can be opened). */
+export class TemplateFormError extends Error {
+  constructor(readonly kit: string, readonly template: string, readonly reason: 'not-a-schema' | 'outside-subset' | 'node-list-marks', readonly problems: readonly string[]) {
+    super(`${kit} 的設定樣板「${template}」的值格式不能使用，這種設定目前無法填寫。請通知這個 Kit 的開發者修正。`);
+    this.name = 'TemplateFormError';
+  }
+}
+
+/** Builds the declarations of one Kit from its contract, compiling each value form with `readForm` (the Kit's own file, read by the caller).
+ * Throws TemplateFormError for a form that cannot be used, naming the Kit and the template; the caller shows that and goes on without the template. */
 export function declarationsOf(kit: string, contract: { settingTemplates?: { type: string; scope: 'line' | 'node'; schemaRef: string }[] }, readForm: (schemaRef: string) => unknown): TemplateDeclaration[] {
-  return declare(kit, contract, readForm, true);
-}
-/** The same without the check that a form is inside the part of JSON Schema a screen can draw (subset.mjs). Only for tests of the rules below that check: nothing that ships may call it. */
-export function declarationsWithoutSubset(kit: string, contract: { settingTemplates?: { type: string; scope: 'line' | 'node'; schemaRef: string }[] }, readForm: (schemaRef: string) => unknown): TemplateDeclaration[] {
-  return declare(kit, contract, readForm, false);
-}
-function declare(kit: string, contract: { settingTemplates?: { type: string; scope: 'line' | 'node'; schemaRef: string }[] }, readForm: (schemaRef: string) => unknown, subset: boolean): TemplateDeclaration[] {
   return (contract.settingTemplates ?? []).map(template => {
     // One Ajv per template: two templates may share a value form that carries an $id, and one Ajv refuses the same $id twice.
     const ajv = registerFormKeywords(new Ajv2020({ allErrors: true })); // the same options as kit-check, so a form is valid when declared exactly when it is valid when used
     const form = readForm(template.schemaRef) as object;
-    // A form the screen cannot draw is refused here too (kit-check refuses it when the Kit is checked): the caller shows which Kit and which template.
-    const outside = subset ? checkFormSubset(form) : [];
-    if (outside.length) throw new Error(`${kit} 的設定樣板「${template.type}」的值格式超出表單能畫的範圍：${outside.join('；')}`);
-    const validate = ajv.compile(form);
+    let validate: ReturnType<typeof ajv.compile>;
+    // First it has to be a schema at all (a number for `minimum`, a pattern that parses): the shape check below reads a form it can trust to be one.
+    try { validate = ajv.compile(form); } catch (error) { throw new TemplateFormError(kit, template.type, 'not-a-schema', [error instanceof Error ? error.message : String(error)]); }
+    // A form the screen cannot draw is refused here too (kit-check refuses it when the Kit is checked).
+    const outside = checkFormSubset(form);
+    if (outside.length) throw new TemplateFormError(kit, template.type, 'outside-subset', outside);
     const fields = collectFields(form);
     // The same two faults kit-check refuses: a Kit that got past it some other way must not be used with marks that do not mean what they say.
-    if (fields.inconsistent.length) throw new Error(`${kit} 的設定樣板「${template.type}」的欄位（${fields.inconsistent.join('、')}）在 oneOf／anyOf 的各支裡有的標了 x-nodeList 有的沒標，各支必須一致`);
-    if (fields.stray.length) throw new Error(`${kit} 的設定樣板「${template.type}」的 x-nodeList 標記（${fields.stray.join('、')}）放在讀不到的位置，沒有作用`);
+    const marks = [
+      ...fields.inconsistent.map(path => `欄位 ${path} 在 oneOf／anyOf 的各支裡有的標了 x-nodeList 有的沒標，各支必須一致`),
+      ...fields.stray.map(pointer => `x-nodeList 標記（${pointer}）放在讀不到的位置，沒有作用`),
+    ];
+    if (marks.length) throw new TemplateFormError(kit, template.type, 'node-list-marks', marks);
     return { kit, type: template.type, scope: template.scope, nodeListPaths: fields.nodeList.map(f => f.path), check: value => validate(value) ? [] : [ajv.errorsText(validate.errors, { separator: '；' })] };
   });
 }
