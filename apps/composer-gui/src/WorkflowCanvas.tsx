@@ -199,6 +199,9 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   };
   // Lines are edited on the node they lead to; the end cannot be a predecessor and the start has none (D80).
   // This list manages sequence lines only; the dataflow lines of a sub-flow have their own list below it.
+  // In a sub-flow only one line walks, a dataflow line can pass only the forms that line has (D259).
+  const editOwner = activeLine ? undefined : lineOwnerOf(value, editGraph.id);
+  const passable = editOwner === undefined ? shown.forms : resolveLine(value, editOwner).forms;
   const predecessors = (target: GraphNode) => <><fieldset><legend>接續在哪些節點之後</legend>{editGraph.nodes.filter(n => n.id !== target.id && n.kind !== 'end').map(n => <label key={n.id}><input type="checkbox" checked={editGraph.edges.some(e => isSequence(e) && e.from === n.id && e.to === target.id)} onChange={e => commit(connectCanvasNodes(value, editGraph.id, n.id, target.id, e.target.checked))} />{n.name || '（未命名節點）'}</label>)}</fieldset>
     {depth > 1 && <fieldset className="dataflow-sources"><legend>資料來自哪些節點</legend>{editGraph.nodes.filter(n => n.id !== target.id && n.kind !== 'end').map(n => {
       const line = editGraph.edges.find(e => !isSequence(e) && e.from === n.id && e.to === target.id);
@@ -206,7 +209,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
       return <div key={n.id}>
         <label><input type="checkbox" checked={Boolean(line)} onChange={e => commit(connectCanvasNodes(value, editGraph.id, n.id, target.id, e.target.checked, 'dataflow'))} /><span className="visually-hidden">資料來自：</span>{name}</label>
         {line && <fieldset className="dataflow-forms"><legend>「{name}」傳遞的表單{line.formIds?.length ? '' : '（尚未指定）'}</legend>
-          {shown.forms.map(f => <label key={f.id}><input type="checkbox" checked={Boolean(line.formIds?.includes(f.id))} onChange={e => commit(setEdgeForms(value, line.id, e.target.checked ? [...(line.formIds ?? []), f.id] : (line.formIds ?? []).filter(id => id !== f.id)))} />{f.name.trim() || '（未命名表單）'}</label>)}</fieldset>}
+          {passable.map(f => <label key={f.id}><input type="checkbox" checked={Boolean(line.formIds?.includes(f.id))} onChange={e => commit(setEdgeForms(value, line.id, e.target.checked ? [...(line.formIds ?? []), f.id] : (line.formIds ?? []).filter(id => id !== f.id)))} />{f.name.trim() || '（未命名表單）'}</label>)}</fieldset>}
       </div>;
     })}</fieldset>}</>;
   // On a line's flow the settings are shown but cannot be changed; moving into a sub-flow stays possible.
