@@ -29,6 +29,11 @@
           }
         } },
         "needs": { "type": "array", "uniqueItems": true, "items": { "enum": ["form", "relation"] } },
+        "requiresTemplates": { "$comment": "D265. The line setting templates (D259) a node with this action needs a value for. kitId must be one of this action's requiresKits and type a template that Kit declares; configConsistency checks both. A template whose scope is node needs a value for each such node, one whose scope is line needs one for the line.",
+          "type": "array", "uniqueItems": true, "items": {
+          "type": "object", "additionalProperties": false, "required": ["kitId", "type"],
+          "properties": { "kitId": { "type": "string", "pattern": "^[a-z][a-z0-9-]*-kit$", "maxLength": 100 }, "type": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 100 } }
+        } },
         "requiresKits": { "type": "array", "uniqueItems": true, "items": {
           "type": "object", "additionalProperties": false, "required": ["kitId", "reason"],
           "properties": { "kitId": { "type": "string", "pattern": "^[a-z0-9-]+$", "maxLength": 100 }, "reason": { "type": "string", "minLength": 1, "maxLength": 200 } }

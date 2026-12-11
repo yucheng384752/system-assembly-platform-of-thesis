@@ -115,6 +115,10 @@ export function checkSettingTemplates(kit, contract, dir = kitsDir) {
       problems.push(`${where}必須在這個 Kit 的資料夾內`);
       continue;
     }
+    // The value forms live under the Kit's settings/ folder (the screen bundles only that), and no segment is . or .. so a path means one place (the loader refuses the same).
+    const segments = template.schemaRef.split(/[\\/]/);
+    if (segments.some(part => part === '.' || part === '..')) { problems.push(`${where}寫法不被接受（不可含 . 或 .. 片段）`); continue; }
+    if (segments[0].toLowerCase() !== 'settings' || segments.length < 2) { problems.push(`${where}必須放在這個 Kit 的 settings/ 資料夾底下`); continue; }
     // Each name is compared exactly: a difference in case is found on Linux and not on Windows, so it is called missing everywhere.
     const names = path.relative(lexical, file).split(path.sep);
     let at = lexical;

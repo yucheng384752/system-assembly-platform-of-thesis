@@ -39,3 +39,10 @@ export function resolveLine(doc: AovGraphDocument, lineCode: string): AovGraphDo
     relations: swapped.relations.filter(r => !droppedForms.has(r.from.formId) && !droppedForms.has(r.to.formId)),
   };
 }
+
+/** The working nodes of ONE line, sub-flows of that line put in, with start and end left out: what lineRequirements (libs/line-profile) is handed. The line code must be
+ * one the document declares (a document without lines is read as it is, under no code). */
+export function lineFlowNodes(doc: AovGraphDocument, lineCode: string | null): { id: string; name: string; actionId: string | null }[] {
+  const one = lineCode === null ? doc : resolveLine(doc, lineCode);
+  return one.graphs.flatMap(g => g.nodes).filter(n => n.kind === 'node').map(n => ({ id: n.id, name: n.name, actionId: n.actionId }));
+}

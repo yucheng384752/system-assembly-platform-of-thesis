@@ -4,7 +4,7 @@
 // 這份清單不是豁免：每一筆都是待處理的矛盾。修正屬於草案的 M3、M4（多數要改 kits/ 或既有 schema，需 user 逐項核准），
 // 這裡只負責讓它們看得見、不再增加。draftIssue 是草案
 // 「Claude outputs/kit-aov-convergence-and-test-generation-draft.md」A2 的問題編號。
-export type CheckId = 'C1' | 'C2' | 'C3' | 'C4' | 'C5' | 'C6' | 'C7';
+export type CheckId = 'C1' | 'C2' | 'C3' | 'C4' | 'C5' | 'C6' | 'C7' | 'C8';
 
 export interface KnownInconsistency {
   /** 哪一項檢查。 */ check: CheckId;

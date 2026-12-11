@@ -4,3 +4,4 @@ import '../../../libs/line-profile/index.test';
 import '../../../libs/line-profile/subset.test';
 import '../../../libs/line-profile/fieldModel.test';
 import '../../../libs/line-profile/fieldValue.test';
+import '../../../libs/line-profile/requirements.test';
