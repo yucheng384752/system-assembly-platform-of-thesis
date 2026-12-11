@@ -1,7 +1,7 @@
 import Ajv2020 from 'ajv/dist/2020';
 import { schemas } from '../ui-runtime/schema';
 import { checkFormSubset } from './subset.mjs';
-import { ORDER_NAMES, SECRET_ADVICE, SECRET_TEXT, childPath, collectFields, generalPath, isOrderKey, itemPath, registerFormKeywords, secretKeyName, valuesAt } from './rules.mjs';
+import { ORDER_NAMES, SECRET_ADVICE, SECRET_REF, SECRET_TEXT, childPath, collectFields, generalPath, isOrderKey, itemPath, registerFormKeywords, secretKeyName, valuesAt } from './rules.mjs';
 
 // D259: a line profile holds the values of one production line for the setting templates its Kits declare. It says nothing about order:
 // the order of stations is read from the flow alone, so the same profile cannot disagree with the canvas about who comes first.
@@ -61,7 +61,7 @@ const secretAt = (value: unknown, path = ''): string | undefined => {
   if (typeof value !== 'object' || value === null) return undefined;
   for (const [key, inner] of Object.entries(value)) {
     const at = childPath(path, key);
-    if (key === 'secret_ref') { if (typeof inner !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/.test(inner)) return at; continue; }
+    if (key === 'secret_ref') { if (typeof inner !== 'string' || !SECRET_REF.test(inner)) return at; continue; }
     if (secretKeyName(key)) return at;
     const deeper = secretAt(inner, at);
     if (deeper) return deeper;

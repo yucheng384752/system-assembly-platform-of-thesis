@@ -4,6 +4,7 @@ export const isOrderKey: (key: string) => boolean;
 export const secretKeyName: (key: string) => boolean;
 export const SECRET_TEXT: RegExp;
 export const SECRET_ADVICE: string;
+export const SECRET_REF: RegExp;
 export const NODE_LIST_KEYWORD: string;
 export const ENUM_LABELS_KEYWORD: string;
 export const registerFormKeywords: <T>(ajv: T) => T;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildFieldModel } from './fieldModel';
-import { SECRET_REF, fieldErrors, initialValue, referenceBlocked, textBlocked } from './fieldValue';
-import { checkLineProfile, declarationsOf, type LineContext } from './index';
+import { fieldErrors, initialValue, pruneValue, referenceBlocked, textBlocked } from './fieldValue';
+import { declarationsOf } from './index';
 
 // D264. Why: the screen tells the user what is wrong in the user's words, but the system's own check (the Ajv value form, then checkLineProfile) is
 // what decides. So the messages must be about the same values the system refuses, and the reference format must be the one the profile check applies.
@@ -71,17 +71,54 @@ describe('欄位值的檢查（D264）', () => {
     for (const text of ['', '公斤', 'line-a', 'a@b 的備註']) expect(textBlocked(text), text).toBe('');
   });
 
-  // The reference format lives in index.ts (private). The form applies its own copy, so the two are held together here, on values at the edges.
-  it('引用格式與 checkLineProfile 對 secret_ref 的判斷一致', () => {
-    const templates = declarationsOf('demo-flow-kit', { settingTemplates: [{ type: 'ref', scope: 'line', schemaRef: 'x.json' }] },
-      () => ({ ...words('引用'), type: 'object', required: ['secret_ref'], properties: { secret_ref: { ...words('引用名稱'), type: 'string' } } }));
-    const context: LineContext = { templates, nodes: new Map(), required: [], contentSha256: 'a'.repeat(64) };
-    const accepted = (ref: string) => !checkLineProfile({ format: 'composer-line-profile', version: 1, lineCode: 'LINE-A', aovRef: { contentSha256: 'a'.repeat(64) }, revision: 1, effectiveFrom: '2026-12-09T00:00:00Z',
-      entries: [{ kit: 'demo-flow-kit', template: 'ref', nodeId: null, value: { secret_ref: ref } }] }, context).some(i => i.code === 'secret-value');
-    for (const ref of ['vault/line-a', 'a', 'A.b_c-d/e', 'a'.repeat(200), 'a'.repeat(201), '/leading', '-lead', 'has space', 'password=x', 'a@b', 'ünï', 'tok/en:1', 'x'.repeat(10) + '\n']) {
-      expect(SECRET_REF.test(ref), JSON.stringify(ref)).toBe(accepted(ref));
-    }
+  // The reference format is one thing, exported from rules.mjs and used by both the profile check and the form: nothing to keep in step, so only the form's wording is tested here.
+  it('引用欄位只收單純的引用名稱', () => {
     expect(referenceBlocked('has space')).not.toBe('');
+    expect(referenceBlocked('password=x')).not.toBe('');
     expect(referenceBlocked('vault/line-a')).toBe('');
+    expect(referenceBlocked('')).toBe('');
+  });
+
+  it('初始值只給必填的子群組 {}，選填的群組不給（否則清不掉）', () => {
+    const f = buildFieldModel({ ...words('根'), type: 'object', properties: {
+      must: { ...words('必填組'), type: 'object', required: ['a'], properties: { a: { ...words('a'), type: 'string' } } },
+      opt: { ...words('選填組'), type: 'object', properties: { b: { ...words('b'), type: 'string' } } },
+    }, required: ['must'] });
+    expect(initialValue(f)).toEqual({ must: {} });
+  });
+
+  // The screen's checks have to say what the system's own would: compared with the value form's own check on the values where the two could differ.
+  describe('與值格式自己的檢查對照', () => {
+    const wrap = (props: object, extra: object = {}) => ({ ...words('根'), type: 'object', properties: props, ...extra });
+    const both = (f: object, value: unknown) => {
+      const d = declarationsOf('k-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: 'x' }] }, () => f);
+      return { screen: fieldErrors(buildFieldModel(f), value).length > 0, system: d[0].check(value).length > 0 };
+    };
+    const astral = '\u{20000}';
+    it.each([
+      ['擴充區字元算一個字（下限）', wrap({ s: { ...words('s'), type: 'string', minLength: 2 } }), { s: astral }],
+      ['擴充區字元算一個字（上限）', wrap({ s: { ...words('s'), type: 'string', maxLength: 2 } }), { s: astral + astral }],
+      ['multipleOf 的浮點數', wrap({ n: { ...words('n'), type: 'number', multipleOf: 0.1 } }), { n: 0.3 }],
+      ['multipleOf 的大數', wrap({ n: { ...words('n'), type: 'number', multipleOf: 1 } }), { n: 1e21 }],
+      ['uniqueItems 的深度比較', wrap({ r: { ...words('r'), type: 'array', uniqueItems: true, items: { type: 'object', properties: { a: { ...words('a'), type: 'string' } } } } }), { r: [{ a: 'x' }, { a: 'x' }] }],
+      ['uniqueItems 的 undefined 屬性', wrap({ r: { ...words('r'), type: 'array', uniqueItems: true, items: { type: 'object', properties: { a: { ...words('a'), type: 'string' } } } } }), { r: [{ a: undefined }, {}] }],
+    ])('%s', (_name, f, value) => { const r = both(f, value); expect(r.screen).toBe(r.system); });
+
+    it('多餘的鍵與沒選的那一支的欄位：系統會拒絕，畫面的做法是剪掉並明講，剪掉之後兩邊都通過', () => {
+      const f = wrap({ s: { ...words('s'), type: 'string' } }, { additionalProperties: false });
+      const dirty = { s: 'a', old: 1 };
+      expect(both(f, dirty).system).toBe(true);
+      const { value, removed } = pruneValue(buildFieldModel(f), dirty);
+      expect(removed).toEqual(['「old」']);
+      expect(both(f, value)).toEqual({ screen: false, system: false });
+    });
+  });
+
+  it('pruneValue 剪掉樣板不認得的鍵與沒選的那一支的欄位，並說出剪了什麼', () => {
+    const f = buildFieldModel(form);
+    const { value, removed } = pruneValue(f, { limit: 2, legacy: 1, connection: { mode: 'direct', alias: 'a', secret_ref: 'x' } });
+    expect(value).toEqual({ limit: 2, connection: { mode: 'direct', alias: 'a' } });
+    expect(removed).toEqual(['「legacy」', '連線的「secret_ref」']);
+    expect(pruneValue(f, { limit: 2 }).removed).toEqual([]);
   });
 });
