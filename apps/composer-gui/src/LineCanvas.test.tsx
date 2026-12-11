@@ -85,7 +85,7 @@ describe('D259: 檢視某條產線的流程', () => {
   test('選了產線後看到那條產線的子流程，不能修改；切回預設流程才能改', () => {
     render(<Editor />);
     click('檢驗');
-    expect(screen.getByText('其他產線另有子流程：B 線。')).toBeTruthy();
+    expect(screen.getByText('B 線：專用子流程')).toBeTruthy();
     fireEvent.change(lineSelect(), { target: { value: 'LINE-B' } });
     expect(screen.getAllByText(/正在檢視產線「B 線」的流程，不能修改/).length).toBeGreaterThan(0);
     const before = current;

@@ -1,4 +1,4 @@
-import { sequenceEdges, type AovGraphDocument, type Graph, type GraphEdge, type GraphNode, type Position } from './workflowGraph';
+import { childGraphIdsOf, sequenceEdges, type AovGraphDocument, type Graph, type GraphEdge, type GraphNode, type Position } from './workflowGraph';
 
 export interface ViewNode { id: string; graphId: string; node: GraphNode; position: Position; offset: Position }
 export interface ViewFrame { graphId: string; ownerNodeId: string; title: string; position: Position; offset: Position; width: number; height: number; depth: number }
@@ -29,7 +29,7 @@ const viewNode = (graph: Graph, node: GraphNode, original: Position, position: P
 export function parentContext(doc: AovGraphDocument, graphId: string) {
   if (doc.factories.some(f => f.logicGraphIds.includes(graphId))) return undefined;
   for (const graph of doc.graphs) {
-    const node = graph.nodes.find(n => n.childGraphId === graphId);
+    const node = graph.nodes.find(n => childGraphIdsOf(n).includes(graphId));
     if (!node) continue;
     // The neighbours are the steps before and after in sequence; a dataflow line does not make a node a previous or a next step.
     const edges = sequenceEdges(graph);

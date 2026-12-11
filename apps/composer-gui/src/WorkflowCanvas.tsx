@@ -3,12 +3,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { lineCodesOf, resolveLine } from './lines';
 import { BranchSettings } from './BranchSettings';
 import { LineSwitch } from './LineSwitch';
+import { LineManager } from './LineManager';
+import { LineSubflows } from './LineSubflows';
+import { lineOwnerOf } from './lineEditing';
 import { coveredFrom, revealShift } from './canvasReveal';
 import { ReactFlow, ReactFlowProvider, Handle, Position, ConnectionLineType, useReactFlow, type NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { actionCatalog, describeEndpoint } from './workflow';
 import { BRANCH_RULE, graphDepths, graphPlaces, integrityErrors, isSequence, MAX_DEPTH, MAX_GRAPHS, MAX_NODES, suggestActions, type AovGraphDocument, type GraphNode } from './workflowGraph';
-import { addCanvasNode, addChildGraph, clearedConditions, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, losesLineData, setBranch, setEdgeForms } from './canvasEditing';
+import { addCanvasNode, addChildGraph, clearedConditions, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setBranch, setEdgeForms, writeRefusal } from './canvasEditing';
 import { parentContext, expandedView, layeredView, toLayoutPosition, frameAt, type CanvasView } from './canvasView';
 import { CanvasViewSwitch, CanvasEdgeKindSwitch, FrameNode, BandNode, FrameGapList, edgeTypes, flowElements, frameGapSummaries, viewConnection, type BusinessNode, type EdgeKindChoice, type NodeSize, type ViewFlowNode, type ViewMode } from './CanvasViewElements';
 import { Column } from './Column';
@@ -74,6 +77,8 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [ganttOpen, setGanttOpen] = useState(false);
+  const [managingLines, setManagingLines] = useState(false);
+  const linesButton = useRef<HTMLButtonElement>(null);
   // The toolbox opens in two steps, category then tool (D85); all categories start closed.
   const [openGroups, setOpenGroups] = useState<string[]>([]);
   const focus = useRef(false);
@@ -89,6 +94,11 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   // A new import replaces the document: clear the selection (the caller resets the path; the toolbar, with its import notices, stays mounted).
   useEffect(() => { setSelected(''); setDeleting(false); setError(''); setOwnLine(''); }, [resetKey]);
   const graph = shown.graphs.find(g => g.id === path.at(-1));
+  // A removal can take away a sub-flow that is open (a line's own, when the line is removed): stay on the deepest level that is left.
+  useEffect(() => {
+    const left = path.findIndex(id => !shown.graphs.some(g => g.id === id));
+    if (left >= 0) setPath(path.slice(0, left));
+  }, [value, path]);
   useEffect(() => { setMode('single'); setEdgeKind('sequence'); setDragView(null); dragNodes.current = null; }, [resetKey, graph?.id]);
   const view = dragView ?? (graph ? mode === 'expanded' ? expandedView(shown, graph.id) : mode === 'layered' ? layeredView(shown, graph.id) : {
     nodes: graph.nodes.map((node, i) => ({ id: node.id, graphId: graph.id, node, position: shown.layout[graph.id]?.[node.id] ?? { x: i * 180, y: 0 }, offset: { x: 0, y: 0 } })),
@@ -134,9 +144,9 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
 
   const readOnlyReason = `正在檢視產線「${lineName}」的流程，不能修改；要修改請切回「預設流程」。`;
   function commit(next: AovGraphDocument) {
-    if (activeLine) { setError(readOnlyReason); return false; }
-    // Second guard: what is on screen for a line is a computed copy (the details panel reads it), and writing one back would lose the other lines.
-    if (losesLineData(value, next)) { setError('這次修改會讓產線與各產線的子流程消失，沒有寫入。請切回「預設流程」再改。'); return false; }
+    // Nothing is written while a line is on screen, nor anything that would lose the other lines (writeRefusal).
+    const refusal = writeRefusal(value, next, activeLine ? readOnlyReason : undefined);
+    if (refusal) { setError(refusal); return false; }
     const problems = integrityErrors(next);
     if (problems.length) {
       // The refusal about a pass/fail pair says where to undo it (D249).
@@ -150,6 +160,8 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   }
   if (!graph || !editGraph || !view) return <div className="workflow-page"><div className="canvas-toolbar">{null}<div><ExampleHintSwitch />{toolbarExtra}</div>{null}</div><FactoryPage value={value} commit={commit} onOpen={id => { setPath([id]); setSelected(''); setDeleting(false); }} /></div>;
   const place = graphPlaces(shown).get(graph.id);
+  const owner = activeLine ? undefined : lineOwnerOf(value, graph.id);
+  const ownerName = owner === undefined ? '' : value.lines?.find(l => l.code === owner)?.name ?? owner;
   const parent = parentContext(shown, graph.id);
   const depth = graphDepths(shown).get(editGraph.id) ?? 1;
   const elements = flowElements(view, selected, frameGapSummaries(shown, view), measured);
@@ -221,7 +233,8 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   const suggestions = suggestActions(value);
   return <div className="workflow-page">
     <div className="canvas-toolbar"><nav aria-label="流程層級" className="actions"><button onClick={() => { chooseLine(''); setPath([]); setSelected(''); setDeleting(false); }}>工廠</button><span className="crumb">{place?.factory.name || '（未命名工廠）'}</span>{path.filter(id => value.graphs.some(g => g.id === id)).map((id, index) => <button key={id} aria-current={id === graph.id ? 'location' : undefined} onClick={() => { setPath(path.slice(0, index + 1)); setSelected(''); setDeleting(false); }}>{value.graphs.find(g => g.id === id)!.name}</button>)}</nav>
-      <div>{value.lines?.length ? <div className="toolbar-first-row"><ExampleHintSwitch /><LineSwitch lines={value.lines} value={activeLine} onChange={switchLine} /></div> : <ExampleHintSwitch />}{toolbarExtra}<button onClick={() => setGanttOpen(true)}>甘特圖</button></div>
+      <div><div className="toolbar-first-row"><ExampleHintSwitch />{value.lines?.length ? <LineSwitch lines={value.lines} value={activeLine} onChange={switchLine} /> : null}<button ref={linesButton} className="line-manage" aria-haspopup="dialog" onClick={() => { if (activeLine) switchLine(''); setManagingLines(true); }}>產線</button></div>{toolbarExtra}<button onClick={() => setGanttOpen(true)}>甘特圖</button></div>
+      {managingLines && <LineManager value={value} onChange={commit} returnFocusTo={linesButton} onClose={() => setManagingLines(false)} />}
       {ganttOpen && <GanttPanel graph={graph} lineName={lineName} onLocate={nodeId => { centerRequest.current = true; setSelected(nodeId); setDeleting(false); }} onClose={() => setGanttOpen(false)} />}
       <div className="actions canvas-zoom"><button onClick={() => void flow.zoomIn({ duration: 0 })}>放大</button><button onClick={() => void flow.zoomOut({ duration: 0 })}>縮小</button><button onClick={() => void flow.fitView({ duration: 0 })}>適合畫面</button></div>
       <CanvasViewSwitch value={mode} onChange={next => { setMode(next); setDragView(null); dragNodes.current = null; setSelected(''); setDeleting(false); setError(''); }} />
@@ -294,6 +307,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
           fitView fitViewOptions={{ duration: 0 }} />
         {/* Laid over the canvas, not above or below it, so they come and go without moving it (D239). */}
         {activeLine && <p role="status" className="canvas-corner canvas-corner-top">{readOnlyReason}</p>}
+        {!activeLine && ownerName && mode !== 'layered' && <p role="status" className="canvas-corner canvas-corner-top">這是產線「{ownerName}」專用的子流程，只有這條產線會走到。</p>}
         {!activeLine && mode === 'layered' && <p role="status" className="canvas-corner canvas-corner-top">系統邏輯疊層：公司需要，待開發。僅供檢視與編輯流程，不影響計畫與工單。</p>}
         {!activeLine && suggestions.length > 0 && <div className="canvas-corner canvas-corner-bottom">{suggestions.map(s => <div key={s.actionId} className="canvas-suggestion note" role="status"><div><p>{s.reason}</p>{unavailable(s.actionId) && <p>{unavailable(s.actionId)}</p>}<button disabled={editGraph.nodes.length >= MAX_NODES || Boolean(unavailable(s.actionId))} onClick={() => add(s.actionId)}>加入「{actionCatalog.actions.find(a => a.id === s.actionId)!.name}」節點</button></div></div>)}</div>}
       </div>
@@ -311,9 +325,9 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
           <BranchSettings graph={editGraph} node={node} // Taking the condition off here is what the person asked for, so it is not reported as something that got lost.
             onChoose={passEdgeId => { if (commit(setBranch(value, node.id, passEdgeId))) setError(''); }} />
         </>)}
-        {!activeLine && node.childGraphByLine && <p>其他產線另有子流程：{Object.keys(node.childGraphByLine).map(code => value.lines?.find(l => l.code === code)?.name ?? code).join('、')}。</p>}
         {node.childGraphId ? <button onClick={() => { setPath(childPath(node.childGraphId!)); setSelected(''); setDeleting(false); }}>進入子流程</button>
           : !activeLine && <><button disabled={depth >= MAX_DEPTH || value.graphs.length >= MAX_GRAPHS} aria-describedby="depth-note" onClick={() => { const next = addChildGraph(value, node.id); if (commit(next)) { const child = next.graphs.find(g => g.id === editGraph.id)!.nodes.find(n => n.id === node.id)!.childGraphId; if (child) { setPath(childPath(child)); setSelected(''); setDeleting(false); } } }}>建立子流程</button><p id="depth-note">{depth >= MAX_DEPTH ? '已達第 3 層，不可再建立子流程。' : value.graphs.length >= MAX_GRAPHS ? `整份流程最多 ${MAX_GRAPHS} 張圖。` : '流程最多 3 層。'}</p></>}
+        {!activeLine && <LineSubflows value={value} node={node} depth={depth} onChange={commit} onEnter={graphId => { setPath(childPath(graphId)); setSelected(''); setDeleting(false); }} />}
         {!activeLine && <>
         <button className="danger" onClick={() => setDeleting(true)}>刪除節點</button>
         {removal && <section role="region" aria-label="確認刪除節點"><h3>確認刪除以下內容</h3><ul>
