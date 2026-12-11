@@ -212,7 +212,7 @@ daihui-kit 指出關鍵是「開單時凍結順序」的來源。建議：
 
 原則：先 AoV 契約，再讀取端，再 Kit 契約與設定組，再畫面與交付，最後 lot-flow-kit。每段各自可驗證、各自一個提交；schema 是 version 9，與 D249 的 `condition` 同一次升版，等 D255 階段 2 併入 main。D259 實作開新分支，待 D249 併入 main 後從最新 main 開（D249 已併入；段 3、4 在 feature/kit-line-settings 實作，2026-12-09）。
 
-進度：段 3、4 已實作並依審查補強（秘密值、順序名稱、節點動作未知時拒絕、帶 $id 的值格式、路徑與大小寫、實際路徑、產線代碼與生效時間）；段 5 接畫面前還要做的：設定組的載入、值格式錯誤訊息改成業務語言（目前是 ajv 的英文與 JSON 路徑）、節點的實作 Kit 由動作目錄的 requiresKits 帶入。段 3、4 已實作（Kit 契約 `settingTemplates` 與 `kit-check.mjs` 的檢查、`schemas/line-profile.schema.json`、`libs/line-profile/`、`config/lines/`）；其餘段落尚未開始。段 4 的檢查把「Kit 宣告什麼」「流程有哪些節點」「動作需要哪些值」都由呼叫端傳入，所以不依賴 version 9；動作需要哪些樣板的對應表（`required` 從哪裡來）要等段 5 與各 Kit 宣告樣板時才有來源。設計中的角色鍵放在設定組的 `editorRole`，對應到哪個角色由部署決定。
+進度：段 1（version 9、`resolveLine`、檢查、8 到 9 載入）已實作於 feature/aov-version-9（2026-12-11 依審查修正）；整合包 schema 只改說明文字，內嵌版本由入口檢查（第 5 至 9 版）。段 3、4 已實作並依審查補強（秘密值、順序名稱、節點動作未知時拒絕、帶 $id 的值格式、路徑與大小寫、實際路徑、產線代碼與生效時間）；段 5 接畫面前還要做的：設定組的載入、值格式錯誤訊息改成業務語言（目前是 ajv 的英文與 JSON 路徑）、節點的實作 Kit 由動作目錄的 requiresKits 帶入。段 3、4 已實作（Kit 契約 `settingTemplates` 與 `kit-check.mjs` 的檢查、`schemas/line-profile.schema.json`、`libs/line-profile/`、`config/lines/`）；其餘段落尚未開始。段 4 的檢查把「Kit 宣告什麼」「流程有哪些節點」「動作需要哪些值」都由呼叫端傳入，所以不依賴 version 9；動作需要哪些樣板的對應表（`required` 從哪裡來）要等段 5 與各 Kit 宣告樣板時才有來源。設計中的角色鍵放在設定組的 `editorRole`，對應到哪個角色由部署決定。
 
 **kits/ 既有產品程式：段 1 至 6 不改任何一個。** main 上沒有 lot-flow-kit（它在 feature/daihui-kit）；段 1 至 6 只動 schemas、libs、apps、services/package、config 與文件。需要核准的 kits/ 改動只在段 7（lot-flow-kit）與日後各 Kit 宣告 `settingTemplates` 時（各自的 `kit.contract.json`，屬 kits/ 檔案），逐項另案請 user 核准。
 

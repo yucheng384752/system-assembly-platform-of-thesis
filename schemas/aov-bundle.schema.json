@@ -23,7 +23,7 @@
     },
     "platform": {
       "type": "object",
-      "description": "原樣內嵌 B v5 或 v6（D230），以文件自帶的 version 判斷；入口另用既有 schemas.aov 驗證，不升級。"
+      "description": "原樣內嵌 B 第 5 至 9 版（D230、D248、D255、D259），以文件自帶的 version 判斷；入口另用既有 schemas.aov 驗證，不升級。"
     },
     "aov": {
       "$ref": "#/$defs/project"

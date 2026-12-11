@@ -29,6 +29,33 @@ const details = (rework: ProjectDetails['rework'], nodes = behaviors): ProjectDe
   rework, nodes,
 });
 
+describe('不可逆加工之後只能報廢：各產線的子流程也算（D259）', () => {
+  const reworkable = [{ material: 'bar', operation: 'cast', reworkable: true }, { material: 'bar', operation: 'draw', reworkable: false }];
+  const nodes: Record<string, NodeBehavior> = {
+    safe: { kind: 'process', material: 'bar', operation: 'cast' },
+    hard: { kind: 'process', material: 'bar', operation: 'draw' },
+    back: { kind: 'sink', direction: 'rework', location: 'wh.rework', material: 'bar' },
+  };
+  const sub = (id: string, ...ids: GraphNode[]) => ({ id, name: id, nodes: ids, edges: ids.slice(1).map((n, i) => seq(ids[i].id, n.id)) });
+
+  // Why it matters: line B does an irreversible step inside the station; reading only the default sub-flow would let its material be reworked.
+  it('只有某條產線的子流程做了不可重工的加工，也擋下之後的回鍋入庫', () => {
+    const station: GraphNode = { ...node('station', '加工站', 'sub-a'), childGraphByLine: { B: 'sub-b' } };
+    const flow: AovGraphDocument = { ...doc(), lines: [{ code: 'B', name: 'B 線' }], graphs: [
+      { id: 'g', name: '生產', nodes: [node('pick', '領料'), station, node('back', '回鍋入庫')], edges: [seq('pick', 'station'), seq('station', 'back')] },
+      sub('sub-a', node('safe', '可重工的加工')), sub('sub-b', node('hard', '不可重工的加工'))] };
+    expect(reworkIssues(flow, details(reworkable, nodes)).map(i => i.nodeId)).toEqual(['hard']);
+  });
+
+  it('回鍋入庫放在某條產線專用的子流程裡，父流程上游的不可重工加工照樣擋', () => {
+    const station: GraphNode = { ...node('station', '加工站'), childGraphByLine: { B: 'sub-b' } };
+    const flow: AovGraphDocument = { ...doc(), lines: [{ code: 'B', name: 'B 線' }], graphs: [
+      { id: 'g', name: '生產', nodes: [node('hard', '不可重工的加工'), station], edges: [seq('hard', 'station')] },
+      sub('sub-b', node('look', '看一下'), node('back', '回鍋入庫'))] };
+    expect(reworkIssues(flow, details(reworkable, nodes)).map(i => i.nodeId)).toEqual(['hard']);
+  });
+});
+
 describe('不可逆加工之後只能報廢：連到回鍋入庫的連線檢查', () => {
   it('上游的加工都宣告可重工時通過', () => {
     expect(reworkIssues(doc(), details([{ material: 'bar', operation: 'cast', reworkable: true }, { material: 'bar', operation: 'draw', reworkable: true }]))).toEqual([]);

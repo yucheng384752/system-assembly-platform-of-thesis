@@ -1,4 +1,4 @@
-import { isSequence, type AovGraphDocument, type Graph, type GraphNode } from '../../apps/composer-gui/src/workflowGraph';
+import { childGraphIdsOf, isSequence, type AovGraphDocument, type Graph, type GraphNode } from '../../apps/composer-gui/src/workflowGraph';
 import type { ProjectDetails } from './projectDetails';
 
 // D249: after an irreversible process, material can only be scrapped. The canvas has no line back; rework is a stock-in into a rework
@@ -6,6 +6,8 @@ import type { ProjectDetails } from './projectDetails';
 // the material before it must be declared reworkable for that material, cell by cell. A cell not declared is as wrong as one declared
 // not reworkable (no default, so a forgotten cell cannot let an irreversible process through).
 // "Before it" reaches outside the graph the stock-in is in: when that graph is the sub-flow of a node, what came before that node counts too.
+// A node may use another sub-flow on some production line (D259): every one of them is read, so a step that only one line does still counts. That
+// is on the strict side: the rule is checked once for the document, not per line.
 export interface ReworkIssue { message: string; edgeId: string; nodeId: string }
 
 const nameOf = (node: Pick<GraphNode, 'name'>) => node.name.trim() || '（未命名節點）';
@@ -25,8 +27,10 @@ function withInside(doc: AovGraphDocument, nodes: GraphNode[], visited: Set<stri
   const out: GraphNode[] = [];
   for (const node of nodes) {
     out.push(node);
-    const child = node.childGraphId && !visited.has(node.childGraphId) ? doc.graphs.find(g => g.id === node.childGraphId) : undefined;
-    if (child) { visited.add(child.id); out.push(...withInside(doc, child.nodes, visited)); }
+    for (const id of childGraphIdsOf(node)) {
+      const child = visited.has(id) ? undefined : doc.graphs.find(g => g.id === id);
+      if (child) { visited.add(child.id); out.push(...withInside(doc, child.nodes, visited)); }
+    }
   }
   return out;
 }
@@ -43,8 +47,8 @@ function upstream(doc: AovGraphDocument, graph: Graph, fromId: string): GraphNod
     const ids = before(current, from);
     const held = current.nodes.filter(n => ids.has(n.id) && !inside.has(n.id));
     out.push(...withInside(doc, held));
-    const parent: Graph | undefined = doc.graphs.find(g => g.nodes.some(n => n.childGraphId === current!.id));
-    const holder = parent?.nodes.find(n => n.childGraphId === current!.id);
+    const parent: Graph | undefined = doc.graphs.find(g => g.nodes.some(n => childGraphIdsOf(n).includes(current!.id)));
+    const holder = parent?.nodes.find(n => childGraphIdsOf(n).includes(current!.id));
     if (!parent || !holder) break;
     // The holder node is the sub-flow itself: what sits before it counts, the holder (whose inside is the graph just read) is added only up to what was read.
     inside.add(holder.id);

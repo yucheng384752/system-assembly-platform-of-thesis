@@ -115,7 +115,7 @@ export async function bundleToCanvas(text: string): Promise<BundleImport> {
   const checked = await validateAovBundle(text.replace(/^\uFEFF/, ''));
   if (!checked.ok) throw new Error(`整合包未通過檢查：${reasons(checked.errors).join('')}原流程已保留。`);
   const bundle = checked.value;
-  // The check above validated the embedded document against its own version (5, 6, 7 or 8); the older ones are read as version 8 (D248, D255).
+  // The check above validated the embedded document against its own version (5 to 9); the older ones are read as version 9 (D248, D255, D259).
   // The bundle's size limit applies, not the smaller one of a flow file on its own.
   const value: AovGraphDocument = toCurrentCanvas(bundle.platform);
   const [broken] = integrityErrors(value);

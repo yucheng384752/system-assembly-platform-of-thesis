@@ -5,7 +5,7 @@ import { ReactFlow, ReactFlowProvider, Handle, Position, ConnectionLineType, use
 import '@xyflow/react/dist/style.css';
 import { actionCatalog, describeEndpoint } from './workflow';
 import { graphDepths, graphPlaces, integrityErrors, isSequence, MAX_DEPTH, MAX_GRAPHS, MAX_NODES, suggestActions, type AovGraphDocument, type GraphNode } from './workflowGraph';
-import { addCanvasNode, addChildGraph, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setEdgeForms } from './canvasEditing';
+import { addCanvasNode, addChildGraph, clearedConditions, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setEdgeForms } from './canvasEditing';
 import { parentContext, expandedView, layeredView, toLayoutPosition, frameAt, type CanvasView } from './canvasView';
 import { CanvasViewSwitch, CanvasEdgeKindSwitch, FrameNode, BandNode, FrameGapList, edgeTypes, flowElements, frameGapSummaries, viewConnection, type BusinessNode, type EdgeKindChoice, type NodeSize, type ViewFlowNode, type ViewMode } from './CanvasViewElements';
 import { Column } from './Column';
@@ -116,8 +116,15 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
 
   function commit(next: AovGraphDocument) {
     const problems = integrityErrors(next);
-    if (problems.length) { setError(problems.join(' ')); return false; }
-    onChange(next); setError(''); return true;
+    if (problems.length) {
+      // Conditions come from an imported file and are not drawn yet (D249), so a refusal that is about them says where they come from.
+      setError(`${problems.join(' ')}${problems.some(p => p.includes('出線有條件')) ? ' 這個節點的「通過／不通過」分支來自匯入的流程檔，畫面目前還不能顯示或編輯條件。' : ''}`);
+      return false;
+    }
+    const cleared = clearedConditions(value, next);
+    onChange(next);
+    setError(cleared.length ? `分支只剩一邊，已解除這些連線的「通過／不通過」條件：${cleared.join('、')}。畫面目前不能重新設定條件，需要保留請改用原本的流程檔。` : '');
+    return true;
   }
   if (!graph || !editGraph || !view) return <div className="workflow-page"><div className="canvas-toolbar">{null}<div><ExampleHintSwitch />{toolbarExtra}</div>{null}</div><FactoryPage value={value} commit={commit} onOpen={id => { setPath([id]); setSelected(''); setDeleting(false); }} /></div>;
   const place = graphPlaces(value).get(graph.id);

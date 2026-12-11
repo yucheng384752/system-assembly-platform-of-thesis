@@ -25,7 +25,7 @@ test('畫布組出的整合包通過整合包檢查，流程是整張畫布（�
   const { text, bundle } = await made(input);
   expect((await validateAovBundle(text)).ok).toBe(true);
   expect(bundle.platform).toEqual(JSON.parse(exportAovGraph(input.doc)));
-  expect(bundle.platform.version).toBe(8);
+  expect(bundle.platform.version).toBe(9);
   expect(bundle.platform.graphs.find(g => g.id === 'sub')!.edges).toContainEqual({ id: 'sub-data', from: 's1', to: 's2', kind: 'dataflow', formIds: [] });
   const project = convertCanvas({ ...input, meta: { id: 'Tin_Bar', name: '錫棒入庫', version: 2, status: 'published' } });
   expect(project.ok && bundle.aov).toEqual(project.ok && project.project);
@@ -81,7 +81,7 @@ test('表單欄位名稱看起來像密碼或金鑰時不產生整合包，並�
 // and where its project cannot become node details the person is told, instead of getting an empty or guessed setting.
 test('既有的第 5 版整合包可以匯回畫布：流程完整，專案無法還原與用不到的內容逐項提示', async () => {
   const result = await bundleToCanvas(JSON.stringify(legacyBundle));
-  expect(result.value.version).toBe(8);
+  expect(result.value.version).toBe(9);
   expect(integrityErrors(result.value)).toEqual([]);
   expect(asOldVersion(result.value, 5)).toEqual(legacyBundle.platform);
   expect(result.details, '還原不出來就清空，不猜').toEqual(emptyProjectDetails); expect(result.forms).toEqual(emptyFormLibrary);

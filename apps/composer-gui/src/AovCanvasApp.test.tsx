@@ -8,7 +8,7 @@ import { loadExample } from './exampleHints';
 import { addTool, startLogic } from './testNav';
 import { readFileSync } from 'node:fs';
 import { emptyProjectDetails, withoutNodeSettings, withoutRemovedNodes } from '../../../libs/aov-integration/projectDetails';
-import { asOldVersion, asVersion7 } from './oldVersion.fixture';
+import { asOldVersion, asVersion7, asVersion8 } from './oldVersion.fixture';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -80,12 +80,12 @@ test('incomplete flow keeps download enabled but blocks the file with an alert',
   expect(screen.getByRole('alert').textContent).toContain('尚未建立節點');
 });
 
-test.each([5, 6, 7, 8] as const)('importing a canvas file of version %i does not say an old flow was converted', async version => {
-  // Versions 5 to 8 are already canvases (they load as version 8, losing nothing); only versions 1 to 4 are converted and get the notice.
+test.each([5, 6, 7, 8, 9] as const)('importing a canvas file of version %i does not say an old flow was converted', async version => {
+  // Versions 5 to 9 are already canvases (they load as version 9, losing nothing); only versions 1 to 4 are converted and get the notice.
   // Why 7 and 8 are here: the notice once keyed on "not 5 or 6", so a file of the newest versions was called an old flow.
   render(<App />);
   const current = JSON.parse(exportAovGraph(loadExample(emptyGraph)));
-  await importFile(JSON.stringify(version === 8 ? current : version === 7 ? asVersion7(current) : asOldVersion(current, version)));
+  await importFile(JSON.stringify(version === 9 ? current : version === 8 ? asVersion8(current) : version === 7 ? asVersion7(current) : asOldVersion(current, version)));
   await waitFor(() => expect(screen.getByText('流程匯入成功，已替換流程、表單與關聯。')).toBeTruthy());
   expect(screen.queryByText(/舊版流程已轉換為畫布/)).toBeNull();
 });

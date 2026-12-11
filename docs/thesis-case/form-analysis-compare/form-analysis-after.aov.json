@@ -1,6 +1,6 @@
 {
   "format": "composer-aov-list",
-  "version": 8,
+  "version": 9,
   "factories": [
     {
       "id": "login",
