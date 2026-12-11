@@ -123,7 +123,10 @@ test('the command line runs the registration check with the others', async () =>
 });
 
 // D259: a Kit may declare the kinds of setting it accepts. None does yet, so these build a Kit in a temporary folder.
-import { checkSettingTemplates } from '../kit-check.mjs';
+import { checkSettingTemplates as checkAllRules } from '../kit-check.mjs';
+// The tests below were written for the rules about files, names and node lists. Their forms are small on purpose, so the rule about the part of
+// JSON Schema a screen can draw (D264, tested at the end of this file with checkAllRules) is left out of them.
+const checkSettingTemplates = (...args) => checkAllRules(...args).filter(problem => !problem.includes('超出表單能畫的範圍'));
 import { mkdirSync, symlinkSync } from 'node:fs';
 
 function withTemplates(templates, files = { 'templates/gate-rule.schema.json': { type: 'object', additionalProperties: false, properties: { max: { type: 'number' } } } }) {
@@ -272,5 +275,49 @@ test('a node-list field: a unique array of strings passes (the keyword compiles)
     for (const name of ['recursive', 'mutual', 'named', 'in-data']) assert.deepEqual(at(`templates/${name}.json`), [], `${name}: a result, not a crash or a false report`);
     assert.match(at('templates/oneof-split.json').join(), /各支必須一致/, 'the exemption is by path, so the branches must agree');
     for (const stray of ['if', 'pattern', 'additional', 'prefix', 'defs', 'root']) assert.match(at(`templates/stray-${stray}.json`).join(), /放在讀不到的位置/, stray);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// D264: a value form must stay inside the part of JSON Schema the screen can draw, and carry the words the screen shows. kit-check refuses it when the
+// Kit is checked, so a form nobody can fill in never reaches a line.
+const words = title => ({ title, description: `${title}的說明` });
+const drawable = () => ({
+  ...words('超規擋站'), type: 'object', additionalProperties: false, required: ['limit'],
+  properties: {
+    limit: { ...words('上限'), type: 'number', minimum: 0 },
+    unit: { ...words('單位'), type: 'string', enum: ['kg', 'g'], 'x-enumLabels': { kg: '公斤', g: '公克' } },
+    applies: { ...words('適用節點'), type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true },
+  },
+});
+
+test('subset: a form the screen can draw passes with no problem; one outside it is named with the Kit, the file and the template', () => {
+  const { dir } = withTemplates([], { 'templates/ok.json': drawable(), 'templates/any.json': { ...drawable(), anyOf: [{ required: ['limit'] }] } });
+  try {
+    const at = file => checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 'gate-rule', scope: 'line', schemaRef: file }] }, dir);
+    assert.deepEqual(at('templates/ok.json'), []);
+    const problems = at('templates/any.json');
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /demo-flow-kit\/templates\/any\.json：設定樣板「gate-rule」的值格式超出表單能畫的範圍，（根）：不支援的關鍵字「anyOf」/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('subset: a missing title or description, and an enum value without a display name, are each refused', () => {
+  const noTitle = drawable(); delete noTitle.properties.limit.title;
+  const noDescription = drawable(); delete noDescription.description;
+  const noLabel = drawable(); delete noLabel.properties.unit['x-enumLabels'].g;
+  const { dir } = withTemplates([], { 'templates/t.json': noTitle, 'templates/d.json': noDescription, 'templates/l.json': noLabel });
+  try {
+    const at = file => checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: file }] }, dir).join('\n');
+    assert.match(at('templates/t.json'), /limit：缺少 title/);
+    assert.match(at('templates/d.json'), /（根）：缺少 description/);
+    assert.match(at('templates/l.json'), /x-enumLabels 缺少這些選項的名稱：g/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('subset: a recursive value form is refused rather than left to loop when the screen draws it', () => {
+  const node = { ...words('節點'), type: 'object', properties: { kids: { ...words('子項'), type: 'array', items: { $ref: '#/$defs/node' } } } };
+  const { dir } = withTemplates([], { 'templates/r.json': { ...words('樹'), type: 'object', properties: { kids: { ...words('子項'), type: 'array', items: { $ref: '#/$defs/node' } } }, $defs: { node } } });
+  try {
+    assert.match(checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: 'templates/r.json' }] }, dir).join('\n'), /遞迴/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

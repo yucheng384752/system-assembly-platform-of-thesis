@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { collectFields } from './rules.mjs';
-import { checkLineProfile, declarationsOf, type LineContext, type LineProfile } from './index';
+import { checkLineProfile, declarationsWithoutSubset as declarationsOf, type LineContext, type LineProfile } from './index';
 
 // Fictional Kit and values throughout (M01): nothing here is a real line's setting.
 const form = { type: 'object', additionalProperties: false, required: ['max'], properties: { max: { type: 'number' }, unit: { type: 'string' } } };

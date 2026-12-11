@@ -1,6 +1,7 @@
 import Ajv2020 from 'ajv/dist/2020';
 import { schemas } from '../ui-runtime/schema';
-import { ORDER_NAMES, SECRET_ADVICE, SECRET_TEXT, childPath, collectFields, generalPath, isOrderKey, itemPath, registerNodeListKeyword, secretKeyName, valuesAt } from './rules.mjs';
+import { checkFormSubset } from './subset.mjs';
+import { ORDER_NAMES, SECRET_ADVICE, SECRET_TEXT, childPath, collectFields, generalPath, isOrderKey, itemPath, registerFormKeywords, secretKeyName, valuesAt } from './rules.mjs';
 
 // D259: a line profile holds the values of one production line for the setting templates its Kits declare. It says nothing about order:
 // the order of stations is read from the flow alone, so the same profile cannot disagree with the canvas about who comes first.
@@ -79,10 +80,20 @@ const validTimestamp = (text: string): boolean => {
 
 /** Builds the declarations of one Kit from its contract, compiling each value form with `readForm` (the Kit's own file, read by the caller). */
 export function declarationsOf(kit: string, contract: { settingTemplates?: { type: string; scope: 'line' | 'node'; schemaRef: string }[] }, readForm: (schemaRef: string) => unknown): TemplateDeclaration[] {
+  return declare(kit, contract, readForm, true);
+}
+/** The same without the check that a form is inside the part of JSON Schema a screen can draw (subset.mjs). Only for tests of the rules below that check: nothing that ships may call it. */
+export function declarationsWithoutSubset(kit: string, contract: { settingTemplates?: { type: string; scope: 'line' | 'node'; schemaRef: string }[] }, readForm: (schemaRef: string) => unknown): TemplateDeclaration[] {
+  return declare(kit, contract, readForm, false);
+}
+function declare(kit: string, contract: { settingTemplates?: { type: string; scope: 'line' | 'node'; schemaRef: string }[] }, readForm: (schemaRef: string) => unknown, subset: boolean): TemplateDeclaration[] {
   return (contract.settingTemplates ?? []).map(template => {
     // One Ajv per template: two templates may share a value form that carries an $id, and one Ajv refuses the same $id twice.
-    const ajv = registerNodeListKeyword(new Ajv2020({ allErrors: true })); // the same options as kit-check, so a form is valid when declared exactly when it is valid when used
+    const ajv = registerFormKeywords(new Ajv2020({ allErrors: true })); // the same options as kit-check, so a form is valid when declared exactly when it is valid when used
     const form = readForm(template.schemaRef) as object;
+    // A form the screen cannot draw is refused here too (kit-check refuses it when the Kit is checked): the caller shows which Kit and which template.
+    const outside = subset ? checkFormSubset(form) : [];
+    if (outside.length) throw new Error(`${kit} 的設定樣板「${template.type}」的值格式超出表單能畫的範圍：${outside.join('；')}`);
     const validate = ajv.compile(form);
     const fields = collectFields(form);
     // The same two faults kit-check refuses: a Kit that got past it some other way must not be used with marks that do not mean what they say.

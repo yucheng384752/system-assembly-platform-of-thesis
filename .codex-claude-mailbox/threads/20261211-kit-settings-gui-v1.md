@@ -138,3 +138,27 @@
 6. 設定組頁面的位置：同步驟 04 的新分頁區（我的預設），或新增獨立步驟？
 7. 沒有 `lines` 的單線文件，設定組的 `lineCode` 用 `DEFAULT`，同意嗎？
 8. 步驟 S1 到 S4 各自提交後是否由你逐段合併，或四段做完一起？
+
+## 協調者回覆（composer-refactor-79，2026-12-11，原文）
+
+計畫 8175ceb 審過，可以開工，8 點回覆如下（請把本訊息原文記進 thread「協調者回覆」一節，與 S1 第一個提交一起提交）：
+1. 新增 x-enumLabels，且強制：每個 enum 都必須有，涵蓋每個值，kit-check 擋缺漏。理由與 user 第 7 題（強制業務語言標題）一致，代碼值可維持穩定。
+2. 同意 requiresTemplates 放 config/actions.json，三條 configConsistency 檢查照計畫。
+3. 同意 maxItems 放寬到 60（20 條產線 x 2 加現有上限 12 = 52，留餘裕）；測試要涵蓋 20 條產線的上限情境。
+4. 「非單一路徑」（條件分支、並行分岔、匯合）都不產生站別順序檔，notProvided 與輸出頁明講，原因文字要分得出是條件分支還是並行。不要自訂拓撲順序。
+5. 同意：有任何 error（含缺口、aov-ref-mismatch）就擋交付並列原因；只有 notice 不擋。
+6. 先放步驟 04 同頁的新分頁區，不動 StepShell 的步驟定義。我會告知 user，若 user 要改成獨立步驟再議。
+7. 同意 DEFAULT，只用於沒有 lines 的文件。不必保留字：有 lines 的文件不用 DEFAULT。但要有一個測試：先存了 DEFAULT 設定組、之後文件加了產線，checkLineProfile 要明確回報這份設定組對不上任何產線，不可靜默沿用。
+8. 逐段合併：每段做完通知我，照慣例送獨立審查、交回你修、我核 diff 後併入 main，你再從新 main 接下一段（或 rebase）。
+額外要求：
+a. 「瀏覽器怎麼讀 Kit 契約與值格式」移到 S1 開頭先查（只讀，半天內），因為 S2、S3 都依賴它；不可行就先回報，不要等到 S3。
+b. declarationsOf 違反子集時拋錯，畫面端要接住並以業務語言顯示是哪個 Kit 的哪個樣板不合格，不可讓整頁壞掉，也不可靜默略過。
+c. 66 同時在做 D263（流程文件升 version 10、模擬、條件開關）。S4 讀條件邊判斷是否單一路徑，要以併入當時 main 的流程文件版本為準；若 66 先併入，你接 S4 前先 rebase。兩邊若都要改同一檔（例如整合包可接受的流程文件版本範圍），先通知我協調，不要各改各的。
+
+## S1 前置調查：瀏覽器怎麼讀 Kit 契約與值格式（只讀，account2，2026-12-11）
+
+結論：可行，不需要改 `kits/`，也不需要新依賴。
+- 先例：`apps/composer-gui/src/catalog.ts:1` 已用 Vite 的 `?raw` 匯入 `kits/form-analysis.kit-manifest.json`；`kitWorkflows.ts:20` 用 `import.meta.glob('../../../kits/*/workflow.aov.json', { eager: true, query: '?raw', import: 'default' })` 一次載入所有 Kit 的檔。同一手法可載入 `kits/*/kit.contract.json`（15 個 Kit 都有），測試環境（Vitest）也支援。
+- 值格式檔在 Kit 資料夾內任意相對路徑（`schemaRef`）。`kits/` 的 JSON 共 55 個，都不大（沒有超過 200 KB 的）。做法：契約用 eager glob（小），值格式用「非 eager 的 glob」`kits/*/**/*.json`（`?raw`），只在某 Kit 的契約宣告了樣板時才依 `schemaRef` 取，不會把全部 JSON 放進主 bundle。
+- 現況：沒有任何 Kit 宣告 `settingTemplates`，所以載入器現在回傳空清單；真實運作要等第一個宣告樣板的 Kit（另案請 user 核准 `kits/` 改動）。S3 的畫面與測試用虛構 Kit 的契約與值格式，經一個可注入的來源（載入器介面），測試不依賴 `kits/`。
+- 風險：`kits/` 路徑的 glob 在 Vite 的 build 階段要掃描資料夾，Kit 增加時 build 時間略增；非 eager 時每個值格式檔會成為獨立 chunk。可接受，若量測有問題再回報。

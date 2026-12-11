@@ -57,7 +57,13 @@ export const SECRET_ADVICE = '若這不是秘密值，請 Kit 把欄位改成別
 // A value form marks a field with "x-nodeList": true to say its value is a SET of the line's nodes, not an order. Ajv is strict, so the keyword
 // has to be registered on every Ajv that compiles a value form (it changes no verdict).
 export const NODE_LIST_KEYWORD = 'x-nodeList';
-export const registerNodeListKeyword = ajv => { ajv.addKeyword({ keyword: NODE_LIST_KEYWORD, schemaType: 'boolean' }); return ajv; };
+export const ENUM_LABELS_KEYWORD = 'x-enumLabels';
+/** Registers the two annotations a value form may carry (x-nodeList, x-enumLabels) on an Ajv; neither changes a verdict. Every Ajv that compiles a value form calls this. */
+export const registerFormKeywords = ajv => {
+  ajv.addKeyword({ keyword: NODE_LIST_KEYWORD, schemaType: 'boolean' });
+  ajv.addKeyword({ keyword: ENUM_LABELS_KEYWORD, schemaType: 'object' });
+  return ajv;
+};
 
 // A field path is the property names joined by `.`, with `[]` (a general path) or `[3]` (a concrete one) for an array's items: `rules[].nodes`.
 // A name that contains `.`, `[`, `]` or `\` is written with a backslash in front of each of them, so `a.b` (one property) and `a` then `b` (two) differ.
@@ -134,7 +140,7 @@ export const collectFields = schema => {
     if (!node || typeof node !== 'object') return;
     if (!isMap && !Array.isArray(node) && node[NODE_LIST_KEYWORD] === true && !reached.has(node)) stray.push(pointer || '（根）');
     for (const [key, inner] of Object.entries(node)) {
-      if (!Array.isArray(node) && !isMap && ['enum', 'const', 'default', 'examples', 'example'].includes(key)) continue;
+      if (!Array.isArray(node) && !isMap && ['enum', 'const', 'default', 'examples', 'example', ENUM_LABELS_KEYWORD].includes(key)) continue;
       // The names inside these are the author's own (a property may be called x-nodeList), so the map is not itself a schema.
       scan(inner, `${pointer}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`, !isMap && SCHEMA_MAPS.has(key));
     }
