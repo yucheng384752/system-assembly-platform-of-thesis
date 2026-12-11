@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import type { Recipe } from '../../../libs/ui-runtime/types';
 import { emptyProduction, productionErrors, sampleBatch } from '../../../libs/ui-runtime/production';
 import { orderedNodes, sequenceEdges, type AovGraphDocument } from './workflowGraph';
-import { simulationFieldError, emptySimulation, fieldContract, keepMatchingValues, valueKey, branchesAt, outcomeNames, staleAfter, stationsAfter, walkedStations, type Outcome, type SimulationSession } from './simulation';
+import { simulationFieldError, emptySimulation, fieldContract, keepMatchingValues, valueKey, branchesAt, outcomeNames, staleAfter, walkedStations, type Outcome, type SimulationSession } from './simulation';
 import { productionBindings } from './ProductionPage';
 import type { FormField } from './localData';
 // A form with item fields is shown in two zones, as it is delivered (D255, D13): the record fields once, the item fields as the
@@ -49,10 +49,10 @@ export function WorkflowSimulation({ graph, lineName = '', recipe, session, onCh
       onChange({ ...session, outcomes: { ...session.outcomes, [node.id]: outcome } });
       setNotice(`${node.name}${outcome === 'concession' ? '已改為特採' : '已改回通過'}，走的路線相同，已完成的站不用重做。`); return;
     }
-    // Changing the outcome of a finished station undoes what came after it, on both sides, and above its sub-flow (D263).
-    // A first outcome changes nothing above: there was none to change.
+    // Any other change of outcome, the first one included, undoes what came after the station, on both sides, and above its sub-flow
+    // (D263): stations may be finished in any order, so what is above may already be done when the first outcome is chosen.
     const changed = before !== outcome;
-    const later = before ? staleAfter(graph, current, node.id) : stationsAfter(graph, current, node.id);
+    const later = staleAfter(graph, current, node.id);
     const outcomes = { ...without(session.outcomes, later), [node.id]: outcome };
     onChange({ ...session, completed: [...new Set([...session.completed.filter(id => !changed || !later.has(id)), node.id])], outcomes: changed ? outcomes : session.outcomes });
     const next = sequence.filter(x => x.from === node.id && x.condition === (outcome === 'fail' ? 'fail' : 'pass')).map(x => current.nodes.find(n => n.id === x.to)?.name ?? '').join('、');

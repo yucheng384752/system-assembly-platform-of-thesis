@@ -6,7 +6,8 @@ import type { Recipe } from '../../../libs/ui-runtime/types';
 import { schemas } from '../../../libs/ui-runtime/schema';
 import { WorkflowCanvas } from './WorkflowCanvas';
 import { WorkflowSimulation } from './WorkflowSimulation';
-import { emptySimulation, type SimulationSession } from './simulation';
+import { emptySimulation, staleAfter, type SimulationSession } from './simulation';
+import { resolveLine } from './lines';
 import { deleteCanvasNode, droppedConcessions, reconnectCanvasEdge, setConcession } from './canvasEditing';
 import { exportAovGraph, importAovGraph, importWorkflow, integrityErrors, newGraphParts, type AovGraphDocument, type EdgeCondition, type Graph, type GraphNode } from './workflowGraph';
 
@@ -112,11 +113,30 @@ describe('D263: 子流程裡的改動往上作廢母流程之後的站', () => {
     expect(session.outcomes).toEqual({});
   });
 
-  test('第一次選處置不是改處置：母流程先做完的站不受影響', () => {
+  test('第一次選處置也往上作廢：母流程之後的站可能在選之前就做完了', () => {
     render(<Run doc={flow()} />);
     finishAt('收料'); finishAt('前段'); finishAt('出貨');
     finishAt('檢驗', '完成此站：通過');
-    expect(done()).toEqual(['check', 'first', 'front', 'ship']);
+    expect(done()).toEqual(['check', 'first', 'front']);
+  });
+
+  // Why it matters: the tabs may be finished in any order, so the same action must treat its own level and the ones above alike.
+  test('同層先完成與上層先完成的站作廢行為一致', () => {
+    render(<Run doc={flow()} />);
+    for (const name of ['收料', '前段', '中段', '整理', '出貨', '裝箱', '包裝']) finishAt(name);
+    finishAt('檢驗', '完成此站：通過');
+    expect(done()).toEqual(afterUndo);
+  });
+
+  // Why it matters: the practice run shows one line's flow, where the line's own sub-flow takes the place of the default one.
+  test('產線專用子流程裡的改動，一樣往上作廢持有節點之後的站', () => {
+    const doc = flow();
+    doc.lines = [{ code: 'LINE-B', name: 'B 線' }];
+    doc.graphs.push(graph('middle-b', [node('mid-b', 'B 中段')], [['start', 'mid-b'], ['mid-b', 'end']]));
+    doc.graphs[0].nodes.find(n => n.id === 'front')!.childGraphByLine = { 'LINE-B': 'middle-b' };
+    const shown = resolveLine(doc, 'LINE-B');
+    const own = shown.graphs.find(g => g.id === 'middle-b')!;
+    expect([...staleAfter(shown, own, 'mid-b')].filter(id => !/-(start|end)$/.test(id)).sort()).toEqual(['box', 'ship']);
   });
 });
 
@@ -181,6 +201,16 @@ const toggle = () => screen.queryByRole('switch', { name: '允許特採放行' }
 const branch = (value: string) => fireEvent.change(screen.getByLabelText('這一站之後怎麼走'), { target: { value } });
 
 describe('D263: 分支條件區的開關', () => {
+  // Why it matters: the switch is closed by an edit to another node, so without the message nobody would know.
+  test('刪掉一邊讓分支消失時，畫面說明哪一站的開關一併關閉', () => {
+    render(<Editor initial={flat()} />);
+    press('報廢處理');
+    press('刪除節點');
+    press('確認刪除');
+    expect(check(current).allowConcession).toBeUndefined();
+    expect(screen.getByText(/「允許特採放行」一併關閉：檢驗。/)).toBeTruthy();
+  });
+
   test('設了分支才有開關，預設關閉；換通過那一邊保留，拿掉條件一起關掉且不當成遺失', () => {
     const initial = setConcession(flat(), 'check', false);
     for (const e of initial.graphs[0].edges) delete e.condition;
