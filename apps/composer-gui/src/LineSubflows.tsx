@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { addLineSubflow, lineOwnerOf, removeLineSubflow } from './lineEditing';
+import { addLineSubflow, lineOwnerOf, lineWalks, removeLineSubflow } from './lineEditing';
+import { describeEndpoint } from './workflow';
 import { MAX_DEPTH, type AovGraphDocument, type GraphNode } from './workflowGraph';
 
 // D259: for each production line, whether this node walks the default sub-flow or one of its own. Edited in the default flow only.
@@ -22,15 +23,15 @@ export function LineSubflows({ value, node, depth, onChange, onEnter }: {
       const own = stored.childGraphByLine && Object.hasOwn(stored.childGraphByLine, line.code) ? stored.childGraphByLine[line.code] : undefined;
       const removal = removing === line.code && own ? removeLineSubflow(value, node.id, line.code) : undefined;
       return <li key={line.code}>
-        <p>{line.name}：{own ? '專用子流程' : '用預設'}</p>
+        <p>{line.name}：{own ? '專用子流程' : '用預設'}{lineWalks(value, node.id, line.code) ? '' : '（這條產線走不到這個節點：上層已用專用子流程）'}</p>
         {removal ? <section role="region" aria-label="確認改回預設"><p>「{line.name}」的專用子流程會刪除：</p>
-          <ul>{removal.graphs.map(g => <li key={g.id}>子流程：{g.name}</li>)}{removal.nodes.map(n => <li key={n.id}>節點：{n.name}</li>)}{removal.forms.map(f => <li key={f.id}>表單：{f.name}</li>)}</ul>
+          <ul>{removal.graphs.map(g => <li key={g.id}>子流程：{g.name}</li>)}{removal.nodes.map(n => <li key={n.id}>節點：{n.name}</li>)}{removal.forms.map(f => <li key={f.id}>表單：{f.name}</li>)}{removal.relations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}</ul>
           <div className="actions"><button className="danger" onClick={() => { if (onChange(removal.value)) setRemoving(''); }}>確認改回預設</button><button onClick={() => setRemoving('')}>取消</button></div>
         </section> : own ? <div className="actions"><button onClick={() => onEnter(own)}>進入「{line.name}」的子流程</button><button onClick={() => setRemoving(line.code)}>「{line.name}」改回預設</button></div>
-          : <button onClick={() => create(line.code)}>建立「{line.name}」專用的子流程</button>}
+          : lineWalks(value, node.id, line.code) ? <button onClick={() => create(line.code)}>建立「{line.name}」專用的子流程</button> : null}
       </li>;
     })}</ul>}
-    <p>建立時以預設子流程複製一份（節點與表單都是新的複本）；節點細項步驟的物料流設定不會複製。</p>
+    <p>建立時以預設子流程複製一份（節點與表單都是新的複本）；節點細項步驟的物料流設定不會複製。下層原本已替這條產線建立的專用子流程會一起移到複本裡。</p>
     <p role={problem ? 'alert' : undefined}>{problem}</p>
   </fieldset>;
 }

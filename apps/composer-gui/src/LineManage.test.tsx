@@ -4,7 +4,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { WorkflowCanvas } from './WorkflowCanvas';
 import { writeRefusal } from './canvasEditing';
-import { addLine, addLineSubflow, newLineProblem, removeLine, removeLineSubflow } from './lineEditing';
+import { addLine, addLineSubflow, lineWalks, newLineProblem, removeLine, removeLineSubflow, renameLine } from './lineEditing';
+import { LineManager } from './LineManager';
 import { resolveLine } from './lines';
 import { exportAovGraph, graphErrors, importAovGraph, integrityErrors, newGraphParts, orderedNodes, type AovGraphDocument, type Graph, type GraphNode } from './workflowGraph';
 
@@ -110,6 +111,49 @@ describe('D259: 各產線的專用子流程', () => {
   });
 });
 
+describe('D259: 複製的上限與巢狀', () => {
+  // A copy that passes here and fails at export would show the person a raw schema message.
+  test('表單或關聯超過文件上限時不複製，用中文說出原因', () => {
+    const forms = withLine();
+    for (let i = 0; i < 48; i++) forms.forms.push({ id: `extra-${i}`, name: `單${i}`, fields: [field] });
+    expect(addLineSubflow(forms, 'check', 'LINE-B')).toEqual({ problem: '流程最多 50 張表單，目前已有 50 張，複製會再增加 1 張。' });
+    const relations = withLine();
+    for (let i = 0; i < 1224; i++) relations.relations.push({ ...relations.relations[0], id: `many-${i}` });
+    const refused = addLineSubflow(relations, 'check', 'LINE-B');
+    expect('problem' in refused && refused.problem).toContain('最多 1225 條表單關聯');
+  });
+
+  // Why it matters: copying the deeper line sub-flow again would leave the original where the line no longer walks.
+  test('下層原本替這條產線建的子流程移到複本裡，不再複製一份，也不留在走不到的地方', () => {
+    const base = withLine();
+    base.graphs.push(graph('deeper', '深層', [node('deep', '深層步驟')]));
+    base.graphs.find(g => g.id === 'sub')!.nodes.find(n => n.id === 'size')!.childGraphId = 'deeper';
+    const first = addLineSubflow(base, 'size', 'LINE-B');
+    if ('problem' in first) throw new Error(first.problem);
+    const second = addLineSubflow(first.value, 'check', 'LINE-B');
+    if ('problem' in second) throw new Error(second.problem);
+    const value = second.value;
+    expect(integrityErrors(value)).toEqual([]);
+    expect(value.graphs.map(g => g.name)).not.toContain('深層（B 線）（B 線）');
+    expect(at(value, 'size').childGraphByLine).toEqual({});
+    const copiedSize = value.graphs.find(g => g.id === second.graphId)!.nodes.find(n => n.name === '尺寸')!;
+    expect(copiedSize.childGraphId).toBe(first.graphId);
+    expect(writeRefusal(first.value, value)).toBeUndefined();
+    expect(names(resolveLine(value, 'LINE-B'))).toEqual(names(resolveLine(first.value, 'LINE-B')));
+  });
+
+  test('上層已換成專用子流程後，下層節點不能再替那條產線建立（走不到）', () => {
+    const { value } = withSubflow();
+    expect(lineWalks(value, 'look', 'LINE-B')).toBe(false);
+    const refused = addLineSubflow(value, 'look', 'LINE-B');
+    expect('problem' in refused && refused.problem).toContain('走不到這個節點');
+  });
+
+  test('改名存的是去掉前後空白的名稱，和新增一致', () => {
+    expect(renameLine(withLine(), 'LINE-B', '  二號線 ').lines).toEqual([{ code: 'LINE-B', name: '二號線' }]);
+  });
+});
+
 describe('D259: 畫面上管理產線', () => {
   let current: AovGraphDocument;
   let path: string[];
@@ -155,6 +199,26 @@ describe('D259: 畫面上管理產線', () => {
     click('確認刪除');
     expect(path).toEqual(['root']);
     expect(current.graphs.map(g => g.id)).toEqual(['root', 'sub']);
+  });
+
+  // What the list leaves out is deleted without the person knowing.
+  test('刪除產線與改回預設的清單都列出會一起刪掉的關聯', () => {
+    render(<Editor initial={withSubflow().value} />);
+    click('檢驗');
+    click('「B 線」改回預設');
+    expect(screen.getByRole('region', { name: '確認改回預設' }).textContent).toMatch(/關聯：.*收料單.*外觀單（B 線）/);
+    click('產線'); click('刪除產線：B 線');
+    expect(screen.getByRole('region', { name: '確認刪除產線' }).textContent).toMatch(/關聯：.*收料單.*外觀單（B 線）/);
+  });
+
+  test('寫入被拒時，抽屜裡自己說出原因', () => {
+    const doc = withLine();
+    render(<LineManager value={doc} onChange={() => false} returnFocusTo={{ current: null }} onClose={() => {}} />);
+    fill(/產線代碼/, 'C'); fill('產線名稱', 'C 線'); click('新增產線');
+    expect(dialog().getByRole('alert').textContent).toBe('這次修改沒有寫入。');
+    fireEvent.change(dialog().getByLabelText('名稱'), { target: { value: '二號線' } });
+    fireEvent.blur(dialog().getByLabelText('名稱'));
+    expect(dialog().getByRole('alert').textContent).toBe('這次修改沒有寫入。');
   });
 
   test('改回預設要先列出會刪掉什麼，確認後才刪', () => {
