@@ -8,7 +8,7 @@ import { ReactFlow, ReactFlowProvider, Handle, Position, ConnectionLineType, use
 import '@xyflow/react/dist/style.css';
 import { actionCatalog, describeEndpoint } from './workflow';
 import { BRANCH_RULE, graphDepths, graphPlaces, integrityErrors, isSequence, MAX_DEPTH, MAX_GRAPHS, MAX_NODES, suggestActions, type AovGraphDocument, type GraphNode } from './workflowGraph';
-import { addCanvasNode, addChildGraph, clearedConditions, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setBranch, setEdgeForms } from './canvasEditing';
+import { addCanvasNode, addChildGraph, clearedConditions, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, losesLineData, setBranch, setEdgeForms } from './canvasEditing';
 import { parentContext, expandedView, layeredView, toLayoutPosition, frameAt, type CanvasView } from './canvasView';
 import { CanvasViewSwitch, CanvasEdgeKindSwitch, FrameNode, BandNode, FrameGapList, edgeTypes, flowElements, frameGapSummaries, viewConnection, type BusinessNode, type EdgeKindChoice, type NodeSize, type ViewFlowNode, type ViewMode } from './CanvasViewElements';
 import { Column } from './Column';
@@ -47,6 +47,8 @@ const toolGroups: [string, { id: string; name: string }[]][] = (() => {
   groups.set('一般', [...(groups.get('一般') ?? []), { id: '', name: '業務節點' }]);
   return [...groups];
 })();
+// The locate requests already acted on, kept outside the component because it is remounted between steps.
+const handledLocates = new WeakSet<object>();
 function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, resetKey = 0, locate, lifecycle, nodeSettings, line, onLineChange }: CanvasProps) {
   const [ownLine, setOwnLine] = useState('');
   const chooseLine = onLineChange ?? setOwnLine;
@@ -98,7 +100,8 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   const centerRequest = useRef(false);
   const canvasBox = useRef<HTMLDivElement>(null);
   // A message that points at a node means the node of the document, so it is shown in the default flow.
-  useEffect(() => { if (locate) chooseLine(''); }, [locate]);
+  // Only a new request: the canvas is mounted again on every return to this step while the caller still holds the last request.
+  useEffect(() => { if (locate && !handledLocates.has(locate)) { handledLocates.add(locate); chooseLine(''); } }, [locate]);
   useEffect(() => { if (locate && graph?.nodes.some(n => n.id === locate.nodeId)) { setSelected(locate.nodeId); setDeleting(false); centerRequest.current = true; } }, [locate, graph?.id]);
   useEffect(() => {
     if (!graph || !selected) return;
@@ -132,6 +135,8 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
   const readOnlyReason = `正在檢視產線「${lineName}」的流程，不能修改；要修改請切回「預設流程」。`;
   function commit(next: AovGraphDocument) {
     if (activeLine) { setError(readOnlyReason); return false; }
+    // Second guard: what is on screen for a line is a computed copy (the details panel reads it), and writing one back would lose the other lines.
+    if (losesLineData(value, next)) { setError('這次修改會讓產線與各產線的子流程消失，沒有寫入。請切回「預設流程」再改。'); return false; }
     const problems = integrityErrors(next);
     if (problems.length) {
       // The refusal about a pass/fail pair says where to undo it (D249).

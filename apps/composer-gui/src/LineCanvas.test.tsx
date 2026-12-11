@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
+import { useStoreApi } from '@xyflow/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { App } from './App';
 import { WorkflowCanvas } from './WorkflowCanvas';
 import { WorkflowSimulation } from './WorkflowSimulation';
 import { flowElements } from './CanvasViewElements';
 import { emptySimulation } from './simulation';
 import { resolveLine } from './lines';
+import { losesLineData, patchCanvasNode } from './canvasEditing';
+import type { ViewFlowNode } from './CanvasViewElements';
 import { exportAovGraph, integrityErrors, newGraphParts, type AovGraphDocument, type Graph, type GraphNode } from './workflowGraph';
 
 afterEach(cleanup);
@@ -102,6 +105,65 @@ describe('D259: 檢視某條產線的流程', () => {
     click('檢驗');
     expect(screen.getByRole('button', { name: '刪除節點' })).toBeTruthy();
     expect(screen.queryByText(/不能修改/)).toBeNull();
+  });
+
+  // The disabled controls are only the visible half; what keeps the document safe is that nothing is written, however the change arrives.
+  test('產線檢視下就算改動事件送到了（欄位、拖放、節點移動、連線），文件一個字都不變，並說明原因', () => {
+    let store!: ReturnType<typeof useStoreApi<ViewFlowNode>>;
+    function Probe() { store = useStoreApi<ViewFlowNode>(); return null; }
+    function Probed() {
+      const [doc, setDoc] = useState(sample()); const [path, setPath] = useState(['root']); current = doc;
+      return <WorkflowCanvas value={doc} onChange={setDoc} path={path} onPathChange={setPath} toolbarExtra={<Probe />} />;
+    }
+    const { container } = render(<Probed />);
+    fireEvent.change(lineSelect(), { target: { value: 'LINE-B' } });
+    const before = current;
+    const refused = () => { expect(current).toBe(before); expect(screen.getByRole('alert').textContent).toBe('正在檢視產線「B 線」的流程，不能修改；要修改請切回「預設流程」。'); };
+    click('檢驗');
+    fireEvent.change(screen.getByLabelText('名稱'), { target: { value: '改名' } });
+    refused();
+    fireEvent.drop(container.querySelector('.workflow-canvas')!, { dataTransfer: { getData: () => 'business' } });
+    refused();
+    act(() => { store.getState().triggerNodeChanges([{ id: 'check', type: 'position', position: { x: 999, y: 999 } }]); });
+    refused();
+    act(() => { store.getState().onConnect?.({ source: 'pack', target: 'scrap', sourceHandle: null, targetHandle: null }); });
+    refused();
+    expect(store.getState().nodesDraggable).toBe(false);
+    expect(store.getState().nodesConnectable).toBe(false);
+    expect(store.getState().edgesReconnectable).toBe(false);
+    fireEvent.change(lineSelect(), { target: { value: '' } });
+    expect(store.getState().nodesDraggable).toBe(true);
+    expect(store.getState().nodesConnectable).toBe(true);
+  });
+
+  test('由某條產線展開結果算出來的文件會被認出來，不能寫回；一般修改與清空產線不受影響', () => {
+    const doc = sample();
+    expect(losesLineData(doc, patchCanvasNode(resolveLine(doc, 'LINE-B'), 'check', { name: '改名' }))).toBe(true);
+    const stripped = { ...doc, graphs: doc.graphs.map(g => ({ ...g, nodes: g.nodes.map(({ childGraphByLine: _gone, ...n }) => n) })) };
+    expect(losesLineData(doc, stripped), '只少了各產線子流程也算').toBe(true);
+    expect(losesLineData(doc, patchCanvasNode(doc, 'check', { name: '改名' }))).toBe(false);
+    expect(losesLineData(doc, { ...doc, lines: [] })).toBe(false);
+    expect(losesLineData(sample(false), patchCanvasNode(sample(false), 'check', { name: '改名' }))).toBe(false);
+  });
+
+  // The canvas is mounted again on every return to its step, while the application still holds the last "show me this node" request.
+  test('同一個定位請求只作用一次：回到畫布不會把產線重設掉；新的請求才會回到預設流程', () => {
+    const first = { nodeId: 'pack', request: 1 };
+    function Steps() {
+      const [doc, setDoc] = useState(sample()); const [path, setPath] = useState(['root']); const [line, setLine] = useState('');
+      const [open, setOpen] = useState(true); const [locate, setLocate] = useState(first);
+      return <>
+        <button onClick={() => setOpen(o => !o)}>換步驟</button><button onClick={() => setLocate({ nodeId: 'pack', request: 2 })}>再定位</button>
+        {open && <WorkflowCanvas value={doc} onChange={setDoc} path={path} onPathChange={setPath} line={line} onLineChange={setLine} locate={locate} />}
+      </>;
+    }
+    render(<Steps />);
+    const chosen = () => (lineSelect() as HTMLSelectElement).value;
+    fireEvent.change(lineSelect(), { target: { value: 'LINE-B' } });
+    click('換步驟'); click('換步驟');
+    expect(chosen()).toBe('LINE-B');
+    click('再定位');
+    expect(chosen()).toBe('');
   });
 
   test('正在預設子流程裡時切到換掉它的產線，退回上一層', () => {

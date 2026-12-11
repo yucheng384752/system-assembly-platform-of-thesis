@@ -51,6 +51,18 @@ export function setBranch(doc: AovGraphDocument, nodeId: string, passEdgeId: str
   }) })) };
 }
 
+/**
+ * True when `after` has lost the production-line data of `before`: the shape of a document computed from one line's resolved flow (resolveLine
+ * drops `lines`, every childGraphByLine and the other lines' sub-flows). Writing such a document would destroy the other lines, so the canvas
+ * refuses it even if something let an edit through while a line was on screen. Any editing of a line's flow must start from the document itself.
+ * A deliberate removal keeps the keys: an emptied `lines` or childGraphByLine, not a missing one.
+ */
+export function losesLineData(before: AovGraphDocument, after: AovGraphDocument): boolean {
+  if (before.lines?.length && after.lines === undefined) return true;
+  const now = new Map(after.graphs.flatMap(g => g.nodes.map(n => [n.id, n] as const)));
+  return before.graphs.some(g => g.nodes.some(n => n.childGraphByLine !== undefined && now.has(n.id) && now.get(n.id)!.childGraphByLine === undefined));
+}
+
 // One pair of nodes may have a sequence line and a dataflow line (D208): adding or removing one kind never touches the other.
 // A new dataflow line starts without a chosen form.
 export function connectCanvasNodes(doc: AovGraphDocument, graphId: string, from: string, to: string, connected: boolean, kind?: GraphEdge['kind']): AovGraphDocument {
