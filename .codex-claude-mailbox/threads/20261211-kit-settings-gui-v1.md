@@ -195,3 +195,9 @@ c. 66 同時在做 D263（流程文件升 version 10、模擬、條件開關）�
 - P3：multipleOf 照 Ajv 的判斷式；uniqueItems 深度比較；選項集合的舊值照節點清單列出；根層錯誤顯示；已不在產線的節點目前顯示原始代碼，呈現方式 S3 再決定。
 - `SECRET_REF` 單一來源（`rules.mjs`），刪掉「兩份一致」測試；這次動了 S1 已併入的 `index.ts` 一行（經協調者允許）。
 - 測試：SettingForm 19 個、fieldValue 含與值格式對照的新案例；變形 12 個全被抓到（過程中一個不被抓的 oneOf 子元件重置，補同名欄位測試後抓到）。
+
+## S3 第一部分記錄（account2，分支 feature/kit-settings-gui-s3，自 main 964ae91；不依賴 S2 的元件）
+
+- D265：`schemas/action-catalog.schema.json` 與 `libs/ui-runtime/registry.ts` 加 `requiresTemplates`；`libs/line-profile/requirements.ts` 的 `lineRequirements`（需求、節點的 Kit、辦不到的要求）；`configConsistency` 的 C8 三條檢查；`kitId` 欄位登記進 C7 的檢查位置（用 D217 的嚴格格式）。`config/actions.json` 沒有任何項目（沒有 Kit 宣告樣板）。
+- 載入器：`apps/composer-gui/src/kitTemplates.ts`（來源可注入）、`kitTemplatesVite.ts`（`import.meta.glob` 唯讀讀 `kits/`，契約 eager、值格式非 eager）。不能用的樣板以「Kit、樣板、業務語言訊息、給開發者的細節」逐一回報，其他樣板照常，不丟例外也不靜默略過；`schemaRef` 含 `..` 或 `.` 的拒絕。
+- 測試：`requirements.test.ts`（6 個）、`kitTemplates.test.ts`（5 個，含真實 `kits/` 契約讀得到、已宣告的樣板全部載入）、C8（3 個）。變形：7 個突變被抓到；`kitTemplates.ts` 中「非 Kit 值格式的錯誤要重新丟出」那一行沒有測試能觸發（Ajv 把值格式的讀取錯誤都歸為 Kit 的錯），標明未覆蓋。
