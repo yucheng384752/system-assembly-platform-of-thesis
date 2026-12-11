@@ -673,3 +673,16 @@ test('刪掉分支一邊的節點：畫面說明哪條連線的條件被解除',
   expect(screen.getByText(/已解除這些連線的「通過／不通過」條件：組裝→出貨/)).toBeTruthy();
   expect(current.graphs[0].edges.some(e => e.condition !== undefined)).toBe(false);
 });
+
+test('在有分支的節點上再接一條線被拒：訊息說得出分支來自匯入的流程檔', () => {
+  let doc = layerDocument();
+  doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-4', { name: '報廢' });
+  doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-5', { name: '覆檢' });
+  doc = connectCanvasNodes(doc, 'graph-1', 'node-1', 'node-4', true);
+  doc = { ...doc, graphs: doc.graphs.map(g => ({ ...g, edges: g.edges.map(e => e.from === 'node-1' ? { ...e, condition: e.to === 'node-2' ? 'pass' as const : 'fail' as const } : e) })) };
+  render(<LayerEditor initial={doc} />);
+  click('覆檢');
+  fireEvent.click(screen.getByRole('checkbox', { name: '組裝' }));
+  expect(screen.getByText(/分支來自匯入的流程檔/)).toBeTruthy();
+  expect(current.graphs[0].edges.some(e => e.to === 'node-5')).toBe(false);
+});

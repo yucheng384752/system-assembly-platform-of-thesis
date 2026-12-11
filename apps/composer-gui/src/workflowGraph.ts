@@ -151,6 +151,8 @@ export function newGraphParts(id: string, name: string): { graph: Graph; layout:
   return { graph: { id, name, nodes: [start, end], edges: [] }, layout: { [start.id]: { x: 0, y: 0 }, [end.id]: { x: 240, y: 0 } } };
 }
 
+// The tail of the refusal about a node's branch lines. The canvas recognises that refusal by it, so the two cannot drift apart.
+export const BRANCH_RULE = '的出線有條件時，必須剛好一條「通過」加一條「不通過」，不可與沒有條件的連線並用。';
 function duplicate(ids: string[]): string | undefined { return ids.find((id, i) => ids.indexOf(id) !== i); }
 function paramTypeOk(parameter: ActionParameter, value: ParamValue): boolean {
   return typeof value === (parameter.type === 'text' ? 'string' : parameter.type);
@@ -185,8 +187,10 @@ export function integrityErrors(doc: AovGraphDocument): string[] {
     ...dup('生產邏輯', logicRoots(doc)), ...dup('產線', (doc.lines ?? []).map(l => l.code.toLowerCase())),
   ];
   if (first.length) return first;
-  const lineName = duplicate((doc.lines ?? []).map(l => l.name.trim()));
-  if (lineName) return [`兩條產線同樣叫「${lineName}」，請改名以便分辨。`];
+  const lineNames = (doc.lines ?? []).map(l => l.name.trim());
+  if (lineNames.includes('')) return ['有產線尚未命名（名稱不可只有空白）。'];
+  const lineName = duplicate(lineNames);
+  if (lineName !== undefined) return [`兩條產線同樣叫「${lineName}」，請改名以便分辨。`];
   for (const factory of doc.factories) {
     if (factory.logicGraphIds.some(id => !doc.graphs.some(g => g.id === id))) return [`工廠「${factory.name}」引用的生產邏輯不存在。`];
   }
@@ -255,7 +259,7 @@ export function integrityErrors(doc: AovGraphDocument): string[] {
       if (!out.some(e => e.condition !== undefined)) continue;
       if (node.kind !== 'node') return [`子流程「${graph.name}」的${node.name}不可有條件連線。`];
       const kinds = out.map(e => e.condition).sort().join();
-      if (kinds !== 'fail,pass') return [`節點「${nodeName(node)}」的出線有條件時，必須剛好一條「通過」加一條「不通過」，不可與沒有條件的連線並用。`];
+      if (kinds !== 'fail,pass') return [`節點「${nodeName(node)}」${BRANCH_RULE}`];
     }
   }
   // Sequence lines only mean "before", so a loop of them has no meaning (D18, D70). Data may be passed back, so dataflow lines may

@@ -136,6 +136,7 @@ describe('D259: 產線與各產線的子流程（文件第 9 版）', () => {
       ['別的節點也引用某條產線的子流程', d => { at(d, 'n-pack').childGraphId = 'graph-b'; }, '被多個節點或產線引用'],
       ['產線代碼重複', d => { d.lines = [{ code: 'LINE-A', name: 'A' }, { code: 'LINE-A', name: 'A2' }]; at(d, 'n-inspect').childGraphByLine = {}; d.graphs = d.graphs.filter(g => g.id !== 'graph-b'); d.forms = d.forms.filter(f => f.id !== 'form-look-b'); d.relations.pop(); }, '產線的識別碼重複'],
       ['產線代碼只差大小寫', d => { d.lines!.push({ code: 'line-a', name: '另一條' }); }, '產線的識別碼重複'],
+      ['產線名稱只有空白', d => { d.lines![0].name = '  '; d.lines![1].name = ' '; }, '尚未命名'],
       ['兩條產線同名', d => { d.lines![1].name = 'A 線'; }, '同樣叫「A 線」'],
       ['B 線專用子流程裡又指定 A 線的子流程', d => { d.graphs.push(graph('graph-deep', '更深', [node('d-1', '更深一步')])); at(d, 'b-1').childGraphByLine = { 'LINE-A': 'graph-deep' }; }, '那條產線走不到這裡'],
       ['開始節點不可有各產線的子流程', d => { d.graphs[0].nodes[0].childGraphByLine = { 'LINE-A': 'graph-b' }; }, '不可設定'],

@@ -4,7 +4,7 @@ import { coveredFrom, revealShift } from './canvasReveal';
 import { ReactFlow, ReactFlowProvider, Handle, Position, ConnectionLineType, useReactFlow, type NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { actionCatalog, describeEndpoint } from './workflow';
-import { graphDepths, graphPlaces, integrityErrors, isSequence, MAX_DEPTH, MAX_GRAPHS, MAX_NODES, suggestActions, type AovGraphDocument, type GraphNode } from './workflowGraph';
+import { BRANCH_RULE, graphDepths, graphPlaces, integrityErrors, isSequence, MAX_DEPTH, MAX_GRAPHS, MAX_NODES, suggestActions, type AovGraphDocument, type GraphNode } from './workflowGraph';
 import { addCanvasNode, addChildGraph, clearedConditions, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setEdgeForms } from './canvasEditing';
 import { parentContext, expandedView, layeredView, toLayoutPosition, frameAt, type CanvasView } from './canvasView';
 import { CanvasViewSwitch, CanvasEdgeKindSwitch, FrameNode, BandNode, FrameGapList, edgeTypes, flowElements, frameGapSummaries, viewConnection, type BusinessNode, type EdgeKindChoice, type NodeSize, type ViewFlowNode, type ViewMode } from './CanvasViewElements';
@@ -118,7 +118,7 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
     const problems = integrityErrors(next);
     if (problems.length) {
       // Conditions come from an imported file and are not drawn yet (D249), so a refusal that is about them says where they come from.
-      setError(`${problems.join(' ')}${problems.some(p => p.includes('出線有條件')) ? ' 這個節點的「通過／不通過」分支來自匯入的流程檔，畫面目前還不能顯示或編輯條件。' : ''}`);
+      setError(`${problems.join(' ')}${problems.some(p => p.endsWith(BRANCH_RULE)) ? ' 這個節點的「通過／不通過」分支來自匯入的流程檔，畫面目前還不能顯示或編輯條件。' : ''}`);
       return false;
     }
     const cleared = clearedConditions(value, next);
