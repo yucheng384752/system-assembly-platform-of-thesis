@@ -27,15 +27,23 @@ function topological(graph: Graph): string[] | undefined {
   return order.length === graph.nodes.length ? order : undefined;
 }
 
-/** Nodes that can be reached with the choices made so far and still offer several lines: the places a person may choose. */
-export function branchPoints(graph: Graph, choices: BranchChoices): { nodeId: string; name: string; edges: { id: string; to: string; toName: string }[] }[] {
+// D249: a pass/fail pair is one or the other, never both. Without a choice the estimate follows 'pass'.
+function withDefaults(graph: Graph, choices: BranchChoices): BranchChoices {
+  const defaults = Object.fromEntries(sequenceEdges(graph).filter(e => e.condition === 'pass').map(e => [e.from, e.id]));
+  return { ...defaults, ...choices };
+}
+
+/** Nodes that can be reached with the choices made so far and still offer several lines: the places a person may choose.
+ * `chosen` is the line taken at a pass/fail pair; at any other branch it is absent until the person picks one. */
+export function branchPoints(graph: Graph, choices: BranchChoices): { nodeId: string; name: string; chosen?: string; edges: { id: string; to: string; toName: string; condition?: 'pass' | 'fail' }[] }[] {
   const order = topological(graph);
   if (!order) return [];
-  const active = reachable(graph, order, choices);
+  const taken = withDefaults(graph, choices);
+  const active = reachable(graph, order, taken);
   const byId = new Map(graph.nodes.map(n => [n.id, n]));
   return order.filter(id => active.has(id)).flatMap(id => {
     const out = sequenceEdges(graph).filter(e => e.from === id);
-    return out.length < 2 ? [] : [{ nodeId: id, name: label(byId.get(id)!.name), edges: out.map(e => ({ id: e.id, to: e.to, toName: label(byId.get(e.to)?.name ?? '') })) }];
+    return out.length < 2 ? [] : [{ nodeId: id, name: label(byId.get(id)!.name), ...(taken[id] ? { chosen: taken[id] } : {}), edges: out.map(e => ({ id: e.id, to: e.to, toName: label(byId.get(e.to)?.name ?? ''), ...(e.condition ? { condition: e.condition } : {}) })) }];
   });
 }
 
@@ -60,7 +68,8 @@ export function estimateGraphGantt(graph: Graph, choices: BranchChoices = {}): G
   }
   if (errors.length) return { ok: false, errors };
 
-  const active = reachable(graph, order, choices);
+  const taken = withDefaults(graph, choices);
+  const active = reachable(graph, order, taken);
   // The active path is the required path: a node a chosen branch skips is not asked for minutes.
   for (const id of order) {
     const node = byId.get(id)!;
@@ -76,7 +85,7 @@ export function estimateGraphGantt(graph: Graph, choices: BranchChoices = {}): G
     const node = byId.get(id)!;
     let start = 0, transferIn = 0, rowZero = false;
     for (const e of edges) {
-      if (e.to !== id || !end.has(e.from) || (choices[e.from] !== undefined && choices[e.from] !== e.id)) continue;
+      if (e.to !== id || !end.has(e.from) || (taken[e.from] !== undefined && taken[e.from] !== e.id)) continue;
       const transfer = e.transferMin ?? 0;
       if (e.transferMin === undefined) rowZero = true;
       if (end.get(e.from)! + transfer >= start) { start = end.get(e.from)! + transfer; transferIn = transfer; }
@@ -89,7 +98,8 @@ export function estimateGraphGantt(graph: Graph, choices: BranchChoices = {}): G
   }
   const total = Math.max(0, ...end.values());
   const conditions = [
-    ...Object.entries(choices).map(([nodeId, edgeId]) => {
+    // The picture says which way it assumed, the default 'pass' included (a branch the run never reaches is not listed).
+    ...Object.entries(taken).filter(([nodeId]) => active.has(nodeId)).map(([nodeId, edgeId]) => {
       const edge = edges.find(e => e.id === edgeId)!;
       return `「${label(byId.get(nodeId)!.name)}」只走「${label(byId.get(edge.to)?.name ?? '')}」`;
     }),

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { schemas } from '../../../libs/ui-runtime/schema';
 import { asVersion8 } from './oldVersion.fixture';
 import { hasLineSubflows, lineCodesOf, resolveLine } from './lines';
+import { inferCandidates } from './relations';
 import { clearedConditions, connectCanvasNodes, deleteCanvasNode, reconnectCanvasEdge } from './canvasEditing';
 import {
   exportAovGraph, graphErrors, importAovGraph, importWorkflow, integrityErrors, newGraphParts, orderedNodes,
@@ -275,5 +276,38 @@ describe('D249: 先後連線的條件（通過、不通過）', () => {
     at(nested, 'b-1').childGraphByLine = { 'LINE-B': 'graph-deep' };
     expect(integrityErrors(nested), '前提：文件本身合法').toEqual([]);
     expect(deleteCanvasNode(nested, 'n-inspect').value.graphs.map(g => g.id), '下面再下面的各產線子流程也一起刪').toEqual(['graph-root']);
+  });
+});
+
+describe('D259: 候選關聯依產線各自推算', () => {
+  const pairs = (doc: AovGraphDocument) => inferCandidates(doc).map(c => `${c.from.formId}>${c.to.formId}`).sort();
+
+  // Why it matters: a form of line B read in document order lands before the receiving form, so the suggested direction is backwards;
+  // and two forms that are never filled in on the same line must not be suggested as one record chain.
+  test('方向照該產線的先後；不同產線的表單不互相建議', () => {
+    const doc = twoLines(); doc.relations = [];
+    const found = pairs(doc);
+    expect(found).toContain('form-receive>form-look-b');
+    expect(found).toContain('form-look-b>form-pack');
+    expect(found).toContain('form-receive>form-look');
+    expect(found.some(p => p.startsWith('form-look-b>form-receive') || p.startsWith('form-pack>'))).toBe(false);
+    expect(found).not.toContain('form-look>form-look-b');
+    expect(found).not.toContain('form-look-b>form-look');
+  });
+
+  // A cycle may run through a form of another line; the document refuses it as a whole, so it must not be suggested on this line.
+  test('經過別條產線表單才形成的迴圈，也不建議', () => {
+    const doc = twoLines();
+    doc.relations = [
+      { id: 'rel-1', kind: 'shared-key', from: { formId: 'form-pack', fieldId: 'f1' }, to: { formId: 'form-look-b', fieldId: 'f1' }, origin: 'user', confirmed: true },
+      { id: 'rel-2', kind: 'shared-key', from: { formId: 'form-look-b', fieldId: 'f1' }, to: { formId: 'form-receive', fieldId: 'f1' }, origin: 'user', confirmed: true },
+    ];
+    expect(pairs(doc)).not.toContain('form-receive>form-pack');
+  });
+
+  test('已有關聯的組合不再建議；沒有各產線子流程的文件照舊', () => {
+    expect(pairs(twoLines())).not.toContain('form-receive>form-look');
+    expect(pairs(twoLines())).not.toContain('form-receive>form-look-b');
+    expect(pairs(resolveLine({ ...twoLines(), relations: [] }, 'LINE-A'))).toEqual(['form-look>form-pack', 'form-receive>form-look', 'form-receive>form-pack']);
   });
 });

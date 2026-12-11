@@ -17,12 +17,12 @@ export function GanttPanel({ graph, onLocate, onClose }: { graph: Graph; onLocat
   const svg = result.ok ? renderGanttSvg(result) : '';
   const choose = (nodeId: string, edgeId: string) => setChoices(edgeId === '' ? Object.fromEntries(Object.entries(valid).filter(([id]) => id !== nodeId)) : { ...valid, [nodeId]: edgeId });
   return <Modal title={`甘特圖：${graph.name.trim() || '流程'}`} onClose={onClose}>
-    <p>依節點的標準工時與連線的移轉時間估算，只供參考，不是排程。多條出線預設視為平行；可在下方指定只走其中一條。</p>
+    <p>依節點的標準工時與連線的移轉時間估算，只供參考，不是排程。多條出線預設視為平行；可在下方指定只走其中一條。「通過」與「不通過」的分支只會走一邊，預設走「通過」。</p>
     {points.length > 0 && <fieldset><legend>分支選擇</legend>{points.map(p => <div key={p.nodeId}>
       <label htmlFor={`branch-${p.nodeId}`}>「{p.name}」之後</label>
-      <select id={`branch-${p.nodeId}`} value={valid[p.nodeId] ?? ''} onChange={e => choose(p.nodeId, e.target.value)}>
-        <option value="">全部平行進行</option>
-        {p.edges.map(e => <option key={e.id} value={e.id}>只走「{e.toName}」</option>)}
+      <select id={`branch-${p.nodeId}`} value={p.chosen ?? ''} onChange={e => choose(p.nodeId, e.target.value)}>
+        {!p.edges.some(e => e.condition) && <option value="">全部平行進行</option>}
+        {p.edges.map(e => <option key={e.id} value={e.id}>{e.condition ? `${e.condition === 'pass' ? '通過' : '不通過'}：走「${e.toName}」` : `只走「${e.toName}」`}</option>)}
       </select>
     </div>)}</fieldset>}
     {!result.ok && <section role="alert" aria-label="尚無法產生甘特圖"><h4>尚無法產生甘特圖</h4><ul>{result.errors.map((e, i) => <li key={i}>{e.message}

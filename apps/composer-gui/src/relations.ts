@@ -1,5 +1,6 @@
 import { endpoint, findCycle, nextId, type FormEndpoint, type FormRelation } from './workflow';
 import { fieldTypes, type FormDraft } from './localData';
+import { hasLineSubflows, lineCodesOf, resolveLine } from './lines';
 import { formFactories, nodeOfForm, orderedNodes, type AovGraphDocument, type GraphNode } from './workflowGraph';
 
 type Workflow = AovGraphDocument;
@@ -14,6 +15,23 @@ const linked = (doc: Workflow, a: string, b: string) => doc.relations.some(r =>
 // D19: same name ignoring whitespace, same type, and at least one side marked isKey. Deterministic, never auto-applied.
 // Direction follows workflow order (the earlier node is upstream); pairs already linked or that would close a cycle are skipped (D22).
 export function inferCandidates(doc: Workflow): Candidate[] {
+  if (!hasLineSubflows(doc)) return candidatesOf(doc, doc);
+  // D259: forms of different lines never meet, and the order is a line's order, so each line is read on its own (and the flow with the
+  // default sub-flows, for forms no line uses any more). A pair proposed by several readings keeps the first direction.
+  const readings = [...lineCodesOf(doc).map(code => resolveLine(doc, code)), { ...doc, graphs: doc.graphs.map(g => ({ ...g, nodes: g.nodes.map(({ childGraphByLine: _perLine, ...n }) => n) })) }];
+  const found = new Map<string, Candidate>();
+  for (const reading of readings) {
+    const placed = new Set(orderedNodes(reading).flatMap(x => x.node.formIds));
+    for (const candidate of candidatesOf(reading, doc)) {
+      if (!placed.has(candidate.from.formId) || !placed.has(candidate.to.formId)) continue;
+      const pair = [`${candidate.from.formId}.${candidate.from.fieldId}`, `${candidate.to.formId}.${candidate.to.fieldId}`].sort().join('|');
+      if (!found.has(pair)) found.set(pair, candidate);
+    }
+  }
+  return [...found.values()];
+}
+// Candidates read from one flow; `whole` is the full document, whose relations decide what is already linked or would close a cycle.
+function candidatesOf(doc: Workflow, whole: Workflow): Candidate[] {
   const owners = orderedNodes(doc).map(x => x.node);
   const order = (form: FormDraft) => {
     const step = nodeOfForm(doc, form.id);
@@ -24,7 +42,7 @@ export function inferCandidates(doc: Workflow): Candidate[] {
   const result: Candidate[] = [];
   const together = sameFactory(doc);
   sorted.forEach((upstream, index) => sorted.slice(index + 1).forEach(downstream => {
-    if (!together(upstream.id, downstream.id) || linked(doc, upstream.id, downstream.id) || findCycle(doc, { from: upstream.id, to: downstream.id })) return;
+    if (!together(upstream.id, downstream.id) || linked(whole, upstream.id, downstream.id) || findCycle(whole, { from: upstream.id, to: downstream.id })) return;
     for (const a of upstream.fields) for (const b of downstream.fields) {
       if (a.layer !== 'item' && b.layer !== 'item' && key(a.name) && key(a.name) === key(b.name) && a.type === b.type && (a.isKey || b.isKey)) {
         result.push({ from: { formId: upstream.id, fieldId: a.id }, to: { formId: downstream.id, fieldId: b.id } });
