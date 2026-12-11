@@ -60,6 +60,12 @@ Kit 可宣告它接受哪些產線設定（`type`、`scope: line | node`、`sche
 3. **不可宣告站別順序的欄位**：`stations`、`station_order`、`sequence`、`steps`、`next`、`route` 等（不分大小寫與分隔符；清單在 `libs/line-profile/rules.mjs`）。順序只讀流程。只抓常見寫法，抓不到不代表沒有順序。
 4. 只讀 `properties` 底下宣告的名稱；`enum`、`const`、`default`、`examples` 裡的資料不讀。
 5. **適用節點清單**：值裡有一個欄位是「這條規則適用哪幾個節點」時，在值格式的該欄位寫 `"x-nodeList": true`，欄位必須是不重複的字串陣列（`type: array`、`items: { type: string }`、`uniqueItems: true`），名稱不可是站別順序用名。清單是一組，沒有先後意義；每個元素必須是這條產線流程裡存在的節點識別碼，空陣列允許（視為不適用任何節點，要至少一個請在值格式寫 `minItems`）。沒有標記的欄位若列出兩個以上流程節點，會被當成站別順序擋下，訊息會指向這個標記；`enum` 欄位沒有例外：值裡實際列出兩個以上這條產線的節點，一樣被當成順序擋下。已知取捨：選項剛好與兩個以上節點同名的一般 `enum`，值同時選到兩個時會被擋，請改選項用字或加標記；只選到一個、或選項與節點不同名都不受影響。標記的位置也受檢查：同一欄位在 `oneOf`／`anyOf` 各支必須一致，放在 `if`／`then`、`patternProperties`、`additionalProperties`、`prefixItems`、未被引用的 `$defs` 或根的標記會被 `kit-check` 指出無效。
+6. **值格式必須在表單畫得出來的範圍內（D264）。** Composer 依值格式畫表單，使用者看到的只有業務語言，所以 `kit-check` 與設定組檢查都用同一份規則（`libs/line-profile/subset.mjs`）檢查，違反會在宣告時被擋，沒有「直接編輯 JSON」的退路：
+   - 支援：`type` 為 string、number、integer、boolean（可加 `minimum`、`maximum`、`exclusiveMinimum`、`exclusiveMaximum`、`multipleOf`、`minLength`、`maxLength`、`pattern`、`default`；`default` 只有文字、數字、選項、是非的欄位可以寫，物件與清單不行）；`enum`；`object`（`properties`、`required`，`additionalProperties` 只能省略或寫 `false`）；`array`（`items` 單一格式，加 `minItems`、`maxItems`、`uniqueItems`，元素不可再是陣列）；`x-nodeList`；指向本檔 `$defs` 且不繞回自己的 `$ref`（`$ref` 旁邊只准 `title`、`description`，其他關鍵字寫在被引用的定義裡；沒有被引用的 `$defs` 項目一律被擋）；每一支都有同一個 `const` 判別欄位的 `oneOf`（判別欄位要列在每一支的 `required`，值不重複）；名稱剛好是 `secret_ref` 的字串欄位（不可帶 `pattern`，畫面統一檢查引用格式）。巢狀（物件、清單、oneOf 的各支各算一層）最多 4 層。適用節點清單（`x-nodeList`）的元素必須是字串；`oneOf` 的欄位 `type` 只能省略或寫 `object`。值格式本身必須是有效的 JSON Schema（例如 `minimum` 給數字、`pattern` 能解析），否則在檢查的第一步就被擋。
+   - 擋下：遞迴、`allOf`、`anyOf`、`not`、`if`/`then`/`else`、`dependentSchemas`、`dependentRequired`、`patternProperties`、`prefixItems`、`contains`、`propertyNames`、`unevaluated*`、`format`、其他 `additionalProperties`、省略 `type` 或寫成陣列、`const`（判別欄位以外）、物件或清單的 `default`。
+   - **每個欄位都要有 `title` 與 `description`**（根、每個 `properties` 底下的欄位、`oneOf` 的每一支；`title` 最多 40 字、`description` 最多 300 字），寫業務語言；畫面直接顯示它們。清單的元素若只是文字或選項，不必另寫。
+   - **每個 `enum` 都要有 `x-enumLabels`**：`{ "kg": "公斤", "g": "公克" }`，涵蓋每一個值，也不可有 `enum` 沒有的值。代碼值可以維持穩定，畫面只顯示名稱。這個關鍵字與 `x-nodeList` 一樣不影響驗證結果，由 `registerFormKeywords` 註冊到每個 Ajv。
+   - 值格式太複雜時請簡化（拆成兩種樣板、或攤平欄位），不要期待畫面提供原始 JSON 編輯。
 
 ## 4. 登錄
 

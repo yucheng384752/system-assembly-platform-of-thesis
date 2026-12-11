@@ -14,7 +14,8 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { inventory, pythonCheck, directory as preview, repository } from '../preview/assemble.mjs';
 import { backendTree, missingKits, systemExcluded } from './assemble-system.mjs';
 import { KIT_PAGES } from './frontend.mjs';
-import { collectFields, isOrderKey, lastName, registerNodeListKeyword, secretKeyName, SECRET_ADVICE } from '../../libs/line-profile/rules.mjs';
+import { checkFormSubset } from '../../libs/line-profile/subset.mjs';
+import { collectFields, isOrderKey, lastName, registerFormKeywords, secretKeyName, SECRET_ADVICE } from '../../libs/line-profile/rules.mjs';
 import { catalogKits, readCatalogSources, requiredKitIds } from '../../libs/kit-catalog/node.mjs';
 
 const kitsDir = path.join(repository, 'kits');
@@ -132,10 +133,11 @@ export function checkSettingTemplates(kit, contract, dir = kitsDir) {
     catch (error) { problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式不是可解析的 JSON${error instanceof SyntaxError ? '' : '（讀不到）'}`); continue; }
     try {
       // A fresh Ajv each time: two templates may share a form that carries an $id, and one Ajv refuses the same $id twice.
-      registerNodeListKeyword(new Ajv2020({ allErrors: true })).compile(valueForm); // a value form that cannot be compiled can judge nothing
+      registerFormKeywords(new Ajv2020({ allErrors: true })).compile(valueForm); // a value form that cannot be compiled can judge nothing
     } catch (error) { problems.push(`${kit}/${template.schemaRef}：設定樣板「${template.type}」的值格式不是有效的 JSON Schema（${error instanceof Error ? error.message : error}）`); continue; }
     const fields = collectFields(valueForm);
     const formName = `${kit}/${template.schemaRef}：設定樣板「${template.type}」`;
+    for (const problem of checkFormSubset(valueForm)) problems.push(`${formName}的值格式超出表單能畫的範圍，${problem}`);
     for (const { path: field, node } of fields.nodeList) {
       const name = lastName(field);
       if (node.type !== 'array' || node.items?.type !== 'string' || node.uniqueItems !== true) problems.push(`${formName}的適用節點清單欄位（${field || '（根）'}）必須是不重複的字串陣列（type: array、items: { type: string }、uniqueItems: true）`);

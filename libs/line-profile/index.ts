@@ -1,6 +1,7 @@
 import Ajv2020 from 'ajv/dist/2020';
 import { schemas } from '../ui-runtime/schema';
-import { ORDER_NAMES, SECRET_ADVICE, SECRET_TEXT, childPath, collectFields, generalPath, isOrderKey, itemPath, registerNodeListKeyword, secretKeyName, valuesAt } from './rules.mjs';
+import { checkFormSubset } from './subset.mjs';
+import { ORDER_NAMES, SECRET_ADVICE, SECRET_TEXT, childPath, collectFields, generalPath, isOrderKey, itemPath, registerFormKeywords, secretKeyName, valuesAt } from './rules.mjs';
 
 // D259: a line profile holds the values of one production line for the setting templates its Kits declare. It says nothing about order:
 // the order of stations is read from the flow alone, so the same profile cannot disagree with the canvas about who comes first.
@@ -77,17 +78,35 @@ const validTimestamp = (text: string): boolean => {
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d && h < 24 && mi < 60 && se < 60;
 };
 
-/** Builds the declarations of one Kit from its contract, compiling each value form with `readForm` (the Kit's own file, read by the caller). */
+/** A setting template whose value form cannot be used: it is not a valid schema, or it is outside the part a screen can draw (subset.mjs), or its node-list marks do
+ * not mean what they say. `message` is for the user; `problems` are for the Kit's developer (the screen puts them where they can be opened). */
+export class TemplateFormError extends Error {
+  constructor(readonly kit: string, readonly template: string, readonly reason: 'not-a-schema' | 'outside-subset' | 'node-list-marks', readonly problems: readonly string[]) {
+    super(`${kit} 的設定樣板「${template}」的值格式不能使用，這種設定目前無法填寫。請通知這個 Kit 的開發者修正。`);
+    this.name = 'TemplateFormError';
+  }
+}
+
+/** Builds the declarations of one Kit from its contract, compiling each value form with `readForm` (the Kit's own file, read by the caller).
+ * Throws TemplateFormError for a form that cannot be used, naming the Kit and the template; the caller shows that and goes on without the template. */
 export function declarationsOf(kit: string, contract: { settingTemplates?: { type: string; scope: 'line' | 'node'; schemaRef: string }[] }, readForm: (schemaRef: string) => unknown): TemplateDeclaration[] {
   return (contract.settingTemplates ?? []).map(template => {
     // One Ajv per template: two templates may share a value form that carries an $id, and one Ajv refuses the same $id twice.
-    const ajv = registerNodeListKeyword(new Ajv2020({ allErrors: true })); // the same options as kit-check, so a form is valid when declared exactly when it is valid when used
+    const ajv = registerFormKeywords(new Ajv2020({ allErrors: true })); // the same options as kit-check, so a form is valid when declared exactly when it is valid when used
     const form = readForm(template.schemaRef) as object;
-    const validate = ajv.compile(form);
+    let validate: ReturnType<typeof ajv.compile>;
+    // First it has to be a schema at all (a number for `minimum`, a pattern that parses): the shape check below reads a form it can trust to be one.
+    try { validate = ajv.compile(form); } catch (error) { throw new TemplateFormError(kit, template.type, 'not-a-schema', [error instanceof Error ? error.message : String(error)]); }
+    // A form the screen cannot draw is refused here too (kit-check refuses it when the Kit is checked).
+    const outside = checkFormSubset(form);
+    if (outside.length) throw new TemplateFormError(kit, template.type, 'outside-subset', outside);
     const fields = collectFields(form);
     // The same two faults kit-check refuses: a Kit that got past it some other way must not be used with marks that do not mean what they say.
-    if (fields.inconsistent.length) throw new Error(`${kit} 的設定樣板「${template.type}」的欄位（${fields.inconsistent.join('、')}）在 oneOf／anyOf 的各支裡有的標了 x-nodeList 有的沒標，各支必須一致`);
-    if (fields.stray.length) throw new Error(`${kit} 的設定樣板「${template.type}」的 x-nodeList 標記（${fields.stray.join('、')}）放在讀不到的位置，沒有作用`);
+    const marks = [
+      ...fields.inconsistent.map(path => `欄位 ${path} 在 oneOf／anyOf 的各支裡有的標了 x-nodeList 有的沒標，各支必須一致`),
+      ...fields.stray.map(pointer => `x-nodeList 標記（${pointer}）放在讀不到的位置，沒有作用`),
+    ];
+    if (marks.length) throw new TemplateFormError(kit, template.type, 'node-list-marks', marks);
     return { kit, type: template.type, scope: template.scope, nodeListPaths: fields.nodeList.map(f => f.path), check: value => validate(value) ? [] : [ajv.errorsText(validate.errors, { separator: '；' })] };
   });
 }
