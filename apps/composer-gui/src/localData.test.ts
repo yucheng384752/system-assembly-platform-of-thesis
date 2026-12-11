@@ -89,7 +89,7 @@ test('D255: the layer rules of a form with item fields are checked in the docume
   expect(formError(form(field('a', '批號', { isKey: true }), field('b', '收卷機號', { layer: 'item' })))).toBe('');
   expect(formError(form(field('a', '批號'), field('b', '收卷機號'))), 'no item field: no key needed, as before').toBe('');
   expect(formError(form(field('a', '批號', { isKey: true, layer: 'record' }), field('b', '收卷機號', { layer: 'record' })))).toBe('');
-  expect(formError(form(field('a', '批號', { isKey: true }), field('b', '收卷機號', { isKey: true, layer: 'item' })))).toMatch(/唯一鍵必須是紀錄欄位/);
-  expect(formError(form(field('a', '批號'), field('b', '收卷機號', { layer: 'item' })))).toMatch(/至少有一個唯一鍵的紀錄欄位/);
+  expect(formError(form(field('a', '批號', { isKey: true }), field('b', '收卷機號', { isKey: true, layer: 'item' })))).toMatch(/識別欄位必須是紀錄欄位/);
+  expect(formError(form(field('a', '批號'), field('b', '收卷機號', { layer: 'item' })))).toMatch(/至少有一個識別欄位是紀錄欄位/);
   expect(formError(form(field('b', '收卷機號', { layer: 'item' })))).toMatch(/全部是明細欄位/);
 });

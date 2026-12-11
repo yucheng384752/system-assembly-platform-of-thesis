@@ -1,0 +1,243 @@
+{
+  "format": "composer-testgen-ablation-expectation",
+  "version": 1,
+  "status": "Committed before any ablation case is run (as D243); after the commit it is not edited. Corrections go in a new file that says what changed.",
+  "basis": "docs/verification/aov-ablation/results/summary.md (29 variants, all matching their recorded expectation) and the stage 2 plan. Not a measurement.",
+  "static": "Only static cases are judged. HTTP cases exist but are not executed before stage 3; run-static exits 3 (incomplete) while they are unexecuted, so the verdict below is on the static case results, not on the exit code.",
+  "modeA": {
+    "question": "Plan from the baseline AoV and Recipe, run on the system of each variant: do the tests fail when the system differs from the baseline?",
+    "rule": "A variant is detected correctly when every case in mustFail fails and no case outside allowFail fails (prefix match on the case id). A variant whose system is file for file the baseline in the compared categories must have zero failed cases.",
+    "variants": {
+      "v01-node-rename": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v02-node-when-owner": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v03-edge-reorder": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v04-node-delete": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v05-node-add-existing-action": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v06-subflow-add": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v07-action-change-removes-kit": {
+        "mustFail": [
+          "kit-set:exact",
+          "kit-set:present:logs-ops-kit"
+        ],
+        "allowFail": [
+          "kit-set:",
+          "pages:",
+          "entry-auth:",
+          "action-chain:"
+        ]
+      },
+      "v08-action-change-adds-kit": {
+        "mustFail": [
+          "kit-set:exact"
+        ],
+        "allowFail": [
+          "kit-set:",
+          "pages:"
+        ]
+      },
+      "v09-actions-drop-analytical-four": {
+        "mustFail": [
+          "kit-set:exact",
+          "kit-set:present:analytical-four-kit"
+        ],
+        "allowFail": [
+          "kit-set:",
+          "pages:",
+          "entry-auth:",
+          "action-chain:"
+        ]
+      },
+      "v10-node-add-new-kit": {
+        "mustFail": [
+          "kit-set:exact"
+        ],
+        "allowFail": [
+          "kit-set:",
+          "pages:"
+        ]
+      },
+      "v11-manual-optional-kit": {
+        "mustFail": [
+          "kit-set:exact"
+        ],
+        "allowFail": [
+          "kit-set:",
+          "pages:"
+        ]
+      },
+      "v12-form-rename": {
+        "mustFail": [
+          "form:definition:form-1"
+        ],
+        "allowFail": [
+          "form:definition:form-1"
+        ]
+      },
+      "v13-field-rename": {
+        "mustFail": [
+          "form:definition:form-7"
+        ],
+        "allowFail": [
+          "form:definition:form-7"
+        ]
+      },
+      "v14-field-add-optional": {
+        "mustFail": [
+          "form:definition:form-7"
+        ],
+        "allowFail": [
+          "form:definition:form-7"
+        ]
+      },
+      "v15-field-required": {
+        "mustFail": [
+          "form:definition:form-7"
+        ],
+        "allowFail": [
+          "form:definition:form-7"
+        ]
+      },
+      "v16-field-type": {
+        "mustFail": [
+          "form:definition:form-7"
+        ],
+        "allowFail": [
+          "form:definition:form-7"
+        ]
+      },
+      "v17-field-key": {
+        "mustFail": [
+          "form:definition:form-7"
+        ],
+        "allowFail": [
+          "form:definition:form-7"
+        ]
+      },
+      "v18-field-range": {
+        "mustFail": [
+          "form:definition:form-7"
+        ],
+        "allowFail": [
+          "form:definition:form-7"
+        ]
+      },
+      "v19-field-maxlength": {
+        "notApplicable": "no system package: the delivery refuses the package (recorded as stopped before the system)"
+      },
+      "v20-form-add": {
+        "mustFail": [
+          "forms:set"
+        ],
+        "allowFail": [
+          "forms:set"
+        ]
+      },
+      "v21-form-delete-only": {
+        "notApplicable": "no system package: the Composer stops the flow"
+      },
+      "v22-node-delete-with-form": {
+        "mustFail": [
+          "forms:set",
+          "form:definition:form-13"
+        ],
+        "allowFail": [
+          "forms:set",
+          "form:definition:form-13"
+        ]
+      },
+      "v23-relation-add": {
+        "mustFail": [
+          "relations:set"
+        ],
+        "allowFail": [
+          "relations:set"
+        ]
+      },
+      "v24-param-number": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v25-param-boolean": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v26-subfeature-deselect": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v27-subfeature-option": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v28-production-settings": {
+        "mustFail": [],
+        "allowFail": []
+      },
+      "v29-tab-order": {
+        "mustFail": [
+          "pages:order"
+        ],
+        "allowFail": [
+          "pages:order"
+        ]
+      }
+    },
+    "metrics": {
+      "truePositive": "variants with a non-empty mustFail whose mustFail cases all fail and nothing outside allowFail fails",
+      "falsePositive": "variants with an empty allowFail that have any failed case",
+      "missed": "variants whose system differs from the baseline in a compared category and whose mustFail cases did not all fail; listed with the reason"
+    },
+    "knownBlindSpots": [
+      "v08, v10, v11 add a Kit: the entry directory has no set case, so an added entry is seen only through kit-set:exact and pages:set.",
+      "v07, v09 remove a Kit: routes are seen through the entry directory cases of the baseline, not through the backend route modules.",
+      "Differences below the checked categories (Python dependencies, database schema versions, file contents of Kit backend code) have no case; v09 removes 7 dependency lines and is detected only through its Kit set."
+    ]
+  },
+  "modeB": {
+    "question": "Plan from each variant's own AoV and Recipe, run on the variant's system: are declaration and system consistent, and is what the system does not carry stated?",
+    "rule": "Every static case of every variant that produced a system passes. Recording is separate from passing.",
+    "allPass": [
+      "v01 to v18",
+      "v20",
+      "v22",
+      "v23",
+      "v24 to v29"
+    ],
+    "undeliverable": {
+      "v19-field-maxlength": "generate must say the flow cannot be delivered: plan.deliverable false, run-static RESULT undeliverable, exit 4 (the maximum length is refused, D229)."
+    },
+    "notApplicable": {
+      "v21-form-delete-only": "the Composer stops the flow before a flow document exists"
+    },
+    "uncoveredExpected": {
+      "every variant that produced a system": "recipe.selectedSubfeatures[<kit>::<subfeature>] entries (reasonCode setting-not-carried), one per declared subfeature of every selected Kit, the same for every variant except v26. Baseline: 41 entries. These are listed, no case is made (the assembler and the delivery do not read them).",
+      "v24-param-number": "one action-params entry for the node parameter (graph[...].node[...].params)",
+      "v25-param-boolean": "one action-params entry for the node parameter",
+      "v26-subfeature-deselect": "setting-not-carried: 40 selectedSubfeatures entries, the entry recipe.selectedSubfeatures[logs-ops-kit::cleanup-and-download] is absent (the only change against the baseline)",
+      "v27-subfeature-option": "setting-not-carried: the baseline entries plus recipe.selectedSubfeatureOptions[query-traceability-kit::lot-query] and recipe.uiOverrides[query-traceability-kit::lot-query]",
+      "v28-production-settings": "setting-not-carried: the baseline entries plus recipe.productionSettings.formats[fmt-1], recipe.productionSettings.products[PR04] and recipe.productionSettings.defaultFormatId"
+    },
+    "detectionNote": "Mode B on the form and Kit variants is expected to pass in full, so the detection comes from mode A. The two modes are reported separately; a full pass in mode B is consistency, not correctness."
+  },
+  "notDecided": [
+    "The S4 comparison (23 scenarios, 9 groups) is in s4-comparison.md, a classification written from the reports without checking each against the Kit contracts."
+  ]
+}

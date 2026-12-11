@@ -66,6 +66,12 @@
           "path": { "$ref": "#/$defs/path" }
         }
       }
+    },
+    "publicRoutes": {
+      "$comment": "D261. Routes this Kit serves without a token. The assembler gathers them into publicPaths of the entry-point directory and refuses any route outside the fixed exception set of D128 (entry_permission/directory.py PUBLIC).",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/apiCapability" }
     }
   },
   "$defs": {

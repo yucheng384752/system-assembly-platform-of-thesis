@@ -2,7 +2,7 @@
   "format": "composer-kit-registry",
   "version": 1,
   "kitId": "generic-forms-kit",
-  "scope": "登錄表單清單、紀錄清單、建立表單、設定 schema、CSV 匯入預覽與提交、站點串聯的查詢與新增；未登錄 CSV 直接上傳、刪除表單、刪除紀錄與刪除串聯。身分相依（get_current_tenant）未登錄",
+  "scope": "登錄表單清單、紀錄清單、建立表單、設定 schema、CSV 匯入預覽與提交、CSV 上傳（含只檢查模式）、站點串聯的查詢與新增；未登錄刪除表單、刪除紀錄與刪除串聯。身分相依（get_current_tenant）未登錄",
   "capabilities": [
     {
       "id": "forms.list",
@@ -151,6 +151,36 @@
         "mService": "form-records-items-list"
       },
       "verified": true
+    },
+    {
+      "id": "forms.upload",
+      "kind": "api",
+      "method": "POST",
+      "path": "/api/forms/{code}/upload",
+      "declared": true,
+      "implementedBy": {
+        "kitId": "generic-forms-kit",
+        "mService": "forms-upload"
+      },
+      "verified": true,
+      "note": "已發布的表單：整份檔案全有或全無（D216、表單資料契約決定 7）；任何一列的值不合規就是 422（row-invalid），只有所有失敗的列都是鍵已存在才是 409（key-taken）；兩者同時出現以 422 為準（routes_generic_forms.py 的 409 if taken == len(errors) else 422）。outcomes 是人依 D216 與契約寫成的宣告（D262），不是由程式推出。dry_run 只檢查、不寫入。",
+      "outcomes": [
+        {
+          "case": "row-invalid",
+          "status": 422,
+          "reports": [
+            "row",
+            "field"
+          ]
+        },
+        {
+          "case": "key-taken",
+          "status": 409,
+          "reports": [
+            "row"
+          ]
+        }
+      ]
     },
     {
       "id": "forms.upload-scopes.list",
@@ -522,6 +552,34 @@
         "forms-publish-check"
       ],
       "failure": "404 表單不存在；409 沒有草稿；422 定義不合規"
+    },
+    {
+      "id": "forms-upload",
+      "name": "CSV 上傳",
+      "responsibility": "依表單目前發布的版本檢查並寫入整份 CSV；dry_run 只檢查、不寫入；失敗時整個檔案都沒有寫入",
+      "provides": [
+        "forms.upload"
+      ],
+      "inputs": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "type": "file"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "json"
+        }
+      ],
+      "functions": [
+        "forms-upload"
+      ],
+      "failure": "404 表單不存在；422 檔案無法讀取、缺必填欄位，或有列的值不合規（整個檔案都沒有寫入，回應列出各列的列號與訊息）；409 有列的鍵已存在（整個檔案都沒有寫入，回應列出各列的列號）；409 上傳時另有資料同時寫入了相同的鍵（D216 的搶寫，整個檔案都沒有寫入，回應只有說明、不列列號）；兩種失敗同時出現時以 422 為準"
     }
   ],
   "functions": [
@@ -953,6 +1011,37 @@
       "source": {
         "path": "kits/generic-forms-kit/src/backend/app/api/routes_generic_forms.py",
         "symbol": "check_publish"
+      }
+    },
+    {
+      "id": "forms-upload",
+      "primitive": "forms-upload",
+      "input": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "type": "file"
+        }
+      ],
+      "output": [
+        {
+          "name": "result",
+          "type": "json"
+        }
+      ],
+      "failures": [
+        "404 表單不存在；422 檔案無法讀取、缺必填欄位，或有列的值不合規（整個檔案都沒有寫入，回應列出各列的列號與訊息）；409 有列的鍵已存在（整個檔案都沒有寫入，回應列出各列的列號）；409 上傳時另有資料同時寫入了相同的鍵（D216 的搶寫，整個檔案都沒有寫入，回應只有說明、不列列號）；兩種失敗同時出現時以 422 為準"
+      ],
+      "sideEffects": [
+        "寫入表單的紀錄（dry_run 時不寫入）",
+        "記錄一筆上傳操作紀錄（dry_run 時不記）"
+      ],
+      "source": {
+        "path": "kits/generic-forms-kit/src/backend/app/api/routes_generic_forms.py",
+        "symbol": "upload_csv"
       }
     }
   ]

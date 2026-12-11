@@ -50,6 +50,36 @@ describe('登錄資料契約', () => {
     expect(schemas.kitRegistry(base)).toBe(false);
   });
 
+  // D262: the failures of the upload route are declared by a person; the schema keeps the declaration to the two cases the generator reads.
+  test('登錄契約的 outcomes 只接受兩種上傳失敗、整數狀態碼與 row、field 兩種回報', () => {
+    const base = structuredClone(genericForms) as KitRegistry;
+    const upload = base.capabilities.find(x => x.id === 'forms.upload')!;
+    expect(upload.outcomes).toEqual([{ case: 'row-invalid', status: 422, reports: ['row', 'field'] }, { case: 'key-taken', status: 409, reports: ['row'] }]);
+    expect(schemas.kitRegistry(base)).toBe(true);
+    const broken: [string, (o: NonNullable<Capability['outcomes']>) => void][] = [
+      ['未知的失敗情況', o => { (o[0] as { case: string }).case = 'anything'; }],
+      ['狀態碼不是整數', o => { (o[0] as { status: unknown }).status = '422'; }],
+      ['狀態碼不是 4xx 或 5xx', o => { o[0].status = 200; }],
+      ['未知的回報項目', o => { (o[0].reports as string[]).push('message'); }],
+      ['回報項目重複', o => { o[0].reports.push('row'); }],
+      ['回報為空', o => { o[0].reports = []; }],
+      ['多一個欄位', o => { (o[0] as Record<string, unknown>).extra = 1; }],
+      ['缺 reports', o => { delete (o[0] as Partial<typeof o[0]>).reports; }],
+      ['空清單', o => { o.length = 0; }],
+      ['超過兩筆', o => { o.push(structuredClone(o[0]), structuredClone(o[0])); }],
+    ];
+    for (const [name, mutate] of broken) {
+      const copy = structuredClone(base);
+      mutate(copy.capabilities.find(x => x.id === 'forms.upload')!.outcomes!);
+      expect(schemas.kitRegistry(copy), name).toBe(false);
+    }
+    const onDb = structuredClone(base);
+    const db = onDb.capabilities.find(x => x.kind === 'model')!;
+    db.outcomes = [{ case: 'row-invalid', status: 422, reports: ['row'] }];
+    expect(schemas.kitRegistry(onDb), 'outcomes belong to api capabilities only').toBe(false);
+    expect(checkRegistry([base]), 'the registry checks are unchanged by the declaration').toEqual(checkRegistry([genericForms as KitRegistry]));
+  });
+
   test('動作的 capability 接受底線，仍拒絕空白與大寫', () => {
     const withRequires = (requires: string[]) => ({ ...actions, actions: [{ ...actions.actions[0], requires }] });
     expect(() => parseActionCatalog(withRequires(['import.job.from_upload']))).not.toThrow();

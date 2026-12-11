@@ -135,12 +135,18 @@ export function formError(form: FormDraft): string {
   if (form.fields.some(f => f.sourceName !== undefined && !sourceNameOk(f.sourceName))) return `檔案中的欄名最多 ${MAX_SOURCE_NAME} 字，不可換行。`;
   // Two fields matched by one column of a file would both take its value.
   if (new Set(form.fields.map(sourceOf)).size !== form.fields.length) return '兩個欄位對應到檔案中的同一個欄名。';
-  // The layer rules of the document (D255): the schema only knows the two values; these cross-field rules are checked here.
-  if (form.fields.some(f => f.layer === 'item' && f.isKey)) return '唯一鍵必須是紀錄欄位，不能放在明細層。';
+  return layerError(form);
+}
+
+// The layer rules of the document (D255): the schema only knows the two values; these cross-field rules are checked here.
+// Apart from formError so that the screen can show them where they do not move the table the person is working in.
+// The wording follows the row of the field table ("識別欄位"), not the system's word for the same thing.
+export function layerError(form: FormDraft): string {
+  if (form.fields.some(f => f.layer === 'item' && f.isKey)) return '識別欄位必須是紀錄欄位，不能放在明細層。';
   if (form.fields.some(f => f.layer === 'item')) {
     const record = form.fields.filter(f => f.layer !== 'item');
     if (!record.length) return '欄位全部是明細欄位，須至少有一個紀錄欄位。';
-    if (!record.some(f => f.isKey)) return '有明細欄位時，須至少有一個唯一鍵的紀錄欄位，系統才能把同一個鍵值的多列合成一筆紀錄。';
+    if (!record.some(f => f.isKey)) return '有明細欄位時，須至少有一個識別欄位是紀錄欄位，系統才能把同一個識別值的多列合成一筆紀錄。';
   }
   return '';
 }

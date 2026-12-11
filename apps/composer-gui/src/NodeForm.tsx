@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { fieldTypes, formError, inferForms, MAX_FORMS, MAX_SOURCE_NAME, sampleNotes, type FieldType, type FieldValidation, type FormDraft, type FormField, type SampleReport } from './localData';
+import { fieldTypes, formError, inferForms, layerError, MAX_FORMS, MAX_SOURCE_NAME, sampleNotes, type FieldType, type FieldValidation, type FormDraft, type FormField, type SampleReport } from './localData';
 import { describeEndpoint, nextId } from './workflow';
 import { validationError, type AovGraphDocument, type GraphNode } from './workflowGraph';
 import { clearEdgeForms, patchCanvasNode } from './canvasEditing';
@@ -7,6 +7,7 @@ import { Icon } from './Icons';
 import { Modal } from './Modal';
 import { exampleHints } from './exampleHints';
 import { useExampleHints } from './ExampleHintSettings';
+import { useInspectionBindings } from './InspectionBindings';
 
 interface SampleHeld { formId: string; report: SampleReport }
 
@@ -74,15 +75,24 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
   useEffect(() => { if (expanded && !form.fields.length) setExpanded(false); }, [expanded, form.fields.length]);
   const changeForm = (next: FormDraft) => onChange({ ...value, forms: value.forms.map(f => f.id === next.id ? next : f) });
   // A field a relation uses stays in the record layer (D255): the relation compares records, and an item field has no value of its own for the record.
-  const [layerBlock, setLayerBlock] = useState('');
+  // The field the person tried to set to item and was refused. What is shown is worked out from the document each time, so it goes
+  // when the relation is removed, and it never stands in for another message of the form.
+  const [refused, setRefused] = useState('');
+  const bindings = useInspectionBindings();
+  const bindingOf = (id: string) => bindings.find(b => b.formId === form.id && b.fieldId === id);
+  const usedByRelation = (id: string) => value.relations.some(r => [r.from, r.to].some(end => end.formId === form.id && end.fieldId === id));
+  const refusedField = form.fields.find(f => f.id === refused && f.layer !== 'item' && usedByRelation(f.id));
+  const refusedBinding = form.fields.find(f => f.id === refused && f.layer !== 'item' && bindingOf(f.id));
   const setLayer = (f: FormField, item: boolean) => {
-    if (item && value.relations.some(r => [r.from, r.to].some(end => end.formId === form.id && end.fieldId === f.id))) {
-      setLayerBlock(`欄位「${f.name}」已被表單關聯使用，關聯只能用紀錄欄位，不能設為明細；請先移除使用它的關聯。`); return;
-    }
-    setLayerBlock('');
+    // A field a relation or a product's inspection spec uses stays in the record layer (D255); the message says which, and goes with its cause.
+    if (item && (usedByRelation(f.id) || bindingOf(f.id))) { setRefused(f.id); return; }
+    setRefused('');
     changeForm({ ...form, fields: form.fields.map(x => { if (x.id !== f.id) return x; const { layer: _layer, ...rest } = x; return item ? { ...rest, layer: 'item', isKey: false } : rest; }) });
   };
-  const field = (id: string, patch: Partial<FormField>) => changeForm({ ...form, fields: form.fields.map(f => f.id === id ? { ...f, ...patch } : f) });
+  // Operating any other setting of the form puts the refusal away: it was about the change just refused, not about what is done next.
+  const field = (id: string, patch: Partial<FormField>) => { setRefused(''); return changeForm({ ...form, fields: form.fields.map(f => f.id === id ? { ...f, ...patch } : f) }); };
+  // Product inspection specs bound to what is being deleted: they would be left pointing at nothing, or at whatever field takes the id next.
+  const removedBindings = bindings.filter(b => b.formId === form.id && (deleting === 'form' || b.fieldId === deleting));
   const removedRelations = value.relations.filter(r => [r.from, r.to].some(end => end.formId === form.id && (deleting === 'form' || end.fieldId === deleting)));
   // Shown wherever the fields are being edited, the full-screen dialog included: a warning behind a dialog is not read.
   const renderNotes = (form: FormDraft) => sample?.formId === form.id && <SampleNotes form={form} report={sample.report} />;
@@ -114,13 +124,14 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
     </tbody>
   </table>
 </div>;
-  // Below the buttons the person works with, so that the note appearing moves neither the table nor those buttons (D239).
+  // Below the buttons the person works with, so that none of these messages moves the table or those buttons (D239). They are here and not
+  // above the table because the full-screen dialog shows the table and these buttons, and a message outside it would not be seen there.
   const renderActions = (form: FormDraft) => <><div className="actions"><button id={at('node-add-field')} disabled={form.fields.length >= 100} onClick={() => {
   const id = nextId('field', form.fields); focus.current = fieldId(id, 'name');
   changeForm({ ...form, fields: [...form.fields, { id, name: `新欄位 ${form.fields.length + 1}`, type: 'text', required: false, isKey: false }] });
-}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div>{form.fields.some(f => f.layer === 'item') && <p role="note">這張表單有明細欄位：同一個識別欄位值的多列會合成一筆紀錄，明細欄位是每一列自己的值。發布後不能增減明細，請先確認這張表單同一個鍵是否會有多列。</p>}</>;
+}}>新增欄位</button><button className="danger" onClick={() => setDeleting('form')}>刪除此表單</button></div><div className="layer-messages">{refusedBinding && <p role="status">欄位「{refusedBinding.name}」已被產品「{bindingOf(refusedBinding.id)?.product || '（未命名）'}」的檢驗規格綁定，明細欄位不能綁定；請先到「參數設定」改綁其他欄位。</p>}{refusedField && <p role="status">欄位「{refusedField.name}」已被表單關聯使用，關聯只能用紀錄欄位，不能設為明細；請先移除使用它的關聯。</p>}{layerError(form) && <p role="status">{layerError(form)}</p>}{form.fields.some(f => f.layer === 'item') && <p role="note">這張表單有明細欄位：同一個識別欄位值的多列會合成一筆紀錄，明細欄位是每一列自己的值。發布後不能增減明細，請先確認這張表單同一個鍵是否會有多列。</p>}</div></>;
   const renderConfirm = (form: FormDraft) => <section aria-label="確認刪除表單內容"><h3>確認刪除</h3><p>{deleting === 'form' ? `表單「${form.name}」與全部欄位` : `欄位「${form.fields.find(f => f.id === deleting)?.name}」`}</p>
-  <ul>{removedRelations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}</ul>
+  <ul>{removedRelations.map(r => <li key={r.id}>關聯：{describeEndpoint(value, r.from)}至{describeEndpoint(value, r.to)}</li>)}{removedBindings.map((b, i) => <li key={`${b.formId}-${b.fieldId}-${b.productId}-${i}`}>產品檢驗規格：產品「{b.product || '（未命名）'}」的檢驗欄位會失效，請到「參數設定」重新指定</li>)}</ul>
   <button className="danger" onClick={() => {
     // A dataflow line that passed the deleted form stays, without it (D208, D248); a node keeps its other forms and their order.
     const next = deleting === 'form' ? { ...clearEdgeForms(patchCanvasNode(value, node.id, { formIds: node.formIds.filter(id => id !== form.id) }), new Set([form.id])), forms: value.forms.filter(f => f.id !== form.id) } : { ...value, forms: value.forms.map(f => f.id === form.id ? { ...f, fields: f.fields.filter(x => x.id !== deleting) } : f) };
@@ -137,7 +148,7 @@ function FormEditor({ value, node, form, index, count, sample, setSample, onChan
       <button aria-label={`第 ${index + 1} 張表單提前填寫`} disabled={index === 0} onClick={() => onMove(form.id, -1)}>提前</button>
       <button aria-label={`第 ${index + 1} 張表單延後填寫`} disabled={index === count - 1} onClick={() => onMove(form.id, 1)}>延後</button></div>}
     <label htmlFor={at('node-form-name')}>表單名稱</label><input id={at('node-form-name')} placeholder={hints ? exampleHints.form : undefined} maxLength={100} value={form.name} onChange={e => changeForm({ ...form, name: e.target.value })} />
-    <p role="status">{!form.fields.length ? '尚未建立欄位。' : layerBlock || formError(form)}</p>
+    <p role="status">{!form.fields.length ? '尚未建立欄位。' : formError(form) === layerError(form) ? '' : formError(form)}</p>
     {form.fields.length > 0 && <div className="actions"><button ref={openButton} aria-haspopup="dialog" aria-expanded={expanded} onClick={() => setExpanded(true)}><Icon name="expand" />展開全螢幕</button></div>}
     {!expanded && <>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</>}
     {expanded && form.fields.length > 0 && <Modal title="欄位設定" onClose={() => setExpanded(false)} returnFocusTo={openButton}>{renderNotes(form)}{renderTable(form)}{renderActions(form)}{deleting && renderConfirm(form)}</Modal>}
@@ -151,7 +162,7 @@ function SampleNotes({ form, report }: { form: FormDraft; report: SampleReport }
   const weak = keys.filter(f => report.repeated.includes(f.id));
   return <section aria-labelledby="sample-notes-title"><h4 id="sample-notes-title">樣本提醒</h4>
     <ul>{sampleNotes(report, form.fields).map(note => <li key={note}>{note}</li>)}
-      {weak.length > 0 && weak.length === keys.length && <li>識別欄位{weak.map(f => `「${f.name}」`).join('、')}在樣本中有重複的值。如果一筆紀錄要靠另一個欄位一起才分得出來（例如同一批號下的每一卷），請把那個欄位也勾為識別欄位；如果同一個鍵下的多列是同一筆紀錄的明細（例如一卷一列），請把那些欄位的「層」設為明細，並先確認，因為發布後不能增減明細。</li>}
+      {weak.length > 0 && weak.length === keys.length && <li>識別欄位{weak.map(f => `「${f.name}」`).join('、')}在樣本中有重複的值。如果一筆紀錄要靠另一個欄位一起才分得出來（例如同一批號下的每一卷），請把那個欄位也勾為識別欄位{form.fields.some(f => f.layer === 'item') ? '。' : '；如果同一個鍵下的多列是同一筆紀錄的明細（例如一卷一列），請把那些欄位的「層」設為明細，並先確認，因為發布後不能增減明細。'}</li>}
     </ul></section>;
 }
 

@@ -24,6 +24,11 @@ test('contract rejection cases and nonempty endpoint intersection warning', asyn
       ['unknown-role', c => c.entryPoints[0].defaultRoles.push('qc'), /未知角色/],
       ['duplicate-route', c => c.entryPoints.push({ ...structuredClone(c.entryPoints[0]), key: 'test.duplicate' }), /路由重複/],
       ['schema', c => { c.entryPoints[0].access = 'invalid'; }, /入口目錄格式錯誤/],
+      // D261：Kit 宣告的公開路徑只能落在 D128 的固定例外內；多開一條免 token 的路由就是繞過權限，必須拒絕組裝。
+      ['public-path', c => c.publicRoutes.push({ capability: 'auth.me.get', method: 'GET', path: '/api/auth/me' }), /公開路徑不在固定的公開例外內：GET \/api\/auth\/me/],
+      ['public-method', c => { c.publicRoutes[0].method = 'GET'; }, /公開路徑不在固定的公開例外內：GET \/api\/auth\/login/],
+      // 例外內的路徑也只能由擁有它的 Kit 宣告：別的 Kit 搶宣告，等於替不屬於自己的路由開免 token 的門。
+      ['public-owner', c => c.publicRoutes.push({ capability: 'platform.health', method: 'GET', path: '/healthz' }), /entry-permission-kit 不是公開路徑 GET \/healthz 的擁有者（應由 platform-core-kit 宣告）/],
     ];
     // Python boundary is stubbed; these failures must come from the real Node assembler.
     const run = () => ({ status: 0, stdout: '' });

@@ -513,6 +513,12 @@ build 不等於部署成功。驗證報告分別列出靜態檢查、測試環�
 
 版本與相容性檢查包含 Kit 依賴、循環依賴、id 衝突、Function input/output binding、UI source/field、schema version、DB migration 順序、permission references 及手冊版本。所有缺失都應指出具體物件與修正位置。
 
+### 12.3 依所選 Kit 自動產生整合測試（2026-12-10）
+
+產生器 `services/package/testgen/` 只讀宣告資料（流程文件、Recipe、Kit 契約、registry），輸出 `composer-test-plan` v1（`schemas/composer-test-plan.schema.json`），再由靜態執行器（對組裝出的系統樹）與 HTTP 執行器（對測試機）執行。範圍為產生、執行、報告，不阻擋交付，不寫入交付包。推導與組裝程式分開，只共用讀檔。授權狀態碼案例驗證的是部署後的入口權限設定，Composer 本身沒有身分機制。
+
+兩個 95% 門檻，兩者都要達到，任何一個未達即失敗：(a) 可測項目覆蓋率：分母只算六類涵蓋項目，分子按規格項目算；先天測不到者列 `uncovered` 並附理由代碼與理由、不計分母，但不可為湊數字把可測項目搬進 `uncovered`；報告列出分子、分母與 `uncovered` 件數，這些數字由報告從案例與 `uncovered` 重算，計畫檔只存門檻與可測項目清單（`coverage.items`，至少 1 項，分母是清單件數，空清單不得通過），並由報告列出沒有案例的可測項目。(b) 產生器程式碼覆蓋率（行與分支）：用 Node 內建覆蓋率與門檻參數強制（需 Node 22.8 以上），不放進計畫檔。流程文件 version 9（產線、子流程、通過條件，D259）併入後再核對本節。
+
 ## 13. 驗收情境
 
 以下是未來實作的驗收標準，**不是本次已執行的測試**。

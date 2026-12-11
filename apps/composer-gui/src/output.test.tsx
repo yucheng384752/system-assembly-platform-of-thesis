@@ -9,7 +9,8 @@ import { catalog } from './previewCatalog';
 import { downloadJson } from './fileTransfer';
 import { sha256Hex } from './workflow';
 import { OutputPage } from './OutputPage';
-import { emptyGraph, type AovGraphDocument } from './workflowGraph';
+import { emptyGraph, graphIssues, type AovGraphDocument } from './workflowGraph';
+import type { Recipe } from '../../../libs/ui-runtime/types';
 import { readZip } from './testZip';
 import * as manual from './manual';
 import siteA from '../../../config/site/examples/demo-site-a.site.json';
@@ -300,6 +301,52 @@ test('the output step warns that the confirmed relations stay behind when the li
   // It informs; the package can still be made (decided 2026-12-08: such flows were delivered before).
   // The warning belongs to the button: without it in the description a screen reader user downloads unwarned.
   expect(screen.getByRole('button', { name: /下載設定交付包/ }).getAttribute('aria-describedby')!.split(' ')).toContain('relation-delivery');
+});
+
+// D239。為什麼：「下載設定交付包」是這一步的主要操作，錯誤訊息每多一行按鈕就往下移，使用者要追著按鈕找。
+// 本測試只保證「參數設定錯誤、場域衝突、流程規格錯誤、待修正流程清單」不在按鈕之前：這幾項多寡不同時，按鈕前的內容完全相同。
+// 不涵蓋按鈕之前仍會變動的兩處：客戶代稱的 client-error（欄位驗證，留在輸入框旁）與場域匯入區（SiteTransfer，此處未渲染）；
+// 兩者仍會推動按鈕，是既有狀況，要不要處理待 user 決定。
+// 訊息移到下方後，螢幕閱讀器使用者仍要在按鈕上聽到停用原因，因此每個原因都要在 aria-describedby 裡。
+test('the package button keeps its place however many errors there are, and still names every reason it is disabled (D239)', () => {
+  const product = (name: string) => ({ id: '', name, formatId: '', formId: '', fieldId: '', lower: null, upper: null, unit: '' });
+  const noisy = { version: 1 as const, formats: [], defaultFormatId: 'missing', products: [product('甲'), product('乙'), product('丙')] };
+  const before = (button: HTMLElement) => {
+    const siblings: string[] = [];
+    for (let node = button.previousElementSibling; node; node = node.previousElementSibling) siblings.unshift(node.outerHTML);
+    return siblings;
+  };
+  const renderOutput = (productionSettings: Recipe['productionSettings'], siteConflict: string) => render(<OutputPage recipe={{ ...initialRecipe, clientName: '示範客戶', productionSettings }}
+    workflow={emptyGraph} selectedFlows={[]} onChange={() => {}} onImport={() => {}} siteConflict={siteConflict} />);
+
+  renderOutput(undefined, '');
+  // 錯誤是否出現以 alert 的文字判斷、不依賴 id，舊版排版（訊息在按鈕之前）會在下面的版面比較失敗，而不是在找 id 時失敗。
+  const settingsAlert = () => screen.queryAllByRole('alert').map(a => a.textContent ?? '').find(text => text.includes('請至「參數設定」修正'));
+  const quiet = screen.getByRole('button', { name: /下載設定交付包/ });
+  expect(settingsAlert()).toBeUndefined();
+  const quietBefore = before(quiet);
+  cleanup();
+
+  renderOutput(noisy, '最大值超出場域上限。');
+  const loud = screen.getByRole('button', { name: /下載設定交付包/ });
+  // 先確認這次確實有多則錯誤，否則下面的比較什麼也證明不了。
+  expect(settingsAlert()!.split('。').length).toBeGreaterThan(4);
+  expect(screen.getAllByRole('alert').some(a => a.textContent?.includes('最大值超出場域上限'))).toBe(true);
+  expect(before(loud)).toEqual(quietBefore);
+  // 每一個會變長的訊息都在按鈕之後。
+  const after = (element: Element | null) => Boolean(element && loud.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+  for (const id of ['package-error', 'settings-errors', 'site-conflict', 'workflow-error']) expect(after(document.getElementById(id))).toBe(true);
+  // 空流程本身就有待修正項目，清單一定會出現。
+  expect(graphIssues(emptyGraph).length).toBeGreaterThan(0);
+  const issuesRegion = screen.getByRole('region', { name: '待修正流程' });
+  expect(after(issuesRegion)).toBe(true);
+  // 下載成功提示緊接在下載失敗訊息之後，不被待修正清單推遠。
+  const notice = document.getElementById('package-error')!.nextElementSibling!;
+  expect(notice.getAttribute('role')).toBe('status');
+  expect(notice.compareDocumentPosition(issuesRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // 停用的每個原因都由按鈕的說明讀出。
+  expect((loud as HTMLButtonElement).disabled).toBe(true);
+  expect(loud.getAttribute('aria-describedby')!.split(' ')).toEqual(expect.arrayContaining(['settings-errors', 'site-conflict', 'workflow-error', 'client-error', 'package-error']));
 });
 
 test('a flow without relations says nothing about them on the output step (D256)', () => {
