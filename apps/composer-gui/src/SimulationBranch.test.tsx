@@ -86,6 +86,54 @@ describe('D249: 逐站模擬走到分支', () => {
     expect(session.completed).toEqual(['check', 'scrap']);
   });
 
+  // Receiving comes before the inspection; packing has a sub-flow, and shipping is two stations after the branch.
+  const longer = () => {
+    const doc = flow();
+    doc.graphs[0] = graph('root', [node('receive', '收料'), node('check', '檢驗', { formIds: ['form-check'] }), node('pack', '包裝', { childGraphId: 'inner' }), node('scrap', '報廢處理'), node('ship', '出貨')],
+      [['start', 'receive'], ['receive', 'check'], ['check', 'pack', 'pass'], ['check', 'scrap', 'fail'], ['pack', 'ship'], ['scrap', 'end'], ['ship', 'end']]);
+    return doc;
+  };
+  const throughPass = () => {
+    press('完成此站');
+    open('檢驗'); fill('良好'); press('完成此站：通過');
+    for (const name of ['包裝', '裝箱', '出貨']) { open(name); press('完成此站'); }
+  };
+
+  // Why it matters: what was done after the branch was done on the strength of the old outcome; what came before it was not.
+  test('改處置作廢之後的全部（兩層以下與子流程裡的），之前的站不動；改回原處置也要重做', () => {
+    render(<Run doc={longer()} />);
+    throughPass();
+    expect(session.completed).toEqual(['receive', 'check', 'pack', 'box', 'ship']);
+    open('檢驗'); press('完成此站：不通過');
+    expect(session.completed).toEqual(['receive', 'check']);
+    open('報廢處理'); press('完成此站');
+    open('檢驗'); press('完成此站：通過');
+    expect(session.completed, '另一邊做過的也作廢').toEqual(['receive', 'check']);
+    for (const name of ['包裝', '裝箱', '出貨']) expect(station(name).textContent, name).toContain('待填寫');
+  });
+
+  test('改了分支站填的值，之後的站（含子流程裡的）作廢，之前的不動', () => {
+    render(<Run doc={longer()} />);
+    throughPass();
+    open('檢驗'); fill('刮傷');
+    expect(session.completed).toEqual(['receive']);
+  });
+
+  // Scrap handling also takes work from elsewhere, so it can be done while the inspection says pass; once it says fail, scrap has new
+  // work arriving from the inspection, so what was done there no longer stands. Both sides are undone, not only the one left behind.
+  test('改處置時，另一邊也有別的來源而做過的站一併作廢', () => {
+    const doc = flow();
+    doc.graphs[0] = graph('root', [node('check', '檢驗'), node('other', '退料'), node('pack', '包裝'), node('scrap', '報廢處理')],
+      [['start', 'check'], ['start', 'other'], ['check', 'pack', 'pass'], ['check', 'scrap', 'fail'], ['other', 'scrap'], ['pack', 'end'], ['scrap', 'end']]);
+    render(<Run doc={doc} />);
+    open('檢驗'); press('完成此站：通過');
+    open('退料'); press('完成此站');
+    open('報廢處理'); press('完成此站');
+    expect(session.completed).toEqual(['check', 'other', 'scrap']);
+    open('檢驗'); press('完成此站：不通過');
+    expect(session.completed).toEqual(['check', 'other']);
+  });
+
   test('改了分支站填的值，處置要重新說', () => {
     render(<Run doc={flow()} />);
     fill('良好'); press('完成此站：通過');

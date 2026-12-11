@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import type { Recipe } from '../../../libs/ui-runtime/types';
 import { emptyProduction, productionErrors, sampleBatch } from '../../../libs/ui-runtime/production';
 import { orderedNodes, sequenceEdges, type AovGraphDocument } from './workflowGraph';
-import { simulationFieldError, emptySimulation, fieldContract, keepMatchingValues, valueKey, branchesAt, outcomeNames, walkedStations, type Outcome, type SimulationSession } from './simulation';
+import { simulationFieldError, emptySimulation, fieldContract, keepMatchingValues, valueKey, branchesAt, outcomeNames, stationsAfter, walkedStations, type Outcome, type SimulationSession } from './simulation';
 import { productionBindings } from './ProductionPage';
 import type { FormField } from './localData';
 // A form with item fields is shown in two zones, as it is delivered (D255, D13): the record fields once, the item fields as the
@@ -30,7 +30,7 @@ export function WorkflowSimulation({ graph, lineName = '', recipe, session, onCh
   const { deadLines, skipped } = walkedStations(graph, session.outcomes);
   const branching = branchesAt(current, node.id);
   const without = (outcomes: SimulationSession['outcomes'], ids: ReadonlySet<string>) => Object.fromEntries(Object.entries(outcomes).filter(([id]) => !ids.has(id)));
-  const update = (formId: string, field: FormField, value: string) => { const id = valueKey(node, formId, field.id); const stale = new Set([node.id]); for (const id of stale) { sequence.filter(e => e.from === id).forEach(e => stale.add(e.to)); } onChange({ ...session, values: { ...session.values, [node.id]: { ...values, [id]: value } }, contracts: { ...session.contracts, [node.id]: { ...session.contracts[node.id], [id]: fieldContract(formId, field) } }, completed: session.completed.filter(id => !stale.has(id)), outcomes: without(session.outcomes, stale) }); setNotice('輸入已更新，此站與後續作業需重新確認。'); };
+  const update = (formId: string, field: FormField, value: string) => { const id = valueKey(node, formId, field.id); const stale = new Set([node.id, ...stationsAfter(graph, current, node.id)]); onChange({ ...session, values: { ...session.values, [node.id]: { ...values, [id]: value } }, contracts: { ...session.contracts, [node.id]: { ...session.contracts[node.id], [id]: fieldContract(formId, field) } }, completed: session.completed.filter(id => !stale.has(id)), outcomes: without(session.outcomes, stale) }); setNotice('輸入已更新，此站與後續作業需重新確認。'); };
   // Finishing a station checks what was filled in first; an outcome is accepted only for a station that passes those checks (D249).
   const finish = (outcome: Outcome | null) => {
     const errors = [...productionErrors(settings), ...productionBindings(settings, graph), ...forms.flatMap(form => form.fields.map(f => simulationFieldError(f, values[valueKey(node, form.id, f.id)] ?? '')).filter(Boolean))];
@@ -42,8 +42,7 @@ export function WorkflowSimulation({ graph, lineName = '', recipe, session, onCh
     if (errors.length) { setNotice(errors.join(' ')); return; }
     if (!outcome) { onChange({ ...session, completed: [...new Set([...session.completed, node.id])] }); setNotice(`${node.name}已完成填寫檢查。`); return; }
     // Changing the outcome of a finished station undoes what came after it, on both sides.
-    const later = new Set([node.id]); for (const id of later) sequence.filter(x => x.from === id).forEach(x => later.add(x.to));
-    later.delete(node.id);
+    const later = stationsAfter(graph, current, node.id);
     const outcomes = { ...without(session.outcomes, later), [node.id]: outcome };
     const changed = session.outcomes[node.id] !== outcome;
     onChange({ ...session, completed: [...new Set([...session.completed.filter(id => !changed || !later.has(id)), node.id])], outcomes: changed ? outcomes : session.outcomes });

@@ -46,12 +46,24 @@ export function walkedStations(doc: AovGraphDocument, outcomes: Readonly<Record<
     const alive = reach(graph, deadLines);
     for (const id of reach(graph, new Set())) if (!alive.has(id)) skipped.add(id);
   }
-  // A station that is skipped takes its sub-flow with it, however deep.
-  for (const id of skipped) {
+  return { deadLines, skipped: withInside(doc, skipped) };
+}
+
+// A station takes its sub-flow with it, however deep (a Set is iterated over what is added to it, so this reaches every level).
+function withInside(doc: AovGraphDocument, stations: Set<string>): Set<string> {
+  for (const id of stations) {
     const child = doc.graphs.flatMap(g => g.nodes).find(n => n.id === id)?.childGraphId;
-    for (const node of doc.graphs.find(g => g.id === child)?.nodes ?? []) skipped.add(node.id);
+    for (const node of doc.graphs.find(g => g.id === child)?.nodes ?? []) stations.add(node.id);
   }
-  return { deadLines, skipped };
+  return stations;
+}
+
+/** Everything that comes after a station: what its lines lead to in its graph, and all that is inside the sub-flows of those. The station itself is not in it. */
+export function stationsAfter(doc: AovGraphDocument, graph: Graph, nodeId: string): Set<string> {
+  const after = new Set([nodeId]);
+  for (const id of after) for (const e of sequenceEdges(graph)) if (e.from === id) after.add(e.to);
+  after.delete(nodeId);
+  return withInside(doc, after);
 }
 export const fieldContract = (formId: string, field: FormField) => JSON.stringify([formId, field]);
 // Where a node's typed value lives. A node may hold several forms (D248) whose field ids can repeat, so every form but the first is
