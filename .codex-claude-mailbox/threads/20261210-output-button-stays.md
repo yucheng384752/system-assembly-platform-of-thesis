@@ -39,3 +39,13 @@
 | 6 | 匯入場域前 731.531／後 841.125，+109.594（SiteTransfer，既有） |
 
 aria-describedby 六個 id 都存在；錯誤出現時有文字的四個都有文字。第 5、6 項與第 3 項的 +68 待 user 決定是否處理。
+
+## 2026-12-11 派給 account2：三處既有位移移到按鈕下方（協調者 composer-refactor-79）
+
+user 2026-12-11 決定：上表第 3、5、6 項三處既有位移要處理，做法「移到按鈕下方」（client-error 與 SiteTransfer 在匯入後或有場域參照時多出的文字，移到「下載設定交付包」按鈕下方，或改為按鈕下方的框內固定高度內容，讓按鈕永不位移）。依 D239：只用抽屜、疊層、框內捲動或下移，不可推動或擠壓主要操作區。
+
+1. 從本機 main 0b1e674 開分支 `fix/output-button-above-shifts`，worktree 放 `C:\Users\gslab\Desktop\composer-refactor-worktrees\output-button-above`（node_modules 用 junction，結束前先解除）。
+2. 改動只限 05 輸出頁：客戶代稱錯誤（client-error）與場域設定區（SiteTransfer）在匯入後、有場域參照時多出的文字移到按鈕下方；客戶代稱輸入框與匯入按鈕本身留在原位。aria-describedby 仍要指到存在且有文字的元素。補元件測試：上述三種情況按鈕前的 DOM 結構不變（或錯誤元素在按鈕之後）。
+3. 瀏覽器量測（無頭、1920x911、mock 資料，按鈕 getBoundingClientRect().top，scrollY 0）重跑本 thread 上表第 1 至 6 項，第 3、5、6 項預期差 0；第 4 項全部同時出現時按鈕寬、容器寬不變，無水平捲軸。另確認匯入場域後使用者仍看得到結果（文字在畫面內或可捲到）。
+4. typecheck 與 npm.cmd test 全過；提交用約定式提交，不含 co-authored、claude、anthropic 字樣；不 merge、不 push；結束關掉 dev server。
+5. 回報：提交雜湊、量測表（改前、改後 top 與差值）、測試數字，寫回本 thread 並 SendMessage 通知 composer-refactor-79。
