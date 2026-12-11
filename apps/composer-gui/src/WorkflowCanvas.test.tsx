@@ -661,7 +661,7 @@ test('clicking one handle and then another never adds a line; the checklist stil
   expect(edges()).toEqual(['graph-1-start>node-1']);
 });
 
-// D249: the canvas does not draw conditions yet, so losing one (or being refused because of one) must be said in words.
+// D249: losing a condition as a side effect of another edit, or being refused because of one, must be said in words.
 test('刪掉分支一邊的節點：畫面說明哪條連線的條件被解除', () => {
   let doc = layerDocument();
   doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-4', { name: '報廢' });
@@ -674,7 +674,7 @@ test('刪掉分支一邊的節點：畫面說明哪條連線的條件被解除',
   expect(current.graphs[0].edges.some(e => e.condition !== undefined)).toBe(false);
 });
 
-test('在有分支的節點上再接一條線被拒：訊息說得出分支來自匯入的流程檔', () => {
+test('在有分支的節點上再接一條線被拒：訊息說出到哪裡解除', () => {
   let doc = layerDocument();
   doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-4', { name: '報廢' });
   doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-5', { name: '覆檢' });
@@ -683,6 +683,6 @@ test('在有分支的節點上再接一條線被拒：訊息說得出分支來�
   render(<LayerEditor initial={doc} />);
   click('覆檢');
   fireEvent.click(screen.getByRole('checkbox', { name: '組裝' }));
-  expect(screen.getByText(/分支來自匯入的流程檔/)).toBeTruthy();
+  expect(screen.getByText(/請先在那個節點的「分支條件」改成不設條件/)).toBeTruthy();
   expect(current.graphs[0].edges.some(e => e.to === 'node-5')).toBe(false);
 });

@@ -380,3 +380,8 @@ dd { margin: 0 0 0 var(--space); }
 
 .project-file-section { margin: var(--space-lg); padding: var(--space); background: var(--surface); border: 1px solid var(--card-border); border-radius: var(--radius-lg); }
 .project-file-section > label { display: block; margin-bottom: var(--space); }
+/* D259: a production line's flow is read only; the wrapper that disables its settings draws nothing of its own. */
+.read-only-scope { border: 0; margin: 0; padding: 0; min-width: 0; }
+/* The line list sits on the first row of its toolbar group, beside the hint switch; a long name is cut off inside the box (D239). */
+.toolbar-first-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.toolbar-first-row select.line-switch { width: auto; max-width: 8rem; margin: 0; text-overflow: ellipsis; }

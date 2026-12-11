@@ -2,7 +2,7 @@ import { sequenceEdges, type AovGraphDocument, type Graph, type GraphEdge, type 
 
 export interface ViewNode { id: string; graphId: string; node: GraphNode; position: Position; offset: Position }
 export interface ViewFrame { graphId: string; ownerNodeId: string; title: string; position: Position; offset: Position; width: number; height: number; depth: number }
-export interface ViewEdge { id: string; graphId: string; from: string; to: string; kind?: GraphEdge['kind']; formIds?: string[] }
+export interface ViewEdge { id: string; graphId: string; from: string; to: string; kind?: GraphEdge['kind']; formIds?: string[]; condition?: GraphEdge['condition'] }
 export interface CanvasView { nodes: ViewNode[]; frames: ViewFrame[]; edges: ViewEdge[]; issues: string[] }
 export interface LayeredView extends CanvasView {
   bands: { depth: number; y: number; height: number }[];

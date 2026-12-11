@@ -42,6 +42,15 @@ export function clearedConditions(before: AovGraphDocument, after: AovGraphDocum
     [e.from, e.to].map(id => g.nodes.find(n => n.id === id)?.name.trim() || '（未命名節點）').join('→')));
 }
 
+/** Makes `passEdgeId` the way on when the node passes and its other outgoing line the way when it does not; '' removes the condition from both (D249). */
+export function setBranch(doc: AovGraphDocument, nodeId: string, passEdgeId: string): AovGraphDocument {
+  return { ...doc, graphs: doc.graphs.map(g => ({ ...g, edges: g.edges.map(e => {
+    if (e.from !== nodeId || !isSequence(e)) return e;
+    const { condition: _old, ...plain } = e;
+    return passEdgeId === '' ? plain : { ...plain, condition: e.id === passEdgeId ? 'pass' as const : 'fail' as const };
+  }) })) };
+}
+
 // One pair of nodes may have a sequence line and a dataflow line (D208): adding or removing one kind never touches the other.
 // A new dataflow line starts without a chosen form.
 export function connectCanvasNodes(doc: AovGraphDocument, graphId: string, from: string, to: string, connected: boolean, kind?: GraphEdge['kind']): AovGraphDocument {
