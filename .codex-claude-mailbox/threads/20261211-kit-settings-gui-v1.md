@@ -175,3 +175,23 @@ c. 66 同時在做 D263（流程文件升 version 10、模擬、條件開關）�
 - P3-6：新增有型別的錯誤 `TemplateFormError { kit, template, reason, problems }`（`reason` 為 `not-a-schema`、`outside-subset`、`node-list-marks`）；`message` 只有業務語言（「X 的設定樣板「Y」的值格式不能使用，這種設定目前無法填寫。請通知這個 Kit 的開發者修正。」），技術細節在 `problems`，畫面（S3）放在可展開處。
 - P3-7：補了會讓突變失敗的測試。子集的 14 個突變（`$ref` 旁關鍵字、`secret_ref` 分流、oneOf 深度、陣列深度、物件欄位深度、`additionalProperties`、環偵測、整數 enum、未引用的 `$defs`、object 的 `default`、節點清單元素、`required` 重複、null 欄位防護、oneOf 的 `type`）與欄位模型的 6 個突變（`exclusiveMinimum`、`multipleOf`、`pattern`、`maxLength`、`uniqueItems`、`secret_ref` 的 `maxLength`）全部被測試抓到。
 - `docs/kit-authoring.md` 同步改寫。
+
+## S2 記錄（account2，分支 feature/kit-settings-gui-s2，自 4a1225b）
+
+- 內容：`apps/composer-gui/src/SettingForm.tsx`（依欄位模型畫表單）、`libs/line-profile/fieldValue.ts`（逐欄檢查、業務語言訊息、秘密值擋下、`initialValue`）、`style.css`、`DESIGN.md` 補充。沒有改 S1 的檔案（`subset.mjs`、`fieldModel.ts`、`rules.mjs`、`index.ts`），也沒改 `kits/`、沒加依賴。
+- 設計決定：
+  1. 逐欄檢查是依欄位模型寫的，不用 Ajv 的錯誤訊息；測試以同一批值（22 筆合法與各種不合法）對照系統的 Ajv 值格式檢查，結論（有問題或沒問題）必須一致。
+  2. 引用格式 `SECRET_REF` 只有一份，匯出自 `libs/line-profile/rules.mjs`，`index.ts` 與 `fieldValue.ts` 都用它（審查後改；原本兩份並以測試證明一致）。
+  3. 秘密值：文字欄位與引用欄位輸入當場檢查，疑似秘密值或不是單純引用就不交給上層、不保存，欄位下說明原因。
+  4. 順序：適用節點與選項集合的值依產線或表單自己的順序寫（不依勾選先後）；清單沒有移動按鈕；已不在產線的節點仍列出並可取消。
+  5. 清單新增一列的起始值：文字為空字串、是非為否、物件為 `{}`、數字與選項為 `null`；空字串、`false`、`{}`、`null` 對該欄位都是系統看得懂的值，只是檢查會指出必填或型別的問題，這些是「待填」而不是「缺口」（缺口指整筆設定不存在），不補預設。
+- 驗證：新測試 `fieldValue.test.ts`（8 個）與 `SettingForm.test.tsx`（11 個）；變形：關掉秘密值擋下（2 個測試失敗）、節點改依勾選先後寫入（1 個測試失敗），已還原。
+- 尚未做（S3）：把表單接到設定組頁面、D239 瀏覽器量測、節點選單的資料來源。
+
+## S2 審查修正記錄（account2，依 79 的審查結果，新提交不 amend）
+
+- P1：文字與引用欄位的輸入只留在元件草稿，離開欄位或按 Enter 才檢查並交給上層；被擋的不交，上層保持編輯前的值，並以 `onBlockedChange` 回報被擋的欄位路徑（上層有擋下時不可儲存，S3 頁面接）。逐字輸入連線字串、Bearer、password= 的測試斷言上層一次都沒收到 onChange。
+- P2：載入時剪掉樣板不認得的鍵與沒選的那一支的欄位（`pruneValue`），畫面明講並說儲存時會移除；長度照碼位算並拿掉 input 的 maxLength；節點清單保留已不在產線的舊節點，只有使用者取消才移除；清單每列有穩定識別（畫面狀態，不進值），oneOf 切換重置子元件；擋下訊息併進 `aria-describedby` 指到的元素；欄位 id 用 `useId`；`initialValue` 只給必填子群組 `{}`，空的選填群組、清單、節點清單送 undefined 移除整個鍵。
+- P3：multipleOf 照 Ajv 的判斷式；uniqueItems 深度比較；選項集合的舊值照節點清單列出；根層錯誤顯示；已不在產線的節點目前顯示原始代碼，呈現方式 S3 再決定。
+- `SECRET_REF` 單一來源（`rules.mjs`），刪掉「兩份一致」測試；這次動了 S1 已併入的 `index.ts` 一行（經協調者允許）。
+- 測試：SettingForm 19 個、fieldValue 含與值格式對照的新案例；變形 12 個全被抓到（過程中一個不被抓的 oneOf 子元件重置，補同名欄位測試後抓到）。

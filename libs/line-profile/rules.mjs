@@ -50,6 +50,9 @@ export const secretKeyName = key => {
  * front of the name (PGPASSWORD=x, db_password=x). A URL that merely contains an @, or a port followed by a path with an @, is not one. */
 export const SECRET_TEXT = /\w+:\/\/[^\s/@:]*:(?!\d+(?:[/?#]|$))[^\s@]*@|BEGIN (?:[A-Z]+ )*PRIVATE KEY|BEGIN CERTIFICATE|Bearer\s+(?:(?=\S*[\d._~+/=-])[A-Za-z0-9._~+/=-]{6,}|[A-Za-z0-9]{12,})|(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)\s*=\s*\S/i;
 
+/** The one form a `secret_ref` value may take: a plain reference to something kept elsewhere. The profile check and the form on the screen both apply it. */
+export const SECRET_REF = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/;
+
 /** The way out, said wherever a secret is refused. */
 export const SECRET_ADVICE = '若這不是秘密值，請 Kit 把欄位改成別的名稱（以 connection 結尾的名稱也會被擋，可改用 connector、joint 之類）；若是，請改用 secret_ref 外部引用。';
 
