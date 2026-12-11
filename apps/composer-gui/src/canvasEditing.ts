@@ -63,6 +63,15 @@ export function losesLineData(before: AovGraphDocument, after: AovGraphDocument)
   return before.graphs.some(g => g.nodes.some(n => n.childGraphByLine !== undefined && now.has(n.id) && now.get(n.id)!.childGraphByLine === undefined));
 }
 
+/**
+ * Why the canvas will not write `after` over `before`; undefined when it will. `readOnly` is the reason while a line's flow is on screen.
+ * The second reason stands on its own: it holds even if an edit got through while a line was shown.
+ */
+export function writeRefusal(before: AovGraphDocument, after: AovGraphDocument, readOnly?: string): string | undefined {
+  if (readOnly) return readOnly;
+  return losesLineData(before, after) ? '這次修改會讓產線與各產線的子流程消失，沒有寫入。請切回「預設流程」再改。' : undefined;
+}
+
 // One pair of nodes may have a sequence line and a dataflow line (D208): adding or removing one kind never touches the other.
 // A new dataflow line starts without a chosen form.
 export function connectCanvasNodes(doc: AovGraphDocument, graphId: string, from: string, to: string, connected: boolean, kind?: GraphEdge['kind']): AovGraphDocument {
@@ -154,6 +163,9 @@ function removal(doc: AovGraphDocument, graphIds: Set<string>, nodeIds: Set<stri
   // Start and end nodes are bookkeeping, not something the user made, so the preview lists only real nodes.
   return { value, nodes: removedNodes.filter(n => n.kind === 'node'), graphs: doc.graphs.filter(g => graphIds.has(g.id)), forms: doc.forms.filter(f => formIds.has(f.id)), relations };
 }
+
+/** Removes sub-flows (and what is below them) that nothing refers to any more. */
+export const removeGraphs = (doc: AovGraphDocument, graphIds: string[]) => removal(doc, withDescendants(doc, graphIds), new Set());
 
 // Deleting a node removes its own lines and nothing else; the user redraws what should still connect (D84).
 export function deleteCanvasNode(doc: AovGraphDocument, nodeId: string) {
