@@ -68,6 +68,32 @@ describe('estimateGraphGantt', () => {
   });
 });
 
+// D249: pass and fail are one or the other. Reading them as parallel work would draw both and wait for the slower one.
+describe('條件分支', () => {
+  const judged = (): Graph => { const g = branching(); g.edges = g.edges.map(e => e.id === 'e2' ? { ...e, condition: 'pass' as const } : e.id === 'e3' ? { ...e, condition: 'fail' as const } : e); return g; };
+  const ids = (r: ReturnType<typeof estimateGraphGantt>) => r.ok ? r.rows.map(row => row.nodeId).filter(id => id === 'b' || id === 'c') : r.errors;
+
+  it('沒有選時走「通過」，不是兩條一起；可以改走「不通過」', () => {
+    expect(ids(estimateGraphGantt(judged()))).toEqual(['b']);
+    expect(ids(estimateGraphGantt(judged(), { a: 'e3' }))).toEqual(['c']);
+  });
+
+  it('圖上寫明走的是哪一邊（預設的也寫）', () => {
+    const result = estimateGraphGantt(judged());
+    expect(result.ok && result.conditions).toContain('「a」只走「b」');
+  });
+
+  it('沒走到的那一邊不要求工時', () => {
+    const g = judged(); g.nodes = g.nodes.map(n => n.id === 'c' ? { ...n, durationMin: undefined } : n);
+    expect(estimateGraphGantt(g).ok).toBe(true);
+  });
+
+  it('分支點帶著目前走的那一條與各條的條件；一般分支沒有預設', () => {
+    expect(branchPoints(judged(), {})).toMatchObject([{ nodeId: 'a', chosen: 'e2', edges: [{ id: 'e2', condition: 'pass' }, { id: 'e3', condition: 'fail' }] }]);
+    expect(branchPoints(branching(), {})[0].chosen).toBeUndefined();
+  });
+});
+
 describe('transfer time in the drawing', () => {
   const drawn = (choices: Record<string, string>) => {
     const result = estimateGraphGantt(branching(), choices);
