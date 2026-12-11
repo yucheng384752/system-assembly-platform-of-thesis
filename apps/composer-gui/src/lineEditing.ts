@@ -112,8 +112,6 @@ export function addLineSubflow(doc: AovGraphDocument, nodeId: string, code: stri
     if (!from && !to) continue;
     relations.push({ ...relation, id: nextId('rel', relations), from: { ...relation.from, formId: from ?? relation.from.formId }, to: { ...relation.to, formId: to ?? relation.to.formId } });
   }
-  // Dataflow lines inside the copy pass the copied forms.
-  for (const graph of graphs) graph.edges = graph.edges.map(e => e.formIds ? { ...e, formIds: e.formIds.map(f => formCopies.get(f) ?? f) } : e);
   const value: AovGraphDocument = {
     ...doc, layout, forms, relations,
     graphs: [...doc.graphs.map(g => ({ ...g, nodes: g.nodes.map(n => {
@@ -123,8 +121,12 @@ export function addLineSubflow(doc: AovGraphDocument, nodeId: string, code: stri
       return { ...n, childGraphByLine: rest };
     }) })), ...graphs],
   };
-  const [problem] = integrityErrors(value);
-  return problem ? { problem } : { value, graphId };
+  // Dataflow lines in the sub-flows only this line walks (the copies, the ones moved to them and its others) pass the copied forms:
+  // the line no longer has the originals. Graphs every line walks keep naming the originals.
+  const repointed: AovGraphDocument = { ...value, graphs: value.graphs.map(g => lineOwnerOf(value, g.id) !== code ? g : {
+    ...g, edges: g.edges.map(e => e.formIds ? { ...e, formIds: e.formIds.map(f => formCopies.get(f) ?? f) } : e) }) };
+  const [problem] = integrityErrors(repointed);
+  return problem ? { problem } : { value: repointed, graphId };
 }
 
 /** True when the line's flow reaches the node: not when something above it already uses a sub-flow of its own for that line. */

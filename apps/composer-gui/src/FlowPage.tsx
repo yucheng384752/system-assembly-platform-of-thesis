@@ -76,7 +76,7 @@ export function FlowPage({ recipe, onChange, requested, manual, onSelect, sessio
       <p>必要或相依功能不能直接取消；請先取消需要它的流程或功能。</p>
     </details>
     </Column>
-    <KitPreview simulation={<WorkflowSimulation graph={walked} lineName={lineName} recipe={recipe} session={simulation} onChange={onSimulationChange} />} key={session} split site={site} recipe={recipe} onChange={onChange} catalog={catalog} session={session} />
+    <KitPreview simulation={<WorkflowSimulation graph={walked} whole={graph} lineName={lineName} recipe={recipe} session={simulation} onChange={onSimulationChange} />} key={session} split site={site} recipe={recipe} onChange={onChange} catalog={catalog} session={session} />
     </div>
   </>;
 }

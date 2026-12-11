@@ -252,6 +252,27 @@ export function integrityErrors(doc: AovGraphDocument): string[] {
     if (e.formIds && duplicate(e.formIds)) return [`子流程「${graph.name}」的資料流連線重複引用同一張表單。`];
     if (e.transferMin !== undefined) return [`子流程「${graph.name}」的資料流連線不可設定移轉時間。`];
   }
+  // D259: a sub-flow only one line walks cannot pass a form that line does not have: resolveLine would drop it without a word.
+  const missingFor = new Map<string, Set<string>>();
+  const formsMissingFor = (code: string) => {
+    let missing = missingFor.get(code);
+    if (!missing) {
+      const walked = new Set(logicRoots(doc));
+      for (const id of walked) for (const n of doc.graphs.find(g => g.id === id)?.nodes ?? []) {
+        const child = n.childGraphByLine && Object.hasOwn(n.childGraphByLine, code) ? n.childGraphByLine[code] : n.childGraphId;
+        if (child) walked.add(child);
+      }
+      missing = new Set(doc.graphs.filter(g => !walked.has(g.id)).flatMap(g => g.nodes.flatMap(n => n.formIds)));
+      missingFor.set(code, missing);
+    }
+    return missing;
+  };
+  for (const graph of doc.graphs) {
+    const owner = onlyLine.get(graph.id);
+    if (owner === undefined) continue;
+    const id = graph.edges.flatMap(e => e.formIds ?? []).find(f => formsMissingFor(owner).has(f));
+    if (id !== undefined) return [`子流程「${graph.name}」的資料流連線指定了這條產線沒有的表單：「${doc.lines?.find(l => l.code === owner)?.name ?? owner}」的流程裡沒有「${doc.forms.find(f => f.id === id)!.name.trim() || '（未命名表單）'}」。`];
+  }
   // D249: a condition is on a sequence line out of a working node, and a node's outgoing lines carry none or exactly one 'pass' and one 'fail'.
   for (const graph of doc.graphs) {
     for (const e of graph.edges) {
