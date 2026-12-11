@@ -72,17 +72,22 @@ function Control({ field, value, onChange, path, ctx }: { field: Field; value: u
     case 'boolean': return <div className="setting-field switch-field"><label htmlFor={id}>{field.label}<Required field={field} /></label>
       <input {...common} className="switch" role="switch" type="checkbox" checked={value === true} onBlur={() => ctx.touch(path)} onChange={e => { ctx.touch(path); onChange(e.target.checked); }} />
       <Note id={id} help={field.help} messages={messages} /></div>;
-    case 'choice': return shell(<select {...common} value={field.options.some(o => o.value === value) ? String(value) : ''} onBlur={() => ctx.touch(path)}
-      onChange={e => { ctx.touch(path); onChange(field.options.find(o => String(o.value) === e.target.value)?.value); }}>
-      <option value="">請選擇</option>{field.options.map(o => <option key={String(o.value)} value={String(o.value)}>{o.label}</option>)}</select>);
+    case 'choice': { // an option is picked by its place in the list, never by its value: '' is a legal value, and '請選擇' must not be mistaken for it
+      const picked = field.options.findIndex(o => o.value === value);
+      return shell(<select {...common} value={picked < 0 ? '' : `o${picked}`} onBlur={() => ctx.touch(path)}
+        onChange={e => { ctx.touch(path); onChange(e.target.value === '' ? undefined : field.options[Number(e.target.value.slice(1))]?.value); }}>
+        <option value="">請選擇</option>{field.options.map((o, i) => <option key={i} value={`o${i}`}>{o.label}</option>)}</select>);
+    }
     default: return null;
   }
 }
 
-function Box({ field, path, ctx, children }: { field: Field; path: string; ctx: Ctx; children: ReactNode }) {
+/** `messages` replaces what is shown for the box when its problems are found under its items (a set of options: a stale value is reported at grades[0], and shown on the set). */
+function Box({ field, path, ctx, children, messages }: { field: Field; path: string; ctx: Ctx; children: ReactNode; messages?: string[] }) {
   const id = useId();
-  return <fieldset className="setting-group" aria-describedby={describedBy(id, field)}>
-    <legend>{field.label}<Required field={field} /></legend>{children}<Note id={id} help={field.help} messages={problemsAt(ctx, path)} /></fieldset>;
+  const shown = messages ?? problemsAt(ctx, path);
+  return <fieldset className="setting-group" aria-describedby={describedBy(id, field)} aria-invalid={shown.length > 0 || undefined}>
+    <legend>{field.label}<Required field={field} /></legend>{children}<Note id={id} help={field.help} messages={shown} /></fieldset>;
 }
 
 function Fields({ fields, value, onChange, path, ctx }: { fields: Field[]; value: unknown; onChange: (v: unknown) => void; path: string; ctx: Ctx }) {
@@ -106,7 +111,8 @@ function ListField({ field, value, onChange, path, ctx }: { field: Extract<Field
   const set = (next: unknown[]) => onChange(settle(field, next));
   if (item.kind === 'choice' && field.uniqueItems) { // a set of options: boxes in the form's own order, nothing to move
     const known: unknown[] = item.options.map(o => o.value);
-    return <Box field={field} path={path} ctx={ctx}>
+    const inside = [...ctx.issues].filter(([at]) => at === path || at.startsWith(`${path}[`)).flatMap(([, list]) => list);
+    return <Box field={field} path={path} ctx={ctx} messages={ctx.shown(path) ? inside : []}>
       {item.options.map(o => <CheckRow key={String(o.value)} label={o.label} checked={rows.includes(o.value)}
         onToggle={on => { ctx.touch(path); set([...known.filter(x => (x === o.value ? on : rows.includes(x))), ...rows.filter(x => !known.includes(x))]); }} />)}
       {rows.filter(x => !known.includes(x)).map(x => <CheckRow key={`old-${String(x)}`} label={String(x)} checked note="（這個選項已不在表單裡，取消勾選即可移除）" onToggle={() => { ctx.touch(path); set(rows.filter(r => r !== x)); }} />)}

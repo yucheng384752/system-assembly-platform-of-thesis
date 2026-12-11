@@ -58,7 +58,7 @@ test('數字與選項的輸入變成值；清空就拿掉那個欄位，不留�
   render(<Harness spy={spy} />);
   type(screen.getByLabelText(/^上限（必填）/), '2.5');
   expect(last(spy)).toEqual({ limit: 2.5 });
-  fireEvent.change(screen.getByLabelText('單位'), { target: { value: 'g' } });
+  fireEvent.change(screen.getByLabelText('單位'), { target: { value: 'o1' } });
   expect(last(spy)).toEqual({ limit: 2.5, unit: 'g' });
   type(screen.getByLabelText(/^上限（必填）/), '');
   expect(last(spy)).toEqual({ unit: 'g' });
@@ -258,4 +258,29 @@ test('兩支都有同名欄位時，切換後打到一半的字不會帶到另�
   type(screen.getByLabelText('附註'), '打到一半');
   fireEvent.click(screen.getByLabelText('乙', { exact: false }));
   expect((screen.getByLabelText('附註') as HTMLInputElement).value).toBe('');
+});
+
+// Codex review of S2. A choice may legitimately have '' among its options, so '請選擇' must not be told apart by the empty string.
+test('選項裡有合法的空字串：載入空字串只選到那個選項；選回「請選擇」移除欄位，不是寫入空字串', () => {
+  const m = buildFieldModel({ ...words('根'), type: 'object', properties: { u: { ...words('單位'), type: 'string', enum: ['', 'A'], 'x-enumLabels': { '': '不指定', A: '甲' } } } });
+  const spy = vi.fn();
+  function Pick() { const [v, setV] = useState<unknown>({ u: '' }); return <SettingForm model={m} value={v} nodes={[]} onChange={n => { spy(n); setV(n); }} />; }
+  render(<Pick />);
+  const select = screen.getByLabelText('單位') as HTMLSelectElement;
+  expect([...select.options].filter(o => o.selected).map(o => o.textContent)).toEqual(['不指定']);
+  fireEvent.change(select, { target: { value: select.options[0].value } }); // 請選擇
+  expect(last(spy)).toEqual({});
+  expect([...select.options].filter(o => o.selected).map(o => o.textContent)).toEqual(['請選擇']);
+  fireEvent.change(select, { target: { value: [...select.options].find(o => o.textContent === '不指定')!.value } });
+  expect(last(spy)).toEqual({ u: '' });
+  fireEvent.change(select, { target: { value: [...select.options].find(o => o.textContent === '甲')!.value } });
+  expect(last(spy)).toEqual({ u: 'A' });
+});
+
+test('選項集合載入了已失效的值：錯誤顯示在集合上（showAll），核取框所在的群組標為無效', () => {
+  render(<Harness start={{ grades: ['C'] }} showAll />);
+  const box = screen.getByRole('group', { name: /等級/ });
+  expect(within(box).getAllByRole('alert').map(a => a.textContent).join('')).toMatch(/等級/);
+  expect(box.getAttribute('aria-invalid')).toBe('true');
+  expect(describing(box).join('')).toMatch(/等級/);
 });
