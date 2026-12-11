@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { schemas } from '../../../libs/ui-runtime/schema';
 import { asVersion8 } from './oldVersion.fixture';
-import { hasLineSubflows, lineCodesOf, resolveLine } from './lines';
+import { hasLineSubflows, lineCodesOf, lineFlowNodes, resolveLine } from './lines';
 import { explainMissedCandidates, inferCandidates } from './relations';
 import { clearedConditions, connectCanvasNodes, deleteCanvasNode, reconnectCanvasEdge } from './canvasEditing';
 import {
@@ -323,5 +323,22 @@ describe('D259: 候選關聯依產線各自推算', () => {
     expect(pairs(twoLines())).not.toContain('form-receive>form-look');
     expect(pairs(twoLines())).not.toContain('form-receive>form-look-b');
     expect(pairs(resolveLine({ ...twoLines(), relations: [] }, 'LINE-A'))).toEqual(['form-look>form-pack', 'form-receive>form-look', 'form-receive>form-pack']);
+  });
+});
+
+// D265. Why: the gap list is made from these nodes, so a line must get its own sub-flow's nodes (not another line's), and no start or end, which hold no setting.
+describe('lineFlowNodes：一條產線的工作節點', () => {
+  test('A、B 兩條產線各拿到自己的子流程節點，不含開始與結束', () => {
+    const doc = twoLines();
+
+    const ids = (code: string) => new Set(lineFlowNodes(doc, code).map(n => n.id));
+    expect(ids('LINE-A')).toEqual(new Set(['n-receive', 'n-inspect', 'n-pack', 'c-1', 'c-2']));
+    expect(ids('LINE-B')).toEqual(new Set(['n-receive', 'n-inspect', 'n-pack', 'b-1', 'b-2', 'b-3']));
+    expect(lineFlowNodes(doc, 'LINE-A').every(n => typeof n.name === 'string' && n.actionId === null)).toBe(true);
+  });
+  test('產線代碼文件沒宣告就丟錯；沒有產線的文件用 null 讀整份', () => {
+    expect(() => lineFlowNodes(twoLines(), 'LINE-Z')).toThrow(/沒有宣告產線/);
+    const single = { ...twoLines(), lines: undefined, graphs: [graph('graph-root', '主流程', [node('only', '單一')])] } as AovGraphDocument;
+    expect(lineFlowNodes(single, null).map(n => n.id)).toEqual(['only']);
   });
 });

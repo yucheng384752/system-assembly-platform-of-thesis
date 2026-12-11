@@ -53,7 +53,7 @@ manuals/kits/<kit-id>/<版本>/{user,mis,developer}.md   手冊片段
 
 ### 設定樣板 `settingTemplates`（選填，D259）
 
-Kit 可宣告它接受哪些產線設定（`type`、`scope: line | node`、`schemaRef`）。`schemaRef` 指向這個 Kit 資料夾內的 JSON Schema 檔，描述該種設定的值。`services/package/kit-check.mjs` 在宣告時檢查（`npm test` 也跑）：同一 `type` 不可兩次；`schemaRef` 必須在 Kit 資料夾內（含連結指向的真實位置，資料夾與檔名的大小寫須完全相同）；檔案存在、是可解析的 JSON、能編譯成 JSON Schema。值格式的限制：
+Kit 可宣告它接受哪些產線設定（`type`、`scope: line | node`、`schemaRef`）。`schemaRef` 指向這個 Kit 資料夾內 `settings/` 底下的 JSON Schema 檔（Composer 畫面只打包 `kits/<kit>/settings/`；路徑不可含 `.` 或 `..` 片段；契約檔 `kit.contract.json` 本身必須是合法 JSON，壞掉會讓畫面在建置時失敗，由 kit-check 在交付前擋下），描述該種設定的值。`services/package/kit-check.mjs` 在宣告時檢查（`npm test` 也跑）：同一 `type` 不可兩次；`schemaRef` 必須在 Kit 資料夾內（含連結指向的真實位置，資料夾與檔名的大小寫須完全相同）；檔案存在、是可解析的 JSON、能編譯成 JSON Schema。值格式的限制：
 
 1. **用 Ajv 預設的嚴格模式編譯**，宣告時與產線設定組檢查時用同一組選項。因此值格式不能用沒有載入的 `format`（例如 `date-time`）或未知的關鍵字；要限制字串請用 `pattern`。
 2. **不可宣告像秘密值的欄位**：欄位名稱斷字後（駝峰、`DBPassword` 這類大寫縮寫、底線、數字，字尾的數字與複數 s 不計）含 password、passwd、pwd、secret、token、credential、dsn，或 api key、private key、access key、connection string 等詞，且後面不是只談它的詞（count、type、level、length、limit、size 等）就被擋；全小寫連寫的名稱（`dbpassword`、`sharedsecret`）以這些字結尾也被擋，`secretary`、`tokencount` 不受影響。以 `connection` 結尾的名稱一律被擋（`dbConnection`、`connectionUrl`，`pipeConnection` 也在內，分不出來；有這個意思請改用 connector、joint 之類）。要放祕密請用 `secret_ref` 外部引用。若欄位不是秘密，改用別的名稱。

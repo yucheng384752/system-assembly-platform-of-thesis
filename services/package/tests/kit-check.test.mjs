@@ -129,10 +129,10 @@ import { checkSettingTemplates as checkAllRules } from '../kit-check.mjs';
 const checkSettingTemplates = (...args) => checkAllRules(...args).filter(problem => !problem.includes('超出表單能畫的範圍'));
 import { mkdirSync, symlinkSync } from 'node:fs';
 
-function withTemplates(templates, files = { 'templates/gate-rule.schema.json': { type: 'object', additionalProperties: false, properties: { max: { type: 'number' } } } }) {
+function withTemplates(templates, files = { 'settings/gate-rule.schema.json': { type: 'object', additionalProperties: false, properties: { max: { type: 'number' } } } }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'kit-templates-'));
   const kitDir = path.join(dir, 'demo-flow-kit');
-  mkdirSync(path.join(kitDir, 'templates'), { recursive: true });
+  mkdirSync(path.join(kitDir, 'settings'), { recursive: true });
   for (const [name, schema] of Object.entries(files)) writeFileSync(path.join(kitDir, name), typeof schema === 'string' ? schema : JSON.stringify(schema));
   const contract = { kit: 'demo-flow-kit', provides: { api: [] }, consumes: { api: [], db: [] }, settingTemplates: templates };
   writeFileSync(path.join(kitDir, 'kit.contract.json'), JSON.stringify(contract));
@@ -146,17 +146,17 @@ test('a Kit that declares no setting templates has nothing to check, so the Kits
 });
 
 test('declared templates: a value form that exists and compiles passes', () => {
-  const { dir, contract } = withTemplates([{ type: 'gate-rule', scope: 'node', schemaRef: 'templates/gate-rule.schema.json' }]);
+  const { dir, contract } = withTemplates([{ type: 'gate-rule', scope: 'node', schemaRef: 'settings/gate-rule.schema.json' }]);
   try { assert.deepEqual(checkSettingTemplates('demo-flow-kit', contract, dir), []); } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('declared templates: a type twice, a missing file, a file that is not a schema and a path out of the Kit folder are each named', () => {
   const entry = (type, schemaRef) => ({ type, scope: 'node', schemaRef });
-  const { dir } = withTemplates([], { 'templates/gate-rule.schema.json': { type: 'object' }, 'templates/broken.schema.json': { type: 'not-a-type' }, 'outside.json': {} });
+  const { dir } = withTemplates([], { 'settings/gate-rule.schema.json': { type: 'object' }, 'settings/broken.schema.json': { type: 'not-a-type' }, 'outside.json': {} });
   try {
     const problems = checkSettingTemplates('demo-flow-kit', { settingTemplates: [
-      entry('gate-rule', 'templates/gate-rule.schema.json'), entry('gate-rule', 'templates/gate-rule.schema.json'),
-      entry('ghost', 'templates/ghost.schema.json'), entry('broken', 'templates/broken.schema.json'), entry('escape', '../outside.json'),
+      entry('gate-rule', 'settings/gate-rule.schema.json'), entry('gate-rule', 'settings/gate-rule.schema.json'),
+      entry('ghost', 'settings/ghost.schema.json'), entry('broken', 'settings/broken.schema.json'), entry('escape', '../outside.json'),
     ] }, dir);
     assert.equal(problems.length, 4, problems.join('\n'));
     assert.match(problems[0], /宣告了兩次/);
@@ -166,13 +166,25 @@ test('declared templates: a type twice, a missing file, a file that is not a sch
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('declared templates: a path with a . or .. segment, or one outside settings/, is refused even when it stays inside the Kit', () => {
+  const { dir } = withTemplates([], { 'settings/ok.json': { type: 'object' }, 'other.json': { type: 'object' } });
+  try {
+    const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'node', schemaRef: file }] }, dir).join('\n');
+    assert.equal(at('settings/ok.json'), '');
+    assert.match(at('./settings/ok.json'), /不可含 \. 或 \.\. 片段/);
+    assert.match(at('settings/../settings/ok.json'), /不可含 \. 或 \.\. 片段/);
+    assert.match(at('other.json'), /必須放在這個 Kit 的 settings\/ 資料夾底下/);
+    assert.match(at('settings'), /必須放在這個 Kit 的 settings\/ 資料夾底下/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('checkMetadata runs the template check on the contract (a missing value form is reported through it), and the schema refuses a bad scope', () => {
-  const missing = withTemplates([{ type: 'gate-rule', scope: 'node', schemaRef: 'templates/ghost.schema.json' }]);
+  const missing = withTemplates([{ type: 'gate-rule', scope: 'node', schemaRef: 'settings/ghost.schema.json' }]);
   try {
     const problems = checkMetadata('demo-flow-kit', missing.dir);
     assert.ok(problems.some(p => /ghost.*不存在/.test(p)), `the call from checkMetadata is gone: ${problems.join('\n')}`);
   } finally { rmSync(missing.dir, { recursive: true, force: true }); }
-  const { dir } = withTemplates([{ type: 'gate-rule', scope: 'everywhere', schemaRef: 'templates/gate-rule.schema.json' }]);
+  const { dir } = withTemplates([{ type: 'gate-rule', scope: 'everywhere', schemaRef: 'settings/gate-rule.schema.json' }]);
   try {
     const problems = checkMetadata('demo-flow-kit', dir);
     assert.ok(problems.some(p => p.includes('kit.contract.json：格式不符')), problems.join('\n'));
@@ -181,41 +193,41 @@ test('checkMetadata runs the template check on the contract (a missing value for
 
 test('a value form that carries an $id is judged the same every time, in one process and when two templates share it', () => {
   const form = { $id: 'https://example.test/gate.schema.json', type: 'object', properties: { max: { type: 'number' } } };
-  const { dir } = withTemplates([{ type: 'a', scope: 'node', schemaRef: 'templates/g.json' }, { type: 'b', scope: 'line', schemaRef: 'templates/g.json' }], { 'templates/g.json': form });
+  const { dir } = withTemplates([{ type: 'a', scope: 'node', schemaRef: 'settings/g.json' }, { type: 'b', scope: 'line', schemaRef: 'settings/g.json' }], { 'settings/g.json': form });
   try {
     for (let i = 0; i < 2; i++) assert.deepEqual(checkSettingTemplates('demo-flow-kit', { settingTemplates: [
-      { type: 'a', scope: 'node', schemaRef: 'templates/g.json' }, { type: 'b', scope: 'line', schemaRef: 'templates/g.json' }] }, dir), []);
+      { type: 'a', scope: 'node', schemaRef: 'settings/g.json' }, { type: 'b', scope: 'line', schemaRef: 'settings/g.json' }] }, dir), []);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a value form may not declare a station-order property, however it is spelled or nested', () => {
-  const { dir } = withTemplates([], { 'templates/ok.json': { type: 'object', properties: { max: { type: 'number' }, orderNo: { type: 'string' } } },
-    'templates/bad.json': { type: 'object', properties: { rules: { type: 'array', items: { type: 'object', properties: { Station_Order: { type: 'array' } } } } } } });
+  const { dir } = withTemplates([], { 'settings/ok.json': { type: 'object', properties: { max: { type: 'number' }, orderNo: { type: 'string' } } },
+    'settings/bad.json': { type: 'object', properties: { rules: { type: 'array', items: { type: 'object', properties: { Station_Order: { type: 'array' } } } } } } });
   try {
     const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'node', schemaRef: file }] }, dir);
-    assert.deepEqual(at('templates/ok.json'), []);
-    assert.match(at('templates/bad.json').join(), /宣告了站別順序的欄位（Station_Order）/);
+    assert.deepEqual(at('settings/ok.json'), []);
+    assert.match(at('settings/bad.json').join(), /宣告了站別順序的欄位（Station_Order）/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('the value form path: absolute and ../ both stay out; a name in the wrong case is missing everywhere; a link out of the Kit is refused', () => {
-  const { dir } = withTemplates([], { 'templates/Gate.json': { type: 'object' } });
+  const { dir } = withTemplates([], { 'settings/Gate.json': { type: 'object' } });
   const outside = mkdtempSync(path.join(tmpdir(), 'kit-outside-'));
   writeFileSync(path.join(outside, 'secret.json'), '{"type":"object","note":"do-not-print-this"}');
   try {
     const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'node', schemaRef: file }] }, dir);
     assert.match(at('../x.json').join(), /必須在這個 Kit 的資料夾內/);
     assert.match(at(path.join(outside, 'secret.json').replace(/\\/g, '/')).join(), /必須在這個 Kit 的資料夾內/, 'no .. in it, so only the prefix half of the check can stop it');
-    assert.deepEqual(at('templates/Gate.json'), []);
-    assert.match(at('Templates/Gate.json').join(), /大小寫須完全相同/, 'folder in the wrong case');
-    assert.match(at('templates/gate.json').join(), /大小寫須完全相同/, 'file in the wrong case');
-    symlinkSync(outside, path.join(dir, 'demo-flow-kit', 'link'), 'junction');
-    const linked = at('link/secret.json').join();
+    assert.deepEqual(at('settings/Gate.json'), []);
+    assert.match(at('Settings/Gate.json').join(), /大小寫須完全相同/, 'folder in the wrong case');
+    assert.match(at('settings/gate.json').join(), /大小寫須完全相同/, 'file in the wrong case');
+    symlinkSync(outside, path.join(dir, 'demo-flow-kit', 'settings', 'link'), 'junction');
+    const linked = at('settings/link/secret.json').join();
     assert.match(linked, /實際指向這個 Kit 的資料夾之外/);
     assert.doesNotMatch(linked, /do-not-print-this/);
     // Node's own parse error quotes the start of a text that is not JSON, so this text is the one that would show up if the message were passed on
-    writeFileSync(path.join(dir, 'demo-flow-kit', 'broken.json'), 'do-not-print-this-text');
-    const broken = at('broken.json').join();
+    writeFileSync(path.join(dir, 'demo-flow-kit', 'settings', 'broken.json'), 'do-not-print-this-text');
+    const broken = at('settings/broken.json').join();
     assert.match(broken, /不是可解析的 JSON/);
     assert.doesNotMatch(broken, /do-not/, 'a parse error must not echo the file');
   } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
@@ -223,19 +235,19 @@ test('the value form path: absolute and ../ both stay out; a name in the wrong c
 
 test('a value form may not declare a secret-looking property; ordinary names pass; the message says the way out; data that looks like a schema is not read', () => {
   const { dir } = withTemplates([], {
-    'templates/ok.json': { type: 'object', properties: { tokenCount: { type: 'number' }, connectionType: { type: 'string' }, pipeType: { type: 'string' }, secretary: { type: 'string' }, credentialLevel: { type: 'number' }, secret_ref: { type: 'string' } } },
-    'templates/bad.json': { type: 'object', properties: { db: { type: 'object', properties: { password: { type: 'string' }, apiKey: { type: 'string' } } } } },
-    'templates/data.json': { type: 'object', properties: { mode: { enum: [{ properties: { stations: 1, password: 2 } }], default: { properties: { next: 1 } } } } },
-    'templates/format.json': { type: 'object', properties: { at: { type: 'string', format: 'no-such-format' } } },
+    'settings/ok.json': { type: 'object', properties: { tokenCount: { type: 'number' }, connectionType: { type: 'string' }, pipeType: { type: 'string' }, secretary: { type: 'string' }, credentialLevel: { type: 'number' }, secret_ref: { type: 'string' } } },
+    'settings/bad.json': { type: 'object', properties: { db: { type: 'object', properties: { password: { type: 'string' }, apiKey: { type: 'string' } } } } },
+    'settings/data.json': { type: 'object', properties: { mode: { enum: [{ properties: { stations: 1, password: 2 } }], default: { properties: { next: 1 } } } } },
+    'settings/format.json': { type: 'object', properties: { at: { type: 'string', format: 'no-such-format' } } },
   });
   try {
     const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'node', schemaRef: file }] }, dir);
-    assert.deepEqual(at('templates/ok.json'), []);
-    const bad = at('templates/bad.json').join();
+    assert.deepEqual(at('settings/ok.json'), []);
+    const bad = at('settings/bad.json').join();
     assert.match(bad, /像秘密值的欄位（password、apiKey）/);
     assert.match(bad, /請 Kit 把欄位改成別的名稱/);
-    assert.deepEqual(at('templates/data.json'), [], 'an enum or a default is data');
-    assert.equal(at('templates/format.json').length, 1, 'the same strictness as when the form is used');
+    assert.deepEqual(at('settings/data.json'), [], 'an enum or a default is data');
+    assert.equal(at('settings/format.json').length, 1, 'the same strictness as when the form is used');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -243,38 +255,38 @@ test('a node-list field: a unique array of strings passes (the keyword compiles)
   const marked = type => ({ type: 'object', properties: { applies: { ...type, 'x-nodeList': true } } });
   const list = { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true };
   const { dir } = withTemplates([], {
-    'templates/ok.json': marked({ type: 'array', items: { type: 'string' }, uniqueItems: true }),
-    'templates/nested.json': { type: 'object', properties: { rules: { type: 'array', items: marked({ type: 'array', items: { type: 'string' }, uniqueItems: true }) } } },
-    'templates/scalar.json': marked({ type: 'string' }),
-    'templates/dupes.json': marked({ type: 'array', items: { type: 'string' } }),
-    'templates/numbers.json': marked({ type: 'array', items: { type: 'number' }, uniqueItems: true }),
-    'templates/order.json': { type: 'object', properties: { sequence: { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true } } },
-    'templates/oneof-split.json': { type: 'object', oneOf: [{ properties: { applies: list } }, { properties: { applies: { type: 'array', items: { type: 'string' } } } }] },
-    'templates/oneof-both.json': { type: 'object', oneOf: [{ properties: { applies: list } }, { properties: { applies: list } }] },
-    'templates/ref.json': { type: 'object', properties: { applies: { $ref: '#/$defs/list' } }, $defs: { list } },
-    'templates/stray-if.json': { type: 'object', if: { properties: { applies: list } }, then: {} },
-    'templates/stray-pattern.json': { type: 'object', patternProperties: { '^x': list } },
-    'templates/stray-additional.json': { type: 'object', additionalProperties: list },
-    'templates/stray-prefix.json': { type: 'array', prefixItems: [list] },
-    'templates/stray-defs.json': { type: 'object', $defs: { unused: list } },
-    'templates/stray-root.json': { ...list },
-    'templates/recursive.json': { type: 'object', properties: { tree: { $ref: '#/$defs/t' } }, $defs: { t: { type: 'object', properties: { applies: list, kids: { type: 'array', items: { $ref: '#/$defs/t' } } } } } },
-    'templates/mutual.json': { type: 'object', properties: { a: { $ref: '#/$defs/a' } }, $defs: { a: { type: 'object', properties: { applies: list, b: { $ref: '#/$defs/b' } } }, b: { type: 'object', properties: { a: { $ref: '#/$defs/a' } } } } },
-    'templates/named.json': { type: 'object', properties: { 'x-nodeList': true } },
-    'templates/in-data.json': { type: 'object', properties: { m: { type: 'string', default: { 'x-nodeList': true }, examples: [{ 'x-nodeList': true }] } } },
+    'settings/ok.json': marked({ type: 'array', items: { type: 'string' }, uniqueItems: true }),
+    'settings/nested.json': { type: 'object', properties: { rules: { type: 'array', items: marked({ type: 'array', items: { type: 'string' }, uniqueItems: true }) } } },
+    'settings/scalar.json': marked({ type: 'string' }),
+    'settings/dupes.json': marked({ type: 'array', items: { type: 'string' } }),
+    'settings/numbers.json': marked({ type: 'array', items: { type: 'number' }, uniqueItems: true }),
+    'settings/order.json': { type: 'object', properties: { sequence: { type: 'array', items: { type: 'string' }, uniqueItems: true, 'x-nodeList': true } } },
+    'settings/oneof-split.json': { type: 'object', oneOf: [{ properties: { applies: list } }, { properties: { applies: { type: 'array', items: { type: 'string' } } } }] },
+    'settings/oneof-both.json': { type: 'object', oneOf: [{ properties: { applies: list } }, { properties: { applies: list } }] },
+    'settings/ref.json': { type: 'object', properties: { applies: { $ref: '#/$defs/list' } }, $defs: { list } },
+    'settings/stray-if.json': { type: 'object', if: { properties: { applies: list } }, then: {} },
+    'settings/stray-pattern.json': { type: 'object', patternProperties: { '^x': list } },
+    'settings/stray-additional.json': { type: 'object', additionalProperties: list },
+    'settings/stray-prefix.json': { type: 'array', prefixItems: [list] },
+    'settings/stray-defs.json': { type: 'object', $defs: { unused: list } },
+    'settings/stray-root.json': { ...list },
+    'settings/recursive.json': { type: 'object', properties: { tree: { $ref: '#/$defs/t' } }, $defs: { t: { type: 'object', properties: { applies: list, kids: { type: 'array', items: { $ref: '#/$defs/t' } } } } } },
+    'settings/mutual.json': { type: 'object', properties: { a: { $ref: '#/$defs/a' } }, $defs: { a: { type: 'object', properties: { applies: list, b: { $ref: '#/$defs/b' } } }, b: { type: 'object', properties: { a: { $ref: '#/$defs/a' } } } } },
+    'settings/named.json': { type: 'object', properties: { 'x-nodeList': true } },
+    'settings/in-data.json': { type: 'object', properties: { m: { type: 'string', default: { 'x-nodeList': true }, examples: [{ 'x-nodeList': true }] } } },
   });
   try {
     const at = file => checkSettingTemplates('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: file }] }, dir);
-    assert.deepEqual(at('templates/ok.json'), []);
-    assert.deepEqual(at('templates/nested.json'), []);
-    for (const bad of ['scalar', 'dupes', 'numbers']) assert.match(at(`templates/${bad}.json`).join(), /必須是不重複的字串陣列/, bad);
-    const order = at('templates/order.json').join();
+    assert.deepEqual(at('settings/ok.json'), []);
+    assert.deepEqual(at('settings/nested.json'), []);
+    for (const bad of ['scalar', 'dupes', 'numbers']) assert.match(at(`settings/${bad}.json`).join(), /必須是不重複的字串陣列/, bad);
+    const order = at('settings/order.json').join();
     assert.match(order, /站別順序用名/);
-    assert.deepEqual(at('templates/ref.json'), [], 'a local $ref is followed');
-    assert.deepEqual(at('templates/oneof-both.json'), []);
-    for (const name of ['recursive', 'mutual', 'named', 'in-data']) assert.deepEqual(at(`templates/${name}.json`), [], `${name}: a result, not a crash or a false report`);
-    assert.match(at('templates/oneof-split.json').join(), /各支必須一致/, 'the exemption is by path, so the branches must agree');
-    for (const stray of ['if', 'pattern', 'additional', 'prefix', 'defs', 'root']) assert.match(at(`templates/stray-${stray}.json`).join(), /放在讀不到的位置/, stray);
+    assert.deepEqual(at('settings/ref.json'), [], 'a local $ref is followed');
+    assert.deepEqual(at('settings/oneof-both.json'), []);
+    for (const name of ['recursive', 'mutual', 'named', 'in-data']) assert.deepEqual(at(`settings/${name}.json`), [], `${name}: a result, not a crash or a false report`);
+    assert.match(at('settings/oneof-split.json').join(), /各支必須一致/, 'the exemption is by path, so the branches must agree');
+    for (const stray of ['if', 'pattern', 'additional', 'prefix', 'defs', 'root']) assert.match(at(`settings/stray-${stray}.json`).join(), /放在讀不到的位置/, stray);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -291,13 +303,13 @@ const drawable = () => ({
 });
 
 test('subset: a form the screen can draw passes with no problem; one outside it is named with the Kit, the file and the template', () => {
-  const { dir } = withTemplates([], { 'templates/ok.json': drawable(), 'templates/any.json': { ...drawable(), anyOf: [{ required: ['limit'] }] } });
+  const { dir } = withTemplates([], { 'settings/ok.json': drawable(), 'settings/any.json': { ...drawable(), anyOf: [{ required: ['limit'] }] } });
   try {
     const at = file => checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 'gate-rule', scope: 'line', schemaRef: file }] }, dir);
-    assert.deepEqual(at('templates/ok.json'), []);
-    const problems = at('templates/any.json');
+    assert.deepEqual(at('settings/ok.json'), []);
+    const problems = at('settings/any.json');
     assert.equal(problems.length, 1);
-    assert.match(problems[0], /demo-flow-kit\/templates\/any\.json：設定樣板「gate-rule」的值格式超出表單能畫的範圍，（根）：不支援的關鍵字「anyOf」/);
+    assert.match(problems[0], /demo-flow-kit\/settings\/any\.json：設定樣板「gate-rule」的值格式超出表單能畫的範圍，（根）：不支援的關鍵字「anyOf」/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -305,30 +317,30 @@ test('subset: a missing title or description, and an enum value without a displa
   const noTitle = drawable(); delete noTitle.properties.limit.title;
   const noDescription = drawable(); delete noDescription.description;
   const noLabel = drawable(); delete noLabel.properties.unit['x-enumLabels'].g;
-  const { dir } = withTemplates([], { 'templates/t.json': noTitle, 'templates/d.json': noDescription, 'templates/l.json': noLabel });
+  const { dir } = withTemplates([], { 'settings/t.json': noTitle, 'settings/d.json': noDescription, 'settings/l.json': noLabel });
   try {
     const at = file => checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: file }] }, dir).join('\n');
-    assert.match(at('templates/t.json'), /limit：缺少 title/);
-    assert.match(at('templates/d.json'), /（根）：缺少 description/);
-    assert.match(at('templates/l.json'), /x-enumLabels 缺少這些選項的名稱：g/);
+    assert.match(at('settings/t.json'), /limit：缺少 title/);
+    assert.match(at('settings/d.json'), /（根）：缺少 description/);
+    assert.match(at('settings/l.json'), /x-enumLabels 缺少這些選項的名稱：g/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('subset: a recursive value form is refused rather than left to loop when the screen draws it', () => {
   const node = { ...words('節點'), type: 'object', properties: { kids: { ...words('子項'), type: 'array', items: { $ref: '#/$defs/node' } } } };
-  const { dir } = withTemplates([], { 'templates/r.json': { ...words('樹'), type: 'object', properties: { kids: { ...words('子項'), type: 'array', items: { $ref: '#/$defs/node' } } }, $defs: { node } } });
+  const { dir } = withTemplates([], { 'settings/r.json': { ...words('樹'), type: 'object', properties: { kids: { ...words('子項'), type: 'array', items: { $ref: '#/$defs/node' } } }, $defs: { node } } });
   try {
-    assert.match(checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: 'templates/r.json' }] }, dir).join('\n'), /遞迴/);
+    assert.match(checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: 'settings/r.json' }] }, dir).join('\n'), /遞迴/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('subset: a $ref with a keyword of its own beside it, and a definition nobody refers to, are each refused', () => {
   const sibling = { ...words('根'), type: 'object', properties: { n: { ...words('n'), $ref: '#/$defs/d', minimum: 0 } }, $defs: { d: { type: 'number', minimum: 10 } } };
   const spare = { ...drawable(), $defs: { spare: { type: 'string' } } };
-  const { dir } = withTemplates([], { 'templates/s.json': sibling, 'templates/u.json': spare });
+  const { dir } = withTemplates([], { 'settings/s.json': sibling, 'settings/u.json': spare });
   try {
     const at = file => checkAllRules('demo-flow-kit', { settingTemplates: [{ type: 't', scope: 'line', schemaRef: file }] }, dir).join('\n');
-    assert.match(at('templates/s.json'), /\$ref 旁邊只能有 title 與 description，不能有「minimum」/);
-    assert.match(at('templates/u.json'), /\$defs\.spare：沒有被引用的定義/);
+    assert.match(at('settings/s.json'), /\$ref 旁邊只能有 title 與 description，不能有「minimum」/);
+    assert.match(at('settings/u.json'), /\$defs\.spare：沒有被引用的定義/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

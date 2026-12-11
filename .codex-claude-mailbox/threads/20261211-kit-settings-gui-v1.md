@@ -201,3 +201,15 @@ c. 66 同時在做 D263（流程文件升 version 10、模擬、條件開關）�
 - D265：`schemas/action-catalog.schema.json` 與 `libs/ui-runtime/registry.ts` 加 `requiresTemplates`；`libs/line-profile/requirements.ts` 的 `lineRequirements`（需求、節點的 Kit、辦不到的要求）；`configConsistency` 的 C8 三條檢查；`kitId` 欄位登記進 C7 的檢查位置（用 D217 的嚴格格式）。`config/actions.json` 沒有任何項目（沒有 Kit 宣告樣板）。
 - 載入器：`apps/composer-gui/src/kitTemplates.ts`（來源可注入）、`kitTemplatesVite.ts`（`import.meta.glob` 唯讀讀 `kits/`，契約 eager、值格式非 eager）。不能用的樣板以「Kit、樣板、業務語言訊息、給開發者的細節」逐一回報，其他樣板照常，不丟例外也不靜默略過；`schemaRef` 含 `..` 或 `.` 的拒絕。
 - 測試：`requirements.test.ts`（6 個）、`kitTemplates.test.ts`（5 個，含真實 `kits/` 契約讀得到、已宣告的樣板全部載入）、C8（3 個）。變形：7 個突變被抓到；`kitTemplates.ts` 中「非 Kit 值格式的錯誤要重新丟出」那一行沒有測試能觸發（Ajv 把值格式的讀取錯誤都歸為 Kit 的錯），標明未覆蓋。
+
+## S3 第一部分審查修正記錄（account2）
+
+- P2-1：`lineRequirements` 只收攤平後的工作節點；apps 端 `lineFlowNodes(doc, lineCode)`（`lines.ts`）展開該產線並濾掉開始與結束，用有 `childGraphByLine` 的文件測 A、B 兩線各拿自己的子流程節點。
+- P2-2、P3-5：`unmet` 改為帶 `reason`：`action-not-in-catalogue`、`kit-not-required`、`template-not-declared`；節點選的動作不在目錄不再靜默略過。
+- P2-3：`checkLineProfileWithNeeds` 把 `unmet` 轉成 error 級 issue（`unmet-need`）併進 `checkLineProfile` 的結果，交付只看「沒有 error」；S3 第二部分與 D266 只用這個。「Kit 沒宣告」（`unmet`，由契約算出的 `declaredScopes`）與「宣告了但值格式不能用」（載入器的 `problems`）分開，不重複說。
+- P2-4：C8 沒有任何略過：Kit 不存在、存在但沒宣告該樣板都是 finding，拿掉 `console.info`。
+- P3-1：載入器遇到非 Kit 的錯誤記一筆 `reason: 'program'`（訊息不指向 Kit 開發者）並 `console.error`，其他樣板照常；用 `vi.mock` 的測試涵蓋。
+- P3-2、P3-3：`kit-check` 與載入器都拒絕含 `.` 或 `..` 片段的 `schemaRef`，並要求在 `settings/` 底下（`kits/*/settings/**/*.json` 是畫面唯一打包的範圍；`docs/kit-authoring.md` 已寫明）。
+- P3-4：找不到鍵（`KitFileMissing`，Kit 的問題）與取檔失敗（環境問題，請重新整理）分開訊息與 `reason`。
+- P3-6：壞的 `kit.contract.json` 會讓 eager glob 在建置時失敗，由 kit-check 在交付前擋下，已記入 `kitTemplatesVite.ts` 與 `docs/kit-authoring.md`，程式不改。
+- 驗證：typecheck 通過；`npm.cmd test` 結束碼 0（vitest 102 檔 1533 通過 1 略過；kit-check 63 通過）。變形 10 個被抓到。
