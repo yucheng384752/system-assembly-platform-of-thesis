@@ -35,6 +35,13 @@ function settleConditions(doc: AovGraphDocument): AovGraphDocument {
   }) };
 }
 
+/** The lines that are still there after an edit but have lost their pass/fail condition, as "from→to" in node names. The screen does not show conditions yet, so the person is told. */
+export function clearedConditions(before: AovGraphDocument, after: AovGraphDocument): string[] {
+  const had = new Set(before.graphs.flatMap(g => g.edges.filter(e => e.condition !== undefined).map(e => e.id)));
+  return after.graphs.flatMap(g => g.edges.filter(e => had.has(e.id) && e.condition === undefined).map(e =>
+    [e.from, e.to].map(id => g.nodes.find(n => n.id === id)?.name.trim() || '（未命名節點）').join('→')));
+}
+
 // One pair of nodes may have a sequence line and a dataflow line (D208): adding or removing one kind never touches the other.
 // A new dataflow line starts without a chosen form.
 export function connectCanvasNodes(doc: AovGraphDocument, graphId: string, from: string, to: string, connected: boolean, kind?: GraphEdge['kind']): AovGraphDocument {

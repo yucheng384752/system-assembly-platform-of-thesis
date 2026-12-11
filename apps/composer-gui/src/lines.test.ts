@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { schemas } from '../../../libs/ui-runtime/schema';
 import { asVersion8 } from './oldVersion.fixture';
 import { hasLineSubflows, lineCodesOf, resolveLine } from './lines';
-import { connectCanvasNodes, deleteCanvasNode, reconnectCanvasEdge } from './canvasEditing';
+import { clearedConditions, connectCanvasNodes, deleteCanvasNode, reconnectCanvasEdge } from './canvasEditing';
 import {
   exportAovGraph, graphErrors, importAovGraph, importWorkflow, integrityErrors, newGraphParts, orderedNodes,
   type AovGraphDocument, type Graph, type GraphNode,
@@ -99,6 +99,34 @@ describe('D259: 產線與各產線的子流程（文件第 9 版）', () => {
     expect('lines' in JSON.parse(exportAovGraph(doc))).toBe(false);
   });
 
+  // A line code is the author's own word; constructor and toString are on every object's prototype.
+  test('產線代碼叫 constructor 或 toString 也照樣用預設子流程，不讀到物件本身的東西', () => {
+    for (const code of ['constructor', 'toString']) {
+      const doc = twoLines();
+      doc.lines!.push({ code, name: code });
+      expect(integrityErrors(doc)).toEqual([]);
+      expect(names(resolveLine(doc, code)), code).toEqual(names(resolveLine(doc, 'LINE-A')));
+    }
+  });
+
+  test('展開時別條產線專用節點的表單，也從資料流連線上拿掉，其他表單留著', () => {
+    const doc = twoLines();
+    doc.graphs.find(g => g.id === 'graph-default')!.edges.push({ id: 'flow-1', from: 'c-1', to: 'c-2', kind: 'dataflow', formIds: ['form-look', 'form-look-b'] });
+    expect(resolveLine(doc, 'LINE-A').graphs.flatMap(g => g.edges).find(e => e.id === 'flow-1')!.formIds).toEqual(['form-look']);
+  });
+
+  test('沒有內容的 lines 與 childGraphByLine 不寫出去', () => {
+    const doc = resolveLine(twoLines(), 'LINE-A');
+    doc.lines = []; at(doc, 'n-inspect').childGraphByLine = {};
+    expect(exportAovGraph(doc)).not.toMatch(/"lines"|childGraphByLine/);
+  });
+
+  test('舊版本號卻帶第 9 版的東西：訊息說得出是哪一回事', () => {
+    const json = JSON.parse(exportAovGraph(twoLines())); json.version = 8;
+    expect(() => importAovGraph(JSON.stringify(json))).toThrow('第 9 版才有的產線或分支條件');
+    expect(() => importAovGraph('{"version":8}')).toThrow('格式不正確');
+  });
+
   describe('結構檢查', () => {
     const cases: [string, (d: AovGraphDocument) => void, string][] = [
       ['指定了沒有宣告的產線', d => { at(d, 'n-inspect').childGraphByLine = { 'LINE-Z': 'graph-b' }; }, '沒有宣告的產線「LINE-Z」'],
@@ -107,6 +135,9 @@ describe('D259: 產線與各產線的子流程（文件第 9 版）', () => {
       ['產線的子流程與預設子流程是同一張', d => { at(d, 'n-inspect').childGraphByLine = { 'LINE-B': 'graph-default' }; d.graphs = d.graphs.filter(g => g.id !== 'graph-b'); d.forms = d.forms.filter(f => f.id !== 'form-look-b'); d.relations.pop(); }, '被多個節點或產線引用'],
       ['別的節點也引用某條產線的子流程', d => { at(d, 'n-pack').childGraphId = 'graph-b'; }, '被多個節點或產線引用'],
       ['產線代碼重複', d => { d.lines = [{ code: 'LINE-A', name: 'A' }, { code: 'LINE-A', name: 'A2' }]; at(d, 'n-inspect').childGraphByLine = {}; d.graphs = d.graphs.filter(g => g.id !== 'graph-b'); d.forms = d.forms.filter(f => f.id !== 'form-look-b'); d.relations.pop(); }, '產線的識別碼重複'],
+      ['產線代碼只差大小寫', d => { d.lines!.push({ code: 'line-a', name: '另一條' }); }, '產線的識別碼重複'],
+      ['兩條產線同名', d => { d.lines![1].name = 'A 線'; }, '同樣叫「A 線」'],
+      ['B 線專用子流程裡又指定 A 線的子流程', d => { d.graphs.push(graph('graph-deep', '更深', [node('d-1', '更深一步')])); at(d, 'b-1').childGraphByLine = { 'LINE-A': 'graph-deep' }; }, '那條產線走不到這裡'],
       ['開始節點不可有各產線的子流程', d => { d.graphs[0].nodes[0].childGraphByLine = { 'LINE-A': 'graph-b' }; }, '不可設定'],
     ];
     test.each(cases)('%s', (_name, mutate, message) => {
@@ -169,6 +200,7 @@ describe('D259: 產線與各產線的子流程（文件第 9 版）', () => {
 });
 
 describe('D249: 先後連線的條件（通過、不通過）', () => {
+
   // The main flow has a check node that leads to packing when it passes and to a scrap node when it does not.
   function branching(): AovGraphDocument {
     const doc: AovGraphDocument = {
@@ -224,6 +256,14 @@ describe('D249: 先後連線的條件（通過、不通過）', () => {
     expect(moved.graphs[0].edges.some(e => e.from === 'n-check' && e.condition !== undefined)).toBe(false);
   });
 
+  // Why it matters: the screen does not draw conditions, so a condition that disappears without a word is simply lost on the next export.
+  test('解除了條件的連線會被列出來（節點名稱）；沒有解除任何條件時是空的', () => {
+    const before = branching();
+    expect(clearedConditions(before, connectCanvasNodes(before, 'graph-root', 'n-check', 'n-scrap', false))).toEqual(['檢測→包裝']);
+    expect(clearedConditions(before, deleteCanvasNode(before, 'n-scrap').value)).toEqual(['檢測→包裝']);
+    expect(clearedConditions(before, deleteCanvasNode(before, 'n-check').value)).toEqual([]);
+  });
+
   test('刪掉有各產線子流程的節點，連各產線的子流程與其表單一起刪', () => {
     const result = deleteCanvasNode(twoLines(), 'n-inspect');
     expect(result.value.graphs.map(g => g.id)).toEqual(['graph-root']);
@@ -231,7 +271,7 @@ describe('D249: 先後連線的條件（通過、不通過）', () => {
     expect(integrityErrors(result.value)).toEqual([]);
     const nested = twoLines();
     nested.graphs.push(graph('graph-deep', '更深', [node('d-1', '更深一步')]));
-    at(nested, 'b-1').childGraphByLine = { 'LINE-A': 'graph-deep' };
+    at(nested, 'b-1').childGraphByLine = { 'LINE-B': 'graph-deep' };
     expect(integrityErrors(nested), '前提：文件本身合法').toEqual([]);
     expect(deleteCanvasNode(nested, 'n-inspect').value.graphs.map(g => g.id), '下面再下面的各產線子流程也一起刪').toEqual(['graph-root']);
   });

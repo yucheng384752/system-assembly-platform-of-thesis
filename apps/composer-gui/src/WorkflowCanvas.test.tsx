@@ -660,3 +660,16 @@ test('clicking one handle and then another never adds a line; the checklist stil
   fireEvent.click(screen.getByRole('checkbox', { name: '開始' }));
   expect(edges()).toEqual(['graph-1-start>node-1']);
 });
+
+// D249: the canvas does not draw conditions yet, so losing one (or being refused because of one) must be said in words.
+test('刪掉分支一邊的節點：畫面說明哪條連線的條件被解除', () => {
+  let doc = layerDocument();
+  doc = patchCanvasNode(addCanvasNode(doc, 'graph-1', null), 'node-4', { name: '報廢' });
+  doc = connectCanvasNodes(doc, 'graph-1', 'node-1', 'node-4', true);
+  doc = { ...doc, graphs: doc.graphs.map(g => ({ ...g, edges: g.edges.map(e => e.from === 'node-1' ? { ...e, condition: e.to === 'node-2' ? 'pass' as const : 'fail' as const } : e) })) };
+  expect(integrityErrors(doc)).toEqual([]);
+  render(<LayerEditor initial={doc} />);
+  click('報廢'); click('刪除節點'); click('確認刪除');
+  expect(screen.getByText(/已解除這些連線的「通過／不通過」條件：組裝→出貨/)).toBeTruthy();
+  expect(current.graphs[0].edges.some(e => e.condition !== undefined)).toBe(false);
+});

@@ -182,9 +182,11 @@ export function integrityErrors(doc: AovGraphDocument): string[] {
     ...dup('工廠', doc.factories.map(f => f.id)), ...dup('子流程', doc.graphs.map(g => g.id)), ...dup('節點', nodes.map(n => n.node.id)),
     ...dup('連線', doc.graphs.flatMap(g => g.edges.map(e => e.id))), ...dup('表單', doc.forms.map(f => f.id)),
     ...dup('關聯', doc.relations.map(r => r.id)), ...doc.forms.flatMap(f => dup('欄位', f.fields.map(x => x.id))),
-    ...dup('生產邏輯', logicRoots(doc)), ...dup('產線', (doc.lines ?? []).map(l => l.code)),
+    ...dup('生產邏輯', logicRoots(doc)), ...dup('產線', (doc.lines ?? []).map(l => l.code.toLowerCase())),
   ];
   if (first.length) return first;
+  const lineName = duplicate((doc.lines ?? []).map(l => l.name.trim()));
+  if (lineName) return [`兩條產線同樣叫「${lineName}」，請改名以便分辨。`];
   for (const factory of doc.factories) {
     if (factory.logicGraphIds.some(id => !doc.graphs.some(g => g.id === id))) return [`工廠「${factory.name}」引用的生產邏輯不存在。`];
   }
@@ -219,6 +221,19 @@ export function integrityErrors(doc: AovGraphDocument): string[] {
   const places = graphPlaces(doc);
   const lost = doc.graphs.find(g => !places.has(g.id));
   if (lost) return [`子流程「${lost.name}」無法從任何生產邏輯到達，可能形成循環或沒有被任何節點引用。`];
+  // D259: a graph that only line L uses (and everything under it) is read for line L alone, so another line's sub-flow inside it would never be used.
+  const onlyLine = new Map<string, string>();
+  const claim = (graphId: string, code: string) => {
+    if (onlyLine.has(graphId)) return;
+    onlyLine.set(graphId, code);
+    for (const n of doc.graphs.find(g => g.id === graphId)!.nodes) for (const child of childGraphIdsOf(n)) claim(child, code);
+  };
+  for (const { node } of nodes) for (const [code, id] of Object.entries(node.childGraphByLine ?? {})) claim(id, code);
+  for (const { graph, node } of nodes) {
+    const owner = onlyLine.get(graph.id);
+    const other = owner === undefined ? undefined : Object.keys(node.childGraphByLine ?? {}).find(code => code !== owner);
+    if (other !== undefined) return [`節點「${nodeName(node)}」在產線「${owner}」專用的子流程裡，不可再指定產線「${other}」的子流程（那條產線走不到這裡）。`];
+  }
   for (const { graph, node } of nodes) {
     if (childGraphIdsOf(node).length && places.get(graph.id)!.depth >= MAX_DEPTH) return [`節點「${nodeName(node)}」不可再有子流程：流程最多 ${MAX_DEPTH} 層。`];
   }
@@ -392,12 +407,22 @@ export function graphPath(doc: AovGraphDocument, graphId: string): string[] {
   return path;
 }
 
+// A file that says an older version but carries what only version 9 has is refused by the schema; say which, not just "bad format".
+function newerKeysIn(text: string): string | undefined {
+  try {
+    const raw = JSON.parse(text.replace(/^\uFEFF/, '')) as { version?: unknown; lines?: unknown; graphs?: { nodes?: { childGraphByLine?: unknown }[]; edges?: { condition?: unknown }[] }[] };
+    if (typeof raw.version !== 'number' || raw.version >= 9) return undefined;
+    const newer = raw.lines !== undefined || raw.graphs?.some(g => g.nodes?.some(n => n.childGraphByLine !== undefined) || g.edges?.some(e => e.condition !== undefined));
+    return newer ? `這個流程檔寫的是第 ${raw.version} 版，卻帶有第 9 版才有的產線或分支條件。` : undefined;
+  } catch { return undefined; }
+}
+
 // Imports into a detached candidate; callers replace the session only after this returns.
 export function importAovGraph(text: string): { value: AovGraphDocument; notices: string[] } {
   if (text.length > 2 * 1024 * 1024) throw new Error('流程規格不可超過 2 MB。');
   let input: AovGraphDocument | AovGraphDocumentV8 | AovGraphDocumentV7 | AovGraphDocumentV6;
   try { input = JSON.parse(text.replace(/^﻿/, '')); validateSchema('aov', input); }
-  catch { throw new Error('流程規格格式不正確。請使用本系統下載的流程規格檔。原流程已保留。'); }
+  catch { throw new Error(`${newerKeysIn(text) ?? '流程規格格式不正確。請使用本系統下載的流程規格檔。'}原流程已保留。`); }
   if (input.version !== 5 && input.version !== 6 && input.version !== 7 && input.version !== 8 && input.version !== 9) throw new Error('這不是畫布版本（version 5 到 9）的流程規格。原流程已保留。');
   // Versions 5 and 6 differ from 7 only in how a form is named (one formId, now a list of one or none), and version 7 from 8 only in
 // having no field layer (every field is on the record), and version 8 from 9 only in having no lines, per-line sub-flows or conditions, so nothing is lost (D248, D255, D249, D259).
@@ -445,13 +470,13 @@ function projectAovGraph(doc: AovGraphDocument): string {
     factories: doc.factories.map(({ id, name, logicGraphIds }) => ({ id, name, logicGraphIds: [...logicGraphIds] })),
     graphs: doc.graphs.map(g => ({
       id: g.id, name: g.name,
-      nodes: g.nodes.map(({ id, kind, name, when, owner, actionId, params: { ...params }, formIds, childGraphId, childGraphByLine, durationMin }) => ({ id, kind, name, when, owner, actionId, params: { ...params }, formIds: [...formIds], childGraphId, ...(childGraphByLine !== undefined ? { childGraphByLine: { ...childGraphByLine } } : {}), ...(durationMin !== undefined ? { durationMin } : {}) })),
+      nodes: g.nodes.map(({ id, kind, name, when, owner, actionId, params: { ...params }, formIds, childGraphId, childGraphByLine, durationMin }) => ({ id, kind, name, when, owner, actionId, params: { ...params }, formIds: [...formIds], childGraphId, ...(childGraphByLine && Object.keys(childGraphByLine).length ? { childGraphByLine: { ...childGraphByLine } } : {}), ...(durationMin !== undefined ? { durationMin } : {}) })),
       edges: g.edges.map(({ id, from, to, transferMin, kind, formIds, condition }) => ({ id, from, to, ...(transferMin !== undefined ? { transferMin } : {}), ...(kind ? { kind } : {}), ...(formIds !== undefined ? { formIds: [...formIds] } : {}), ...(condition !== undefined ? { condition } : {}) })),
     })),
     layout: Object.fromEntries(Object.entries(doc.layout).map(([graphId, nodes]) => [graphId, Object.fromEntries(Object.entries(nodes).map(([id, { x, y }]) => [id, { x, y }]))])),
     forms: doc.forms.map(({ id, name, fields }) => ({ id, name, fields: fields.map(({ id, name, type, required, isKey, layer, sourceName, validation }) => ({ id, name, type, required, isKey, ...(layer !== undefined ? { layer } : {}), ...(sourceName !== undefined ? { sourceName } : {}), ...(validation ? { validation: { ...validation } } : {}) })) })),
     relations: doc.relations.map(({ id, from, to, origin }) => ({ id, kind: 'shared-key', from: { ...from }, to: { ...to }, origin, confirmed: true })),
-    ...(doc.lines ? { lines: doc.lines.map(({ code, name }) => ({ code, name })) } : {}),
+    ...(doc.lines?.length ? { lines: doc.lines.map(({ code, name }) => ({ code, name })) } : {}),
   };
   validateSchema('aov', value);
   return JSON.stringify(value, null, 2);

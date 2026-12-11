@@ -91,7 +91,7 @@ test('a version 8 flow document with layers is delivered with item fields; the s
 // Why: a relation compares the record layer only (D255). Refused here, before the package is built, because the installation
 // publishes the forms first and only then applies the links: an item field met there would leave forms published whose items
 // can no longer be added or removed.
-const linkedFlow = (second = {}) => JSON.stringify({ format: 'composer-aov-list', version: 9, factories: [], graphs: [], layout: {},
+const linkedFlow = (second = {}) => JSON.stringify({ format: 'composer-aov-list', version: 8, factories: [], graphs: [], layout: {},
   forms: [{ id: 'form-1', name: '押出', fields: [field('lot', { name: '批號', isKey: true })] },
     { id: 'form-2', name: '分條', fields: [field('lot', { name: '批號', isKey: true }), field('roll', { name: '卷號', layer: 'item', ...second })] }],
   relations: [{ id: 'rel-1', kind: 'shared-key', from: { formId: 'form-1', fieldId: 'lot' }, to: { formId: 'form-2', fieldId: 'lot' }, origin: 'user', confirmed: true }] });

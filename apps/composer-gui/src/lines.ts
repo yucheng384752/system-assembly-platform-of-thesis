@@ -22,7 +22,8 @@ export function resolveLine(doc: AovGraphDocument, lineCode: string): AovGraphDo
     ...doc,
     graphs: doc.graphs.map(g => ({
       ...g,
-      nodes: g.nodes.map(({ childGraphByLine, ...n }) => ({ ...n, childGraphId: childGraphByLine?.[lineCode] ?? n.childGraphId })),
+      // hasOwn: a line may be called constructor or toString, which every object already answers to.
+      nodes: g.nodes.map(({ childGraphByLine, ...n }) => ({ ...n, childGraphId: childGraphByLine && Object.hasOwn(childGraphByLine, lineCode) ? childGraphByLine[lineCode] : n.childGraphId })),
     })),
   };
   delete swapped.lines;
