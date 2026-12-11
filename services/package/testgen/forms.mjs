@@ -102,6 +102,14 @@ function validValue(field, n = 0) {
 
 /** @typedef {{kind: 'csv-import', formCode: string, outcome: 'accept' | 'reject', rule: string, csv: string, status?: number, reports?: string[], field?: string, row?: number}} CsvExpect */
 
+/** A text value that is certainly not in the list: the plain stand-in, lengthened until the list does not hold it, so a list that happens
+ * to contain the stand-in cannot turn the refusal case into one the system must accept. @param {unknown[]} allowed */
+const valueOutside = allowed => {
+  let value = 'not-an-allowed-value';
+  while (allowed.some(entry => String(entry) === value)) value += '-x';
+  return value;
+};
+
 /** The synthetic CSV cases of a form that can be delivered (see refusals). A reject case names the status the registry declares for
  * its failure (D262: a repeated key is `key-taken`, every other refusal `row-invalid`), what the answer must report (`reports`: the data
  * row, 1 is the first row after the header, and the field key where the declaration says so). Each case belongs to the behaviour item it covers.
@@ -110,7 +118,7 @@ export function csvCases(form, outcomes) {
   const order = [...form.fields.filter(field => field.layer === 'record'), ...form.fields.filter(field => field.layer === 'item')];
   const header = order.map(field => cell(field.sourceName ?? field.name)).join(',');
   /** Record fields always take the first value so rows under one key agree; only detail fields change with `n`. @param {Record<string, string>} [over] @param {number} [n] */
-  const row = (over = {}, n = 0) => order.map(field => cell(field.id in over ? over[field.id] : validValue(field, field.layer === 'item' ? n : 0))).join(',');
+  const row = (over = {}, n = 0) => order.map(field => cell(Object.hasOwn(over, field.id) ? over[field.id] : validValue(field, field.layer === 'item' ? n : 0))).join(',');
   /** @type {{id: string, item: string, expect: CsvExpect}[]} */
   const out = [];
   /** @param {string} rule @param {{field: string, row: number}} at */
@@ -151,7 +159,7 @@ export function csvCases(form, outcomes) {
       add(`${field.id}:maximum`, `${field.id}:above-maximum`, 'reject', above.rule, above.rows, above.at);
     }
     if (field.type === 'text' && Array.isArray(allowedValues) && allowedValues.length) {
-      add(`${field.id}:allowed`, `${field.id}:not-allowed`, 'reject', 'allowed-values', [row({ [field.id]: 'not-an-allowed-value' })], { field: field.id, row: 1 });
+      add(`${field.id}:allowed`, `${field.id}:not-allowed`, 'reject', 'allowed-values', [row({ [field.id]: valueOutside(allowedValues) })], { field: field.id, row: 1 });
     }
   }
   return out;
