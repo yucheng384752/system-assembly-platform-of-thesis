@@ -175,3 +175,15 @@ c. 66 同時在做 D263（流程文件升 version 10、模擬、條件開關）�
 - P3-6：新增有型別的錯誤 `TemplateFormError { kit, template, reason, problems }`（`reason` 為 `not-a-schema`、`outside-subset`、`node-list-marks`）；`message` 只有業務語言（「X 的設定樣板「Y」的值格式不能使用，這種設定目前無法填寫。請通知這個 Kit 的開發者修正。」），技術細節在 `problems`，畫面（S3）放在可展開處。
 - P3-7：補了會讓突變失敗的測試。子集的 14 個突變（`$ref` 旁關鍵字、`secret_ref` 分流、oneOf 深度、陣列深度、物件欄位深度、`additionalProperties`、環偵測、整數 enum、未引用的 `$defs`、object 的 `default`、節點清單元素、`required` 重複、null 欄位防護、oneOf 的 `type`）與欄位模型的 6 個突變（`exclusiveMinimum`、`multipleOf`、`pattern`、`maxLength`、`uniqueItems`、`secret_ref` 的 `maxLength`）全部被測試抓到。
 - `docs/kit-authoring.md` 同步改寫。
+
+## S2 記錄（account2，分支 feature/kit-settings-gui-s2，自 4a1225b）
+
+- 內容：`apps/composer-gui/src/SettingForm.tsx`（依欄位模型畫表單）、`libs/line-profile/fieldValue.ts`（逐欄檢查、業務語言訊息、秘密值擋下、`initialValue`）、`style.css`、`DESIGN.md` 補充。沒有改 S1 的檔案（`subset.mjs`、`fieldModel.ts`、`rules.mjs`、`index.ts`），也沒改 `kits/`、沒加依賴。
+- 設計決定：
+  1. 逐欄檢查是依欄位模型寫的，不用 Ajv 的錯誤訊息；測試以同一批值（22 筆合法與各種不合法）對照系統的 Ajv 值格式檢查，結論（有問題或沒問題）必須一致。
+  2. 引用格式 `SECRET_REF` 在 `fieldValue.ts` 再寫一份，因為 `index.ts` 的是私有常數；測試用 `checkLineProfile` 對邊界值（200 與 201 字、前導符號、空白、`@`、非 ASCII、尾端換行等）證明兩份判斷一致。若審查者希望改成從 `index.ts` 匯出單一來源，需要改 S1 的檔案，請協調者決定。
+  3. 秘密值：文字欄位與引用欄位輸入當場檢查，疑似秘密值或不是單純引用就不交給上層、不保存，欄位下說明原因。
+  4. 順序：適用節點與選項集合的值依產線或表單自己的順序寫（不依勾選先後）；清單沒有移動按鈕；已不在產線的節點仍列出並可取消。
+  5. 清單新增一列的起始值：文字為空字串、是非為否、物件為 `{}`、數字與選項為 `null`；這些都會被檢查指為缺口，不補預設。
+- 驗證：新測試 `fieldValue.test.ts`（8 個）與 `SettingForm.test.tsx`（11 個）；變形：關掉秘密值擋下（2 個測試失敗）、節點改依勾選先後寫入（1 個測試失敗），已還原。
+- 尚未做（S3）：把表單接到設定組頁面、D239 瀏覽器量測、節點選單的資料來源。

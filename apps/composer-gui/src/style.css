@@ -389,3 +389,16 @@ dd { margin: 0 0 0 var(--space); }
 .toolbar-first-row button.line-manage { padding-inline: 8px; margin: 0; }
 .line-list { list-style: none; padding: 0; }
 .line-list > li { border-top: 1px solid var(--card-border); padding-block: var(--space-sm); }
+
+/* D264: the form of one setting template. Fields stack; a group, a list and a choice of way are cards; a problem sits under its own field. */
+.setting-form { display: grid; gap: var(--space); }
+.setting-field { display: grid; gap: .25rem; }
+.setting-field > small, .setting-group > small, .check-row small { color: var(--muted); }
+.setting-field .field-error:empty, .setting-group > .field-error:empty { display: none; }
+.required-mark { margin-inline-start: .25rem; color: var(--muted); font-weight: 400; }
+.setting-group { min-width: 0; margin: 0; padding: var(--space); border: 1px solid var(--card-border); border-radius: var(--radius-lg); display: grid; gap: var(--space-sm); }
+.setting-group > legend { padding-inline: var(--space-sm); font-weight: 600; }
+.check-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); min-height: 44px; }
+.setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: end; }
+.switch-field { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.switch-field > small, .switch-field > .field-error { grid-column: 1 / -1; }
