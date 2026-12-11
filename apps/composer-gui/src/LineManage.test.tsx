@@ -22,7 +22,7 @@ function graph(id: string, name: string, nodes: GraphNode[]): Graph {
 const field = { id: 'f1', name: '批號', type: 'text' as const, required: true, isKey: true };
 function plain(): AovGraphDocument {
   return {
-    format: 'composer-aov-list', version: 9, factories: [{ id: 'f', name: '示範工廠', logicGraphIds: ['root'] }],
+    format: 'composer-aov-list', version: 10, factories: [{ id: 'f', name: '示範工廠', logicGraphIds: ['root'] }],
     graphs: [
       graph('root', '主流程', [node('receive', '收料', { formIds: ['form-receive'] }), node('check', '檢驗', { childGraphId: 'sub' })]),
       graph('sub', '檢驗步驟', [node('look', '外觀', { formIds: ['form-look'] }), node('size', '尺寸')]),

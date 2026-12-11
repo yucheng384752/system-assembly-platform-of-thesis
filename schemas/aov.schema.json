@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Composer AoV Workflow document",
-  "description": "Version 9 adds production lines to the document (lines), a per-line sub-flow of a node (childGraphByLine, D259) and a condition on a sequence line (pass or fail, D249); a version 8 document is a version 9 document with none of them. Version 8 adds an optional layer (record or item) to a form field, so a form can carry item rows (D255); a version 7 document is a version 8 document whose fields are all on the record. Version 7 lets a node and a dataflow line carry several forms (D248). Version 6 adds dataflow lines between the nodes of a sub-flow, told apart by kind (D208); a version 5 document is a version 6 document without them. Version 5 adds factories (each holding production-logic graphs) and start and end nodes in every graph (D78-D82). Version 4 is a graph of nodes with sub-graphs, node-owned forms and field validation (D70-D73). Version 3 adds the actions of each step (D66). Version 2 carries steps, form definitions and confirmed form relations (spec 4.2, D16-D29). Version 1 (steps only) remains importable.",
-  "oneOf": [{ "$ref": "#/$defs/v9" }, { "$ref": "#/$defs/v8" }, { "$ref": "#/$defs/v7" }, { "$ref": "#/$defs/v6" }, { "$ref": "#/$defs/v5" }, { "$ref": "#/$defs/v4" }, { "$ref": "#/$defs/v3" }, { "$ref": "#/$defs/v2" }, { "$ref": "#/$defs/v1" }],
+  "description": "Version 10 lets a node that branches say whether it may also be released by concession (allowConcession, D263); a version 9 document is a version 10 document where no node does. Version 9 adds production lines to the document (lines), a per-line sub-flow of a node (childGraphByLine, D259) and a condition on a sequence line (pass or fail, D249); a version 8 document is a version 9 document with none of them. Version 8 adds an optional layer (record or item) to a form field, so a form can carry item rows (D255); a version 7 document is a version 8 document whose fields are all on the record. Version 7 lets a node and a dataflow line carry several forms (D248). Version 6 adds dataflow lines between the nodes of a sub-flow, told apart by kind (D208); a version 5 document is a version 6 document without them. Version 5 adds factories (each holding production-logic graphs) and start and end nodes in every graph (D78-D82). Version 4 is a graph of nodes with sub-graphs, node-owned forms and field validation (D70-D73). Version 3 adds the actions of each step (D66). Version 2 carries steps, form definitions and confirmed form relations (spec 4.2, D16-D29). Version 1 (steps only) remains importable.",
+  "oneOf": [{ "$ref": "#/$defs/v10" }, { "$ref": "#/$defs/v9" }, { "$ref": "#/$defs/v8" }, { "$ref": "#/$defs/v7" }, { "$ref": "#/$defs/v6" }, { "$ref": "#/$defs/v5" }, { "$ref": "#/$defs/v4" }, { "$ref": "#/$defs/v3" }, { "$ref": "#/$defs/v2" }, { "$ref": "#/$defs/v1" }],
   "$defs": {
     "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "maxLength": 100 },
     "name": { "type": "string", "minLength": 1, "maxLength": 100 },
@@ -230,10 +230,60 @@
         "durationMin": { "$ref": "#/$defs/minutes" }
       }
     },
+    "nodeV10": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "name", "when", "owner", "actionId", "params", "formIds", "childGraphId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["start", "end", "node"] },
+        "name": { "$ref": "#/$defs/name" },
+        "when": { "type": "string", "maxLength": 300 },
+        "owner": { "type": "string", "maxLength": 100 },
+        "actionId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }] },
+        "params": { "type": "object", "maxProperties": 20, "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9]*$", "maxLength": 50 },
+          "additionalProperties": { "type": ["string", "number", "boolean"], "maxLength": 100 } },
+        "formIds": { "$ref": "#/$defs/formIds" },
+        "childGraphId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }] },
+        "childGraphByLine": { "type": "object", "maxProperties": 20, "propertyNames": { "$ref": "#/$defs/lineCode" }, "additionalProperties": { "$ref": "#/$defs/id" } },
+        "durationMin": { "$ref": "#/$defs/minutes" },
+        "allowConcession": { "const": true }
+      }
+    },
     "sequenceEdgeV9": {
       "type": "object", "additionalProperties": false, "required": ["id", "from", "to"],
       "properties": { "id": { "$ref": "#/$defs/id" }, "from": { "$ref": "#/$defs/id" }, "to": { "$ref": "#/$defs/id" }, "transferMin": { "$ref": "#/$defs/minutes" },
         "condition": { "enum": ["pass", "fail"] } }
+    },
+    "v10": {
+      "type": "object", "additionalProperties": false,
+      "required": ["format", "version", "factories", "graphs", "layout", "forms", "relations"],
+      "properties": {
+        "format": { "const": "composer-aov-list" },
+        "version": { "const": 10 },
+        "factories": { "type": "array", "maxItems": 20, "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["id", "name", "logicGraphIds"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "name": { "$ref": "#/$defs/name" },
+            "logicGraphIds": { "type": "array", "uniqueItems": true, "maxItems": 20, "items": { "$ref": "#/$defs/id" } }
+          }
+        } },
+        "graphs": { "type": "array", "maxItems": 100, "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["id", "name", "nodes", "edges"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "name": { "$ref": "#/$defs/name" },
+            "nodes": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/nodeV10" } },
+            "edges": { "type": "array", "maxItems": 500, "items": { "oneOf": [{ "$ref": "#/$defs/sequenceEdgeV9" }, { "$ref": "#/$defs/dataflowEdgeV7" }] } }
+          }
+        } },
+        "layout": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/position" } } },
+        "forms": { "$ref": "#/$defs/formsV8" },
+        "relations": { "$ref": "#/$defs/relations" },
+        "lines": { "$ref": "#/$defs/lines" }
+      }
     },
     "v9": {
       "type": "object", "additionalProperties": false,

@@ -211,6 +211,8 @@ Kit 可單獨執行表示具有明確入口、可驗證的相依條件與最小�
 
 **產線與條件邊（2026-12-10，D259、D249）：**文件升為 `composer-aov-list` version 9。文件可宣告 `lines`（產線），節點可用 `childGraphByLine` 讓某條產線改用另一張子流程，沒有指定的產線用 `childGraphId`；各處讀「某一條產線」的流程時先經 `resolveLine` 展開。先後連線可帶 `condition`（`pass` 或 `fail`），Composer 只記下哪條線是哪個分支，不執行判定。第 8 版（以及更早的版本）匯入時無損載入，沒有產線、也沒有條件。設計見 `docs/kit-line-settings.md` 3.1 與 `docs/aov-conditional-edge.md` 3.1。
 
+**允許特採放行（2026-12-11，D263）：**文件升為 version 10，分支站可選填 `allowConcession`（預設不允許）；第 5 至 9 版匯入無損。逐站模擬只在開啟時提供「特採放行」。
+
 ### 4.5 工廠層、開始與結束（2026-10-05 決議：D78–D83）
 
 > 實作於分支 `feature/factory-layer`。文件升為 `composer-aov-list` version 5；§4.4 的 version 4 規範仍適用於每一張圖。

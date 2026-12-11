@@ -1,8 +1,8 @@
-// Reads a composer-aov-list document of version 5 to 9 into the one small structure the test generator needs.
+// Reads a composer-aov-list document of version 5 to 10 into the one small structure the test generator needs.
 // Written apart from Composer's own reader on purpose: expectations derived here must not share code with the code under test.
 
 export const MIN_VERSION = 5;
-export const MAX_VERSION = 9;
+export const MAX_VERSION = 10;
 
 /** @typedef {{id: string, name: string, type: string, required: boolean, isKey: boolean, layer: 'record' | 'item', sourceName: string | null, validation: Record<string, any>}} FlowField */
 /** @typedef {{id: string, name: string, fields: FlowField[]}} FlowForm */
@@ -34,6 +34,7 @@ export function normalizeFlow(doc) {
       if (isObject(node.childGraphByLine) && Object.keys(node.childGraphByLine).length) {
         unsupported.push({ declaration: `graph[${graph.id}].node[${node.id}].childGraphByLine`, reasonCode: 'flow-v9-pending' });
       }
+      if (node.allowConcession) unsupported.push({ declaration: `graph[${graph.id}].node[${node.id}].allowConcession`, reasonCode: 'flow-v9-pending' });
     }
     for (const edge of graph.edges ?? []) {
       if (edge.condition) unsupported.push({ declaration: `graph[${graph.id}].edge[${edge.id}].condition`, reasonCode: 'flow-v9-pending' });

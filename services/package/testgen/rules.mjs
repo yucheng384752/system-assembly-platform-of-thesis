@@ -10,7 +10,7 @@ import { settingDeclarations } from './settings.mjs';
 export const UNCOVERED_REASONS = /** @type {const} */ ({
   'action-params': '動作參數與子功能選項：組裝程式不讀，系統沒有對應行為，測不到',
   'ui-or-auth-effect': '畫面操作與授權效果：Composer 沒有身分機制，畫面操作由 Playwright 套件另測',
-  'flow-v9-pending': '流程文件第 9 版的產線、各產線子流程與通過條件：等 D259 其餘段落實作後再決定要不要推導',
+  'flow-v9-pending': '流程文件第 9 版起的產線、各產線子流程、通過條件與第 10 版的特採放行開關：等 D259 其餘段落實作後再決定要不要推導',
   'source-only-feature': '來源系統有、Kit 沒有的功能：流程上沒有節點，推導不出測試',
   'release-pipeline': '前端打包、映像、安裝與升級屬發行流程，不在整合測試產生器範圍',
   'setting-not-carried': '組裝程式與交付器不讀這項設定，系統沒有對應行為，只列出不產生案例',

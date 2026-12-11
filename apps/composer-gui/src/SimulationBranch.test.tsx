@@ -18,10 +18,10 @@ function graph(id: string, nodes: GraphNode[], pairs: [string, string, EdgeCondi
   return { id, name: id, nodes: [start, ...nodes, end], edges: pairs.map(([from, to, condition], i) => ({ id: `${id}-${i}`, from: at(from), to: at(to), ...(condition ? { condition } : {}) })) };
 }
 const flow = (): AovGraphDocument => ({
-  format: 'composer-aov-list', version: 9, factories: [{ id: 'f', name: '示範工廠', logicGraphIds: ['root'] }], layout: {}, relations: [],
+  format: 'composer-aov-list', version: 10, factories: [{ id: 'f', name: '示範工廠', logicGraphIds: ['root'] }], layout: {}, relations: [],
   forms: [{ id: 'form-check', name: '檢驗單', fields: [{ id: 'f1', name: '外觀', type: 'text', required: true, isKey: true }] }],
   graphs: [
-    graph('root', [node('check', '檢驗', { formIds: ['form-check'] }), node('pack', '包裝', { childGraphId: 'inner' }), node('scrap', '報廢處理'), node('ship', '出貨')],
+    graph('root', [node('check', '檢驗', { formIds: ['form-check'], allowConcession: true }), node('pack', '包裝', { childGraphId: 'inner' }), node('scrap', '報廢處理'), node('ship', '出貨')],
       [['start', 'check'], ['check', 'pack', 'pass'], ['check', 'scrap', 'fail'], ['pack', 'ship'], ['scrap', 'end'], ['ship', 'end']]),
     graph('inner', [node('box', '裝箱')], [['start', 'box'], ['box', 'end']]),
   ],
@@ -89,7 +89,7 @@ describe('D249: 逐站模擬走到分支', () => {
   // Receiving comes before the inspection; packing has a sub-flow, and shipping is two stations after the branch.
   const longer = () => {
     const doc = flow();
-    doc.graphs[0] = graph('root', [node('receive', '收料'), node('check', '檢驗', { formIds: ['form-check'] }), node('pack', '包裝', { childGraphId: 'inner' }), node('scrap', '報廢處理'), node('ship', '出貨')],
+    doc.graphs[0] = graph('root', [node('receive', '收料'), node('check', '檢驗', { formIds: ['form-check'], allowConcession: true }), node('pack', '包裝', { childGraphId: 'inner' }), node('scrap', '報廢處理'), node('ship', '出貨')],
       [['start', 'receive'], ['receive', 'check'], ['check', 'pack', 'pass'], ['check', 'scrap', 'fail'], ['pack', 'ship'], ['scrap', 'end'], ['ship', 'end']]);
     return doc;
   };

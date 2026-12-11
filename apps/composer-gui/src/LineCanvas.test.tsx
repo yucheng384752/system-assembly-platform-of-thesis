@@ -25,7 +25,7 @@ function graph(id: string, name: string, nodes: GraphNode[], pairs: [string, str
 }
 function sample(lines = true): AovGraphDocument {
   return {
-    format: 'composer-aov-list', version: 9, factories: [{ id: 'f', name: '示範工廠', logicGraphIds: ['root'] }],
+    format: 'composer-aov-list', version: 10, factories: [{ id: 'f', name: '示範工廠', logicGraphIds: ['root'] }],
     ...(lines ? { lines: [{ code: 'LINE-B', name: 'B 線' }] } : {}),
     graphs: [
       graph('root', '主流程', [node('check', '檢驗', { childGraphId: 'sub', ...(lines ? { childGraphByLine: { 'LINE-B': 'subb' } } : {}) }), node('pack', '包裝'), node('scrap', '報廢處理')],

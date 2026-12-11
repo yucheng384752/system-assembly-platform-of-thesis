@@ -90,6 +90,14 @@ test('flow: versions 5 to 9 are read, others are refused', () => {
   assert.throws(() => normalizeFlow({ ...flowDoc(), forms: undefined }), /缺少 graphs/);
 });
 
+test('flow: the version 10 concession switch of a branching node is listed as unsupported', () => {
+  const doc = flowDoc(['define-form'], { version: 10 });
+  doc.graphs[0].nodes.push(node('n10', null, { allowConcession: true }), node('n11', null), node('n12', null));
+  doc.graphs[0].edges.push({ id: 'p', from: 'n10', to: 'n11', condition: 'pass' }, { id: 'f', from: 'n10', to: 'n12', condition: 'fail' });
+  const unsupported = normalizeFlow(doc).unsupported.map(entry => entry.declaration).sort();
+  assert.deepEqual(unsupported, ['graph[g].edge[f].condition', 'graph[g].edge[p].condition', 'graph[g].node[n10].allowConcession']);
+});
+
 test('flow: parameters and version 9 production declarations are listed as unsupported, never dropped', () => {
   const doc = flowDoc(['define-form'], { version: 9, lines: [{ code: 'L1', name: 'line' }] });
   doc.graphs[0].nodes[0].params = { x: 1 };
