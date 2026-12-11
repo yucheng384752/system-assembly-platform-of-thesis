@@ -65,6 +65,27 @@ export function stationsAfter(doc: AovGraphDocument, graph: Graph, nodeId: strin
   after.delete(nodeId);
   return withInside(doc, after);
 }
+/**
+ * Everything that must be done again when a station's value or outcome changes (D263): what comes after it in its own graph, and, for a
+ * station inside a sub-flow, what comes after the station holding that sub-flow, at every level up. Neither the station itself nor the
+ * stations holding it are in it.
+ */
+export function staleAfter(doc: AovGraphDocument, graph: Graph, nodeId: string): Set<string> {
+  const stale = stationsAfter(doc, graph, nodeId);
+  for (const id of aboveStations(doc, graph)) stale.add(id);
+  return stale;
+}
+
+/** What comes after the stations holding `graph`, level by level up to the top (a Set is iterated over what is added to it). */
+export function aboveStations(doc: AovGraphDocument, graph: Graph): Set<string> {
+  const above = new Set<string>(), inside = new Set([graph.id]);
+  for (const child of inside) for (const holder of doc.graphs) for (const node of holder.nodes) {
+    if (node.childGraphId !== child) continue;
+    for (const id of stationsAfter(doc, holder, node.id)) above.add(id);
+    inside.add(holder.id);
+  }
+  return above;
+}
 export const fieldContract = (formId: string, field: FormField) => JSON.stringify([formId, field]);
 // Where a node's typed value lives. A node may hold several forms (D248) whose field ids can repeat, so every form but the first is
 // qualified by its own id; the first keeps the plain field id, as before. If the forms are reordered the stored contract no longer

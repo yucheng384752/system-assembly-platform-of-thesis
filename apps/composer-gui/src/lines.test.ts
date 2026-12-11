@@ -25,7 +25,7 @@ const edge = (doc: AovGraphDocument, id: string) => doc.graphs.flatMap(g => g.ed
 // One main flow shared by two lines. The inspection node has a default sub-flow (two checks); line B swaps it for another sub-flow (three checks).
 function twoLines(): AovGraphDocument {
   return {
-    format: 'composer-aov-list', version: 9, factories: [{ id: 'factory-1', name: 'A 廠', logicGraphIds: ['graph-root'] }],
+    format: 'composer-aov-list', version: 10, factories: [{ id: 'factory-1', name: 'A 廠', logicGraphIds: ['graph-root'] }],
     lines: [{ code: 'LINE-A', name: 'A 線' }, { code: 'LINE-B', name: 'B 線' }],
     graphs: [
       graph('graph-root', '主流程', [
@@ -158,8 +158,8 @@ describe('D259: 產線與各產線的子流程（文件第 9 版）', () => {
   });
 
   describe('文件第 8 版到第 9 版', () => {
-    // Why it matters: version 9 only adds things; a document saved before it must open unchanged and write back as version 9, with none of the new keys.
-    test('第 8 版文件無損載入為第 9 版：沒有 lines、各產線子流程與條件，再匯出就是第 9 版', () => {
+    // Why it matters: version 9 only adds things; a document saved before it must open unchanged and write back as version 10, with none of the new keys.
+    test('第 8 版文件無損載入為第 10 版：沒有 lines、各產線子流程與條件，再匯出就是第 10 版', () => {
       const doc = twoLines();
       delete doc.lines; delete at(doc, 'n-inspect').childGraphByLine;
       doc.graphs = doc.graphs.filter(g => g.id !== 'graph-b'); doc.forms = doc.forms.filter(f => f.id !== 'form-look-b'); doc.relations.pop();
@@ -171,7 +171,7 @@ describe('D259: 產線與各產線的子流程（文件第 9 版）', () => {
         expect(value).toEqual(doc);
         expect(notices).toEqual([]);
         const back = JSON.parse(exportAovGraph(value));
-        expect(back.version).toBe(9);
+        expect(back.version).toBe(10);
         expect('lines' in back).toBe(false);
         expect(JSON.stringify(back)).not.toMatch(/childGraphByLine|condition/);
       }
@@ -206,7 +206,7 @@ describe('D249: 先後連線的條件（通過、不通過）', () => {
   // The main flow has a check node that leads to packing when it passes and to a scrap node when it does not.
   function branching(): AovGraphDocument {
     const doc: AovGraphDocument = {
-      format: 'composer-aov-list', version: 9, factories: [{ id: 'factory-1', name: 'A 廠', logicGraphIds: ['graph-root'] }],
+      format: 'composer-aov-list', version: 10, factories: [{ id: 'factory-1', name: 'A 廠', logicGraphIds: ['graph-root'] }],
       graphs: [graph('graph-root', '主流程', [node('n-check', '檢測'), node('n-pack', '包裝'), node('n-scrap', '報廢處理')], [['n-check', 'n-pack'], ['n-check', 'n-scrap']])],
       layout: {}, forms: [], relations: [],
     };

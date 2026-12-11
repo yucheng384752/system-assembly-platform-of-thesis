@@ -94,9 +94,10 @@ test('flow: parameters and version 9 production declarations are listed as unsup
   const doc = flowDoc(['define-form'], { version: 9, lines: [{ code: 'L1', name: 'line' }] });
   doc.graphs[0].nodes[0].params = { x: 1 };
   doc.graphs[0].nodes.push(node('n9', null, { params: { ignored: 1 }, childGraphByLine: { L1: 'g2' } }));
+  doc.graphs[0].nodes.push(node('n10', null, { allowConcession: true }));
   doc.graphs[0].edges.push({ id: 'e1', from: 'n0', to: 'n9', condition: 'pass' }, { id: 'e2', from: 'n9', to: 'n0' });
   const unsupported = normalizeFlow(doc).unsupported.map(entry => `${entry.declaration}|${entry.reasonCode}`).sort();
-  assert.deepEqual(unsupported, ['flow.lines|flow-v9-pending', 'graph[g].edge[e1].condition|flow-v9-pending', 'graph[g].node[n0].params|action-params', 'graph[g].node[n9].childGraphByLine|flow-v9-pending']);
+  assert.deepEqual(unsupported, ['flow.lines|flow-v9-pending', 'graph[g].edge[e1].condition|flow-v9-pending', 'graph[g].node[n0].params|action-params', 'graph[g].node[n10].allowConcession|flow-v9-pending', 'graph[g].node[n9].childGraphByLine|flow-v9-pending']);
   const bare = flowDoc();
   delete bare.graphs[0].nodes;
   delete bare.graphs[0].edges;

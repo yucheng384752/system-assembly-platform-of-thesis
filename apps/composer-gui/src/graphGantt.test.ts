@@ -154,7 +154,7 @@ describe('branchPoints', () => {
 
 describe('minutes in the workflow file', () => {
   const doc = (): AovGraphDocument => ({
-    format: 'composer-aov-list', version: 9, factories: [{ id: 'factory-1', name: '工廠', logicGraphIds: ['g'] }],
+    format: 'composer-aov-list', version: 10, factories: [{ id: 'factory-1', name: '工廠', logicGraphIds: ['g'] }],
     graphs: [{ ...branching(), id: 'g', name: '主流程' }], layout: {}, forms: [], relations: [],
   });
 

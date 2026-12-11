@@ -95,7 +95,7 @@ export async function validateAovBundle(text: string, _currentDraft?: unknown): 
   if (bundle.platform.format !== 'composer-aov-list') fail('format', '/platform/format', '未知平台格式。');
   // D230: the embedded document describes itself. Version 5 (bundles stored before D208) and version 6 (dataflow lines) are
   // each checked against their own definition below; nothing is upgraded here, so a stored bundle is read as it was written.
-  if (![5, 6, 7, 8, 9].includes(bundle.platform.version as number)) fail('version', '/platform/version', '平台文件必須是 version 5 到 9；本入口不升級舊版。');
+  if (![5, 6, 7, 8, 9, 10].includes(bundle.platform.version as number)) fail('version', '/platform/version', '平台文件必須是 version 5 到 10；本入口不升級舊版。');
   checkSchema(schemas.aov, bundle.platform, '/platform');
   if (errors.length) return { ok: false, errors };
 

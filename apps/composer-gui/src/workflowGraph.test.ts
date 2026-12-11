@@ -29,7 +29,7 @@ const graphOf = (doc: AovGraphDocument, id: string) => doc.graphs.find(g => g.id
 // One factory with a production logic and two sub-levels, so the depths are 1, 2 and 3. 追溯 needs a confirmed relation.
 function sample(): AovGraphDocument {
   return {
-    format: 'composer-aov-list', version: 9, factories: [{ id: 'factory-1', name: 'A 廠', logicGraphIds: ['graph-root'] }],
+    format: 'composer-aov-list', version: 10, factories: [{ id: 'factory-1', name: 'A 廠', logicGraphIds: ['graph-root'] }],
     graphs: [
       graph('graph-root', '錫膏流程', [
         node('node-1', '收料', { actionId: 'define-form', formIds: ['form-1'], childGraphId: 'graph-sub' }),
@@ -350,7 +350,7 @@ describe('匯入與匯出', () => {
     const text = exportAovGraph(doc);
     expect(importAovGraph(text).value).toEqual(doc);
     expect(JSON.parse(text).forms[0].fields.map((f: object) => 'sourceName' in f)).toEqual([false, false, false, true]);
-    expect(JSON.parse(text).version).toBe(9);
+    expect(JSON.parse(text).version).toBe(10);
     expect(text).not.toMatch(/Kit|capability|requires/i);
   });
 
@@ -365,7 +365,7 @@ describe('匯入與匯出', () => {
   });
 });
 
-describe('D75/D82: 舊格式轉為目前版本（version 9）', () => {
+describe('D75/D82: 舊格式轉為目前版本（version 10）', () => {
   const step = (id: string, name: string, formIds: string[], actions: AovDocument['steps'][number]['actions'] = []) => ({ id, name, when: `${name}時`, owner: '品管', formIds, actions });
   const v3 = (steps: AovDocument['steps'], forms: AovDocument['forms'] = []): AovDocument => ({ format: 'composer-aov-list', version: 3, steps, forms, relations: [] });
   const forms = [{ id: 'form-1', name: '收料單', fields: [field('field-1', '批號', 'text', true)] }, { id: 'form-2', name: '檢驗單', fields: [field('field-1', '批號', 'text', true)] }];
@@ -425,7 +425,7 @@ describe('D75/D82: 舊格式轉為目前版本（version 9）', () => {
       ],
       layout: { 'graph-root': { 'node-1': { x: 0, y: 40 }, 'node-2': { x: 200, y: 40 }, 'node-3': { x: 200, y: 160 } } }, forms: [], relations: [] };
     const { value, notices } = importWorkflow(JSON.stringify(v4));
-    expect(value.version).toBe(9);
+    expect(value.version).toBe(10);
     expect(notices).toEqual(['舊版流程已放入「預設工廠」，並為每個流程補上開始與結束節點，請確認連線。']);
     expect(value.factories).toEqual([{ id: 'factory-1', name: '預設工廠', logicGraphIds: ['graph-root'] }]);
     expect(integrityErrors(value)).toEqual([]);
@@ -438,10 +438,10 @@ describe('D75/D82: 舊格式轉為目前版本（version 9）', () => {
     expect(value.layout['graph-root']['graph-root-end'].x).toBeGreaterThan(200);
   });
 
-  test('importWorkflow 對 version 1 到 9 都回傳 version 9 並合併提示', () => {
+  test('importWorkflow 對 version 1 到 10 都回傳 version 10 並合併提示', () => {
     const v1 = { format: 'composer-aov-list', version: 1, steps: [{ id: 'a', name: '檢查', when: '', owner: '', formId: 'form-1' }] };
     const fromV1 = importWorkflow(JSON.stringify(v1));
-    expect(fromV1.value.version).toBe(9);
+    expect(fromV1.value.version).toBe(10);
     expect(fromV1.notices).toEqual(['舊版流程規格不含表單定義，已清除以下步驟的表單指派：「檢查」。']);
     const v2 = { format: 'composer-aov-list', version: 2, steps: [{ id: 'a', name: '收料', when: '', owner: '', formIds: ['form-1'] }], forms: [forms[0]], relations: [] };
     expect(nodesOf(importWorkflow(JSON.stringify(v2)).value).map(n => n.formIds)).toEqual([['form-1']]);
@@ -541,7 +541,7 @@ describe('D208: 資料流連線與文件第 6 版', () => {
   test('第 6 版往返：匯出再匯入內容相同，資料流的種類與表單（含尚未指定）都保留', () => {
     const doc = withFlows();
     const text = exportAovGraph(doc);
-    expect(JSON.parse(text).version).toBe(9);
+    expect(JSON.parse(text).version).toBe(10);
     expect(importAovGraph(text).value).toEqual(doc);
     expect(importWorkflow(text).value).toEqual(doc);
     const lines = importAovGraph(text).value.graphs.find(g => g.id === 'graph-detail')!.edges;
@@ -552,7 +552,7 @@ describe('D208: 資料流連線與文件第 6 版', () => {
   });
 
   // Other branches and saved files are version 5; they must open unchanged, with every line a sequence line.
-  test('第 5 版文件無損載入為第 9 版（含移轉時間與標準工時），所有連線都是先後連線', () => {
+  test('第 5 版文件無損載入為第 10 版（含移轉時間與標準工時），所有連線都是先後連線', () => {
     const doc = twoFactories();
     at(doc, 'node-2').durationMin = 12;
     graphOf(doc, 'graph-root').edges[1].transferMin = 4;
@@ -561,7 +561,7 @@ describe('D208: 資料流連線與文件第 6 版', () => {
     for (const load of [importAovGraph, importWorkflow]) {
       const { value, notices } = load(JSON.stringify(v5));
       expect(value).toEqual(doc);
-      expect(value.version).toBe(9);
+      expect(value.version).toBe(10);
       expect(notices).toEqual([]);
       expect(value.graphs.flatMap(g => g.edges).every(e => e.kind === undefined && e.formIds === undefined)).toBe(true);
     }
@@ -651,18 +651,18 @@ describe('D248: 一個節點可有多張表單', () => {
   });
 
   // D255. Why it matters: version 8 only adds a field's layer; a document saved before it must open with nothing changed (every
-  // field on the record), and write back as version 9, or people's saved flows would be lost or silently altered by the upgrade.
-  test('第 7 版文件無損載入為第 9 版：欄位都在紀錄層，再匯出就是第 9 版', () => {
+  // field on the record), and write back as version 10, or people's saved flows would be lost or silently altered by the upgrade.
+  test('第 7 版文件無損載入為第 10 版：欄位都在紀錄層，再匯出就是第 10 版', () => {
     const doc = sample();
     const v7 = asVersion7(JSON.parse(exportAovGraph(doc)));
     expect(schemas.aov(v7)).toBe(true);
     for (const load of [importAovGraph, importWorkflow]) {
       const { value, notices } = load(JSON.stringify(v7));
       expect(value).toEqual(doc);
-      expect(value.version).toBe(9);
+      expect(value.version).toBe(10);
       expect(notices).toEqual([]);
       expect(value.forms.flatMap(f => f.fields).some(f => 'layer' in f)).toBe(false);
-      expect(JSON.parse(exportAovGraph(value)).version).toBe(9);
+      expect(JSON.parse(exportAovGraph(value)).version).toBe(10);
     }
   });
 

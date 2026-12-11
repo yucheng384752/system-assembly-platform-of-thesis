@@ -25,14 +25,38 @@ export function patchCanvasNode(doc: AovGraphDocument, nodeId: string, patch: Pa
 // A node's outgoing lines carry no condition or exactly one 'pass' and one 'fail' (D249). When a removal or a move leaves a node with only part of
 // that pair, the lone condition means nothing, so it is cleared: the line stays, as an ordinary one, and the person chooses the branch again.
 function settleConditions(doc: AovGraphDocument): AovGraphDocument {
-  return { ...doc, graphs: doc.graphs.map(g => {
+  return dropStrayConcessions({ ...doc, graphs: doc.graphs.map(g => {
     const broken = new Set(g.nodes.filter(n => {
       const out = sequenceEdges(g).filter(e => e.from === n.id);
       return out.some(e => e.condition !== undefined) && out.map(e => e.condition).sort().join() !== 'fail,pass';
     }).map(n => n.id));
     if (!broken.size) return g;
     return { ...g, edges: g.edges.map(e => { if (e.condition === undefined || !broken.has(e.from)) return e; const { condition: _cleared, ...ordinary } = e; return ordinary; }) };
+  }) });
+}
+
+// D263: a node that no longer branches no longer allows a concession.
+function dropStrayConcessions(doc: AovGraphDocument): AovGraphDocument {
+  return { ...doc, graphs: doc.graphs.map(g => {
+    const branching = new Set(sequenceEdges(g).filter(e => e.condition !== undefined).map(e => e.from));
+    if (!g.nodes.some(n => n.allowConcession && !branching.has(n.id))) return g;
+    return { ...g, nodes: g.nodes.map(n => { if (!n.allowConcession || branching.has(n.id)) return n; const { allowConcession: _off, ...rest } = n; return rest; }) };
   }) };
+}
+
+/** The names of the nodes that are still there after an edit but no longer allow a concession (D263), so the person can be told. */
+export function droppedConcessions(before: AovGraphDocument, after: AovGraphDocument): string[] {
+  const had = new Set(before.graphs.flatMap(g => g.nodes.filter(n => n.allowConcession).map(n => n.id)));
+  return after.graphs.flatMap(g => g.nodes.filter(n => had.has(n.id) && !n.allowConcession).map(n => n.name.trim() || '（未命名節點）'));
+}
+
+/** Turns a node's concession on or off (D263). It is kept only while the node branches. */
+export function setConcession(doc: AovGraphDocument, nodeId: string, allow: boolean): AovGraphDocument {
+  return dropStrayConcessions({ ...doc, graphs: doc.graphs.map(g => ({ ...g, nodes: g.nodes.map(n => {
+    if (n.id !== nodeId) return n;
+    const { allowConcession: _old, ...rest } = n;
+    return allow ? { ...rest, allowConcession: true as const } : rest;
+  }) })) });
 }
 
 /** The lines that are still there after an edit but have lost their pass/fail condition, as "from→to" in node names. The screen does not show conditions yet, so the person is told. */
@@ -44,11 +68,11 @@ export function clearedConditions(before: AovGraphDocument, after: AovGraphDocum
 
 /** Makes `passEdgeId` the way on when the node passes and its other outgoing line the way when it does not; '' removes the condition from both (D249). */
 export function setBranch(doc: AovGraphDocument, nodeId: string, passEdgeId: string): AovGraphDocument {
-  return { ...doc, graphs: doc.graphs.map(g => ({ ...g, edges: g.edges.map(e => {
+  return dropStrayConcessions({ ...doc, graphs: doc.graphs.map(g => ({ ...g, edges: g.edges.map(e => {
     if (e.from !== nodeId || !isSequence(e)) return e;
     const { condition: _old, ...plain } = e;
     return passEdgeId === '' ? plain : { ...plain, condition: e.id === passEdgeId ? 'pass' as const : 'fail' as const };
-  }) })) };
+  }) })) });
 }
 
 /**

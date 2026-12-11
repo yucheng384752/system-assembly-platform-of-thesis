@@ -11,7 +11,7 @@ import { ReactFlow, ReactFlowProvider, Handle, Position, ConnectionLineType, use
 import '@xyflow/react/dist/style.css';
 import { actionCatalog, describeEndpoint } from './workflow';
 import { BRANCH_RULE, graphDepths, graphPlaces, integrityErrors, isSequence, MAX_DEPTH, MAX_GRAPHS, MAX_NODES, suggestActions, type AovGraphDocument, type GraphNode } from './workflowGraph';
-import { addCanvasNode, addChildGraph, clearedConditions, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setBranch, setEdgeForms, writeRefusal } from './canvasEditing';
+import { addCanvasNode, addChildGraph, clearedConditions, droppedConcessions, setConcession, connectCanvasNodes, reconnectCanvasEdge, deleteCanvasNode, setBranch, setEdgeForms, writeRefusal } from './canvasEditing';
 import { parentContext, expandedView, layeredView, toLayoutPosition, frameAt, type CanvasView } from './canvasView';
 import { CanvasViewSwitch, CanvasEdgeKindSwitch, FrameNode, BandNode, FrameGapList, edgeTypes, flowElements, frameGapSummaries, viewConnection, type BusinessNode, type EdgeKindChoice, type NodeSize, type ViewFlowNode, type ViewMode } from './CanvasViewElements';
 import { Column } from './Column';
@@ -153,9 +153,10 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
       setError(`${problems.join(' ')}${problems.some(p => p.endsWith(BRANCH_RULE)) ? ' 要再接別條線，請先在那個節點的「分支條件」改成不設條件。' : ''}`);
       return false;
     }
-    const cleared = clearedConditions(value, next);
+    const cleared = clearedConditions(value, next), closed = droppedConcessions(value, next);
     onChange(next);
-    setError(cleared.length ? `分支只剩一邊，已解除這些連線的「通過／不通過」條件：${cleared.join('、')}。需要時請到來源節點的「分支條件」重新設定。` : '');
+    setError([cleared.length ? `分支只剩一邊，已解除這些連線的「通過／不通過」條件：${cleared.join('、')}。需要時請到來源節點的「分支條件」重新設定。` : '',
+      closed.length ? `這些節點已沒有分支，「允許特採放行」一併關閉：${closed.join('、')}。` : ''].join(''));
     return true;
   }
   if (!graph || !editGraph || !view) return <div className="workflow-page"><div className="canvas-toolbar">{null}<div><ExampleHintSwitch />{toolbarExtra}</div>{null}</div><FactoryPage value={value} commit={commit} onOpen={id => { setPath([id]); setSelected(''); setDeleting(false); }} /></div>;
@@ -323,7 +324,8 @@ function Canvas({ value, onChange, path, onPathChange: setPath, toolbarExtra, re
           <NodeDetails key={node.id} value={shown} node={node} onChange={commit} />
           {predecessors(node)}
           <BranchSettings graph={editGraph} node={node} // Taking the condition off here is what the person asked for, so it is not reported as something that got lost.
-            onChoose={passEdgeId => { if (commit(setBranch(value, node.id, passEdgeId))) setError(''); }} />
+            onChoose={passEdgeId => { if (commit(setBranch(value, node.id, passEdgeId))) setError(''); }}
+            onConcession={allow => { if (commit(setConcession(value, node.id, allow))) setError(''); }} />
         </>)}
         {node.childGraphId ? <button onClick={() => { setPath(childPath(node.childGraphId!)); setSelected(''); setDeleting(false); }}>進入子流程</button>
           : !activeLine && <><button disabled={depth >= MAX_DEPTH || value.graphs.length >= MAX_GRAPHS} aria-describedby="depth-note" onClick={() => { const next = addChildGraph(value, node.id); if (commit(next)) { const child = next.graphs.find(g => g.id === editGraph.id)!.nodes.find(n => n.id === node.id)!.childGraphId; if (child) { setPath(childPath(child)); setSelected(''); setDeleting(false); } } }}>建立子流程</button><p id="depth-note">{depth >= MAX_DEPTH ? '已達第 3 層，不可再建立子流程。' : value.graphs.length >= MAX_GRAPHS ? `整份流程最多 ${MAX_GRAPHS} 張圖。` : '流程最多 3 層。'}</p></>}
