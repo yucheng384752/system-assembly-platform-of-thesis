@@ -14,9 +14,9 @@ function fieldZones(fields: FormField[]): [string, FormField[]][] {
 export function WorkflowSimulation({ graph, whole = graph, lineName = '', recipe, session, onChange }: { graph: AovGraphDocument; whole?: AovGraphDocument; lineName?: string; recipe: Recipe; session: SimulationSession; onChange: (s: SimulationSession) => void }) {
   const [notice, setNotice] = useState('');
   const settings = recipe.productionSettings ?? emptyProduction;
-  // A product bound to a form of another line's flow does not apply here (D259). One bound to a form the whole flow lacks is still an error.
+  // Bindings are checked against the whole flow: a broken one is broken on every line (D259). A sound binding to a form this line does
+  // not walk only means the product's limits are not checked here, which the screen says.
   const elsewhere = (formId: string) => !graph.forms.some(f => f.id === formId) && whole.forms.some(f => f.id === formId);
-  const applicable = { ...settings, products: settings.products.filter(p => !elsewhere(p.formId)) };
   const signature = JSON.stringify([graph, settings]);
   useEffect(() => { if (session.signature !== signature) { const kept = keepMatchingValues(session, graph); const count = (v: SimulationSession['values']) => Object.values(v).flatMap(Object.keys).length; const dropped = count(kept.values) < count(session.values);
     // A concession chosen at a station that no longer allows one is named, so it does not just disappear with the rest (D263).
@@ -38,7 +38,7 @@ export function WorkflowSimulation({ graph, whole = graph, lineName = '', recipe
   const update = (formId: string, field: FormField, value: string) => { const id = valueKey(node, formId, field.id); const stale = new Set([node.id, ...staleAfter(graph, current, node.id)]); onChange({ ...session, values: { ...session.values, [node.id]: { ...values, [id]: value } }, contracts: { ...session.contracts, [node.id]: { ...session.contracts[node.id], [id]: fieldContract(formId, field) } }, completed: session.completed.filter(id => !stale.has(id)), outcomes: without(session.outcomes, stale) }); setNotice('輸入已更新，此站與後續作業需重新確認。'); };
   // Finishing a station checks what was filled in first; an outcome is accepted only for a station that passes those checks (D249).
   const finish = (outcome: Outcome | null) => {
-    const errors = [...productionErrors(settings), ...productionBindings(applicable, graph), ...forms.flatMap(form => form.fields.map(f => simulationFieldError(f, values[valueKey(node, form.id, f.id)] ?? '')).filter(Boolean))];
+    const errors = [...productionErrors(settings), ...productionBindings(settings, whole), ...forms.flatMap(form => form.fields.map(f => simulationFieldError(f, values[valueKey(node, form.id, f.id)] ?? '')).filter(Boolean))];
     if (skipped.has(node.id)) { setNotice('依目前選的處置結果，這一站走不到。要走這一站，請回到分支的那一站改處置。'); return; }
     const prior = sequence.filter(edge => edge.to === node.id && !deadLines.has(edge.id) && !skipped.has(edge.from)).map(edge => current.nodes.find(n => n.id === edge.from)).filter(n => n?.kind === 'node');
     if (prior.some(n => n && !session.completed.includes(n.id))) errors.unshift('請先完成此節點的前置作業；平行作業可各自填寫。');
