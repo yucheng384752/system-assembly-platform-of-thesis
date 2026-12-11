@@ -13,7 +13,7 @@ import { sha256Hex, WORKFLOW_FILE } from './workflow';
 import { exportAovGraph, graphIssues, nodeNamesOf, type WorkflowIssue, type AovGraphDocument } from './workflowGraph';
 import { Column } from './Column';
 import { Icon } from './Icons';
-import { SiteTransfer } from './SiteTransfer';
+import { useSiteTransfer } from './SiteTransfer';
 import type { SiteSession } from './siteSession';
 import { KitWorkflowSummary } from './KitWorkflowSummary';
 import { TabOrder } from './TabOrder';
@@ -29,6 +29,8 @@ const packageIncluded = ['流程規格與系統設定檔', '節點細項與表�
 const LINK_KIT = 'station-data-link-kit';
 const excluded = ['原始資料列與樣本內容', '連線資訊與密碼', '未確認的推測關聯', '程式碼、資料庫變更與安裝腳本：設定交付包不是安裝包'];
 export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport, site, siteConflict = '', onSiteChange, onLocate, details, forms, onDetailsImport, onFormsImport }: { details?: ProjectDetails; forms?: FormLibrary; onDetailsImport?: (next: ProjectDetails) => void; onFormsImport?: (next: FormLibrary) => void; onLocate?: (issue: WorkflowIssue) => void; recipe: Recipe; workflow: AovGraphDocument; selectedFlows: string[]; onChange: (recipe: Recipe) => void; onImport: (recipe: Recipe) => void; site?: SiteSession; siteConflict?: string; onSiteChange?: (site?: SiteSession) => void }) {
+  const transfer = useSiteTransfer({ current: site, referenced: Boolean(recipe.siteRef), onChange: onSiteChange ?? (() => {}) });
+  const siteTransfer = onSiteChange ? transfer : undefined;
   const settingsErrors = [...productionErrors(recipe.productionSettings ?? emptyProduction), ...productionBindings(recipe.productionSettings ?? emptyProduction, workflow)];
   const issues = graphIssues(workflow);
   const name = (id: string) => catalog.kits.find(k => k.id === id)?.displayName ?? id;
@@ -100,14 +102,15 @@ export function OutputPage({ recipe, workflow, selectedFlows, onChange, onImport
       <label htmlFor="client-name" className="field-label">客戶代稱</label>
       <input id="client-name" value={recipe.clientName ?? ''} maxLength={100} required aria-describedby="client-note client-error" onChange={e => onChange({ ...recipe, clientName: e.target.value })} />
       <p id="client-note" className="muted">使用去識別化代稱，勿包含個資或秘密值。</p>
-      <p id="client-error">{!recipe.clientName?.trim() ? '請填寫客戶代稱後下載。' : ''}</p>
-      {onSiteChange && <SiteTransfer current={site} referenced={Boolean(recipe.siteRef)} onChange={onSiteChange} />}
+      {siteTransfer?.importer}
       <p id="manual-status" role="status">{manualStatus.description}</p>
-      {/* 參數設定錯誤、場域衝突、流程規格錯誤與待修正清單放在按鈕下方，按鈕位置不受其多寡推動（D239）；停用原因以 aria-describedby 關聯到按鈕。
-          上方的 client-error 與場域匯入區仍會改變高度，是既有狀況，待 user 決定。 */}
+      {/* 客戶代稱錯誤、參數設定錯誤、場域匯入結果與衝突、流程規格錯誤與待修正清單都放在按鈕下方，按鈕位置不受其多寡推動（D239）；
+          停用原因以 aria-describedby 關聯到按鈕。按鈕前只留固定高度的內容。 */}
       <button className="primary" disabled={packing || settingsErrors.length > 0 || !sha256 || !recipe.clientName?.trim() || Boolean(siteConflict)} aria-describedby={`package-error client-error settings-errors manual-status site-conflict workflow-error${relationNote ? ' relation-delivery' : ''}`} onClick={downloadPackage}><Icon name="download" />下載設定交付包</button>
       <p id="package-error" role={packageError ? 'alert' : undefined}>{packageError}</p>
       <p role="status">{packageNotice}</p>
+      <p id="client-error">{!recipe.clientName?.trim() ? '請填寫客戶代稱後下載。' : ''}</p>
+      {siteTransfer?.result}
       <p id="settings-errors" role={settingsErrors.length ? 'alert' : undefined}>{settingsErrors.length ? `${settingsErrors.join(' ')} 請至「參數設定」修正。` : ''}</p>
       <p id="site-conflict" role={siteConflict ? 'alert' : undefined}>{siteConflict ? `場域設定衝突：${siteConflict} 修正前無法下載設定。` : ''}</p>
       <p id="workflow-error" role={exported.error ? 'alert' : undefined}>{exported.error}</p>

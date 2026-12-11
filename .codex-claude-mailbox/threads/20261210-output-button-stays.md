@@ -49,3 +49,22 @@ user 2026-12-11 決定：上表第 3、5、6 項三處既有位移要處理，�
 3. 瀏覽器量測（無頭、1920x911、mock 資料，按鈕 getBoundingClientRect().top，scrollY 0）重跑本 thread 上表第 1 至 6 項，第 3、5、6 項預期差 0；第 4 項全部同時出現時按鈕寬、容器寬不變，無水平捲軸。另確認匯入場域後使用者仍看得到結果（文字在畫面內或可捲到）。
 4. typecheck 與 npm.cmd test 全過；提交用約定式提交，不含 co-authored、claude、anthropic 字樣；不 merge、不 push；結束關掉 dev server。
 5. 回報：提交雜湊、量測表（改前、改後 top 與差值）、測試數字，寫回本 thread 並 SendMessage 通知 composer-refactor-79。
+
+## account2 執行結果（2026-12-11，分支 fix/output-button-above-shifts，從 44262bf 起）
+
+改動：`SiteTransfer` 改為 `useSiteTransfer`，回傳固定高度的 importer（說明、檔案輸入、匯入按鈕，留在按鈕前）與會變高的 result（目前場域、待確認語意、移除場域、匯入錯誤與詳情，放在按鈕下方，容器 id `site-result`）；`client-error` 移到按鈕下方。按鈕前只剩客戶代稱輸入框、client-note、importer、manual-status。aria-describedby 的 id 都仍存在，`site-import-error` 仍被檔案輸入指到。
+
+量測（無頭 chromium 1920x911，mock 資料，按鈕 top，scrollY 0；改前取自上一節）：
+
+| # | 改前 | 改後 | 差值 |
+|---|---|---|---|
+| 1 參數設定錯誤 0／4／13 則 | 731.531 | 681.938／681.938／681.938 | 0 |
+| 2 待修正 0／3 項 | 731.531 | 681.938／681.938 | 0 |
+| 3 無衝突／有衝突 | 731.531／799.531（+68） | 681.938／681.938 | 0 |
+| 4 全部同時出現 | 731.531，寬 174，容器 793 | 681.938，寬 174，容器 793 不變，scrollWidth 1905 < clientWidth 1920，無水平捲軸 | 0 |
+| 5 客戶代稱已填／空白 | 731.531／773.125（+41.594） | 681.938／681.938 | 0 |
+| 6 匯入場域前／後 | 731.531／841.125（+109.594） | 681.938／681.938 | 0 |
+
+絕對值比改前少約 49.6px，是 importer 之外的場域狀態一行與 client-error 空段落不再佔位。匯入場域後結果區 top 741.9、bottom 869.1，在 911 高的畫面內，不需捲動即可看到。aria-describedby 六個 id 皆存在，錯誤出現時有文字的都有文字。
+
+測試：新增元件測試（客戶代稱空白、場域載入含三則待確認語意與場域參照、匯入失敗三種情況按鈕前 DOM 不變，結果元素在按鈕之後）；typecheck 通過；`npm.cmd test` 結束碼 0（vitest 96 檔 1423 通過 1 略過，test:testgen 46 與 18 項通過）。dev server 已關閉。

@@ -12,6 +12,7 @@ import { OutputPage } from './OutputPage';
 import { emptyGraph, graphIssues, type AovGraphDocument } from './workflowGraph';
 import type { Recipe } from '../../../libs/ui-runtime/types';
 import { readZip } from './testZip';
+import { parseSite } from '../../../libs/ui-runtime/site';
 import * as manual from './manual';
 import siteA from '../../../config/site/examples/demo-site-a.site.json';
 import siteB from '../../../config/site/examples/demo-site-b.site.json';
@@ -305,8 +306,7 @@ test('the output step warns that the confirmed relations stay behind when the li
 
 // D239。為什麼：「下載設定交付包」是這一步的主要操作，錯誤訊息每多一行按鈕就往下移，使用者要追著按鈕找。
 // 本測試只保證「參數設定錯誤、場域衝突、流程規格錯誤、待修正流程清單」不在按鈕之前：這幾項多寡不同時，按鈕前的內容完全相同。
-// 不涵蓋按鈕之前仍會變動的兩處：客戶代稱的 client-error（欄位驗證，留在輸入框旁）與場域匯入區（SiteTransfer，此處未渲染）；
-// 兩者仍會推動按鈕，是既有狀況，要不要處理待 user 決定。
+// 客戶代稱的 client-error 與場域匯入後的結果區由下一個測試涵蓋（user 2026-12-11 決定也移到按鈕下方）。
 // 訊息移到下方後，螢幕閱讀器使用者仍要在按鈕上聽到停用原因，因此每個原因都要在 aria-describedby 裡。
 test('the package button keeps its place however many errors there are, and still names every reason it is disabled (D239)', () => {
   const product = (name: string) => ({ id: '', name, formatId: '', formId: '', fieldId: '', lower: null, upper: null, unit: '' });
@@ -354,4 +354,55 @@ test('a flow without relations says nothing about them on the output step (D256)
   expect(document.getElementById('relation-delivery')).toBeNull();
   // Nothing is described by an element that is not there.
   expect(screen.getByRole('button', { name: /下載設定交付包/ }).getAttribute('aria-describedby')!.split(' ')).not.toContain('relation-delivery');
+});
+
+// D239，user 2026-12-11 決定第 3、5、6 項既有位移也移到按鈕下方。為什麼：客戶代稱是否填寫、場域是否匯入、有幾則待確認語意、匯入是否失敗，
+// 都不該讓使用者要追著「下載設定交付包」找；按鈕前只留固定高度的內容（輸入框、說明、匯入控制），變動的文字都在按鈕之後。
+test('the package button keeps its place when the client name is empty, a site is loaded with notices, or an import fails (D239)', async () => {
+  const before = (button: HTMLElement) => {
+    const siblings: string[] = [];
+    for (let node = button.previousElementSibling; node; node = node.previousElementSibling) siblings.unshift(node.outerHTML.replace(/ value="[^"]*"/, ''));  // the typed name itself is not layout
+    return siblings;
+  };
+  const profile = parseSite(JSON.stringify(siteA), catalog).site;
+  const loaded = { text: '{}', site: profile, notices: ['待確認語意一', '待確認語意二', '待確認語意三'], sha256: 'x' };
+  const renderOutput = (clientName: string, site: typeof loaded | undefined, referenced: boolean) => render(<OutputPage
+    recipe={{ ...initialRecipe, clientName, ...(referenced ? { siteRef: { siteId: profile.siteId, siteVersion: profile.siteVersion, sha256: 'x' } } : {}) } as Recipe}
+    workflow={emptyGraph} selectedFlows={[]} onChange={() => {}} onImport={() => {}} site={site} onSiteChange={() => {}} />);
+
+  renderOutput('示範客戶', undefined, false);
+  const quiet = screen.getByRole('button', { name: /下載設定交付包/ });
+  const quietBefore = before(quiet);
+  expect(screen.queryByText('請填寫客戶代稱後下載。')).toBeNull();
+  cleanup();
+
+  // Client name empty, a site with three notices loaded and referenced: every one of these used to push the button down.
+  renderOutput('', loaded, true);
+  const loud = screen.getByRole('button', { name: /下載設定交付包/ });
+  const after = (element: Element | null) => Boolean(element && loud.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(before(loud)).toEqual(quietBefore);
+  expect(after(screen.getByText('請填寫客戶代稱後下載。'))).toBe(true);
+  expect(after(screen.getByText(`目前場域：${profile.displayName}，版本 ${profile.siteVersion}`))).toBe(true);
+  expect(after(screen.getByRole('list', { name: '待確認的場域語意' }))).toBe(true);
+  expect(after(screen.getByRole('button', { name: '移除場域' }))).toBe(true);
+  // The importer itself stays where it was, above the button, and the user can still read the result (it is in the page, after the button).
+  expect(before(loud).join('')).toContain('id="site-file"');
+  expect(before(loud).join('')).not.toContain('目前場域');
+  // Described by elements that exist, and the empty-name message is the reason the button is disabled.
+  for (const id of loud.getAttribute('aria-describedby')!.split(' ')) if (id !== 'relation-delivery') expect(document.getElementById(id), id).not.toBeNull();
+  expect(document.getElementById('client-error')!.textContent).toBe('請填寫客戶代稱後下載。');
+  expect((loud as HTMLButtonElement).disabled).toBe(true);
+  cleanup();
+
+  // A failed import: the message and its details also come after the button, and the input points at the message.
+  renderOutput('示範客戶', undefined, false);
+  const again = screen.getByRole('button', { name: /下載設定交付包/ });
+  const text = '{ not a site';
+  const file = new File([text], 'bad.site.json'); Object.defineProperty(file, 'text', { value: async () => text });
+  fireEvent.change(screen.getByLabelText('匯入場域設定'), { target: { files: [file] } });
+  await waitFor(() => expect(document.getElementById('site-import-error')!.textContent).toContain('場域設定匯入失敗'));
+  expect(before(again)).toEqual(quietBefore);
+  expect(again.compareDocumentPosition(document.getElementById('site-import-error')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByLabelText('匯入場域設定').getAttribute('aria-describedby')).toContain('site-import-error');
+  expect(document.getElementById('site-import-error')).not.toBeNull();
 });
